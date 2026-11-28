@@ -6563,3 +6563,21 @@ CoC 的本地公开资源在排除以前取过的同源视频后无剩余数字�
 每张用户图取两张整脸和两张组合，共 12 张，逐一用 Windows 原生整数投影并重新解码。24 对回放符合既有的 2 灰阶及 128 通道预算，12 张均通过既有整组近似回放及单图屏摄门槛。原生形状筛选在三张依次增加 1、0、2 张，并逐像素核对所选输出。三张均缺清晰原片。对比图左起为原屏摄、旧候选、这轮原生保留的候选。[原生回放与形状选择](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/private-native-wholeface-audit.json>) · [三张实际留选](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/user-actual-native-selection.png>)
 
 另用先前锁定的屏摄回放及双尺度轮廓分离门槛，按每图最多四张挑选成对有轮廓差异的候选。六张 TIP-2018 图全部保留至少两张，共 19 张，高清联合仍为 0/6。这个结果区分了输入回放下的外观多样性和对真实清晰参考的覆盖。目视检查用户图，第一张新增图的眼、口轮廓明显更清楚，第三张两张新增中一张眼部较清楚，同时有新的发丝与脸侧纹理。现有证据支持保留为实验候选，交付版未接入。[回放与轮廓复核](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/source-compatible-shape-cover.json>)
+
+### 比较生成前修正与生成后回填亮度细节
+
+用此前去重的 49 对真实屏摄，区分四档带符号亮度和一档宽尺度亮度。每对按固定种子抽 2,300 个脸区像素。用原屏摄、两个从同一张图生成的底图、RGB 同号边缘及其色差、局部导数和亮度条件拟合侧重压制异常值的线性回归。最细带的拟合绝对误差从 0.00446 降到 0.00290，宽频从 0.06335 到 0.04954。由另 35 张开发图锁定同号支持较强的修正规则。单独成图时它是 8/35 高清联合，原有两路底图各为 14/35 和 7/35。[训练数据和模型](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/band-model.json>) · [开发组选型](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/observation-mode.json>)
+
+端到端比较沿用上轮两个冻结的整脸模型及同一张输入派生的两底图。每种路线给两份候选。生成前修正用于构造新条件图，生成后回填用于约束已有生成图的符号和幅度。另用更严格的分支，要求预测边缘得到 RGB 与去纹底图支持，或者两底图能一致复现该轮廓。生成后分支不使用清晰参考。[生成前后同预算对照](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/compare_order.py>) · [严格符号检查](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/strict_signed_check.py>)
+
+将五带线性响应导出 OpenVINO IR。三张真实裁切在 224×224、已准备好特征时各跑五次。Windows CPU 与 Intel UHD 630 GPU.0 暖态中位为 7.37、19.94 毫秒，和研究版的最大绝对差 1.16×10⁻⁷。这个计时只含系数计算和结果回读，采用更快的 CPU。33 项仓库测试及 56 项子测试通过。[原生设备对照](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/band-device-validation.json>)
+
+PCFlow 和 CodeFormer 分别从新条件图生成 21 张，Windows C++ DirectML 暖态中位为 2.19、4.81 秒。六张重复使用的 TIP-2018 检查图上，直接整脸仍为 1/6 外观、0/6 高清联合。新亮度修正前置、后置、叠加以及原有条件输入均为 0/6 外观及 0/6 高清联合。严格符号分支给 12 张开发屏摄的已有底图添加了一份联合命中，使 1/12 到 2/12。六张 TIP-2018 的底图和整脸使用严格符号分支均无新增。[生成前后结果](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/order-scores.json>) · [严格分支逐图结果](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/strict-signed-scores.json>) · [候选对照图](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/tip-order-comparison.png>)
+
+在 48 张不同来源的同步长曝光上，用同一套规则分别回填四张短曝光候选。每张仍只输入同一糊图及由它派生的候选。覆盖 192 份参考的高清联合从 26 降到 0，旧候选与新候选取并仍为 26。原过线的 26 份参考按原最清晰候选跟踪，同槽最弱频带相对强度中位从 1.030 降到 0.772，13 份仍通过外观。四张候选两两灰度差的中位比例为 0.937。逐张向同一估计回填会减弱已得到的真实细节和候选差异。[同步实拍结果](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/motion-post-coverage.json>) · [清晰度和差异分析](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/motion-loss-analysis.json>)
+
+将用户三图各两张前置和两张后置候选重新解码验证曝光投影。原生工具和双尺度轮廓复核只为第三张放行一张。放大与最近旧候选对照，整体像素平均改变量为 1.99 灰阶，五官裁切为 5.73 灰阶，眼口仍然模糊。保留这份实验对照供查看。三张仍缺同帧清晰原片。[原生验证](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/private-order-native.json>) · [轮廓复核](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/private-order-visible-difference.json>) · [第三张放大对照](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/case-03-new-detail-close-up.png>)
+
+另将逐张回填改为共同增量。只在四份候选的带通分量与预测边缘同号、有输入支持且预测幅度更大时回填，再从四张图所有通道的共同可用范围限制每像素整数增量。逐图保存并重解码后校验任意两候选之差，保持所有 8 位通道差逐值相同。两档在十张开发图的 40 份短曝光上均保住原来的 11 份高清联合与 9 份不同候选匹配，故冻结较低强度。该修改由上述运动组退步触发，随后对同一组 48 张作探索复验。[共同增量实现](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/preserve_motion_differences.py>) · [开发锁定](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/common-dev-scores.json>)
+
+共同增量在 48 张运动图上把每张改动限制为 19 至 967 像素，中位约 252。在重解码的四张候选上，任意一对的所有通道差均逐值保持。192 份参考的外观、高清联合以及可配到不同候选的联合数仍为 83、26、21。每类都无新增通过，算术保护解决了逐张修正引入的退步，本轮整体覆盖仍未提高。实验数据和模型存于本机，未进入交付版。[重解码后的像素检验](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/common-held-generated.json>) · [48 张逐份复验结果](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/common-held-scores.json>)
