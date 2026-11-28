@@ -6369,3 +6369,19 @@ Windows 原生程序实际投影了全部 192 份。逐张解码复算表明，�
 最后一行是在看到留出对照结果后作的回顾性比较，所用误差额度来自此前的实拍核验。四条事先冻结的替换路线分别核对了 29、30、34、36 个输出，计数含用户图。Windows 原生短曝光命令实际验算 129 个输出，其中 125 个逐像素保持提案，其余结果也在 2 灰阶、256 通道误差内。[逐份实拍增减](<D:/Data/Build/visual-analysis-dev/portrait-clear-representative-rank-01/selection-results.json>) · [一致排序与误差额度](<D:/Data/Build/visual-analysis-dev/portrait-clear-representative-rank-01/agreement-budget.json>) · [Windows 原生验算](<D:/Data/Build/visual-analysis-dev/portrait-clear-representative-rank-01/native-witnesses.json>)
 
 两份高清数值命中来自同一条糊图 `rb-00009-0382` 的时刻 5 和 7，对应同一张替换候选。原代表和新候选在固定裁边上的最低最大回放误差为 1、2 灰阶，受影响通道为 1、13 个，因此“不退步”条件挡住了新候选。全传感器原生验算原样保留新候选，最大误差 2 灰阶，影响 14 个通道。局部轮廓较清楚，唇形仍有目视差异。对三张用户图，沿用近似回放的两种路线均只替换第一、三张的各一个旧代表。第二张没有合适替换，第三张的眼口仍模糊。用户图没有清晰原片可核实外观。由于所有替换路线均牺牲一部分既有覆盖，新规则保留为实验。33 项仓库测试与 56 项子测试通过。[一个候选与两个清晰时刻](<D:/Data/Build/visual-analysis-dev/portrait-clear-representative-rank-01/two-reference-comparison.png>) · [三张用户图对比](<D:/Data/Build/visual-analysis-dev/portrait-clear-representative-rank-01/three-case-preview.png>)
+
+### 保留已有结果的增量覆盖与轮廓差异
+
+同一图的全部旧代表保持原有顺序和像素。本轮复核了 48 张留出图上的 1,110 个旧文件与三张用户图上的 73 个旧文件。按原图支持的有符号细节排序，从冻结库选出 86 个备选，Windows 原生命令独立检查寻找整数位移后的 RGB 回放。全部 86 个提案在最多 2 灰阶与 128 个通道的误差限制内都无需改动像素。每张输入最多追加两张。追加规则分别只用回放、同时用既有的双向残差差异、或用新轮廓变化差异。必须逐张通过与当前所有保留代表的差异比较，才可在后两路追加。[冻结选择和逐张比较](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/observed-plan.json>) · [原生验算与原文件清单校验](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/incremental-proof-audit.json>)
+
+新的轮廓方法先用脸外围配准，再分开局部亮度与锐度变化、二维平移与横纵伸缩。在一个频带及一组交错位置拟合位移，在另一个频带及互补像素核对是否仍能减少残差。40 张开发短曝光上的九类干扰用于定门槛。12 张隔离短曝光的控制中，既有残差、线性轮廓、实际重采样轮廓对四像素形变分别检出 7、8、8 份，对八像素形变分别检出 11、4、8 份。三者对 108 个干扰的误报分别为 0、4、4，后两者的误报全为整脸转角。另在实拍清晰的 288 对不同时刻中，线性轮廓标记 126 对，旧残差标记 243 对。原生粗距相近的 17 对里线性轮廓标记了 2 对。重点输入第 5、7 时刻的线性轮廓分数为 0.0126，低于门槛 0.3111。自然实拍对没有人眼标注，以上比较说明各指标响应不同。[线性对照](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/calibration.json>) · [真实重采样对照](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/remap-control.json>) · [实拍清晰对](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/real-contour-data.json>)
+
+| 追加约束 | 留出追加图 | 外观配对 / 同时达到清晰度（192 份） |
+| --- | ---: | ---: |
+| 既有展示 | 0 | 92 / 0 |
+| 回放 | 58 | 105 / 2 |
+| 回放与既有残差差异 | 4 | 92 / 0 |
+| 回放与线性轮廓差异 | 0 | 92 / 0 |
+| 回放与重采样轮廓差异 | 0 | 92 / 0 |
+
+回放对照保住原有配对并补 13 份配对。两个高清数值命中仍由同一张侧脸候选覆盖，和旧代表在两种轮廓规则下都过于相近。全部可行提案无张数限制且用清晰参考辅助评分时，配对最多为 107 份，高清联合仍为 2 份。旧残差接受的 4 张没有新增命中，其中部分差别来自眼镜反光、边缘强度和细纹。三张用户图中只有第三张在回放对照里追加一张，眼口仍不够清楚。两种轮廓规则及既有残差都没有为用户图追加新候选。结果留在离线实验，33 项仓库测试和 56 项子测试通过。[配对增量逐份证据](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/held-coverage.json>) · [重采样增量](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/remap-coverage.json>) · [三张用户图及实拍对照](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/append-preview.png>) · [既有残差通过的四张](<D:/Data/Build/visual-analysis-dev/portrait-incremental-shape-cover-01/residual-admissions.png>)
