@@ -6593,3 +6593,13 @@ PCFlow 和 CodeFormer 分别从新条件图生成 21 张，Windows C++ DirectML 
 将回归系数导出 OpenVINO IR。三张真实输入的四相位特征预先计算后，Windows Intel i3-8100 CPU 与 Intel UHD 630 GPU.0 同精度各做 15 次暖态测量，中位分别为 1.69 和 7.32 毫秒，均与参考实现相差不超过 2.24×10⁻⁸。此计时含模型调用及结果读回。[CPU 与 GPU 实测](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/phase-providers.json>)
 
 对锁定变体取得高清配对的七组重新做 Windows C++ 整数曝光投影，重解码留存成像。七组的原四张最多分配 17 份，加入重投影变体后为 21 份，四份增量均可通过旧回放规则。三个分配增加的组里，变体与原同槽的全图通道平均改动中位为 0.14 灰阶。原生轮廓筛选将这七组的各四张新图全部判为与展示库过近，接受数为零。该方法增加了按不同像素分配的数量，未增加有可辨识五官差异的展示候选。经验覆盖数不构成原像覆盖保证。未接入交付版。33 项仓库测试及 56 项子测试通过。[原生回放与筛选复验](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/phase-native-audit.json>) · [短曝光参考对照](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/native-phase-comparison.png>)
+
+### 将同一输入中的清晰轮廓向两个方向外推
+
+用同一张模糊输入生成的四个短曝光候选，分两对估计双向稠密光流。每个方向以正反一致性调整权重，只在双眼、鼻、口的紧支撑窗口重采样。两张图分别向已有位移的外侧移动。按每对原先的整数 RGB 和投影回可行范围，约束 8 位通道饱和及最小映射雅可比行列式 0.62，窗口外保留像素。保存并重解码后，逐像素核对每对的通道和。前向和反向都来自同一输入的候选。开发阶段以上述 98 张训练输入的短曝光估计各部位原始位移分位数，换算至 512 像素后为 8.76、8.23、10.69、10.40 像素，均被预设的 7 像素基础上限截住。候选再按两档倍数、空间衰减及可逆性限制确定成图幅度。[冻结的运动统计](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/motion-prior.json>) · [实验实现](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/counterwarp.py>)
+
+10 张开发图中，两档各给四张，每一对通道和保持，20 个四时刻组均通过之前的近似回放。分别与同一完整旧库取并，外观配对从 26/40 到 28/40，高清联合从 11/40 到 14/40 和 16/40，锁定较大幅度。Windows 同机对三张实拍及其已准备的采样网格各跑五次，CPU 与 Intel UHD 630 OpenCL 的 512 像素重采样中位为 2.85 和 2.40 毫秒，含设备拷贝。OpenCL 与 CPU 最多相差一个灰阶，受影响通道最多占 0.076%。本轮计算的像素和及后续配对均使用 CPU 重采样结果。[开发选型](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/params.json>) · [开发对照](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/dev-matches.png>) · [重采样设备对照](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/warp-devices.json>)
+
+在 48 张隔离来源的实拍输入上，锁定方案生成 192 张候选。所有 48 组通过近似回放，单组最大形变量的中位为 5.61 像素。与原完整候选库合并，192 份清晰参考的外观配对由 110 增到 113，高清联合由 26 增到 31，要求不同像素候选时的最大分配由 21 增到 29。对新增高清参考或新增分配的七组执行 Windows C++ 整数曝光投影。重解码后新增的 28 张图均保持生成像素，所有回放最大误差不超过 2 灰阶、40 个通道。五份原库未覆盖的高清配对全部保持。[留出评分](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/held-scores.json>) · [原生曝光复核](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/native-grades.json>)
+
+原生轮廓筛选从复核的七组实际追加两张，均未匹配这五份参考，原展示的 23 份高清联合没有新增。五份新参考对应七个通过的候选与参考配对，其中四个距保护库小于最小差异值 0.025，另外三个处于 0.025 至常规半径 0.055 之间，仍未获通过。目视对照中，新图相对同槽旧图主要改变眼部边缘或局部嘴形，部分候选保留了明显的拖影。该试验扩大了可以精确回放的数值覆盖，仍未增加最终展示的达标外观。实验未接入应用。33 项仓库测试及 56 项子测试通过。[可见差异筛选回执](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/rejected-reference-diagnostics.json>) · [五份清晰参考的实拍对照](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/native-contrast.png>)
