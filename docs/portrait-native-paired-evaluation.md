@@ -6409,3 +6409,19 @@ Windows 原生程序实际投影了全部 192 份。逐张解码复算表明，�
 将三张用户图上一次各四张单图候选分别组成六对。长曝光权重为 30 时，严格模式保留第三张的 5 对，有限误差保留 6 对，前两张的所有配对均需改动。实际选用平方像素改动最小的配对进行并排核查。三张缺少真实清晰原片，第三张的眼口仍偏软，联合约束尚不能生成缺失的清晰五官。[三张用户图的共同回放核对](<D:/Data/Build/visual-analysis-dev/portrait-paired-short-cover-01/private-pair-validation.json>) · [三张图的提案与回放](<D:/Data/Build/visual-analysis-dev/portrait-paired-short-cover-01/private-joint-exposure-preview.png>)
 
 精确投影复用 CPU 和 OpenCL 的和值上下界及长曝光查表。同一组 512×512 实拍图上，15 次暖态的 CPU 与 OpenCL 投影加回放中位为 7.94、4.78 毫秒。后者计入输入上传及结果回读，实跑设备为 Intel UHD 630。三个拍摄组的 18 对实际原生命令分别启用与禁用 OpenCL，三份曝光画面和回放全部逐像素相同。完整留出批次的 288 对严格投影均在 OpenCL GPU，288 对稀疏容差投影均在 CPU。另禁用 OpenCL 核对了严格模式的 CPU 回退。原生公开回归以及 33 项仓库测试、56 项子测试通过。[实际耗时](<D:/Data/Build/visual-analysis-dev/portrait-paired-short-cover-01/pair-device-packed.txt>) · [原生命令 CPU/GPU 对照](<D:/Data/Build/visual-analysis-dev/portrait-paired-short-cover-01/actual-device-parity.json>)
+
+### 保持精确回放的双候选细节生成
+
+用六组拍摄的 98 张真实长曝光与各四张清晰短曝光训练。以低频脸区差把同一糊图的四张已有时刻提案与真实短曝光一一配对，首尾及中间两张各形成一对。模型读取糊图、同源候选和时刻变化幅度，预测第一张应增加、第二张应减少的同一份有符号 RGB 残差。交换输入时，同一个模型预测的中心残差反号，并提供第二方向的正负备选。用 10 张分组隔离的开发图固定检查点。含有符号梯度的分配误差由 0.012858 降至 0.011147，降幅约 13.3%。几个备选在该开发误差中没有优于中心预测。ONNX 与原训练运行时的最大逐值差为 8.57×10⁻⁸。[训练与模型导出记录](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/training.json>)
+
+每对先由已验证的 Windows 原生命令联合投影，两个短曝光各占 1/32，长曝光允许相对观测偏差 5 灰阶，传感器允许最多 2 灰阶与 128 个通道。随后在脸区内增减相同的 RGB8 整数，限制两图的通道均为 0 至 255。对 65,536 种像素配对和 11 个请求转移量穷举，交换顺序与符号会交换输出，两张图和值和线性整数回放逐像素保持。20 对开发清晰参考的加权像素平方误差中，55.1% 属于两张图共同出现的分量，任何固定和值的修改都保留这部分误差。[精确分配与固定和值的误差拆分](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/arithmetic-controls.json>)
+
+在 40 份开发清晰参考上，原底图、只投影、人工反向锐化分别通过 16、16、13 份外观配对，各有 1 份同时达到清晰度。模型中心和正负两支各自均为 15 份配对、0 份高清联合。模型与原对照合并后配对为 17 份，正负两支没有补上中心分支漏掉的参考，因此留出组使用中心预测。Windows OpenVINO 核对运行设备，真实输入上 CPU、Intel UHD 630 GPU 的 15 次暖态中位耗时为 38.86、23.75 毫秒，最大输出差为 1.01×10⁻⁷。留出推理实际走 GPU.0。耗时仅计一次推理。[开发组逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/dev-scores.json>) · [设备记录](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/paired-devices.json>)
+
+48 张隔离实拍及三张用户图各生成四张中心预测，合计 204 张，同一输入内均有不同像素。量化后逐张重新解码，两个短曝光的和值和所用长曝光回放逐像素保持，51/51 组亦通过原四时刻近似回放。RGB8 转移的逐图平均绝对值中位为 0.482 灰阶，单通道最大改动 37 灰阶。留出 192 份清晰参考中，既有底图、只投影、人工反向锐化、学习中心分别为 38、38、30、37 份配对，同时达清晰度的均为 0。与历史候选合并仍为 133/192 数值配对及 2/192 高清联合。Windows 原生筛选对三张用户图均无追加，第三张的眼口仍模糊。[留出逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/held-scores.json>) · [三张用户图和同一回放](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/exact-pair-user-preview.png>) · [原生筛选](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/generated-audit.json>)
+
+在三个留出拍摄组各取首尾一张，使用清晰参考辅助检验固定和值的限制。同一批 24 份参考中，只投影的候选配对 7 份。允许在脸区内直接使用两张真实参考的差分、同时固定各通道和值时，配对 23 份，高清联合仍为 0。把清晰参考对作为提案、改用同预算的原生联合投影并允许和值和长曝光调整时，配对及高清联合均为 24 份。该对照读了真实原片，用来定位固定和值的上限。它表明指定的曝光预算保得住这些真实细节，单图模型仍须预测两张候选共有的细节。[真实原片辅助评分](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/reference-ceiling.json>) · [固定与放开和值的并排图](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/reference-control-preview.png>)
+
+另尝试用同一糊图产生的既有整脸预测，提取同一候选对共有的 RGB 改动。比较只加共有改动和同时加共有改动与学习差分，均允许和值变化，再运行同一原生联合投影。开发组两路分别为 19/40 与 18/40 外观配对，均有 2/40 高清联合，故固定只加共有改动。冻结的留出组 204 张候选均来自相同单图输入，51/51 组通过近似回放。留出外观配对 46/192，高清联合 0/192，与历史库合并仍为 133/192、2/192。这项试验显示放开和值可改善部分外观配对，但现有整脸预测还没有提供足够的共有清晰细节。[两种组合的开发评分](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/dev-common-test/dev-scores.json>) · [允许和值变化的留出评分](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/variable-sum-holdout/held-scores.json>) · [三张用户图对照](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/variable-sum-holdout/private-preview.png>)
+
+变和值路线通过 Windows 原生筛选复核，三张用户图均无追加，两条生成路线留作离线试验。33 项仓库测试与 56 项子测试通过。[允许和值变化的原生筛选回执](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/variable-sum-holdout/native-audit.json>)
