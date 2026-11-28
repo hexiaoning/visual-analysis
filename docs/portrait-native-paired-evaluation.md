@@ -6491,3 +6491,21 @@ Windows 原生程序实际投影了全部 192 份。逐张解码复算表明，�
 将特征提取与线性打分接入 `PortraitCandidates.exe --rank-source-evidence`，由 Windows C++ 读取原图、四张提案及四张细化前的同序提案。该命令通过 C++ 在 CPU 上完成特征提取和打分。比较试验的训练及验收脚本使用 Python。对六组实际输入试验，原生 CPU 和 OpenCL 选项中位分别为 65.64、69.16 毫秒，计时含特征与排序，均不含图像读取。原生排序命令在 51 张实际输入上分别验证两个模型，102 组顺序都与研究实现一致，最大分数差 6.68×10⁻⁷。长度错误、非数值系数和零尺度均被拒绝。实验模型和验收素材仍在本机。[原生命令用法](../native/tools/portrait_candidates/README.md#按模糊原图的证据排序) · [设备试验](<D:/Data/Build/visual-analysis-dev/portrait-source-evidence-rank-01/native-evidence-parity.json>) · [已编译的命令核对](<D:/Data/Build/visual-analysis-dev/portrait-source-evidence-rank-01/integrated-native-cli.json>)
 
 重建后使用五张公开样本通过原生回归，默认、重复候选拟合与纹理保护的既有验收全部通过，同时核对形状覆盖、短曝光分页、平移和联合回放。另在一张实拍及三张用户图上比较旧版和新版三个原生命令，选择记录与保存 PNG 像素一致。33 项仓库测试与 56 项子测试通过。[公开样本原生回归](<D:/Data/Build/visual-analysis-dev/portrait-source-evidence-rank-01/public-native-regression.txt>) · [三条已有原生路径的记录](<D:/Data/Build/visual-analysis-dev/portrait-source-evidence-rank-01/native-existing-commands.json>)
+
+### 用真实屏摄配对训练并复核回放
+
+以 512 像素对齐的人脸屏摄和数字原片为配对数据。在训练和选型前按原图哈希及感知哈希排除 12 个与最终留出组相同或近似重复的配对。用 49 对拟合，用另 35 对选择检查点和成图强度。隔离的 12 张屏摄及三张用户图都未参与拟合和选型。此处按图像排重。[数据划分与哈希](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/screen-pairs.json>) · [实验源文件](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/train_monitor.py>)
+
+将单张屏摄和一个现有候选同时缩到 192 像素，分支预测低频颜色残差与有符号的细节残差。训练加入局部阴影、眩光和摩尔纹，推理在脸区连续融合预测残差并保留区外像素。第 200 步冻结后，35 对开发图的加权 RGB 误差由 0.14362 降到 0.12486，有符号带通误差由 0.01320 降到 0.01268，梯度误差由 0.00770 降到 0.00749。开发组两个候选取优时，旧方法和三种成图强度的配对均为 27/35，高清联合均为 17/35，依预先写定的单路命中数决胜规则选全量残差成图。训练模型与原生 OpenVINO CPU 推理的最大张量差为 1.49×10⁻⁷。[训练与导出](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/training.json>) · [成图选型](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/render-lock.json>)
+
+以真实数字原片做回放对照。把清晰原片置入预测的四个时刻之一，经原生整数投影后，现有四时刻近似回放通过 4/12。四个时刻都从原片出发时为 0/12。去掉估计的屏纹后复核，仍分别为 4/12 和 0/12。这个试验借用原片定位回放失配，生成流程仍从单张屏摄出发。[原片带入对照](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/reference-gate-test.json>)
+
+另拟合带平移、模糊、亮度增益与平滑光照偏差的屏摄回放。相机参数使用眼、鼻、嘴以外的像素拟合，五官误差在保留的交错块上计算。用 35 对开发屏摄及两类负对照锁定阈值，随后在 12 对留出屏摄上验收。门槛通过 10/12 张真实原片、3/12 张局部移动五官的对照、0/12 张低频外观近邻的其他参考图。局部改动仍会错放，作为单独的交付判断证据不足。[开发阈值和对照](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/screen-protocol-lock.json>) · [留出复核](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/held-screen-protocol.json>)
+
+在留出的 12 对屏摄上，每个成图分支各生成四张候选。以原生投影候选为底的分支有 1/12 同时通过外观和清晰度代理，以分区细化候选为底的分支有 3/12。旧版回放门槛之后两个分支均为 0/12。若用冻结的屏摄门槛做旁路复核，两个分支仍分别为 1/12、3/12，和旧候选取并集后由 3/12 增至 4/12。两路合计 96 张中放行 94 张，所以这个回放分数不足以筛选高清人像。并排复核新增命中的图，五官形态接近数字原片，皮肤明暗和屏摄纹理仍有可见差异。[留出原片评分](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/held-monitor-scores.json>) · [旁路复核](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/screen-protocol-candidates.json>) · [新增命中图与数字原片](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/held-monitor-extra-match.png>)
+
+再用模糊原片、先模糊再提高低频反差、直接对屏摄去噪做三类对照。屏摄门槛在留出组分别放行 3/12、10/12、12/12。加入开发组拟合的五官窄频细节下限后，相应放行 0/12、0/12、10/12，真实原片由 10/12 到 9/12。直接去噪的屏摄仍能通过，单凭两种分数无法确认清晰细节来自原人像。[清晰度阈值](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/screen-clarity-control-lock.json>) · [留出低细节对照](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/screen-clarity-controls.json>)
+
+重新解码留出和用户组的 120 张候选，独立重算 60 对整数回放。误差最大 2 灰阶，最多影响 128 个通道，长曝光偏差不超过 5 灰阶。三张用户图没有可供对照的清晰原片。第一张略有局部轮廓变化，第二张仍有红色和纹理伪影，第三张眼口仍然模糊。沿用 Windows 原生筛选门槛，三张用户图均无新增候选。并排图最右列为整数回放，其用途是复核固定曝光模型。[重新解码与原生筛选](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/native-monitor-audit.json>) · [三张用户图、候选与回放](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/monitor-user-comparison-with-replay.png>)
+
+Windows 11 的 ONNX 实验模型通过 OpenVINO CPU 和 Intel UHD 630 GPU.0 推理。一轮暖态实测中位分别为 21.23 和 23.96 毫秒，最大输出差 1.42×10⁻⁷，计时只含模型推理。这轮实验仍未达到可交付的人像生成质量，模型及评估素材保存在本机。33 项仓库测试和 56 项子测试通过。[模型设备实测](<D:/Data/Build/visual-analysis-dev/portrait-monitor-evidence-model-01/monitor-devices.json>)
