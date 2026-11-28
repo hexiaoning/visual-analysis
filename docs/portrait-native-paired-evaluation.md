@@ -6425,3 +6425,17 @@ Windows 原生程序实际投影了全部 192 份。逐张解码复算表明，�
 另尝试用同一糊图产生的既有整脸预测，提取同一候选对共有的 RGB 改动。比较只加共有改动和同时加共有改动与学习差分，均允许和值变化，再运行同一原生联合投影。开发组两路分别为 19/40 与 18/40 外观配对，均有 2/40 高清联合，故固定只加共有改动。冻结的留出组 204 张候选均来自相同单图输入，51/51 组通过近似回放。留出外观配对 46/192，高清联合 0/192，与历史库合并仍为 133/192、2/192。这项试验显示放开和值可改善部分外观配对，但现有整脸预测还没有提供足够的共有清晰细节。[两种组合的开发评分](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/dev-common-test/dev-scores.json>) · [允许和值变化的留出评分](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/variable-sum-holdout/held-scores.json>) · [三张用户图对照](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/variable-sum-holdout/private-preview.png>)
 
 变和值路线通过 Windows 原生筛选复核，三张用户图均无追加，两条生成路线留作离线试验。33 项仓库测试与 56 项子测试通过。[允许和值变化的原生筛选回执](<D:/Data/Build/visual-analysis-dev/portrait-exact-detail-pair-01/variable-sum-holdout/native-audit.json>)
+
+### 直接预测两张候选共有的清晰细节
+
+用六组拍摄的 98 张长曝光和各四张短曝光训练。保留前一轮的候选配对和低频时刻分配，监督信号改为每对真实短曝光的 RGB 均值。模型输入是两张同源提案的均值、绝对差、单张糊图与生成序列变化幅度，交换两张提案时输入完全相同。分别预测宽频与高频共有残差，使用有符号边缘、彩色像素和观测近饱和处和值范围作为约束。在 10 张隔离开发图上，含有符号边缘的加权误差由 0.019396 降到 0.018229。训练回执写入出错后，从已导出权重恢复并复算选择到的第 240 步模型。ONNX 与重装权重的原训练网络最大逐值偏差为 1.42×10⁻⁷。[训练复核](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/training.json>)
+
+把预测到的共有修改加给两张候选，使用每短曝光权重 1、长曝光权重 30、长曝光通道偏差至多 5 灰阶的原生联合投影。传感器允许最多 2 灰阶与 128 个通道。允许两张图的和值调整，逐份保留投影与实际回放。开发组成图中，直接学习的共有修改、高频加到 1.5 倍分别配对 21/40、21/40，均有 2/40 同时过清晰度。叠加上一轮学习的差分为 19/40、0/40，既有共有方法为 19/40、2/40。高频 1.5 倍按冻结开发边距入选。Windows OpenVINO 15 次暖态中位耗时为 CPU 13.52、Intel UHD 630 GPU 12.62 毫秒，最大输出差为 1.01×10⁻⁷，本轮实际使用 GPU.0。此处只计一次模型推理。[开发逐份成图评分](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/dev-scores.json>) · [OpenVINO 设备核对](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/common-devices.json>)
+
+在 48 张隔离实拍图的 192 份清晰参考上，仅投影、固定和值、既有共有修改、新模型分别取得 38、37、46、59 份外观配对，同时通过清晰度的全为 0。加入既有参考候选库仍为 133/192 外观配对、2/192 高清联合。各方法在 48 张实拍和三张用户图上的近似回放均通过。三张用户图的并排对照中，第二张还有屏摄纹，第三张的眼口细节仍模糊。[留出逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/held-scores.json>) · [三张用户图成图对照](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/private-preview.png>)
+
+另在 12 张保有数字原片的独立屏摄重拍上使用不放大高频的模型。12/12 组通过回放，既有共有修改和本轮模型各有同一张图同时通过外观配对与清晰度门槛。此组用于观察曝光训练外的屏摄样本。[独立屏摄逐图评分](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/screen-scores.json>)
+
+对上一轮的同一批 24 份实拍清晰参考做诊断，仅在脸区注入从原片算出的真实共有细节。使用旧差分和学习差分的两组都从本轮单图预测的 10/24 外观配对提高到 23/24，三组高清联合均为 0。结合上一轮使用完整清晰参考对作为提案的 24/24 高清联合，候选共有细节和每张候选各自的五官细节都影响清晰度。这个对照在生成时使用了清晰原片。[原片均值辅助评分](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/reference-common-diagnostic.json>) · [输入、模型、原片辅助与原片对照](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/reference-common-comparison.png>)
+
+将 204 张候选重新解码，按每组两对独立重算 102 份联合回放，全部符合已设立的 2 灰阶和 128 通道预算，且长曝光偏差不超过 5 灰阶。102 对中有 97 对的两张候选在投影时已无需改动。候选相对投影底图的逐图平均绝对变化中位为 0.505 灰阶。Windows 原生去重和质量筛选保留历史候选的顺序与像素，只为第二张用户图追加一张，三张图均缺真实清晰原片。视觉复核显示本轮结果还达不到交付清晰度，继续作为离线实验。33 项仓库测试与 56 项子测试通过。[重新解码与原生筛选记录](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/native-audit.json>) · [三张用户图和模糊回放](<D:/Data/Build/visual-analysis-dev/portrait-shared-exposure-detail-01/user-shared-detail-preview.png>)
