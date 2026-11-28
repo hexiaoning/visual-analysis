@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
+#include <opencv2/core/ocl.hpp>
 
 namespace portrait_selection {
 namespace {
@@ -28,14 +31,104 @@ void check_pair(const cv::Mat& first, const cv::Mat& second) {
         throw std::invalid_argument("Exposure image dimensions differ");
 }
 
+template<typename Change>
+void keep_best_changes(std::vector<Change>& changes, std::size_t budget) {
+    if (budget >= changes.size())
+        return;
+    const auto middle = changes.begin() + static_cast<std::ptrdiff_t>(budget);
+    std::nth_element(changes.begin(), middle, changes.end(), [](const auto& a, const auto& b) {
+        return a.gain == b.gain ? a.offset < b.offset : a.gain > b.gain;
+    });
+    changes.resize(budget);
+}
+
+struct ChannelPair {
+    int first;
+    int second;
+
+    int squared_distance(int x, int y) const {
+        return (x - first) * (x - first) + (y - second) * (y - second);
+    }
+};
+
+ChannelPair nearest_pair(int first, int second, int low, int high) {
+    const int original_sum = first + second;
+    if (original_sum >= low && original_sum <= high)
+        return {first, second};
+    const int sum = std::clamp(original_sum, low, high);
+    const int ideal_twice = sum + first - second;
+    // Both roundings are optimal on a tie. Prefer preserving the brighter proposal's order.
+    const int x = std::clamp((ideal_twice + (first > second)) / 2, std::max(0, sum - 255), std::min(255, sum));
+    return {x, sum - x};
+}
+
+std::optional<ShortExposurePairProjection> project_pair_on_gpu(const cv::Mat& observed, const cv::Mat& first,
+                                                              const cv::Mat& second, const cv::Mat& bounds,
+                                                              const cv::Mat& companion_lookup) {
+    // Small inputs avoid the OpenCL initialization and transfer cost.
+    if (observed.total() < 256 * 256 || observed.total() > std::numeric_limits<int>::max() / 9 ||
+        !cv::ocl::useOpenCL() ||
+        !(cv::ocl::Device::getDefault().type() & cv::ocl::Device::TYPE_GPU))
+        return std::nullopt;
+    static const cv::ocl::ProgramSource program("portrait", "paired_exposure", R"CLC(
+        __kernel void project_pair(__global const uchar* observed, int os, int oo,
+                                   __global const uchar* first, int fs, int fo,
+                                   __global const uchar* second, int ss, int so,
+                                   __global const uchar* bounds, int bs, int bo,
+                                   __global const uchar* lookup, int ls, int lo,
+                                   __global uchar* result, int rs, int ro,
+                                   int width, int height) {
+            const int x = get_global_id(0), y = get_global_id(1);
+            if (x >= width || y >= height) return;
+            const int level = observed[oo + y * os + x];
+            const int a = first[fo + y * fs + x], b = second[so + y * ss + x];
+            __global const ushort* interval = (__global const ushort*)(bounds + bo + level * bs);
+            const int sum = clamp(a + b, (int)interval[0], (int)interval[1]);
+            const int left = clamp((sum + a - b + (a > b)) / 2, max(0, sum - 255), min(255, sum));
+            result[ro + y * rs + x] = left;
+            result[ro + (y + height) * rs + x] = sum - left;
+            result[ro + (y + 2 * height) * rs + x] = lookup[lo + level * ls + sum];
+        }
+    )CLC", "");
+    try {
+        cv::ocl::Kernel kernel("project_pair", program);
+        if (kernel.empty())
+            return std::nullopt;
+        const auto size = observed.size();
+        cv::UMat combined(size.height * 3, size.width, CV_8UC3);
+        using Arg = cv::ocl::KernelArg;
+        std::size_t range[] = {static_cast<std::size_t>(size.width) * 3, static_cast<std::size_t>(size.height)};
+        // Keep the OpenCL-backed buffers alive through dispatch and readback.
+        const auto src = observed.getUMat(cv::ACCESS_READ);
+        const auto src_a = first.getUMat(cv::ACCESS_READ);
+        const auto src_b = second.getUMat(cv::ACCESS_READ);
+        const auto limits = bounds.getUMat(cv::ACCESS_READ);
+        const auto lookup = companion_lookup.getUMat(cv::ACCESS_READ);
+        if (!kernel.args(Arg::ReadOnlyNoSize(src), Arg::ReadOnlyNoSize(src_a), Arg::ReadOnlyNoSize(src_b),
+                         Arg::ReadOnlyNoSize(limits), Arg::ReadOnlyNoSize(lookup), Arg::WriteOnlyNoSize(combined),
+                         size.width * 3, size.height)
+                 .run(2, range, nullptr, true))
+            return std::nullopt;
+        cv::Mat host;
+        combined.copyTo(host);
+        return ShortExposurePairProjection{host.rowRange(0, size.height), host.rowRange(size.height, size.height * 2),
+                                           host.rowRange(size.height * 2, size.height * 3), true};
+    } catch (const cv::Exception&) {
+        return std::nullopt;
+    }
+}
+
 } // namespace
 
 ShortExposureCamera::ShortExposureCamera(int short_weight, int long_weight, int companion_tolerance)
+    : ShortExposureCamera(short_weight, long_weight, companion_tolerance, 1) {}
+
+ShortExposureCamera::ShortExposureCamera(int short_weight, int long_weight, int companion_tolerance, int short_frames)
     : short_weight_(short_weight), long_weight_(long_weight) {
     if (short_weight < 1 || short_weight > max_weight || long_weight < 1 || long_weight > max_weight ||
         companion_tolerance < 0 || companion_tolerance > 255)
         throw std::invalid_argument("Exposure weights or companion tolerance are out of range");
-    total_weight_ = short_weight + long_weight;
+    total_weight_ = short_frames * short_weight + long_weight;
     for (int level = 0; level <= 255; ++level) {
         const Interval sum{
             std::max(0, ceil_divide((2 * level - 1) * total_weight_, 2)),
@@ -52,33 +145,50 @@ int ShortExposureCamera::render_level(int short_pixel, int long_pixel) const {
     return (2 * sum + total_weight_) / (2 * total_weight_);
 }
 
-ShortExposureBounds ShortExposureCamera::bounds(const cv::Mat& observed, int capture_tolerance) const {
-    check_image(observed);
+ShortExposureCamera::Levels ShortExposureCamera::short_values(int capture_tolerance, int maximum_sum) const {
     if (capture_tolerance < 0 || capture_tolerance > 255)
         throw std::invalid_argument("Capture tolerance must be between 0 and 255");
-    std::array<Interval, 256> short_values{};
+    Levels values{};
     for (int level = 0; level <= 255; ++level) {
         // Adjacent quantization bins share a boundary. Integer sums spanning any
         // interior bin contain at least long_weight_ consecutive values.
         const int first = sums_[std::max(0, level - capture_tolerance)].low;
         const int last = sums_[std::min(255, level + capture_tolerance)].high;
         const auto companion = long_values_[level];
-        short_values[level] = {
+        values[level] = {
             std::max(0, ceil_divide(first - long_weight_ * companion.high, short_weight_)),
-            std::min(255, floor_divide(last - long_weight_ * companion.low, short_weight_))};
+            std::min(maximum_sum, floor_divide(last - long_weight_ * companion.low, short_weight_))};
     }
+    return values;
+}
+
+ShortExposureBounds ShortExposureCamera::bounds(const cv::Mat& observed, int capture_tolerance) const {
+    check_image(observed);
+    const auto short_bounds = short_values(capture_tolerance, 255);
     cv::Mat low(observed.size(), CV_8UC3), high(observed.size(), CV_8UC3);
     for (int y = 0; y < observed.rows; ++y) {
         const auto* source = observed.ptr<unsigned char>(y);
         auto* lower = low.ptr<unsigned char>(y);
         auto* upper = high.ptr<unsigned char>(y);
         for (size_t i = 0; i < size_t(observed.cols) * 3; ++i) {
-            const auto limits = short_values[source[i]];
+            const auto limits = short_bounds[source[i]];
             lower[i] = static_cast<unsigned char>(limits.low);
             upper[i] = static_cast<unsigned char>(limits.high);
         }
     }
     return {std::move(low), std::move(high)};
+}
+
+int ShortExposureCamera::closest_companion(int observed, int short_sum) const {
+    const auto allowed = long_values_[observed];
+    // Increasing the companion moves the observation by at most one level.
+    const int closest = std::clamp(observed, render_level(short_sum, allowed.low),
+                                   render_level(short_sum, allowed.high));
+    const auto sum = sums_[closest];
+    const auto contribution = short_weight_ * short_sum;
+    const int low = std::max(allowed.low, ceil_divide(sum.low - contribution, long_weight_));
+    const int high = std::min(allowed.high, floor_divide(sum.high - contribution, long_weight_));
+    return std::clamp(observed, low, high);
 }
 
 cv::Mat ShortExposureCamera::companion(const cv::Mat& observed, const cv::Mat& short_frame) const {
@@ -88,20 +198,95 @@ cv::Mat ShortExposureCamera::companion(const cv::Mat& observed, const cv::Mat& s
         const auto* source = observed.ptr<unsigned char>(y);
         const auto* known = short_frame.ptr<unsigned char>(y);
         auto* output = long_frame.ptr<unsigned char>(y);
-        for (size_t i = 0; i < size_t(observed.cols) * 3; ++i) {
-            const auto allowed = long_values_[source[i]];
-            // Incrementing the companion can move the rounded observation by
-            // at most one level. Every level between the endpoints is attainable.
-            const int closest = std::clamp(int(source[i]), render_level(known[i], allowed.low),
-                                           render_level(known[i], allowed.high));
-            const auto sum = sums_[closest];
-            const auto contribution = short_weight_ * known[i];
-            const int low = std::max(allowed.low, ceil_divide(sum.low - contribution, long_weight_));
-            const int high = std::min(allowed.high, floor_divide(sum.high - contribution, long_weight_));
-            output[i] = static_cast<unsigned char>(std::clamp(int(source[i]), low, high));
-        }
+        for (size_t i = 0; i < size_t(observed.cols) * 3; ++i)
+            output[i] = static_cast<unsigned char>(closest_companion(source[i], known[i]));
     }
     return long_frame;
+}
+
+ShortExposurePair::ShortExposurePair(int short_weight, int long_weight, int companion_tolerance)
+    : camera_(short_weight, long_weight, companion_tolerance, 2), companion_by_sum_(256, 511, CV_8U) {
+    // Each pair in a batch uses the same observed-gray and short-sum lookup.
+    for (int observed = 0; observed <= 255; ++observed) {
+        auto* level = companion_by_sum_.ptr<unsigned char>(observed);
+        for (int sum = 0; sum <= 510; ++sum)
+            level[sum] = static_cast<unsigned char>(camera_.closest_companion(observed, sum));
+    }
+}
+
+ShortExposurePairProjection ShortExposurePair::project(const cv::Mat& observed, const cv::Mat& first,
+                                                       const cv::Mat& second, int capture_tolerance,
+                                                       std::size_t channel_budget) const {
+    check_pair(observed, first);
+    check_pair(observed, second);
+    const auto exact = camera_.short_values(0, 510);
+    const auto allowed = camera_.short_values(capture_tolerance, 510);
+    const bool relative_error = channel_budget != 0 && capture_tolerance != 0;
+    if (!relative_error && observed.total() >= 256 * 256) {
+        cv::Mat ranges(256, 1, CV_16UC2);
+        for (int value = 0; value <= 255; ++value) {
+            ranges.at<cv::Vec2w>(value) = {static_cast<unsigned short>(exact[value].low),
+                                         static_cast<unsigned short>(exact[value].high)};
+        }
+        if (auto projected = project_pair_on_gpu(observed, first, second, ranges, companion_by_sum_))
+            return std::move(*projected);
+    }
+    struct Improvement { std::size_t offset; int gain; ChannelPair values; };
+    std::vector<Improvement> improvements;
+    ShortExposurePairProjection result{cv::Mat(observed.size(), CV_8UC3), cv::Mat(observed.size(), CV_8UC3),
+                                       cv::Mat(observed.size(), CV_8UC3)};
+    const auto width = static_cast<std::size_t>(observed.cols) * 3;
+    for (int y = 0; y < observed.rows; ++y) {
+        const auto* source = observed.ptr<unsigned char>(y);
+        const auto* left = first.ptr<unsigned char>(y);
+        const auto* right = second.ptr<unsigned char>(y);
+        auto* first_output = result.first.ptr<unsigned char>(y);
+        auto* second_output = result.second.ptr<unsigned char>(y);
+        for (std::size_t x = 0; x < width; ++x) {
+            const auto strict = exact[source[x]];
+            const auto pair = nearest_pair(left[x], right[x], strict.low, strict.high);
+            first_output[x] = static_cast<unsigned char>(pair.first);
+            second_output[x] = static_cast<unsigned char>(pair.second);
+            const int cost = pair.squared_distance(left[x], right[x]);
+            if (relative_error && cost) {
+                const auto loose = allowed[source[x]];
+                const auto relaxed = nearest_pair(left[x], right[x], loose.low, loose.high);
+                const int gain = cost - relaxed.squared_distance(left[x], right[x]);
+                if (gain > 0)
+                    improvements.push_back({static_cast<std::size_t>(y) * width + x, gain, relaxed});
+            }
+        }
+    }
+    keep_best_changes(improvements, channel_budget);
+    for (const auto& change : improvements) {
+        result.first.data[change.offset] = static_cast<unsigned char>(change.values.first);
+        result.second.data[change.offset] = static_cast<unsigned char>(change.values.second);
+    }
+    for (int y = 0; y < observed.rows; ++y) {
+        const auto* source = observed.ptr<unsigned char>(y);
+        const auto* left = result.first.ptr<unsigned char>(y);
+        const auto* right = result.second.ptr<unsigned char>(y);
+        auto* long_output = result.companion.ptr<unsigned char>(y);
+        for (std::size_t x = 0; x < width; ++x)
+            long_output[x] = companion_by_sum_.ptr<unsigned char>(source[x])[left[x] + right[x]];
+    }
+    return result;
+}
+
+cv::Mat ShortExposurePair::replay(const ShortExposurePairProjection& frames) const {
+    check_pair(frames.first, frames.second);
+    check_pair(frames.first, frames.companion);
+    cv::Mat sensor(frames.first.size(), CV_8UC3);
+    const auto width = static_cast<std::size_t>(sensor.cols) * 3;
+    for (int y = 0; y < sensor.rows; ++y) {
+        const auto* first = frames.first.ptr<unsigned char>(y);
+        const auto* second = frames.second.ptr<unsigned char>(y);
+        const auto* companion = frames.companion.ptr<unsigned char>(y);
+        auto* pixels = sensor.ptr<unsigned char>(y);
+        for (std::size_t x = 0; x < width; ++x)
+            pixels[x] = static_cast<unsigned char>(camera_.render_level(first[x] + second[x], companion[x]));
+    }
+    return sensor;
 }
 
 cv::Mat ShortExposureCamera::replay(const cv::Mat& short_frame, const cv::Mat& long_frame) const {
@@ -163,7 +348,7 @@ cv::Mat ShortExposureCover::project(const cv::Mat& proposal) const {
         return result;
     // A relaxed choice only consumes one allowed channel. Spend those choices
     // where their independently attainable drop in squared error is largest.
-    struct Improvement { size_t offset; int value; unsigned char pixel; };
+    struct Improvement { size_t offset; int gain; unsigned char pixel; };
     std::vector<Improvement> improvements;
     const auto contiguous = proposal.isContinuous() ? proposal : proposal.clone();
     for (size_t i = 0; i < result.total() * result.elemSize(); ++i) {
@@ -175,13 +360,7 @@ cv::Mat ShortExposureCover::project(const cv::Mat& proposal) const {
         if (gain > 0)
             improvements.push_back({i, gain, static_cast<unsigned char>(extremum)});
     }
-    if (channel_budget_ < improvements.size()) {
-        const auto middle = improvements.begin() + static_cast<std::ptrdiff_t>(channel_budget_);
-        std::nth_element(improvements.begin(), middle, improvements.end(), [](const auto& a, const auto& b) {
-            return a.value == b.value ? a.offset < b.offset : a.value > b.value;
-        });
-        improvements.resize(channel_budget_);
-    }
+    keep_best_changes(improvements, channel_budget_);
     for (const auto& improvement : improvements)
         result.data[improvement.offset] = improvement.pixel;
     return result;

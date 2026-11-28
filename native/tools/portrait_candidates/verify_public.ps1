@@ -259,6 +259,35 @@ try {
         throw "Moving projection should preserve the proposal by selecting the smallest compatible translation."
     }
     Write-Output "short-exposure with translation pages=2 solutions=8 projection=unchanged"
+
+    $PairArgs = @("--short-exposure-pair-project", $Black, $ExposureRoot, 1, 2, 0)
+    $ExactPair = & $App @PairArgs $ExposureSource $ExposureSource
+    if ($LASTEXITCODE -ne 0) { throw "Could not project the two short exposures." }
+    $Report = Get-Content -Raw -LiteralPath (Join-Path $ExactPair "exposure-cover.json") | ConvertFrom-Json
+    $Joint = $Report.outputs[0]
+    if ($Report.schema -cne "short-pair-exposure-rgb8-v1" -or $Joint.changed_channels -ne 0 -or
+        $Joint.first_squared_change -ne 1 -or $Joint.second_squared_change -ne 0) {
+        throw "Two proposals that each replay alone must spend one change to replay jointly exactly." }
+    Test-Pixels (Join-Path $ExactPair $Joint.first) 1 $BlackReceipt.Hash
+    Test-Pixels (Join-Path $ExactPair $Joint.second) 1 $SourceReceipt.Hash
+    Test-Pixels (Join-Path $ExactPair $Joint.companion) 1 $BlackReceipt.Hash
+    Test-Pixels (Join-Path $ExactPair $Joint.replay) 1 $BlackReceipt.Hash
+
+    $RelaxedPair = & $App @PairArgs --capture-error 1 1 $ExposureSource $ExposureSource
+    if ($LASTEXITCODE -ne 0) { throw "Could not project the paired exposures with sparse capture error." }
+    $Report = Get-Content -Raw -LiteralPath (Join-Path $RelaxedPair "exposure-cover.json") | ConvertFrom-Json
+    $Joint = $Report.outputs[0]
+    if ($Joint.capture_error_gray -ne 1 -or $Joint.changed_channels -ne 1 -or
+        $Joint.first_squared_change -ne 0 -or $Joint.second_squared_change -ne 0) {
+        throw "One relaxed sensor channel must preserve both proposed pixels." }
+    Test-Pixels (Join-Path $RelaxedPair $Joint.first) 1 $SourceReceipt.Hash
+    Test-Pixels (Join-Path $RelaxedPair $Joint.second) 1 $SourceReceipt.Hash
+    Test-Pixels (Join-Path $RelaxedPair $Joint.companion) 1 $BlackReceipt.Hash
+    Test-Pixels (Join-Path $RelaxedPair $Joint.replay) 1 $SourceReceipt.Hash
+
+    $Unpaired = & $App @PairArgs $ExposureSource 2>$null
+    if ($LASTEXITCODE -eq 0 -or $Unpaired) { throw "A lone proposal must be rejected." }
+    Write-Output "paired short exposures replay=verified minimum_change=1 sparse_change=0"
 } finally {
     [Console]::OutputEncoding = $OldEncoding
     # Delete only the unique temporary tree created by this invocation.

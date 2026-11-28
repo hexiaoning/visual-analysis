@@ -23,7 +23,13 @@ public:
     cv::Mat companion(const cv::Mat& observed, const cv::Mat& short_frame) const;
 
 private:
+    friend class ShortExposurePair;
     struct Interval { int low; int high; };
+    using Levels = std::array<Interval, 256>;
+
+    ShortExposureCamera(int short_weight, int long_weight, int companion_tolerance, int short_frames);
+    Levels short_values(int capture_tolerance, int maximum_sum) const;
+    int closest_companion(int observed, int short_sum) const;
 
     int short_weight_;
     int long_weight_;
@@ -32,6 +38,27 @@ private:
     std::array<Interval, 256> long_values_{};
 
     int render_level(int short_pixel, int long_pixel) const;
+};
+
+struct ShortExposurePairProjection {
+    cv::Mat first;
+    cv::Mat second;
+    cv::Mat companion;
+    bool used_gpu = false;
+};
+
+// Two co-located RGB8 short exposures have the same weight and share one long exposure.
+class ShortExposurePair {
+public:
+    ShortExposurePair(int short_weight, int long_weight, int companion_tolerance);
+
+    ShortExposurePairProjection project(const cv::Mat& observed, const cv::Mat& first, const cv::Mat& second,
+                                        int capture_tolerance, std::size_t channel_budget) const;
+    cv::Mat replay(const ShortExposurePairProjection& frames) const;
+
+private:
+    ShortExposureCamera camera_;
+    cv::Mat companion_by_sum_;
 };
 
 class ShortExposureCover {

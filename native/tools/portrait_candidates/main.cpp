@@ -303,6 +303,64 @@ void write_exposure_report(const fs::path &directory, const Json &report) {
         throw std::runtime_error("Could not save exposure-cover.json");
 }
 
+fs::path short_exposure_pair(wchar_t **argv, int argc) {
+    using portrait_selection::ShortExposureCamera;
+    int next = 7;
+    int tolerance = 0;
+    int budget = 0;
+    if (next < argc && std::wstring_view(argv[next]) == L"--capture-error") {
+        if (argc - next < 3)
+            throw std::invalid_argument("Capture error requires both a maximum gray difference and a channel count");
+        tolerance = exposure_argument(argv[next + 1], 255);
+        budget = exposure_argument(argv[next + 2], std::numeric_limits<int>::max());
+        next += 3;
+    }
+    if (argc - next < 2 || (argc - next) % 2 != 0)
+        throw std::invalid_argument("Supply an even number of proposals in consecutive pairs");
+    const auto source = read_image(argv[2]);
+    const auto short_weight = exposure_argument(argv[4], ShortExposureCamera::max_weight);
+    const auto long_weight = exposure_argument(argv[5], ShortExposureCamera::max_weight);
+    const auto companion_tolerance = exposure_argument(argv[6], 255);
+    const portrait_selection::ShortExposurePair camera(short_weight, long_weight, companion_tolerance);
+    return publish_run(argv[3], [&](const fs::path &directory) {
+        const Json configuration{{"each_short_weight", short_weight}, {"long_weight", long_weight},
+                                 {"companion_tolerance_gray", companion_tolerance},
+                                 {"capture_tolerance_gray", tolerance}, {"maximum_changed_channels", budget}};
+        Json report{{"schema", "short-pair-exposure-rgb8-v1"}, {"configuration", configuration},
+                    {"observed", "observed.png"}, {"outputs", Json::array()}};
+        write_image(directory / "observed.png", source);
+        for (int i = next; i < argc; i += 2) {
+            const auto first = read_image(argv[i]);
+            const auto second = read_image(argv[i + 1]);
+            const auto projected = camera.project(source, first, second, tolerance, budget);
+            const auto rendered = camera.replay(projected);
+            cv::Mat difference;
+            cv::absdiff(rendered, source, difference);
+            const auto error = static_cast<int>(cv::norm(difference, cv::NORM_INF));
+            const auto changed = cv::countNonZero(difference.reshape(1));
+            if (error > tolerance || changed > budget ||
+                cv::norm(projected.companion, source, cv::NORM_INF) > companion_tolerance)
+                throw std::runtime_error("Paired exposures failed the stated capture and companion error limits");
+            const auto label = std::to_string(report["outputs"].size() + 1);
+            const auto a = "short-a-" + label + ".png";
+            const auto b = "short-b-" + label + ".png";
+            const auto c = "long-" + label + ".png";
+            const auto r = "replay-" + label + ".png";
+            write_image(directory / a, projected.first);
+            write_image(directory / b, projected.second);
+            write_image(directory / c, projected.companion);
+            write_image(directory / r, rendered);
+            Json entry{{"first", a}, {"second", b}, {"companion", c}, {"replay", r},
+                       {"backend", projected.used_gpu ? "OpenCL GPU" : "CPU"},
+                       {"capture_error_gray", error}, {"changed_channels", changed},
+                       {"first_squared_change", std::llround(cv::norm(projected.first, first, cv::NORM_L2SQR))},
+                       {"second_squared_change", std::llround(cv::norm(projected.second, second, cv::NORM_L2SQR))}};
+            report["outputs"].push_back(std::move(entry));
+        }
+        write_exposure_report(directory, report);
+    });
+}
+
 fs::path short_exposure(wchar_t **argv, int argc, bool project) {
     using Camera = portrait_selection::ShortExposureCamera;
     using Cover = portrait_selection::ShortExposureCover;
@@ -1097,6 +1155,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [previous-run-directory]\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] proposal.png [more.png ...]\n"
+            "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
             "PortraitCandidates.exe --cover-shapes radius output-directory primary.png [candidate.png ...]\n"
             "PortraitCandidates.exe --select-by-replay landmarks.onnx source.png primary.png output-directory "
             "alternate.png [alternate2.png ...]";
@@ -1105,6 +1164,13 @@ int wmain(int argc, wchar_t **argv) {
             return 0;
         }
         const std::wstring_view option = argc > 1 ? argv[1] : L"";
+        if (option == L"--short-exposure-pair-project") {
+            if (argc < 9)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            print_output_path(short_exposure_pair(argv, argc));
+            return 0;
+        }
         if (option == L"--short-exposure-cover" || option == L"--short-exposure-project") {
             const bool project = option == L"--short-exposure-project";
             if (argc < (project ? 8 : 9))
