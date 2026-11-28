@@ -6745,3 +6745,23 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 补充测试从同一糊图的旧候选提供中、高频带。局部位移只用糊图及各时刻底图估计，分别用同一来源与分部位来源，另比较提高中频替换比例。开发 30 组全部通过原生回放，累积开发库的外观与高清覆盖仍为 31/40、19/40。33 项仓库测试、56 项子测试通过。[同源频带转移](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/same_input_transfer.py>) · [开发覆盖对照](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/same-input-development.json>)
 
 对三张近邻分别尝试 7 个整图混合比例和两档频带替换，把旧代表与新候选组合成一张图。27 个组合全部通过原生回放。参考辅助比较中没有组合增加第 1 份高清匹配的同时完整保留既有高清参考。记录保留两组清晰参考间的这一冲突，实际盲选覆盖以冻结的 29/192 为准。[单代表中间图试验](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/representative-intermediate.json>)
+
+### 用空间上下文直接预测缺失频带
+
+使用此前按拍摄组分开的 98 张训练长曝光和 10 张开发图。对齐后的单张糊图、其当前候选时刻和同组另一时刻构造 160 像素输入。模型的 12 个输入平面包括亮度、各两档有符号频带、时刻差和坐标。输出为中、高频残差各三个有序分位值。比较逐像素网络和带空洞卷积的空间网络，两路使用同样的输入和裁块序列，并加有符号梯度误差。清晰短曝光用于训练和开发评分。推理时把预测残差的低频偏移移除，并按原糊图定位的五官窗写回已有 512 像素候选。[训练与导出代码](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/learn.py>) · [成图及原生复核代码](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/synthesize.py>)
+
+开发组零残差、逐像素和空间模型的分位损失分别为 0.042154、0.035302、0.032346，空间模型较逐像素降低 8.4%。用参考的强带通位置复核中位估计，空间模型补出 369 个原缺失的高频响应、2,020 个原缺失的中频响应，同时削弱原有 3,886 个已达阈值的高频响应和 1,963 个中频响应。逐像素对照的补回数为 224、509，削弱数为 2,946、1,092。每个位置须方向相同且幅度至少为参考的 0.45 才计数。该诊断在 160 像素频带上进行。[冻结权重与开发误差](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/training.json>) · [逐频带诊断](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/signed-band-diagnostic.json>)
+
+两路均输出 ONNX，在 Windows 上用 OpenVINO 分别实跑 CPU 和 Intel UHD 630 GPU.0。空间模型和逐像素模型的 18 次暖态中位分别为 CPU 20.79、9.47 毫秒和 GPU 13.76、5.57 毫秒。模型在 CPU 和 GPU 间的最大输出差分别为 5.37×10⁻⁷ 和 2.39×10⁻⁷。成图用已验证的 GPU 推理，候选回放用既有 Windows 原生整数流程。[设备实跑记录](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/providers.json>)
+
+60 组开发方案均通过原生回放。与既有库合并后的开发覆盖保持 31/40 外观和 19/40 高清。开发组源图盲选保持 23/40 外观和 14/40 高清。锁定的追加条件使用空间模型候选与已有代表的距离、两折有符号细节均值和最弱部位得分。
+
+另在同一路空间预测中，用原糊图与候选频带方向一致、幅度足够的区域限制残差削弱旧边缘。只用原糊图和已有时刻确定保护位置。开发逐频带复核中，保护前后补回数保持高频 369、中频 2,020，削弱的旧响应分别由 3,886 降到 3,261、由 1,963 降到 1,512。三种保护候选共 30 组开发原生回放通过，合并后的开发配对覆盖仍为 31/40、19/40。[开发候选覆盖](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/dev-coverage.json>) · [局部边缘保护实测](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/protected-edge-diagnostic.json>) · [保护后的成图评分](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/source-protected/protected-comparison.json>)
+
+三张用户屏拍均有六组候选通过原生回放。在只追加的冻结规则下没有新图入选。并排看，第二张仍有明显屏纹、暗带，第三张仍缺清晰的眼口轮廓。图中右列是实验候选，三张均没有可核对的清晰原片。[三张实拍实验](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/three-screen-contexts.png>) · [逐例回执](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/private-contexts.json>)
+
+48 张留出输入的六路候选共 288 组。285 组通过初步回放并完成原生整数投影，1,140 张成图的像素均保持一致。保护方案的 143 组亦全部过原生回放，572 张成图的像素保持一致。累计留出库保持 118/192 外观、47/192 高清，两路都没有新增参考匹配。只读取模糊图的冻结规则没有追加主试候选，展示保持 107/192、29/192。另用三例 60 份实际输出检验 CPU 回落，成图与 GPU 解码逐像素一致。[留出主试](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/held-coverage.json>) · [留出保护对照](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/source-protected/held-protected-comparison.json>) · [CPU 与 GPU 成图核对](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/provider-image-parity.json>)
+
+复查上一轮诊断用的 30 份外观漏例。分两档频带及四个五官窗计算相对参考的归一化均方根。每份参考用评分挑选候选作诊断。由同一生成流程使用的未改底图、空间预测、逐像素预测、固定展开的误差分别为 0.01900、0.01897、0.01887、0.01978。历史诊断挑选的旧候选误差为 0.01685，提供清晰原片局部频带的参考辅助结果为 0.01064。在 30 份中，空间预测有 5 份低于历史诊断挑选的旧候选，仍未通过外观漏例的完整评分。此处的参考辅助结果未计入算法输出。[困难样本频带复查](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/hard-frequency-gap.json>)
+
+另以同一空间网络重训，提高强有符号边缘的权重，并惩罚预测频带在这些位置的方向或幅度不足。开发分位损失为 0.034594，原空间模型为 0.032346。三种成图路线中 29 组通过原生回放，未给开发库增加新的外观或高清匹配。实验实现和冻结的 ONNX 留在离线评估目录。33 项仓库测试、56 项子测试通过。[强边缘目标的重训记录](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/edge-fit/training.json>) · [强边缘成图对照](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/edge-fit/dev-edge-coverage.json>)
