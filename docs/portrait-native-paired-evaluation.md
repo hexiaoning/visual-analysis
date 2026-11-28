@@ -6529,3 +6529,19 @@ Windows 11 实测 OpenVINO CPU 与 Intel UHD 630 GPU.0 的局部残差矩阵成�
 对锁定强度在 Windows 上做整数曝光投影并重新解码。12 张留出图的 24 对回放有 19 对逐像素相同，其余最大误差 2 灰阶、最多影响 128 个通道。投影后的四份命中均通过屏摄回放试验，包含新增的斜拍参考，和历史候选并集为 5/12。旧版四时刻近似回放对这四份都未放行。新增图的外观代理评分有所改善，原片和成图之间仍有光照差异。这一增量属于离线候选库。[Windows 重新解码分数](<D:/Data/Build/visual-analysis-dev/portrait-conditional-detail-posterior-01/native-spectrum-held-scores.json>) · [回放证据](<D:/Data/Build/visual-analysis-dev/portrait-conditional-detail-posterior-01/native-spectrum-held-generated.json>) · [谱域成图源码](<D:/Data/Build/visual-analysis-dev/portrait-conditional-detail-posterior-01/whole_face_spectrum.py>)
 
 三张用户图的整脸频率候选在原生形状筛选中均无新增。第二张仍有红色和屏纹残留，第三张眼口仍模糊，当前结果作为本机实验。[用户组回执](<D:/Data/Build/visual-analysis-dev/portrait-conditional-detail-posterior-01/native-spectrum-private.json>) · [三张图与回放对照](<D:/Data/Build/visual-analysis-dev/portrait-conditional-detail-posterior-01/native-spectral-user-view.png>)
+
+### 在另一套屏摄和同步长短曝光上复验频率方案
+
+保持上一轮的 0.45 混合强度和模型权重。将其迁移到 48 张同步实拍的长曝光，每张各有四份短曝光参考。核对糊图哈希、各参考的像素哈希和感知哈希，48 张均与屏摄训练、选型和反复复验图像分开。单图生成沿用从同一张糊图生成的四个旧时刻，取第零和第二个时刻制作新候选。短曝光原片先用于排重，候选锁定后用于评分。[隔离清单](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/motion-isolation.json>) · [冻结候选](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/motion-generated.json>)
+
+只看原四张时，192 份参考中有 83 份通过外观，26 份同时通过外观和清晰度。分别追加屏摄残差、在旧候选上加频率修正、在屏摄残差上加频率修正，外观覆盖分别为 85、94、91，高清联合均为 26。再用至多一对一的匹配计数，四种候选池能分别给 21、23、22、22 份参考配到不同候选。有四份参考均能配到不同候选的输入依次为 1、2、2、2 张。此处的候选差异先以不同输出计数，像素重复及对齐敏感性单独复验。[长短曝光逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/motion-transfer.json>)
+
+CoC 的本地公开资源在排除以前取过的同源视频后无剩余数字配对。转用 TIP-2018 公开屏摄配对档案。校验 RAR 成员头、长度和解码 CRC，仅获取需要的成员，在八个档案分组按固定哈希顺序扫描 160 份屏摄。裁切由屏摄定位，同一变换用于数字原片。检测得到九个裁切，原始屏摄和数字参考的目视复核剔除猫、狗和非人像各一张。在最终模型评分前冻结六张真实人像。六张与屏摄拟合及旧留出图的最小感知哈希距离为 20，拍摄图的双眼间距为 37 至 139 像素。[TIP-2018 论文](https://arxiv.org/abs/1805.02996) · [公开档案镜像](https://huggingface.co/datasets/zxbsmk/TIP-2018) · [抽取规程](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-sampling-lock.json>) · [人像复核](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-human-review.json>)
+
+复核两张初评中一对一匹配增加的输入。Windows 原生整数投影后重新解码，以像素哈希去除完全重复的候选。在一例中，补入屏摄残差的候选让可分别匹配的时刻由 2 个到 3 个。在另一例中，只补入频率修正让时刻由 3 个到 4 个。两路都通过既有整组近似回放门槛；原片横纵平移半像素形成的九种对照中，分别有 5 次、6 次保留增益。并排查看时部分新增候选只改变很少的五官细节，像素不同不足以证明人眼看来有明显区别。[逐例原生核对](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/native-motion-assignments.json>) · [可配对候选与原片](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/motion-assignment-comparison.png>)
+
+分别将这两个已通过回放的分支各两张候选交给现有 Windows C++ 形状筛选，使用已排序的历史展示集合。两张输入均无新增，回执逐像素保留旧展示。实验中的配对分配增益尚未成为实际展示增益。[原生展示回执](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/native-motion-display.json>)
+
+新屏摄的两个底图用冻结的 ESDNet UHDM、FHDMi 权重由单图生成。对三个真实裁切各测试三次暖态，Windows OpenVINO CPU 和 Intel UHD 630 GPU.0 的中位耗时分别为 5,147 与 1,298 毫秒、3,443 与 1,186 毫秒，最大输出差 1.91×10⁻⁶。成图时两个底图均采用实际更快的 GPU，计时只含模型调用和结果回读。33 项仓库测试及 56 项子测试通过。[设备记录](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-anchor-devices.json>)
+
+六张 TIP-2018 人像的旧底图、屏摄残差和两条频率修正路线，外观及高清联合通过数均为 0/6。直接评分数字原片时为 6/6，确认联合门槛在这批数据上可达到。即使参考辅助挑选两底图中得分较好的一张，新旧路线的带符号五官边缘也都未达标，各有五张同时未过整体清晰度。并排查看仍可见眼周屏纹、偏色和模糊。初始重复使用的屏摄组所见清晰候选增益未在这批独立拍摄上复现，现阶段以离线实验保留。[六张逐图评分](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-human-transfer.json>) · [失败项检查](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-miss-diagnostics.json>) · [成图与数字原片对比](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-six-human-comparison.png>)
