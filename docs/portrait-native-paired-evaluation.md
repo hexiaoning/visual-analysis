@@ -6765,3 +6765,21 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 复查上一轮诊断用的 30 份外观漏例。分两档频带及四个五官窗计算相对参考的归一化均方根。每份参考用评分挑选候选作诊断。由同一生成流程使用的未改底图、空间预测、逐像素预测、固定展开的误差分别为 0.01900、0.01897、0.01887、0.01978。历史诊断挑选的旧候选误差为 0.01685，提供清晰原片局部频带的参考辅助结果为 0.01064。在 30 份中，空间预测有 5 份低于历史诊断挑选的旧候选，仍未通过外观漏例的完整评分。此处的参考辅助结果未计入算法输出。[困难样本频带复查](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/hard-frequency-gap.json>)
 
 另以同一空间网络重训，提高强有符号边缘的权重，并惩罚预测频带在这些位置的方向或幅度不足。开发分位损失为 0.034594，原空间模型为 0.032346。三种成图路线中 29 组通过原生回放，未给开发库增加新的外观或高清匹配。实验实现和冻结的 ONNX 留在离线评估目录。33 项仓库测试、56 项子测试通过。[强边缘目标的重训记录](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/edge-fit/training.json>) · [强边缘成图对照](<D:/Data/Build/visual-analysis-dev/portrait-context-bands-01/edge-fit/dev-edge-coverage.json>)
+
+### 从同一候选的对侧眼睛生成不同眼形
+
+重新使用十张开发长曝光、48 张留出长曝光和三张用户屏拍。每张只从一张模糊图及其四个既有短曝光候选取像素。沿两个眼角建立局部坐标，将对侧眼睛的中、高频投到目标眼窗，保留底图的低频照明与色度。比较四路。锐化对照只增强原眼轮廓。两路眼形备选分别从左向右、从右向左保留不同的眼睑开合。另一条路线按目标眼形调整对侧轮廓的开合，并用模糊原图的局部响应衰减支持不足的变化。候选记录包含像素哈希，打分沿用同一时刻的真实短曝光及原始清晰度门槛。[生成和参数](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/bilateral-v1.py>) · [留出候选](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/held-generated.json>)
+
+开发组四路共 40 组全通过 Windows 原生回放，累积外观和高清覆盖保持 31/40、19/40。把 120 张眼形候选分别和同一时刻的锐化对照比较，没有超过既有外观距离门槛 0.025。相同规则和强度用于留出组。留出组四路 192 组均完成原生整数投影。候选与各自的锐化对照有五对超过门槛，分别来自两个单向替代分支的四对和一对。对侧轮廓按目标眼形调整的分支，192 对的中位距离为 0.000070。[开发配对和选择规则](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/dev-coverage.json>) · [留出原生回放](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/held-native.json>) · [同一时刻的逐候选差异](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/held-same-phase-distances.json>)
+
+三张用户图的 12 组均通过原生回放，冻结的单图规则没有追加。并排观察时，部分眼缘的暗线有变化。第二张的屏纹和眼周暗带仍可见，第三张的眼口仍偏软。三张都缺清晰原片。对比的两列眼形为实验候选。[三张图的实验对照](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/three-screen-eye-variants.png>) · [用户组回执](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/private-results.json>)
+
+每个代表输入做 10 次暖态计时。CPU 的三例中位耗时为 27.72 至 29.03 毫秒，只将局部重采样交给 Intel UHD 630 OpenCL 时为 28.90 至 30.35 毫秒，输出在三例逐像素一致。该实验采用 CPU 成图。33 项仓库测试与 56 项子测试通过。[设备结果](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/devices.json>)
+
+留出组 768 张短曝光候选经原生投影重解码后逐像素一致，最大回放误差为 2 灰阶、最多 128 个通道受影响。两种定向眼形候选各自的外观通过数为 62/192、61/192，锐化对照为 56/192，三路的高清联合均为 28/192。这些匹配都已在旧库覆盖。合并后旧库仍为 118/192 外观、47/192 高清，实际展示仍为 107/192 外观、29/192 高清。五对距离过线的候选来自两张输入，目视差异主要涉及眼缘和高光。[留出覆盖](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/held-coverage.json>) · [各分支计数](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/held-route-summary.json>) · [差异最大的两张输入](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/distinct-holdout-pairs.png>)
+
+另做幅度更大的对照。对侧眼部带通按固定比例纵向展开或压缩，也保留原相对开合的复制分支。在原图支持同一带通方向的位置限制替换幅度。十张开发长曝光的三路各 40 张，与同一时刻的锐化对照分别有 38、23、31 张超过 0.025。30 组全通过原生回放。按既定的差异门槛及开发组选出的原图响应规则，追加三张使实际展示的外观覆盖由 23/40 到 24/40，高清仍为 14/40。增加与同一时刻锐化对照的差异门槛后，开发结果一致。累积开发库覆盖保持 31/40、19/40。[开合替换实现](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/strong/stronger.py>) · [开发差异分布](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/strong/development-control-distances.json>) · [开发选图复查](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/strong/dev-guarded-coverage.json>)
+
+只和此前展示图比较时，强开合方案在用户第一、三张各有一个提案过线。对比同一时刻的未处理底图，距离分别为 0.02392、0.02417，两者低于 0.025，仍保留为实验输出。第二张无追加。图中把原屏拍、原有展示、同一时刻底图和这次的实际提案并排，第三张的眼口仍模糊。[三张屏拍的实际提案对比](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/strong/three-screen-actual-choice.png>) · [成图来源和逐例距离](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/strong/three-screen-actual-choice.json>)
+
+强开合方案在 48 张留出图产生 144 组，143 组通过初步筛选及原生整数回放，572 张短曝光候选经重新解码后逐像素一致。宽、窄和对侧开合三路各自的高清匹配为 7/192、7/192、8/192。开发规则选出 13 张，加入同一时刻的差异检查后保留 10 张，两份留出展示清单都没有补到新参考。累积留出库仍为 118/192 外观及 47/192 高清，冻结的实际评估展示为 107/192 和 29/192。两次试验表明，反射眼形可以改变候选，但在已测试的长曝光中没有弥补清晰原片覆盖的缺口。实验文件留在 D:\Data，应用沿用当前发行逻辑。[强开合留出回放](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/strong/held-native.json>) · [总体留出结果](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/strong/held-coverage.json>) · [同一时刻差异门槛的留出结果](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-eye-01/strong/held-guarded-coverage.json>)
