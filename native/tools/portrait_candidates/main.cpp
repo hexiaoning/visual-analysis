@@ -7,6 +7,7 @@
 #include "guided_detail.h"
 #include "learned_exposure.h"
 #include "short_exposure.h"
+#include "source_evidence.h"
 
 #include <algorithm>
 #include <array>
@@ -1082,6 +1083,32 @@ fs::path transfer_guide(const fs::path &destination, const cv::Mat &donor, const
     });
 }
 
+Json rank_source_evidence(wchar_t** argv) {
+    std::ifstream config(fs::path(argv[2]), std::ios::binary);
+    if (!config)
+        throw std::runtime_error("Could not read source ranking coefficients");
+    const auto job = Json::parse(config);
+    using Coefficients = std::array<double, portrait_selection::source_evidence_dimensions>;
+    const auto read_coefficients = [](const Json& values) {
+        if (!values.is_array() || values.size() != portrait_selection::source_evidence_dimensions ||
+            !std::ranges::all_of(values, [](const auto& item) { return item.is_number(); }))
+            throw std::invalid_argument("Expected 72 numeric values in each source ranking array");
+        return values.get<Coefficients>();
+    };
+    const portrait_selection::SourceEvidenceModel model{
+        read_coefficients(job.at("scale")), read_coefficients(job.at("coefficients"))};
+    const auto source = read_image(argv[3]);
+    std::array<cv::Mat, 4> candidates, prior;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        candidates[i] = read_image(argv[4 + i]);
+        prior[i] = read_image(argv[8 + i]);
+    }
+    const auto scores = portrait_selection::rank_source_evidence(source, candidates, prior, model);
+    std::array<std::size_t, 4> order{0, 1, 2, 3};
+    std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) { return scores[a] > scores[b]; });
+    return {{"schema", "portrait-source-evidence-v1"}, {"scores", scores}, {"order", order}};
+}
+
 void print_output_path(const fs::path &path) {
     const auto utf8 = fs::absolute(path).u8string();
     std::cout.write(reinterpret_cast<const char *>(utf8.data()), utf8.size()) << std::endl;
@@ -1150,6 +1177,8 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --refine-representatives kept-count landmarks.onnx source.png output-directory shown.png [more.png ...]\n"
             "PortraitCandidates.exe --refine-clear-representatives kept-count added-count landmarks.onnx source.png output-directory shown.png [more.png ...]\n"
             "PortraitCandidates.exe --refine-exposure-representatives manifest.json output-directory\n"
+            "PortraitCandidates.exe --rank-source-evidence model.json source.png candidate0.png candidate1.png "
+            "candidate2.png candidate3.png prior0.png prior1.png prior2.png prior3.png\n"
             "PortraitCandidates.exe --inspect-appearance-bank radius [--directed [--swap-prefix count replay-tolerance]] landmarks.onnx|--distance-only source.png output-directory candidate.png [more.png ...]\n"
             "PortraitCandidates.exe --transfer-guided-detail donor.png guide.png output-directory [donor2.png guide2.png output2 ...]\n"
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
@@ -1201,6 +1230,13 @@ int wmain(int argc, wchar_t **argv) {
             if (argc != 4)
                 throw std::invalid_argument(usage);
             print_output_path(refine_exposure_representatives(argv[2], argv[3]));
+            return 0;
+        }
+        if (option == L"--rank-source-evidence") {
+            if (argc != 12)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            std::cout << rank_source_evidence(argv).dump() << '\n';
             return 0;
         }
         if (option == L"--inspect-appearance-bank") {

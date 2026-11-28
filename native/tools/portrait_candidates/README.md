@@ -292,6 +292,18 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 
 在另行冻结的 20 张照片上，默认选择和单独拟合各通过 10 张，纹理保护通过 11 张。16 张模拟屏拍中，保护后通过 11 张；另 4 张暗光运动模糊在三种模式下均未通过。此前的 60 张属于开发对照。
 
+## 按模糊原图的证据排序
+
+`--rank-source-evidence` 对同一张原图生成的四个时刻候选排序。原图、四张细化候选和四张细化前的对应提案均使用已对齐的 512×512 图像，两组提案的时刻顺序一致。模型 JSON 包含 `scale` 和 `coefficients` 两个数组，各有 72 个有限数值，`scale` 中的元素为正数。Windows 原生工具计算局部有符号带通证据和交错像素块上的曝光回放证据。
+
+```powershell
+& $exe --rank-source-evidence .\rank-model.json .\source.png `
+    .\candidate0.png .\candidate1.png .\candidate2.png .\candidate3.png `
+    .\prior0.png .\prior1.png .\prior2.png .\prior3.png
+```
+
+输出 JSON 的 `scores` 与候选输入顺序相同，`order` 按分数从高到低给出从零开始的索引。分数用于同组排序。候选的回放核验及五官差异筛选在排序前单独完成。
+
 ## 公开样本回归
 
 使用此前已生成的 DAEFR 测试样本三元组。在同一 `fixtures` 目录下建立 `1848`、`2762`、`739`、`1003` 和 `1432` 五个子目录，各放入 `source.png`、`codeformer.png` 和 `amd.png`。表中结果只对应当时的固定候选。验证脚本通过 Windows PowerShell 和 .NET System.Drawing 解码 PNG，并核对固定样本的 BGR 像素 SHA-256。
