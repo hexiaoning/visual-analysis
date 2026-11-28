@@ -6545,3 +6545,21 @@ CoC 的本地公开资源在排除以前取过的同源视频后无剩余数字�
 新屏摄的两个底图用冻结的 ESDNet UHDM、FHDMi 权重由单图生成。对三个真实裁切各测试三次暖态，Windows OpenVINO CPU 和 Intel UHD 630 GPU.0 的中位耗时分别为 5,147 与 1,298 毫秒、3,443 与 1,186 毫秒，最大输出差 1.91×10⁻⁶。成图时两个底图均采用实际更快的 GPU，计时只含模型调用和结果回读。33 项仓库测试及 56 项子测试通过。[设备记录](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-anchor-devices.json>)
 
 六张 TIP-2018 人像的旧底图、屏摄残差和两条频率修正路线，外观及高清联合通过数均为 0/6。直接评分数字原片时为 6/6，确认联合门槛在这批数据上可达到。即使参考辅助挑选两底图中得分较好的一张，新旧路线的带符号五官边缘也都未达标，各有五张同时未过整体清晰度。并排查看仍可见眼周屏纹、偏色和模糊。初始重复使用的屏摄组所见清晰候选增益未在这批独立拍摄上复现，现阶段以离线实验保留。[六张逐图评分](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-human-transfer.json>) · [失败项检查](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-miss-diagnostics.json>) · [成图与数字原片对比](<D:/Data/Build/visual-analysis-dev/portrait-spectrum-transfer-01/tip-six-human-comparison.png>)
+
+### 用整脸生成及单图观测组合五官候选
+
+以已复验的 12 张屏摄作开发组，另用六张 TIP-2018 配对作为本次生成试验的留出组。还有三张只有糊图的用户样本。每张派生两路输入，一路是原对齐裁切，一路融合由该图得到的两个响应，只额外保留三种图中同号的亮度边缘。用冻结的 PCFlow 和 CodeFormer 0.85 分别生成两路整脸，固定四张的候选预算。两套模型与运行器的文件哈希在读取各组评分前冻结。[输入及模型清单](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/generator-inputs.json>) · [PCFlow](https://github.com/aiimaginglab/PCFlow) · [CodeFormer](https://arxiv.org/abs/2206.11253)
+
+用模糊图尝试拟合不同候选的小幅平移、模糊、曝光及光照。拟合用外围像素，再比较眼、鼻和嘴处的交错块。对 RGB 中同号的轮廓赋更高权重，组合时把双眼视为同一部位，每个部位只在满足局部回放误差的整脸候选之间选择。每组最多选两种组合取向，一种重视输入拟合，一种增加边缘位置差。另以共同观测估计局部位移，要求两组像素的证据方向一致，再以平滑变形保留生成的细节。两种方法都只读取当前糊图及从该图产生的候选。[候选组装](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/wholeface_hypotheses.py>) · [局部配准](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/register_wholeface.py>)
+
+两套模型各完成 42 次 Windows C++ DirectML 推理。PCFlow 和 CodeFormer 的暖态 GPU 单张中位分别为 2.14、4.82 秒，CPU 对照分别为 9.18、11.94 秒。各抽三个真实输入，CPU 与 GPU 的输出最多相差 1 个灰阶。提供方跟踪包含每次模型的 DirectML 执行记录。33 项仓库测试及 56 项子测试通过。[PCFlow 实测](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/native-pcflow-device.json>) · [CodeFormer 实测](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/native-codeformer-device.json>)
+
+21 张中有 19 张得到两种组合。12 张开发屏摄的整脸、局部组合和配准三路均未通过外观与清晰度联合评分。六张 TIP-2018 留出中，CodeFormer 直接由糊图生成的一个候选通过外观评分，五官最弱细节强度相对原片约 0.66，低于联合门槛 0.91。整脸、组合及配准三种四张候选集合的外观覆盖均为 1/6，高清联合均为 0/6。PCFlow 部分候选生成了更清楚的轮廓，也强化了屏纹带来的伪细节。[整脸和组合评分](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/wholeface-tip-scores.json>) · [局部配准复验](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/registration-tip.json>) · [数值与原片对照](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/tip-native-generated-artifacts.png>)
+
+借用六张原片定位错误来源。将整脸的原片 Lab 亮度替换进生成图，保留色度，六张均通过联合评分。只替换原片色度时仍为 0/6。该诊断表明，色偏修正本身不足以补齐原片支持的五官边缘。[原片辅助成分对照](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/wholeface-component-oracle.json>)
+
+另做一组探索性对照，降低输入色度，让 PCFlow 根据亮度生成。候选分为直接保留生成图和从原观测分支恢复低频色度两种。按开发组结果锁定后，留出组仍为 0/6。这个对照由已看到的屏纹现象触发。[去色度对照与实际像素](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/tip-chroma-branch.png>) · [逐图分数](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/chroma-tip.json>)
+
+每张用户图取两张整脸和两张组合，共 12 张，逐一用 Windows 原生整数投影并重新解码。24 对回放符合既有的 2 灰阶及 128 通道预算，12 张均通过既有整组近似回放及单图屏摄门槛。原生形状筛选在三张依次增加 1、0、2 张，并逐像素核对所选输出。三张均缺清晰原片。对比图左起为原屏摄、旧候选、这轮原生保留的候选。[原生回放与形状选择](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/private-native-wholeface-audit.json>) · [三张实际留选](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/user-actual-native-selection.png>)
+
+另用先前锁定的屏摄回放及双尺度轮廓分离门槛，按每图最多四张挑选成对有轮廓差异的候选。六张 TIP-2018 图全部保留至少两张，共 19 张，高清联合仍为 0/6。这个结果区分了输入回放下的外观多样性和对真实清晰参考的覆盖。目视检查用户图，第一张新增图的眼、口轮廓明显更清楚，第三张两张新增中一张眼部较清楚，同时有新的发丝与脸侧纹理。现有证据支持保留为实验候选，交付版未接入。[回放与轮廓复核](<D:/Data/Build/visual-analysis-dev/portrait-source-conditioned-generators-01/source-compatible-shape-cover.json>)
