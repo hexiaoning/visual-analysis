@@ -1164,6 +1164,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --normalize-exposure model.json source.png output.png\n"
             "PortraitCandidates.exe --match-candidate-tone candidate.png guide.png output.png\n"
             "PortraitCandidates.exe --condition-candidate-tone scale candidate.png guide.png output.png\n"
+            "PortraitCandidates.exe --bound-candidate-contrast range|edge observation.png center.png amplified.png output.png\n"
             "PortraitCandidates.exe --calibrate-capture-color model.json source.png candidate.png output.png\n"
             "PortraitCandidates.exe --calibrate-capture-geometry model.json source.png first-guide.png "
             "second-guide.png candidate.png output.png\n"
@@ -1346,6 +1347,24 @@ int wmain(int argc, wchar_t **argv) {
             const auto candidate = read_image(argv[3]);
             const auto guide = read_image(argv[4]);
             publish_new_image(output, portrait_selection::condition_candidate_tone(candidate, guide, scale));
+            return 0;
+        }
+        if (option == L"--bound-candidate-contrast") {
+            if (argc != 7)
+                throw std::invalid_argument(usage);
+            const std::wstring method(argv[2]);
+            if (method != L"range" && method != L"edge")
+                throw std::invalid_argument("Contrast mode must be range or edge");
+            const fs::path output(argv[6]);
+            if (fs::exists(output))
+                throw std::invalid_argument("Bounded contrast output must be a new path");
+            const auto mode = method == L"range" ? portrait_selection::LocalContrastMode::Range
+                                                   : portrait_selection::LocalContrastMode::Edge;
+            cv::setNumThreads(1);
+            const auto observation = read_image(argv[3]);
+            const auto center = read_image(argv[4]);
+            const auto amplified = read_image(argv[5]);
+            publish_new_image(output, portrait_selection::constrain_candidate_contrast(observation, center, amplified, mode));
             return 0;
         }
         if (option == L"--match-candidate-tone") {

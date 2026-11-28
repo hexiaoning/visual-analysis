@@ -14,4 +14,9 @@ struct GuidedDetail {
 
 GuidedDetail transfer_guided_detail(const cv::Mat& donor, const cv::Mat& guide);
 
+enum class LocalContrastMode { Range, Edge };
+
+cv::Mat constrain_candidate_contrast(const cv::Mat& observation, const cv::Mat& center,
+                                     const cv::Mat& amplified, LocalContrastMode mode);
+
 }

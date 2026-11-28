@@ -167,6 +167,12 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 & $exe --condition-candidate-tone 6 .\candidate.png .\depatterned-observation.png .\conditioned.png
 ```
 
+`--bound-candidate-contrast` 接收同一张 512×512 对齐模糊图，以及由它生成的中分位候选和放大候选。`range` 按中分位候选的局部亮度范围压缩细节，`edge` 同时扣除缓慢变化的明暗残差，并根据模糊图的梯度保护边缘。三通道共用同一整数偏移。中分位与放大候选相同的位置保持原像素。结果写入新的 PNG 路径。
+
+```powershell
+& $exe --bound-candidate-contrast range .\observation.png .\center.png .\amplified.png .\bounded.png
+```
+
 此研究模式使用固定校正强度。评测中不同候选的效果有差异，可将输出送入同一糊图的回放筛选，核对是否适合作为单张结果。[配对评测](../../../docs/portrait-native-paired-evaluation.md)
 
 ## 已生成候选的屏拍颜色校准
