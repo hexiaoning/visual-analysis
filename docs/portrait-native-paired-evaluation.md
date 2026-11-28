@@ -6581,3 +6581,15 @@ PCFlow 和 CodeFormer 分别从新条件图生成 21 张，Windows C++ DirectML 
 另将逐张回填改为共同增量。只在四份候选的带通分量与预测边缘同号、有输入支持且预测幅度更大时回填，再从四张图所有通道的共同可用范围限制每像素整数增量。逐图保存并重解码后校验任意两候选之差，保持所有 8 位通道差逐值相同。两档在十张开发图的 40 份短曝光上均保住原来的 11 份高清联合与 9 份不同候选匹配，故冻结较低强度。该修改由上述运动组退步触发，随后对同一组 48 张作探索复验。[共同增量实现](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/preserve_motion_differences.py>) · [开发锁定](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/common-dev-scores.json>)
 
 共同增量在 48 张运动图上把每张改动限制为 19 至 967 像素，中位约 252。在重解码的四张候选上，任意一对的所有通道差均逐值保持。192 份参考的外观、高清联合以及可配到不同候选的联合数仍为 83、26、21。每类都无新增通过，算术保护解决了逐张修正引入的退步，本轮整体覆盖仍未提高。实验数据和模型存于本机，未进入交付版。[重解码后的像素检验](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/common-held-generated.json>) · [48 张逐份复验结果](<D:/Data/Build/visual-analysis-dev/portrait-local-band-evidence-01/common-held-scores.json>)
+
+### 分解运动候选的漏例并试验时序细节
+
+对同一组 48 张来源隔离的长曝光核对 192 份短曝光参考。冻结的展示集合包含历史候选及按原图证据选择的最多两张追加候选，有 104 份通过外观配对，23 份同时通过清晰度。把四个细化时刻都加入历史候选后，两项为 110 和 26。多出的 3 份高清匹配都在轮廓筛选时被排除。在仍未同时达标的 166 份里，84 份能配对但未达清晰度门槛，82 份无外观配对。前 84 份中，13 份的最高匹配清晰度距门槛在 10% 以内。后 82 份中已有 11 份得到清晰但外观未过线的候选。筛选最多能触及当前漏例的一小部分，其余需要产生新候选。[候选漏例核对](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/candidate-funnel.json>) · [清晰度缺口](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/uncovered-evidence.json>)
+
+用 98 张训练长曝光学习四个短曝光时刻各自的带符号细节残差。每个时刻的特征使用多尺度亮度、相邻时刻变化、梯度和原图对比度，再减去同组均值。目标也减去同组均值，训练绝对误差从 0.01005 降到 0.00836。推理只读输入糊图及它已生成的候选。四张图的亮度改动逐像素进行联合限幅及整数舍入，重解码验证原四张各像素的 RGB 通道和逐值保持。这里保持的是等权通道和。实际相机的整数曝光约束需要另行原生复核。[训练记录](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/phase-fit.json>) · [实验脚本](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/relative_detail.py>)
+
+用 10 张独立开发图锁定较低成图强度，单独用新四张覆盖 10/40，原四张为 11/40，合用覆盖 12/40。随后对先前用于定位漏例的 48 张作探索复验。原四张、锁定的新四张及并集分别外观配对 83、81、90 份，高清联合 26、21、26 份。每张候选只能配一个短曝光参考，去掉像素完全相同的图后，三个集合分别最多可分配 21、18、25 份。四份均有不同像素候选的组数分别为 1、1、2。上述数值使用四相位候选及其变体，与前段包含历史候选的展示漏例口径不同。像素不同的分配随原生回放和形状筛选再次复核。[开发组选型](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/phase-lock.json>) · [逐份配对](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/held-phase-scores.json>)
+
+将回归系数导出 OpenVINO IR。三张真实输入的四相位特征预先计算后，Windows Intel i3-8100 CPU 与 Intel UHD 630 GPU.0 同精度各做 15 次暖态测量，中位分别为 1.69 和 7.32 毫秒，均与参考实现相差不超过 2.24×10⁻⁸。此计时含模型调用及结果读回。[CPU 与 GPU 实测](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/phase-providers.json>)
+
+对锁定变体取得高清配对的七组重新做 Windows C++ 整数曝光投影，重解码留存成像。七组的原四张最多分配 17 份，加入重投影变体后为 21 份，四份增量均可通过旧回放规则。三个分配增加的组里，变体与原同槽的全图通道平均改动中位为 0.14 灰阶。原生轮廓筛选将这七组的各四张新图全部判为与展示库过近，接受数为零。该方法增加了按不同像素分配的数量，未增加有可辨识五官差异的展示候选。经验覆盖数不构成原像覆盖保证。未接入交付版。33 项仓库测试及 56 项子测试通过。[原生回放与筛选复验](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/phase-native-audit.json>) · [短曝光参考对照](<D:/Data/Build/visual-analysis-dev/portrait-moment-completion-01/native-phase-comparison.png>)
