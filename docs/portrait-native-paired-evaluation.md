@@ -6603,3 +6603,13 @@ PCFlow 和 CodeFormer 分别从新条件图生成 21 张，Windows C++ DirectML 
 在 48 张隔离来源的实拍输入上，锁定方案生成 192 张候选。所有 48 组通过近似回放，单组最大形变量的中位为 5.61 像素。与原完整候选库合并，192 份清晰参考的外观配对由 110 增到 113，高清联合由 26 增到 31，要求不同像素候选时的最大分配由 21 增到 29。对新增高清参考或新增分配的七组执行 Windows C++ 整数曝光投影。重解码后新增的 28 张图均保持生成像素，所有回放最大误差不超过 2 灰阶、40 个通道。五份原库未覆盖的高清配对全部保持。[留出评分](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/held-scores.json>) · [原生曝光复核](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/native-grades.json>)
 
 原生轮廓筛选从复核的七组实际追加两张，均未匹配这五份参考，原展示的 23 份高清联合没有新增。五份新参考对应七个通过的候选与参考配对，其中四个距保护库小于最小差异值 0.025，另外三个处于 0.025 至常规半径 0.055 之间，仍未获通过。目视对照中，新图相对同槽旧图主要改变眼部边缘或局部嘴形，部分候选保留了明显的拖影。该试验扩大了可以精确回放的数值覆盖，仍未增加最终展示的达标外观。实验未接入应用。33 项仓库测试及 56 项子测试通过。[可见差异筛选回执](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/rejected-reference-diagnostics.json>) · [五份清晰参考的实拍对照](<D:/Data/Build/visual-analysis-dev/portrait-counterwarp-01/native-contrast.png>)
+
+### 固定展示张数的同外观代表重选
+
+针对前轮原生轮廓筛选滤掉的候选，用 98 张实拍长曝光和对应短曝光学习替换前后的边际效用。四张原时刻各自与外推图比较，共 392 个训练对。目标同时考虑候选对清晰参考的带符号细节和结构分数，以及同组其他候选是否已经提供相近结果。输入特征使用原糊图与候选的局部带通、方向梯度、幅度与低频偏差。留一拍摄组的方向准确率为 52.9% 至 66.2%，平均绝对误差仅在六组中的一组低于恒定预测零。模型的连续得分仍不可靠。[训练与逐拍摄组核对](<D:/Data/Build/visual-analysis-dev/portrait-representative-coverage-02/fit.json>)
+
+每个候选在展示库中找最近代表。新旧成对距离须处于锁定的同组半径，并保住原有代表间已超过 0.025 的分离关系。枚举同一输入可同时换入的候选集合，禁止换同一位置以及同时替换产生新的距离冲突。按所学增量总和选择，也允许不换。冻结前比较 0.025、0.055 两档同组半径和留组模型的保守分数。10 张开发图上，较小半径下合计替换 6 张，外观配对由 23/40 到 24/40，高清联合由 11/40 到 12/40，原有配对均保住。依事先写定的条件选此方案。另用清晰参考算上限，只作诊断。真实推理名单仅读输入及从该输入生成的候选。[开发组与规则锁定](<D:/Data/Build/visual-analysis-dev/portrait-representative-coverage-02/dev-set-scores.json>) · [源图盲选](<D:/Data/Build/visual-analysis-dev/portrait-representative-coverage-02/held-set-blind.json>)
+
+继续用此前定位问题的 48 张隔离拍摄图测探索性留出结果。保持 1,204 张展示，实际替换 8 个输入中的 10 张。Windows C++ 对这八组重解码核对，32 张四时刻候选逐像素保持，两个曝光段的误差上限分别汇总为 2 灰阶及 128 个通道，全部组通过近似回放。192 份清晰参考中，高清联合从 23 到 28，保住原 23 份。外观配对从 104 到 107，新增 4 份、丢失 1 份。仅对实际换入和换下的图进行半像素复验，五份新增高清匹配分别在 4、3、4、4、3 个偏移条件下保持相对旧代表的优势，丢失的外观配对在五次均复现。另用清晰参考辅助选择并要求所有旧配对保持，较小和较大半径在冻结候选库内的高清数值上限分别为 30、31 份。[实际原生输出与逐份增减](<D:/Data/Build/visual-analysis-dev/portrait-representative-coverage-02/native-final.json>) · [位移复验](<D:/Data/Build/visual-analysis-dev/portrait-representative-coverage-02/registration-sensitivity.json>) · [实拍对照](<D:/Data/Build/visual-analysis-dev/portrait-representative-coverage-02/confirmed-replacement.png>)
+
+对照图里眼缘、鼻部或嘴形仍有可见偏差，部分裁切顶部保留了镜像区域。保存候选中的数值改善仍需更广泛且独立的清晰原片和视觉验证，方案未接入交付版。冻结的线性得分矩阵用 OpenVINO Windows CPU 和 Intel UHD 630 GPU.0 检查。各 15 次暖态运行，四组已准备特征的单次中位分别为 0.091 和 28.751 毫秒，GPU 与参考实现最大绝对差 9.31×10⁻⁹。此计时只含矩阵计算和回读。33 项仓库测试和 56 项子测试通过。[运行设备与数值核对](<D:/Data/Build/visual-analysis-dev/portrait-representative-coverage-02/swap-providers.json>)
