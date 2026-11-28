@@ -6727,3 +6727,21 @@ PCFlow 和 CodeFormer 分别从新条件图生成 21 张，Windows C++ DirectML 
 对三张用户屏拍，用上一轮保留的候选作底，每张五组通过原生回放。按同一源图规则分别追加一张，第一张来自只增强的控制，第二、三张为位移。并排看，第二张的屏纹和眼周暗带仍在，第三张的眼口变化很小。三张没有可配对的清晰原片。[屏拍按原图取候选](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/three-screen-photos.png>) · [屏拍原生回执](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/private-screens.json>)
 
 Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐图、四个时刻和五种模式，共 60 个输出复核。59 个与研究实现逐像素一致，另一张仅一个像素的三个通道各差 1 灰阶。将原生命令输出重新投影并评分，留出组唯一新增的参考继续过线。无效点位、非法时刻和已有输出路径均被拒绝。五份固定输入的原生公开回归和短曝光覆盖、成对投影复核通过。33 项仓库测试及 56 项子测试通过。[原生命令用法](../native/tools/portrait_candidates/README.md) · [逐张原生比对](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/cpp-motion-parity.json>)
+
+### 真实轨迹驱动的眼鼻口联合候选
+
+用与开发、留出拍摄组互斥的 98 组同步训练曝光，保存每组四个短时刻、四个部位的平移和伸缩残差。推理时只读单张糊图及由该图生成的四个底图。以它们的关键点偏移、部位尺寸和时刻间变化检索训练轨迹。每条训练轨迹枚举四时刻的一一对应，从不同拍摄组各保留一条。比较最近轨迹、扩大幅度、另一条不同轨迹和五组残差的中位数。对照为只增强而不改位，以及在同一轨迹中分别打乱右眼、口部的时序。各部位以平滑窗联合移动中、高两档带通，保留底图的低频。训练组提供坐标残差，成图像素来自输入的底图。[轨迹提案实现](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/trajectory.py>)
+
+用十组开发清晰参考核对 16 个几何系数。零修正、中位数、最近轨迹、扩大幅度的系数平均绝对误差分别为 1.620、1.611、1.879、2.214 像素，只在事后用参考从几个候选中选择时降到 1.523。六路开发方案共 60 组通过原生回放，累积开发库的高清覆盖从 18/40 到 19/40，新增来自中位数和未放大的最近轨迹，外观维持 31/40。开发组源图盲选保留旧展示。Windows OpenVINO 比较 CPU 和 Intel UHD 630 GPU，三个输入的近邻顺序完全一致，点位最大差为 0.0050 像素。固定同一场和底图的中、高频重采样输出逐像素一致。并行运行其他任务时，点位推理的 CPU、GPU 暖态中位分别为 675.48 和 285.51 毫秒，成图为 248.66 和 307.04 毫秒。主比较用已经完成验证的 CPU 路线。[开发系数对比](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/development-geometry.json>) · [开发配对结果](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/dev-coverage.json>) · [设备实测](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/trajectory-devices.json>)
+
+48 张留出输入的 288 个方案全部通过原生整数投影及重解码回放。1,152 张短曝光图均保留投影前像素，最大回放误差为 2 灰阶，单组产生差值的通道最多 128 个。开发库新增的第 3 时刻在原对齐及四种半像素偏移中通过三种。侧脸的唇形、鼻边和眼周仍与清晰参考有可见差异。[留出原生回放](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/held-native.json>) · [开发新增成图对照](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/dev-new-coverage.png>) · [对齐复查](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/dev-reference-offsets.json>)
+
+从三个留出拍摄组各取 10 份外观漏例，分别在原候选上仅放大频带、用清晰参考提取的关键点共同移位双眼鼻嘴、提供清晰参考的局部频带。三路各通过 30 次原生回放。外观匹配分别为 0、0、11，清晰度也过线为 0、0、1。把参考关键点给出的同一场改用于全像素重采样，30 份均通过回放，外观和高清联合仍为零。两种形变操作仅使用所提取的 98 点和已有像素。局部频带诊断直接用了清晰参考像素，统计独立于生成和盲选结果。[三路参考辅助诊断](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/reference-diagnostics.json>) · [全像素位置对照](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/reference-full-pixel.json>) · [与清晰参考并排](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/reference-only-diagnostics.png>)
+
+三张用户屏拍各生成 6 个通过原生回放的轨迹方案。按开发组锁定的规则，均没有达到可追加的外观距离。第二张仍有屏纹和眼周暗带，第三张眼口仍模糊。展示的右列是轨迹示例。[三张屏拍实验](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/three-screen-trajectories.png>) · [逐例回执](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/private-trajectories.json>)
+
+留出组的累积高清覆盖从 46/192 到 47/192，外观匹配保持 118/192。新增 `rb-00009-0518` 的第 1 份短曝光由中位数、另一条训练轨迹和打乱右眼口部时序的对照共同匹配，只增强对照没有新命中。原对齐和四种半像素偏移有三种过线。新旧图的眼口变化很小。锁定的盲选另外追加三张，实际展示仍为 107/192 外观及 29/192 高清。三个新增高清候选与最近旧代表的距离为 0.00734 至 0.01251，均低于追加门槛。参考辅助复核显示，替换该代表可以补第 1 份高清匹配，同时会失去第 5 份高清匹配，外观覆盖不受影响。三者的原图带符号细节得分均为正。[留出覆盖及实际选图](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/held-coverage.json>) · [新增库内图与短曝光对照](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/held-new-coverage.png>) · [候选替换诊断](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/close-candidate-diagnostic.json>) · [半像素复查](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/held-reference-offsets.json>)
+
+补充测试从同一糊图的旧候选提供中、高频带。局部位移只用糊图及各时刻底图估计，分别用同一来源与分部位来源，另比较提高中频替换比例。开发 30 组全部通过原生回放，累积开发库的外观与高清覆盖仍为 31/40、19/40。33 项仓库测试、56 项子测试通过。[同源频带转移](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/same_input_transfer.py>) · [开发覆盖对照](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/same-input-development.json>)
+
+对三张近邻分别尝试 7 个整图混合比例和两档频带替换，把旧代表与新候选组合成一张图。27 个组合全部通过原生回放。参考辅助比较中没有组合增加第 1 份高清匹配的同时完整保留既有高清参考。记录保留两组清晰参考间的这一冲突，实际盲选覆盖以冻结的 29/192 为准。[单代表中间图试验](<D:/Data/Build/visual-analysis-dev/portrait-coupled-contours-01/representative-intermediate.json>)
