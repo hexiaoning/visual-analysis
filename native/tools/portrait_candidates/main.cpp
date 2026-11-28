@@ -1,5 +1,6 @@
 #include "portrait_selection.h"
 #include "appearance_cover.h"
+#include "band_motion.h"
 #include "exposure_normalizer.h"
 #include "exposure_recombination.h"
 #include "fine_band_limit.h"
@@ -1165,6 +1166,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --match-candidate-tone candidate.png guide.png output.png\n"
             "PortraitCandidates.exe --condition-candidate-tone scale candidate.png guide.png output.png\n"
             "PortraitCandidates.exe --bound-candidate-contrast range|edge observation.png center.png amplified.png output.png\n"
+            "PortraitCandidates.exe --move-detail-band gain|compact|wide|crossed|tangent phase shapes.json candidate.png output.png\n"
             "PortraitCandidates.exe --calibrate-capture-color model.json source.png candidate.png output.png\n"
             "PortraitCandidates.exe --calibrate-capture-geometry model.json source.png first-guide.png "
             "second-guide.png candidate.png output.png\n"
@@ -1365,6 +1367,48 @@ int wmain(int argc, wchar_t **argv) {
             const auto center = read_image(argv[4]);
             const auto amplified = read_image(argv[5]);
             publish_new_image(output, portrait_selection::constrain_candidate_contrast(observation, center, amplified, mode));
+            return 0;
+        }
+        if (option == L"--move-detail-band") {
+            if (argc != 7)
+                throw std::invalid_argument(usage);
+            using Mode = portrait_selection::BandMotion;
+            const std::array<std::pair<std::wstring_view, Mode>, 5> modes{{
+                {L"gain", Mode::Gain}, {L"compact", Mode::Compact}, {L"wide", Mode::Wide},
+                {L"crossed", Mode::Crossed}, {L"tangent", Mode::Tangent},
+            }};
+            const auto match = std::find_if(modes.begin(), modes.end(), [&](const auto& entry) { return entry.first == argv[2]; });
+            if (match == modes.end())
+                throw std::invalid_argument("Invalid detail band motion mode");
+            const std::wstring phase_value(argv[3]);
+            size_t consumed = 0;
+            const int phase = std::stoi(phase_value, &consumed);
+            if (phase_value.size() != consumed || phase < 0 || phase > 3)
+                throw std::invalid_argument("Detail band phase must be 0 through 3");
+            const fs::path output(argv[6]);
+            if (fs::exists(output))
+                throw std::invalid_argument("Detail band output must be a new path");
+            std::ifstream shape_stream(fs::path(argv[4]), std::ios::binary);
+            if (!shape_stream)
+                throw std::invalid_argument("Unable to open detail band shape file");
+            const auto geometry = Json::parse(shape_stream);
+            const auto parse_points = [](const Json& values) {
+                std::array<cv::Point2f, 98> points;
+                if (!values.is_array() || values.size() != points.size())
+                    throw std::invalid_argument("Each detail band shape must have 98 landmarks");
+                for (size_t i = 0; i < points.size(); ++i) {
+                    const auto& entry = values.at(i);
+                    if (!entry.is_array() || entry.size() != 2 || !entry.at(0).is_number() || !entry.at(1).is_number())
+                        throw std::invalid_argument("A detail band landmark must contain two coordinates");
+                    points[i] = {entry.at(0).get<float>(), entry.at(1).get<float>()};
+                }
+                return points;
+            };
+            const auto observed = parse_points(geometry.at("raw"));
+            const auto anchor = parse_points(geometry.at("first"));
+            cv::setNumThreads(1);
+            const auto candidate = read_image(argv[5]);
+            publish_new_image(output, portrait_selection::move_detail_band(candidate, observed, anchor, match->second, phase));
             return 0;
         }
         if (option == L"--match-candidate-tone") {

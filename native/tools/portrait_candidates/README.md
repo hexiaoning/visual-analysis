@@ -173,6 +173,12 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 & $exe --bound-candidate-contrast range .\observation.png .\center.png .\amplified.png .\bounded.png
 ```
 
+`--move-detail-band` 在 512×512 对齐候选的眼、鼻、嘴窗内只移动细节频带，再把差值加回原图。形状 JSON 的 `raw` 和 `first` 各含 98 个 `[x,y]` 坐标，分别来自原糊图和同图生成的第一候选。`phase` 取 0 到 3，同组四个位置交替改变位移方向。`gain` 只增强细节，`compact`、`wide`、`crossed`、`tangent` 对应小幅法向、宽幅法向、左右异号及切向位移。图在部位窗外保持原像素，结果写入新 PNG。四时刻原生曝光检验由后续候选筛选处理。
+
+```powershell
+& $exe --move-detail-band compact 0 .\shapes.json .\phase0.png .\detail0.png
+```
+
 此研究模式使用固定校正强度。评测中不同候选的效果有差异，可将输出送入同一糊图的回放筛选，核对是否适合作为单张结果。[配对评测](../../../docs/portrait-native-paired-evaluation.md)
 
 ## 已生成候选的屏拍颜色校准

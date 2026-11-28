@@ -6711,3 +6711,19 @@ PCFlow 和 CodeFormer 分别从新条件图生成 21 张，Windows C++ DirectML 
 三张用户屏拍都从各自的单张对齐输入生成候选，各有 8 组进入 Windows 原生复核，按锁定的源图门槛各选出一张。第二张仍有明显屏纹和眼周暗带，第三张的眼口仍不清楚。用户三张没有可配对的清晰原片。[逐例原生回执](<D:/Data/Build/visual-analysis-dev/portrait-tone-envelope-01/private-check.json>) · [三张实际选图](<D:/Data/Build/visual-analysis-dev/portrait-tone-envelope-01/three-user-tone-cases.png>)
 
 本次把范围和方向约束接入 Windows 原生候选工具。公开命令在三组实拍的四个曝光位置、两种模式上共输出 24 张 PNG，与实验实现全部逐通道一致。验证了拒绝无效模式和拒绝覆盖已有输出。原生公开回归在五份固定输入上通过，并通过短曝光覆盖和成对原生投影检查。应用展示仍使用现有版本。[原生命令用法](../native/tools/portrait_candidates/README.md) · [24 份实现对照](<D:/Data/Build/visual-analysis-dev/portrait-tone-envelope-01/cpp-parity.json>)
+
+### 细节频带的局部位移及外观缺口
+
+重算 48 张真实长曝光的历史覆盖。192 份短曝光参考中，45 份同时通过外观与清晰度，72 份已有外观配对但清晰度未过线，75 份缺少外观配对。对后两类共 147 份参考另做部位诊断。用清晰参考在旧展示中寻找四部位带通相关最高的成图，再以相关最低的部位计数。72 份清晰度漏例里双眼占 43 份，75 份外观漏例里双眼占 49 份。外观漏例中，独立给最弱部位在 160 像素网格平移不超过 2 像素，40 份的最大相关上升至少 0.08，63 份的原局部频带幅度低于参考的 0.75。类别可重叠。这是用参考做的缺口诊断。[历史覆盖清单](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/library-gap.json>) · [逐部位诊断](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/part-gaps.json>)
+
+从单张模糊图定位双眼、鼻和嘴的局部轴。每个短曝光候选留住原低频，仅对细节频带做局部双线性采样，再减去平滑残差。比较不移动只放大、较短法向位移、较宽法向位移、对侧异号和切向位移，四个生成时刻交替改变符号。图在部位窗外逐像素不变，最大设定位移 3.25 像素。开发组和留出组分别有 50、240 个方案通过原生曝光回放。留出组 960 张图均保留原生投影前像素，回放误差最多 2 灰阶、128 个通道。三组实拍共 27 次暖态 CPU、Intel UHD 630 OpenCL 重采样及混合中位为 61.76、61.81 毫秒，两路输出逐通道一致。[候选生成](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/band_motion.py>) · [设备对照](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/motion-devices.json>) · [留出原生回放](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/held-native.json>)
+
+只用模糊原图及现有候选评分，开发组锁定只追加的规则。原有外观覆盖保持 23/40，高清覆盖由 13/40 到 14/40，新增结果来自不位移的放大对照，原对齐和四种半像素偏移均通过。并排查看仍可见眼口拖影。[开发规则](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/source-policy.json>) · [开发组实际选图](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/dev-new-examples.png>)
+
+在留出组中，局部小幅法向位移为 `rb-00009-0096` 的第 1 份短曝光首次同时通过外观与清晰度。合并历史库后，外观覆盖由 117/192 到 118/192，高清覆盖由 45/192 到 46/192。该结果在五种半像素位置中通过三种。与最近旧代表的距离约 0.0080，原图带符号细节增益为 −0.00124。锁定规则没有收下这个候选。其余被规则追加的 20 张保住原有覆盖，实际展示仍为 107/192 外观、29/192 高清。对照图中，新旧代表变化很小，成图与短曝光的眼睑和嘴仍有差距。[完整覆盖及选图](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/coverage.json>) · [留出增量成图](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/held-new-examples.png>) · [参考对齐复核](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/held-reference-audit.json>)
+
+把动作限制在眼区并扩大到 4.8 像素，用 10 张开发输入另试同向、异向、斜向和单独增强四种方式。40 组通过原生回放，既有开发库的外观、高清覆盖保持 31/40、18/40。另取部位带通移动中改善明显的 40 份外观漏例。参考辅助诊断在每张图的最弱部位使用参考能支持的最佳小位移。分别移动较细频带，以及移动两档频带并修正幅度。两路各通过 40 组原生回放，均没有补到外观或高清匹配。这项诊断的参考参与了位移参数选择，只用于复核局部移动的作用。[眼区开发原生结果](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/eye-structure/dev-scores-0.json>) · [参考辅助位移试验](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/geometry-diagnostic.json>)
+
+对三张用户屏拍，用上一轮保留的候选作底，每张五组通过原生回放。按同一源图规则分别追加一张，第一张来自只增强的控制，第二、三张为位移。并排看，第二张的屏纹和眼周暗带仍在，第三张的眼口变化很小。三张没有可配对的清晰原片。[屏拍按原图取候选](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/three-screen-photos.png>) · [屏拍原生回执](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/private-screens.json>)
+
+Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐图、四个时刻和五种模式，共 60 个输出复核。59 个与研究实现逐像素一致，另一张仅一个像素的三个通道各差 1 灰阶。将原生命令输出重新投影并评分，留出组唯一新增的参考继续过线。无效点位、非法时刻和已有输出路径均被拒绝。五份固定输入的原生公开回归和短曝光覆盖、成对投影复核通过。33 项仓库测试及 56 项子测试通过。[原生命令用法](../native/tools/portrait_candidates/README.md) · [逐张原生比对](<D:/Data/Build/visual-analysis-dev/portrait-band-motion-01/cpp-motion-parity.json>)
