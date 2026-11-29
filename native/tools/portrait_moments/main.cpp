@@ -7,6 +7,7 @@
 #include <opencv2/dnn.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
+#include "exposure_quantiles.h"
 #include "../portrait_candidates/short_exposure.h"
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -456,7 +458,8 @@ cv::Mat addPairDetail(const cv::Mat& anchor, const float* terms, float strength,
 
 void renderExposurePairs(ov::InferRequest& sequence, ov::InferRequest& detail, const cv::Mat& portrait,
                          const fs::path& output, const std::string& device, bool all_pairings,
-                         bool expand_detail_levels, bool right_eye_detail) {
+                         bool expand_detail_levels, bool right_eye_detail, bool export_anchors,
+                         portrait_moments::ExposureQuantiles* quantiles) {
     const auto starting = sequenceConditioning(sequence, portrait, false);
     const auto spread = sequenceSpread(starting);
     const auto anchors = sequenceAnchors(starting, portrait.size());
@@ -466,11 +469,17 @@ void renderExposurePairs(ov::InferRequest& sequence, ov::InferRequest& detail, c
     const auto count = all_pairings ? exposure_pairings.size() : 1;
     const auto standard_count = count * detail_strengths.size();
     const auto right_eye_index = standard_count + (expand_detail_levels ? additional_detail_strengths.size() : 0);
-    std::vector<std::array<cv::Mat, 4>> banks(right_eye_index + right_eye_detail);
+    const auto anchor_index = right_eye_index + right_eye_detail;
+    std::vector<portrait_moments::ExposureBank> banks(anchor_index);
+    portrait_moments::ExposureBank projected_anchors;
     const auto profile = right_eye_detail ? rightEyeDetailProfile() : cv::Mat{};
     for (std::size_t group = 0; group < count; ++group) {
         for (const auto& [i, j] : exposure_pairings[group]) {
             const auto starting_pair = camera.project(portrait, anchors[i], anchors[j], 2, 128);
+            if ((export_anchors || quantiles) && group == 0) {
+                projected_anchors[i] = starting_pair.first;
+                projected_anchors[j] = starting_pair.second;
+            }
             packExposurePair(detail.get_input_tensor().data<float>(), starting_pair.first, starting_pair.second,
                              observation, spread);
             const auto started = std::chrono::steady_clock::now();
@@ -498,6 +507,12 @@ void renderExposurePairs(ov::InferRequest& sequence, ov::InferRequest& detail, c
                 render(banks[right_eye_index], additional_detail_strengths.front(), profile);
         }
     }
+    if (export_anchors)
+        banks.push_back(projected_anchors);
+    if (quantiles) {
+        auto additional = quantiles->generate(portrait, projected_anchors, banks.front());
+        banks.insert(banks.end(), additional.begin(), additional.end());
+    }
     publishPortraits(output, 4 * banks.size(), [&](const fs::path& path, std::size_t index) {
         writeImage(path, banks[index / 4][index % 4]);
     });
@@ -512,6 +527,14 @@ void refineExposurePairs(const std::string& device, wchar_t** argv, int argc) {
     const bool right_eye_detail = first_portrait < argc &&
         std::wstring_view(argv[first_portrait]) == L"--right-eye-detail";
     first_portrait += right_eye_detail;
+    const bool export_anchors = first_portrait < argc &&
+        std::wstring_view(argv[first_portrait]) == L"--export-paired-anchors";
+    first_portrait += export_anchors;
+    const bool use_quantiles = first_portrait < argc &&
+        std::wstring_view(argv[first_portrait]) == L"--quantile-detail";
+    const int quantile_model = first_portrait + 1;
+    if (use_quantiles)
+        first_portrait += 3;
     if (argc < first_portrait + 2 || (argc - first_portrait) % 2 != 0)
         throw std::invalid_argument("Expected portrait and output pairs after the exposure graph.");
     cv::setNumThreads(1);
@@ -521,9 +544,13 @@ void refineExposurePairs(const std::string& device, wchar_t** argv, int argc) {
     const auto target = detail.get_property(ov::execution_devices).front();
     auto seed_request = seed.create_infer_request();
     auto detail_request = detail.create_infer_request();
+    std::optional<portrait_moments::ExposureQuantiles> quantiles;
+    if (use_quantiles)
+        quantiles.emplace(core, argv[quantile_model], argv[quantile_model + 1], device);
     for (int arg = first_portrait; arg < argc; arg += 2)
         renderExposurePairs(seed_request, detail_request, readPortrait(argv[arg]), argv[arg + 1], target,
-                            all_pairings, expand_detail_levels, right_eye_detail);
+                            all_pairings, expand_detail_levels, right_eye_detail, export_anchors,
+                            quantiles ? &*quantiles : nullptr);
 }
 
 void produce(const std::string& device, const fs::path& graph, const cv::Mat& portrait,
@@ -570,7 +597,8 @@ int wmain(int argc, wchar_t** argv) {
                                         "portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-exposure-pairs CPU|GPU sequence.onnx "
                                         "individual-edges.onnx [--all-pairings] [--additional-detail-levels] "
-                                        "[--right-eye-detail] portrait.png output [portrait2.png output2 ...]");
+                                        "[--right-eye-detail] [--export-paired-anchors] [--quantile-detail model.xml landmarks.onnx] "
+                                        "portrait.png output [portrait2.png output2 ...]");
         const std::wstring_view device(argv[sequence ? 2 : 1]);
         if (device != L"CPU" && device != L"GPU")
             throw std::invalid_argument("Expected CPU or GPU.");

@@ -10,7 +10,8 @@ param(
     [switch]$PairedDetail,
     [switch]$AllPairings,
     [switch]$ExpandDetailLevels,
-    [switch]$RightEyeDetail
+    [switch]$RightEyeDetail,
+    [string]$QuantileModel
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,7 +20,11 @@ $InputFile = (Resolve-Path -LiteralPath $InputPng).ProviderPath
 $Moments = (Resolve-Path -LiteralPath $MomentsExecutable).ProviderPath
 $Candidates = (Resolve-Path -LiteralPath $CandidatesExecutable).ProviderPath
 $Prior = (Resolve-Path -LiteralPath $MotionPrior).ProviderPath
-$UsePairedDetail = $PairedDetail -or $AllPairings -or $ExpandDetailLevels -or $RightEyeDetail
+$UseQuantiles = ![string]::IsNullOrWhiteSpace($QuantileModel)
+if ($UseQuantiles) {
+    $Quantiles = (Resolve-Path -LiteralPath $QuantileModel).ProviderPath
+}
+$UsePairedDetail = $PairedDetail -or $AllPairings -or $ExpandDetailLevels -or $RightEyeDetail -or $UseQuantiles
 $Models = @{}
 $Names = @("jin-240.onnx", "hr-nosa-wflw-geometry.onnx")
 if ($UsePairedDetail) {
@@ -93,6 +98,9 @@ try {
         if ($AllPairings) { $Arguments += "--all-pairings" }
         if ($ExpandDetailLevels) { $Arguments += "--additional-detail-levels" }
         if ($RightEyeDetail) { $Arguments += "--right-eye-detail" }
+        if ($UseQuantiles) {
+            $Arguments += @("--quantile-detail", $Quantiles, $Models["hr-nosa-wflw-geometry.onnx"])
+        }
         Invoke-Stage $Moments ($Arguments + @($InputFile, "phases")) "moments.log"
         $Strong = @(1..4 | ForEach-Object { "phases/candidate-$_.png" })
         $Nominal = @(5..8 | ForEach-Object { "phases/candidate-$_.png" })
@@ -124,6 +132,14 @@ try {
         if ($RightEyeDetail) {
             $RightEye = @(1..4 | ForEach-Object { "phases/candidate-$($Offset + $_).png" })
             $Banks["right_eye_detail"] = Build-ExposureBank $RightEye "-right-eye" -InitialOnly
+            $Offset += 4
+        }
+        if ($UseQuantiles) {
+            foreach ($Name in @("quantile_eyes", "quantile_compact_high", "quantile_compact_middle")) {
+                $QuantileFrames = @(1..4 | ForEach-Object { "phases/candidate-$($Offset + $_).png" })
+                $Banks[$Name] = Build-ExposureBank $QuantileFrames "-$Name" -InitialOnly
+                $Offset += 4
+            }
         }
         $Combined = [ordered]@{}
         foreach ($Name in $Banks.Keys) {

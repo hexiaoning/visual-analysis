@@ -71,4 +71,6 @@ Windows x64 研究工具从一张对齐的 512×512 人像生成多个候选。�
 
 添加 `--right-eye-detail` 可在末尾追加四张候选。脸部带符号细节以 1.40 为基础，向画面右侧眼周的 2.55 平滑过渡。四张均复用原配对的推理响应并做整数曝光投影。也可与前两个选项合用，参数顺序为 `--all-pairings --additional-detail-levels --right-eye-detail`。
 
+添加 `--quantile-detail model.xml landmarks.onnx` 可追加 12 张候选。模型接收按行排列的 `[36864,22]` 浮点原始特征，内部完成标准化并输出三档有符号残差。程序从同一输入的原配对中计算这些特征，按顺序写出双眼细节、中高分位放大后带通微移、中分位带通微移三组。每组依次保留四个时刻。中心值与缩放系数已经在 IR 中，运行时需要 `model.xml` 和同名 `.bin`。可在该选项之前添加 `--export-paired-anchors`，将原配对的四张投影底图写在常规输出与分位候选之间，用于复核模型输入。
+
 该步骤使用本地 ONNX。实测的有符号边缘模型 SHA-256 为 `14f802daf698fc323bccbeb1ea77afff0d387efa8523a6e06b841a2e08856fc8`。 [单图组合入口](../portrait_candidates/README.md#组合不同部位的曝光候选)

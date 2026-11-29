@@ -30,6 +30,8 @@ $Arguments = @(
     "/external:W0", "/external:I$OpenVinoDirectory\include", "/external:I$OpenCvDirectory\include",
     "/I$MsvcDirectory\include", "/I$Headers\ucrt", "/I$Headers\um", "/I$Headers\shared",
     "/Fe$Exe", "/Fo$Objects\", (Join-Path $PSScriptRoot "main.cpp"),
+    (Join-Path $PSScriptRoot "exposure_quantiles.cpp"),
+    (Join-Path $PSScriptRoot "..\portrait_candidates\band_motion.cpp"),
     (Join-Path $PSScriptRoot "..\portrait_candidates\short_exposure.cpp"),
     "/link", "/subsystem:console", "/incremental:no", "/libpath:$MsvcDirectory\lib\x64",
     "/libpath:$Libraries\ucrt\x64", "/libpath:$Libraries\um\x64", $World[0].FullName,

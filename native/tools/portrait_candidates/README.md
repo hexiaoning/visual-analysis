@@ -376,6 +376,8 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 
 添加 `-RightEyeDetail` 可随常规候选一并输出四张偏重画面右侧眼周的候选。该选项可独立使用，也可与 `-AllPairings` 和 `-ExpandDetailLevels` 合用。`candidate-banks.json` 中的 `right_eye_detail.initial` 指向四张候选和回放。
 
+传入 `-QuantileModel .\raw-feature-quantiles.xml` 可随常规候选一并生成三组分位候选。将同名 `.bin` 放在 XML 旁。脚本从 `-ModelDirectory` 读取原配对和关键点模型。`candidate-banks.json` 中的 `quantile_eyes`、`quantile_compact_high` 和 `quantile_compact_middle` 各提供四张候选及其成对回放。该选项可独立使用或与其他成对选项合用。
+
 已准备初始曝光候选和关键点时，可独立运行组合步骤。
 
 ```powershell
