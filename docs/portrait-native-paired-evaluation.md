@@ -6885,3 +6885,19 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 12 张有数字原片的屏拍共生成 192 张新增候选，96 对通过整数回放。四路新增候选均未达到外观门槛，历史池累计仍为 3/12 张同时达到外观与清晰度门槛。三张用户屏拍缺少清晰原片。并排观察，第一、二张的共享残差路线加重了部分屏纹，第三张的眼睛和嘴仍偏软。[屏拍回放](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/256-gpu-screen.json>) · [带数字原片的得分](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/screen-reference-coverage.json>) · [三张用户屏拍的对比](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/256-gpu-all-user-examples.png>)
 
 384 像素模型在本机 GPU 的组合流程提前退出。相同样本转到 CPU 后，12 张单图得到 192 张候选及 96 对有效回放。9 张留出输入的 36 份参考中，新增候选有 9 份外观达标，均已在历史池覆盖。36 份仍无高清联合匹配。两种模型分辨率的实现及结果保留供本地复验。[384 像素 CPU 生成](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/384-cpu-pilot.json>) · [384 像素留出评分](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/384-cpu-pilot-coverage.json>) · [三张用户屏拍的 384 像素对比](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/384-cpu-pilot-user-examples.png>)
+
+### 分开量度生成和回放造成的细节变化
+
+对每张模糊输入使用两组已从单图生成的时刻底图。对每张底图的局部亮度带通作有界非线性增强。原模糊图中较粗尺度同向的区域得到较大权重，保留颜色差。用同一张提案和同一搭档比较两种整数投影。第一种最小化两帧合计的像素改动，第二种先保留要展示的候选，必要时调整搭档和长曝光伴随图。两个解共用原有的曝光权重、伴随图容差及稀疏误差额度。全部候选的像素及回放结果先锁定，再读取清晰参考。[生成与验算实现](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/project_contrast.py>)
+
+48 张留出长曝光和三张用户屏拍，每路各有 408 张候选。双帧投影改动其中 44 张，共 2,783 个颜色分量。优先保留候选的投影仅改动 2 张，共 5 个颜色分量。两路结果中 364 对候选的像素完全相同。另 12 张有数字原片的真实屏拍，每路各有 96 张候选，双帧投影改动 62 个颜色分量，优先保留方案逐像素保住全部提案。两组独立回放的最坏误差均为 2 个灰阶、128 个颜色分量。[实拍生成](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/held-generated.json>) · [真实屏拍生成](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/screen-generated.json>)
+
+用 Windows 原生程序重新读取 3 张实拍、3 张用户图和 3 张有数字原片的屏拍所生成的 144 对候选。投影后两帧均逐像素一致，三帧计算的观测图也逐像素等于原生回放文件。另在 192 份清晰参考上做只用于诊断的投影，每份参考在该输入的四个旧时刻中选择改动最少的搭档。两种投影均保留了 191 份参考的全部像素，192 份的四部位清晰度都过线。这批输入上，投影改动不足以解释候选缺失的清晰细节。[原生回放](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/native-replay-check.json>) · [真实参考的诊断总计](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/held-coverage.json>)
+
+盲生成的两路各有 41 份外观及 17 份高清联合匹配，命中的是同一组参考。`rb-00009-0952` 第 3 份补到外观，累积外观覆盖由 114/192 到 115/192。高清联合为 47/192，有至少一个高清匹配的输入为 15/48。另 12 张有数字原片的屏拍，新增候选均未通过外观门槛。三张用户图的两路结果视觉差别很小，第二张仍有明显暗眼区与屏纹，第三张的眼口依旧模糊。[逐参考成绩](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/held-coverage.json>) · [屏拍成绩](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/screen-coverage.json>) · [三张用户图的对比](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/three-user-comparison.png>)
+
+新增外观匹配在标称位置及四次半像素偏移中均通过该数值门槛。标称位置的最弱部位清晰度从 0.1710 到 0.1813，仍远低于 0.9104。与原片并排时，眼镜、眼部和嘴唇仍缺少明确细节。代码和样图保留在本地实验目录。33 项仓库测试和 56 项子测试通过。[偏移复核](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/new-appearance-offsets.json>) · [与清晰原片并排](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/new-appearance-comparison.png>)
+
+另用 192 份真实清晰帧作回放区分力对照。面部以同一软窗分别放入真实参考、向右错移 24 像素的参考和其他拍摄组的参考，窗外取原糊图。数学上检查是否存在任意 8 位的第二个短曝光及容差内的伴随图。长曝光权重为 30、伴随图容差为 5 时，三组分别有 192、179、138 份可行。容差减到 2 时为 192、158、109。进一步把长曝光权重降至 14、容差减到 2 时为 164、54、13，已经排除了 28 份真实清晰帧。当前整数回放的可行性只提供较弱的外观证据，收紧曝光权重会损失真实候选覆盖。[回放区分力逐份结果](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/replay-separation.json>)
+
+去掉软窗，在完整对齐图上用同一判定复查。伴随图容差由 5 减到 2 后，真实参考可行数由 191/192 降到 190/192，本轮生成的去重候选可行数由 452/452 降到 408/452。新增被排除的真实清晰参考是 `rb-00009-0866` 第 7 份。这组容差宜保留在诊断数据中，真实参考的误拒会直接影响候选覆盖。[完整图复核](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/tightened-containment.json>)
