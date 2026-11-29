@@ -135,6 +135,31 @@ try {
     Test-Pixels (Join-Path $CoverFolder $Cover.outputs[1].png) 512 $CoverCase.input_hashes.amd
     Write-Output "2762 mode=shape-cover selected=0,1"
 
+    $GeometryManifest = Join-Path $OutputRoot "geometry-controls.json"
+    $Observed = Join-Path $CoverSource "source.png"
+    foreach ($control in $Alternate, $Primary) {
+        ConvertTo-Json -InputObject @($Primary, $control) | Set-Content -LiteralPath $GeometryManifest -Encoding UTF8
+        $GeometryFolder = & $App --extend-shape-cover 0.055 0.06 1 --max-additions 2 --close-separation 0.025 `
+            --landmarks $Graph --geometry-controls $GeometryManifest $Observed (Join-Path $OutputRoot "geometry") `
+            $Primary $Alternate
+        if ($LASTEXITCODE -ne 0) {
+            throw "Geometry control regression failed with exit code $LASTEXITCODE."
+        }
+        $Geometry = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $GeometryFolder "selection.json") |
+            ConvertFrom-Json
+        $KeepAlternate = $control -ceq $Alternate
+        $Expected = if ($KeepAlternate) { "0,1" } else { "0" }
+        $Check = @($Geometry.geometry_control_checks)
+        if (($Geometry.outputs.input_index -join ",") -cne $Expected -or $Check.Count -ne 1 -or
+            $Check[0].previous -ne 0 -or $Check[0].proposed -ne 1 -or $Check[0].separated -ne $KeepAlternate) {
+            throw "Geometry control should reject a proposal whose control has the same shape as the primary."
+        }
+        if ($KeepAlternate) {
+            Test-Pixels (Join-Path $GeometryFolder $Geometry.outputs[1].png) 512 $CoverCase.input_hashes.amd
+        }
+        Write-Output "2762 mode=geometry-controls selected=$Expected"
+    }
+
     $HiddenPixels = Join-Path $OutputRoot "no-observations.png"
     $Fusion = Join-Path $OutputRoot "regional-detail.png"
     $Mask = New-Object System.Drawing.Bitmap(512, 512)

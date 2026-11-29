@@ -1051,6 +1051,13 @@ fs::path extend_shape_cover(wchar_t **argv, int argc) {
     const int model_index = source_index + 1;
     if (compare_landmarks)
         source_index += 2;
+    std::optional<fs::path> geometry_manifest;
+    if (source_index < argc && std::wstring_view(argv[source_index]) == L"--geometry-controls") {
+        if (!expand || !compare_landmarks || source_index + 1 >= argc)
+            throw std::invalid_argument("Geometry controls require --max-additions, --landmarks and a manifest");
+        geometry_manifest = argv[source_index + 1];
+        source_index += 2;
+    }
     const int first_candidate = source_index + 2;
     if (argc <= first_candidate)
         throw std::invalid_argument("Expected the source, output directory and at least one candidate");
@@ -1061,18 +1068,51 @@ fs::path extend_shape_cover(wchar_t **argv, int argc) {
     portraits.reserve(static_cast<std::size_t>(argc - first_candidate));
     for (int arg = first_candidate; arg < argc; ++arg)
         portraits.push_back(read_image(argv[arg]));
+    std::vector<cv::Mat> geometry;
+    if (geometry_manifest) {
+        std::ifstream input(*geometry_manifest, std::ios::binary);
+        if (!input)
+            throw std::runtime_error("Could not open the geometry control manifest");
+        const auto paths = Json::parse(input);
+        if (!paths.is_array() || paths.size() != portraits.size())
+            throw std::invalid_argument("Expected one geometry control image path per candidate");
+        for (const auto& path : paths) {
+            const auto utf8 = path.get<std::string>();
+            const auto image = read_image(geometry_manifest->parent_path() / std::u8string(utf8.begin(), utf8.end()));
+            if (image.size() != cv::Size(512, 512))
+                throw std::invalid_argument("Expected geometry controls aligned to 512x512");
+            geometry.push_back(image);
+        }
+    }
     const auto protected_count = static_cast<std::size_t>(kept);
     std::optional<ShapeComparisons> comparisons;
+    std::optional<ShapeComparisons> geometry_comparisons;
+    std::vector<std::vector<double>> geometry_distances;
+    Json geometry_checks = Json::array();
+    if (geometry_manifest) {
+        geometry_comparisons.emplace(argv[model_index], geometry, false);
+        geometry_distances = portrait_selection::measure_appearance_distances(geometry);
+    }
+    const auto independently_separated = [&](std::size_t previous, std::size_t proposed) {
+        if (!geometry_comparisons)
+            return true;
+        const double distance = geometry_distances[previous][proposed];
+        const bool separated = distance > close_radius.value_or(radius) &&
+            geometry_comparisons->different(previous, proposed) && geometry_comparisons->different(proposed, previous);
+        geometry_checks.push_back({{"previous", previous}, {"proposed", proposed},
+                                   {"distance", distance}, {"separated", separated}});
+        return separated;
+    };
     std::function<bool(std::size_t, std::size_t)> compatible;
     std::optional<portrait_selection::CloseAppearanceCheck> close;
     if (expand && compare_landmarks) {
         comparisons.emplace(argv[model_index], portraits);
         compatible = [&](std::size_t previous, std::size_t proposed) {
-            return comparisons->different(previous, proposed);
+            return comparisons->different(previous, proposed) && independently_separated(previous, proposed);
         };
         if (close_radius) {
             close.emplace(portrait_selection::CloseAppearanceCheck{*close_radius, [&](auto previous, auto proposed) {
-                return comparisons->different(previous, proposed) && comparisons->different(proposed, previous);
+                return compatible(previous, proposed) && comparisons->different(proposed, previous);
             }});
         }
     }
@@ -1105,6 +1145,8 @@ fs::path extend_shape_cover(wchar_t **argv, int argc) {
             report["close_separation"] = *close_radius;
             report["standard_count"] = chosen.standard_count;
         }
+        if (geometry_manifest)
+            report["geometry_control_checks"] = geometry_checks;
         std::ofstream receipt(pending / "selection.json", std::ios::binary);
         receipt << report.dump(2) << '\n';
         receipt.close();
@@ -1445,7 +1487,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --discrete-exposures observation.png shapes.json output-directory seed0.png seed1.png seed2.png seed3.png\n"
             "PortraitCandidates.exe --discrete-exposures observation.png shapes.json output-directory fixed0.png fixed1.png fixed2.png fixed3.png shifted0.png shifted1.png shifted2.png shifted3.png\n"
             "PortraitCandidates.exe --generate-discrete-exposures observation.png landmarks.onnx anchor.png motion-prior.json output-directory seed0.png seed1.png seed2.png seed3.png\n"
-            "PortraitCandidates.exe --extend-shape-cover radius replay-tolerance kept-count [--max-additions count [--close-separation radius]] [--landmarks model.onnx] source.png output-directory candidate.png [more.png ...]\n"
+            "PortraitCandidates.exe --extend-shape-cover radius replay-tolerance kept-count [--max-additions count [--close-separation radius]] [--landmarks model.onnx [--geometry-controls manifest.json]] source.png output-directory candidate.png [more.png ...]\n"
             "PortraitCandidates.exe --refine-representatives kept-count landmarks.onnx source.png output-directory shown.png [more.png ...]\n"
             "PortraitCandidates.exe --refine-clear-representatives kept-count added-count landmarks.onnx source.png output-directory shown.png [more.png ...]\n"
             "PortraitCandidates.exe --refine-exposure-representatives manifest.json output-directory\n"

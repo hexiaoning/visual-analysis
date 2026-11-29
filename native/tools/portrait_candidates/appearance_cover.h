@@ -28,6 +28,7 @@ struct AppearanceEvidence {
 };
 
 AppearanceEvidence analyse_appearance_bank(const cv::Mat& source, const std::vector<cv::Mat>& candidates);
+std::vector<std::vector<double>> measure_appearance_distances(const std::vector<cv::Mat>& portraits);
 
 struct IndependentRepresentativeReplacement {
     std::size_t slot;

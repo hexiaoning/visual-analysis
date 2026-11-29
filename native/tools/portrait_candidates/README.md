@@ -314,6 +314,16 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 回执中的 `standard_count` 包含原展示和通常阶段追加的候选。此索引之后的输出通过小半径阶段，两个比较方向都记录在 `pair_checks`。
 
+生成器能分开渲染五官位移和有符号亮度修正时，可用 `--geometry-controls` 复核亮暗过冲。提供 UTF-8 JSON 字符串数组，按候选顺序为每张图指定一张同坐标的 512×512 控制图。控制图保留该候选的底图与位移，撤掉单独叠加的亮度修正。若一张候选没有这类亮度修正，控制图可使用候选自身。相对路径以 JSON 文件所在目录为基准。
+
+```powershell
+& $exe --extend-shape-cover 0.055 0.0006 1 --max-additions 4 --close-separation 0.025 `
+    --landmarks .\hr-nosa-wflw-geometry.onnx --geometry-controls .\controls.json `
+    .\source.png .\outputs .\primary.png .\alternative-1.png .\alternative-2.png
+```
+
+启用后，每张拟追加图还需用控制图与所有已展示候选通过双向关键点检查，且五官带通距离超过可用的最小半径。`geometry_control_checks` 记录两张候选序号、控制图的距离与结果。回放和清晰度仍按完整候选计算，输出也使用完整候选。此检查适用于能提供反事实渲染的生成器。[配对验证](../../../docs/portrait-native-paired-evaluation.md)
+
 ## 固定数量时复核已有候选
 
 ```powershell

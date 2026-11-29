@@ -117,6 +117,16 @@ double evidence_distance(const EvidenceShape& a, const EvidenceShape& b) {
     return farthest;
 }
 
+std::vector<std::vector<double>> distance_matrix(const std::vector<EvidenceShape>& shapes) {
+    const auto count = shapes.size();
+    std::vector<std::vector<double>> distances(count, std::vector<double>(count));
+    for (std::size_t i = 0; i < count; ++i) {
+        for (std::size_t j = i + 1; j < count; ++j)
+            distances[i][j] = distances[j][i] = evidence_distance(shapes[i], shapes[j]);
+    }
+    return distances;
+}
+
 double registered_error(const cv::Mat& gray, const cv::Mat& observed) {
     const auto target = observed(evidence_region);
     const cv::Rect search(32, 40, 69, 66);
@@ -368,8 +378,7 @@ AppearanceCover cover_appearances(const std::vector<cv::Mat>& candidates, double
 AppearanceEvidence analyse_appearance_bank(const cv::Mat& source, const std::vector<cv::Mat>& candidates) {
     const auto observed = thumbnail(source);
     const auto count = candidates.size();
-    AppearanceEvidence result{evidence_shape(observed).detail_strength, {}, {},
-                              std::vector<std::vector<double>>(count, std::vector<double>(count))};
+    AppearanceEvidence result{evidence_shape(observed).detail_strength, {}, {}, {}};
     std::vector<EvidenceShape> shapes;
     shapes.reserve(count);
     for (const auto& candidate : candidates) {
@@ -378,11 +387,16 @@ AppearanceEvidence analyse_appearance_bank(const cv::Mat& source, const std::vec
         result.candidate_detail.push_back(shapes.back().detail_strength);
         result.replay_errors.push_back(registered_error(gray, observed));
     }
-    for (std::size_t i = 0; i < count; ++i) {
-        for (std::size_t j = i + 1; j < count; ++j)
-            result.distances[i][j] = result.distances[j][i] = evidence_distance(shapes[i], shapes[j]);
-    }
+    result.distances = distance_matrix(shapes);
     return result;
+}
+
+std::vector<std::vector<double>> measure_appearance_distances(const std::vector<cv::Mat>& portraits) {
+    std::vector<EvidenceShape> shapes;
+    shapes.reserve(portraits.size());
+    for (const auto& portrait : portraits)
+        shapes.push_back(evidence_shape(thumbnail(portrait)));
+    return distance_matrix(shapes);
 }
 
 EvidenceExtension extend_appearances(const cv::Mat& source, const std::vector<cv::Mat>& candidates,
