@@ -310,18 +310,19 @@ void write_exposure_report(const fs::path &directory, const Json &report) {
         throw std::runtime_error("Could not save exposure-cover.json");
 }
 
-fs::path two_tap_cover(wchar_t** argv) {
+fs::path two_tap_cover(wchar_t** argv, bool suppress_null_stripes) {
     const auto observed = read_image(argv[2]);
     const cv::Point shift(exposure_offset(argv[4]), exposure_offset(argv[5]));
     const int radius = exposure_argument(argv[6], 255);
     const auto count = static_cast<unsigned>(exposure_argument(argv[7], 64));
-    const auto cover = portrait_selection::cover_two_tap(observed, shift, radius, count);
+    const auto cover = portrait_selection::cover_two_tap(observed, shift, radius, count, suppress_null_stripes);
     return publish_run(argv[3], [&](const fs::path& directory) {
         Json report{{"schema", "two-tap-cover-v1"},
                     {"observed", "observed.png"},
                     {"tap_offset_xy", {cover.shift.x, cover.shift.y}},
                     {"clear_size_xy", {cover.clear_size.width, cover.clear_size.height}},
                     {"requested_radius_gray", radius}, {"maximum_candidates", count},
+                    {"null_stripe_suppression", suppress_null_stripes},
                     {"feasible", !cover.representatives.empty()},
                     {"outputs", Json::array()}};
         write_image(directory / "observed.png", observed);
@@ -1552,7 +1553,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --transfer-guided-detail donor.png guide.png output-directory [donor2.png guide2.png output2 ...]\n"
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [--sensor-mask mask.png] [previous-run-directory]\n"
-            "PortraitCandidates.exe --two-tap-cover source.png output-directory dx dy radius-gray maximum-candidates\n"
+            "PortraitCandidates.exe --two-tap-cover source.png output-directory dx dy radius-gray maximum-candidates [--destripe]\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
@@ -1609,9 +1610,10 @@ int wmain(int argc, wchar_t **argv) {
             return 0;
         }
         if (option == L"--two-tap-cover") {
-            if (argc != 8)
+            const bool suppress = argc == 9 && std::wstring_view(argv[8]) == L"--destripe";
+            if (argc != 8 && !suppress)
                 throw std::invalid_argument(usage);
-            print_output_path(two_tap_cover(argv));
+            print_output_path(two_tap_cover(argv, suppress));
             return 0;
         }
         if (option == L"--short-exposure-pair-project") {

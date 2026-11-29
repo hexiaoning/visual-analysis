@@ -7359,3 +7359,13 @@ Windows 原生命令用一个观测及固定的等权整数位移，建立清晰
 三个代表输入的原生 CPU 证明耗时为 118 至 544 毫秒。仅比较整数回放时，CPU 的暖态中位为 0.80 至 0.84 毫秒，Intel UHD 630 的 OpenCL 回放计入传输为 1.31 至 2.66 毫秒，结果逐像素一致。原生命令的证明和回放均使用 CPU。[设备与耗时](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-cover-01/device-probe.txt>)
 
 在 12 张已知成像参考上，单张代表和多张分区均有 10 张通过外观评分，其中 8 张同时通过清晰度。旧频域提案有 12 张通过外观，其中 4 张同时通过清晰度。联合达到数值门槛的是 9 张。有代表仍出现与位移间距一致的条纹，两个极值见证的条纹更明显，二者均未通过任何外观配对。这里的数值通过数无法证明人眼下的同外观清晰覆盖。两段位移命令供原生验证使用。[成对评分](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-cover-01/two-tap-appearance.json>) · [观测、成图与清晰原片](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-cover-01/two-tap-known-camera-comparison.png>)
+
+### 在精确回放内减少位移条纹
+
+从两段位移成像的中点图取得频域指导，按声明的位移衰减成像响应接近零的频率。Windows C++ 沿采样路径交替加减同一个整数，每个颜色通道单独计算。用覆盖半径限制这个整数，选择与指导图平方差最小的取值。每对采样在取整前的和值逐个保持。360 组独立穷举核对最小代价，88 组枚举核对输出覆盖、精确回放与原有见证图。平坦对照的误差不超过一个灰阶。[原生实现与模型说明](portrait-candidate-set.md#保持覆盖半径的去条纹代表) · [控制和冻结成图](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-null-phase-01/destripe-frozen.json>)
+
+沿用前一节 12 张已知成像输入，另从其他拍摄帧留出 18 张，按预设位移构造观测。30 张的单张和八张配额成图都在开启原片评分前冻结，共有 80 对代表实测原始和值逐通道相等。所有候选精确回放，实测覆盖半径与原方法一致。12 张旧组和 18 张新组的低响应频段亮度残差功率中位分别剩 23.1% 和 23.9%，其余频段的残差功率约为处理前的 99.5% 和 99.6%。整体像素平均绝对误差的成对变化中位分别为 −1.25 和 −1.03 灰阶。[逐份原片评分和条纹度量](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-null-phase-01/destripe-appearance.json>)
+
+旧组清晰度与外观联合通过由 8/12 到 12/12，新组由 10/18 到 17/18。30 张均通过外观评分。八张配额的联合通过数与单张代表相同。唯一漏例 `rb-00009-0635` 通过外观，最弱部位的清晰度约为 0.88，低于 0.9104 的门槛。允许每对采样在同一取整箱内改变和值的早期试验有 8/30 联合通过，两组带外残差功率均超过原方法的两倍。三张用户样图在尝试的四个位移下仍为空解。这里评测的是已声明的两段位移模型。[观测、两种代表与清晰原片](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-null-phase-01/destripe-known-camera-comparison.png>) · [允许和值变化的对照](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-clean-01/destripe-appearance.json>)
+
+在三个代表输入上，指导图 CPU 路径中位耗时为 30 至 61 毫秒，选择 Intel UHD 630 的 OpenCV UMat 路径为 56 至 139 毫秒，生成的指导图逐像素一致。完整 CPU 单张去条纹求解为 0.196 至 0.207 秒。公开原生回归及 33 项测试和 56 项子测试通过。[穷举与设备比较](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-null-phase-01/proof-guide-device.txt>)

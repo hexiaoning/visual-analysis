@@ -1,6 +1,7 @@
 #include "two_tap_cover.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
@@ -164,9 +165,81 @@ void render(const Camera& camera, const Box& box, cv::Mat* center, cv::Mat* firs
     });
 }
 
+cv::Mat null_filtered_guide(const cv::Mat& midpoint, cv::Point shift) {
+    const int border_x = std::max(16, std::abs(shift.x));
+    const int border_y = std::max(16, std::abs(shift.y));
+    cv::Mat padded;
+    cv::copyMakeBorder(midpoint, padded, border_y, border_y, border_x, border_x, cv::BORDER_REFLECT_101);
+    cv::Mat filter(padded.size(), CV_32F);
+    constexpr double response_width = .16;
+    constexpr double attenuation = .94;
+    const double x_rate = CV_PI * shift.x / padded.cols;
+    const double y_rate = CV_PI * shift.y / padded.rows;
+    for (int y = 0; y < filter.rows; ++y) {
+        auto* row = filter.ptr<float>(y);
+        for (int x = 0; x < filter.cols; ++x) {
+            const double response = std::cos(x_rate * x + y_rate * y) / response_width;
+            row[x] = static_cast<float>(1. - attenuation * std::exp(-.5 * response * response));
+        }
+    }
+
+    std::vector<cv::Mat> channels;
+    cv::split(padded, channels);
+    const cv::Rect crop(border_x, border_y, midpoint.cols, midpoint.rows);
+    for (auto& channel : channels) {
+        cv::Mat spectrum;
+        channel.convertTo(channel, CV_32F);
+        cv::dft(channel, spectrum, cv::DFT_COMPLEX_OUTPUT);
+        for (int y = 0; y < spectrum.rows; ++y) {
+            auto* bins = spectrum.ptr<cv::Vec2f>(y);
+            const auto* gain = filter.ptr<float>(y);
+            for (int x = 0; x < spectrum.cols; ++x)
+                bins[x] *= gain[x];
+        }
+        cv::idft(spectrum, channel, cv::DFT_REAL_OUTPUT | cv::DFT_SCALE);
+        channel(crop).convertTo(channel, CV_8U);
+    }
+    cv::Mat guide;
+    cv::merge(channels, guide);
+    return guide;
+}
+
+// Alternating one offset along a path leaves each exact sensor sum fixed.
+// Intersect its allowed offsets to retain the coverage radius at every sample.
+void fit_guide_at_fixed_sums(const Camera& camera, const Box& box, const cv::Mat& guide,
+                             int radius, cv::Mat& representative) {
+    for_chains(camera, [&](const std::vector<cv::Point>& chain) {
+        for (int c = 0; c < 3; ++c) {
+            Interval allowed_offset{-255, 255};
+            std::int64_t discrepancy = 0;
+            for (std::size_t i = 0; i < chain.size(); ++i) {
+                const auto point = chain[i];
+                const int current = representative.at<cv::Vec3b>(point)[c];
+                const auto range = box.at(point, c);
+                const auto domain = intersect(range, {range.high - radius, range.low + radius});
+                const Interval delta{domain.low - current, domain.high - current};
+                const int wanted = guide.at<cv::Vec3b>(point)[c] - current;
+                const bool even = i % 2 == 0;
+                discrepancy += even ? wanted : -wanted;
+                allowed_offset = intersect(allowed_offset, even ? delta : Interval{-delta.high, -delta.low});
+            }
+            if (allowed_offset.low > allowed_offset.high)
+                throw std::logic_error("A two-tap midpoint must admit zero offset");
+            const int wanted_offset = static_cast<int>(std::lround(static_cast<double>(discrepancy) /
+                                                                    static_cast<double>(chain.size())));
+            const int offset = std::clamp(wanted_offset, allowed_offset.low, allowed_offset.high);
+            for (std::size_t i = 0; i < chain.size(); ++i) {
+                auto& value = representative.at<cv::Vec3b>(chain[i])[c];
+                value = static_cast<std::uint8_t>(value + (i % 2 == 0 ? offset : -offset));
+            }
+        }
+    });
+}
+
 } // namespace
 
-TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, unsigned maximum_count) {
+TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, unsigned maximum_count,
+                         bool suppress_null_stripes) {
     if (observed.type() != CV_8UC3 || radius < 0 || radius > 255 || maximum_count == 0)
         throw std::invalid_argument("Expected an RGB8 observation, radius 0–255, and a positive candidate count");
     const Camera camera(observed.size(), shift);
@@ -191,6 +264,13 @@ TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, 
     result.first_witness.create(camera.clear_size, CV_8UC3);
     result.second_witness.create(camera.clear_size, CV_8UC3);
     render(camera, root.box, nullptr, &result.first_witness, &result.second_witness);
+
+    cv::Mat guide;
+    if (suppress_null_stripes && result.single_radius > 0) {
+        cv::Mat midpoint(camera.clear_size, CV_8UC3);
+        render(camera, root.box, &midpoint, nullptr, nullptr);
+        guide = null_filtered_guide(midpoint, camera.shift);
+    }
 
     std::vector<Leaf> leaves;
     leaves.push_back(std::move(root));
@@ -218,6 +298,8 @@ TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, 
     for (const auto& leaf : leaves) {
         cv::Mat center(camera.clear_size, CV_8UC3);
         render(camera, leaf.box, &center, nullptr, nullptr);
+        if (!guide.empty() && leaf.split.radius() > 0)
+            fit_guide_at_fixed_sums(camera, leaf.box, guide, leaf.split.radius(), center);
         result.representatives.push_back({std::move(center), leaf.split.radius()});
     }
     return result;

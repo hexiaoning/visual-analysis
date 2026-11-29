@@ -25,7 +25,8 @@ struct TwoTapCover {
 
 // Non-wrapping, equally weighted taps with round-half-up quantization.
 // An empty representative list means no RGB8 raster produces the observation.
-TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, unsigned maximum_count);
+TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, unsigned maximum_count,
+                         bool suppress_null_stripes = false);
 cv::Mat replay_two_tap(const cv::Mat& clear, cv::Size sensor, cv::Point shift);
 
 } // namespace portrait_selection

@@ -283,6 +283,19 @@ try {
         $SingleReport.candidate_budget_radius_lower_bound_gray -ne 1 -or $SingleReport.requested_radius_met) {
         throw "Two different feasible rasters require radius 1 with one representative."
     }
+    $CleanTap = & $App --two-tap-cover $TapSource $TapRoot 1 0 0 1 --destripe
+    if ($LASTEXITCODE -ne 0) { throw "Could not suppress stripes in the two-tap control." }
+    $CleanTapReport = Get-Content -Raw -LiteralPath (Join-Path $CleanTap "exposure-cover.json") | ConvertFrom-Json
+    if (!$CleanTapReport.null_stripe_suppression -or $CleanTapReport.outputs.Count -ne 1 -or
+        $CleanTapReport.achieved_partition_radius_gray -ne $SingleReport.achieved_partition_radius_gray) {
+        throw "Two-tap stripe suppression must preserve the certified radius."
+    }
+    foreach ($name in $SingleReport.diameter_witnesses) {
+        $cleanProof = Get-PixelReceipt (Join-Path $CleanTap $name)
+        if ($cleanProof.Hash -ne (Get-PixelReceipt (Join-Path $Single $name)).Hash) {
+            throw "Two-tap stripe suppression must preserve the extremal witnesses."
+        }
+    }
     $Exact = & $App --two-tap-cover $TapSource $TapRoot -1 0 0 2
     if ($LASTEXITCODE -ne 0) { throw "Could not partition the two-tap control." }
     $ExactReport = Get-Content -Raw -LiteralPath (Join-Path $Exact "exposure-cover.json") | ConvertFrom-Json
