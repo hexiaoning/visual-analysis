@@ -37,12 +37,12 @@ using portrait_selection::Result;
 using portrait_selection::Route;
 
 namespace {
-cv::Mat read_image(const fs::path &input) {
+cv::Mat read_image(const fs::path &input, int mode = cv::IMREAD_COLOR) {
     std::ifstream stream(input, std::ios::binary);
     if (!stream)
         throw std::runtime_error("Cannot open input image");
     std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(stream)), {});
-    const auto image = cv::imdecode(bytes, cv::IMREAD_COLOR);
+    const auto image = cv::imdecode(bytes, mode);
     if (image.empty())
         throw std::runtime_error("Failed to decode input image");
     return image;
@@ -442,6 +442,48 @@ fs::path short_exposure_pair(wchar_t **argv, int argc) {
                        {"first_squared_change", std::llround(cv::norm(projected.first, first, cv::NORM_L2SQR))},
                        {"second_squared_change", std::llround(cv::norm(projected.second, second, cv::NORM_L2SQR))}};
             report["outputs"].push_back(std::move(entry));
+        }
+        write_exposure_report(directory, report);
+    });
+}
+
+fs::path short_exposure_shared(wchar_t **argv) {
+    using portrait_selection::ShortExposureCamera;
+    const auto source = read_image(argv[2]);
+    const auto mask = read_image(argv[3], cv::IMREAD_GRAYSCALE);
+    const auto short_weight = exposure_argument(argv[5], ShortExposureCamera::max_weight);
+    const auto long_weight = exposure_argument(argv[6], ShortExposureCamera::max_weight);
+    const auto companion_limit = exposure_argument(argv[7], 255);
+    const auto tolerance = exposure_argument(argv[8], 255);
+    const auto budget = exposure_argument(argv[9], std::numeric_limits<int>::max());
+    const portrait_selection::ShortExposurePair camera(short_weight, long_weight, companion_limit);
+    const auto result = camera.project_shared(source, mask, read_phases(argv + 10), read_phases(argv + 14),
+                                              tolerance, budget);
+    return publish_run(argv[4], [&](const fs::path &directory) {
+        Json report{{"schema", "short-shared-exposure-rgb8-v1"}, {"mask", "sensor-mask.png"},
+                    {"observed", "observed.png"}, {"frames", Json::array()}, {"pairs", Json::array()},
+                    {"configuration", {{"each_short_weight", short_weight}, {"long_weight", long_weight},
+                        {"companion_tolerance_gray", companion_limit}, {"capture_tolerance_gray", tolerance},
+                        {"maximum_changed_channels", budget}}},
+                    {"modified_channels", result.modified_channels},
+                    {"constrained_channels", result.constrained_channels}};
+        write_image(directory / "sensor-mask.png", mask);
+        write_image(directory / "observed.png", source);
+        for (std::size_t i = 0; i < result.frames.size(); ++i) {
+            const auto name = "short-" + std::to_string(i + 1) + ".png";
+            write_image(directory / name, result.frames[i]);
+            report["frames"].push_back(name);
+        }
+        for (std::size_t i = 0; i < result.companions.size(); ++i) {
+            const auto stem = std::to_string(i + 1);
+            const auto companion = "long-" + stem + ".png";
+            const auto replay = "replay-" + stem + ".png";
+            write_image(directory / companion, result.companions[i]);
+            write_image(directory / replay, camera.replay(
+                {result.frames[i], result.frames[3 - i], result.companions[i]}));
+            report["pairs"].push_back({{"first", i + 1}, {"second", 4 - i}, {"companion", companion},
+                {"replay", replay}, {"capture_error_gray", result.peak_error[i]},
+                {"changed_channels", result.changed_channels[i]}});
         }
         write_exposure_report(directory, report);
     });
@@ -1274,6 +1316,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [previous-run-directory]\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] proposal.png [more.png ...]\n"
+            "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
             "PortraitCandidates.exe --cover-shapes radius output-directory primary.png [candidate.png ...]\n"
             "PortraitCandidates.exe --select-by-replay landmarks.onnx source.png primary.png output-directory "
@@ -1283,6 +1326,13 @@ int wmain(int argc, wchar_t **argv) {
             return 0;
         }
         const std::wstring_view option = argc > 1 ? argv[1] : L"";
+        if (option == L"--short-exposure-shared-project") {
+            if (argc != 18)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            print_output_path(short_exposure_shared(argv));
+            return 0;
+        }
         if (option == L"--short-exposure-pair-project") {
             if (argc < 9)
                 throw std::invalid_argument(usage);

@@ -7093,3 +7093,13 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 强度路在 12 张屏拍上独立通过 6 张高清联合，位移路为零。和历史候选库合并后，从 3/12 到 8/12，新增五张。在原位置及四个横纵半像素偏移中，新增五张通过次数为 1、5、5、4、4。同幅正向锐化的对照也使用原底图和同一空间窗，冻结后为 0/12。48 对幅度匹配的输出在回放后的 RMS 改变量最大相差 0.000041 灰阶。[半像素复验](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-offsets.json>) · [同幅锐化配对评分](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/plain-sharpen-results.json>) · [累计状态及幅度核对](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/extended-coverage-ledger.json>)
 
 屏拍四候选的脸部带通两两距离中位由底图 3.57 灰阶降到强度路 0.90、位移路 1.15。约束回放前后几乎一致。三张用户图同一量由 4.03 降至 1.10、1.21，第二张在眼区仍有暗带，第三张眼口仍模糊，三个均缺清晰原片。实验收益限于有配对参考及当前数值门槛的屏拍和实拍。33 项仓库测试和 56 项子测试通过。[候选差异](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/pipeline-dispersion.json>) · [新增参考对照](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-matches.png>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-users.png>)
+
+### 在回放约束下保留四张候选的像素差
+
+从同一张糊图得到四个短曝光底图，以第一和第四、第二和第三成对建立初始回放。各阶段仍只读取同一糊图及其派生结果。把 C++ 算出的每张细节修正作为提案，在每个有效颜色通道求四张图共用的整数增量。RGB8 动态范围和两对回放共同限定增量区间，每对实际回放误差逐通道不能超过各自底图。以四份提案的平方变化最小为目标，选择夹在该区间内的最近整数均值。四张图的六组差值因此逐通道保留。比较强度、位移和放大 1.75 倍的强度提案，三路沿用同一初始底图。[原生命令用法](../native/tools/portrait_candidates/README.md#保留四张候选的像素差) · [单图生成和约束回执](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/shared-generated.json>)
+
+69 张输入含 48 张实拍、12 张带数字参考的屏拍、三张用户图和六张另行采集的 TIP 屏拍。C++ 共生成 207 组、828 张候选。在全部 207 组中，四图相互的像素差逐值一致，已有的捕获误差未增加。遮罩外保持底图。回放最大误差为 2 灰阶及 128 个颜色分量。对 1,297 个采样通道，逐个穷举全部可行整数和长曝光值核对最小误差。仓库原生工具另在三种权重的 459 个有效通道通过穷举，在六组实图上逐像素复现实验输出，并拒绝非二值遮罩和超出预算的底图。五份公开原生回归及 33 项仓库测试和 56 项子测试通过。[仓库命令实测](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/repository-native-verification.json>)
+
+在 192 份实拍参考上，独立位移候选与保留差值的位移候选分别有 72、80 份可分配到不同像素哈希的外观候选。同时通过高清的分别有 15、15 份。四个真实时刻同时各有一个外观匹配的输入由 9 到 11 张。未修正底图有 21 份可分配的高清匹配。与历史候选库合并，新增一份外观，累计外观由 123/192 到 124/192，高清联合仍为 47/192。该新增在五种半像素位置中有三种通过外观。[一一分配](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/distinct-four-phase.json>) · [留出评分](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/shared-coverage.json>) · [累计台账](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/shared-coverage-ledger.json>)
+
+12 张屏拍上的三路共同修正只通过同一张已有匹配，累计高清保持 8/12。独立六张 TIP 屏拍使用 ESDNet 和既有屏摄修正产生四张同源底图。直接应用两种模型或保留四候选差值的三路均为 0/6 外观与高清联合，数字原片自比较为 6/6。三张用户图的候选带通两两距离保持约 4.08 灰阶，第二张仍有暗眼区和屏纹，第三张眼口仍模糊。[独立屏拍原片复验](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/tip-independent-coverage.json>) · [三张用户图对照](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/shared-users.png>)

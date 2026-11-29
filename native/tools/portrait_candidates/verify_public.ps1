@@ -288,6 +288,46 @@ try {
     $Unpaired = & $App @PairArgs $ExposureSource 2>$null
     if ($LASTEXITCODE -eq 0 -or $Unpaired) { throw "A lone proposal must be rejected." }
     Write-Output "paired short exposures replay=verified minimum_change=1 sparse_change=0"
+
+    function New-SharedFixture([string]$Name, [int]$First, [int]$Second) {
+        $Path = Join-Path $OutputRoot $Name
+        $Bitmap = [Drawing.Bitmap]::new(2, 1)
+        try {
+            $Bitmap.SetPixel(0, 0, [Drawing.Color]::FromArgb($First, $First, $First))
+            $Bitmap.SetPixel(1, 0, [Drawing.Color]::FromArgb($Second, $Second, $Second))
+            $Bitmap.Save($Path, [Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            $Bitmap.Dispose()
+        }
+        $Path
+    }
+
+    $SharedSource = New-SharedFixture "shared-source.png" 100 113
+    $SharedMask = New-SharedFixture "shared-mask.png" 255 0
+    $SharedBases = @()
+    $SharedProposals = @()
+    for ($i = 0; $i -lt 4; ++$i) {
+        $First = @(80, 95, 105, 120)[$i]
+        $Second = 40 + 10 * $i
+        $SharedBases += New-SharedFixture "shared-base-$i.png" $First $Second
+        $SharedProposals += New-SharedFixture "shared-proposal-$i.png" ($First + 8) ($Second + 50)
+    }
+    $SharedOutput = & $App --short-exposure-shared-project $SharedSource $SharedMask `
+        (Join-Path $OutputRoot "shared-exposure") 1 30 5 0 0 @SharedBases @SharedProposals
+    if ($LASTEXITCODE -ne 0) { throw "Could not apply the shared exposure correction." }
+    $Report = Get-Content -Raw -LiteralPath (Join-Path $SharedOutput "exposure-cover.json") | ConvertFrom-Json
+    if ($Report.frames.Count -ne 4 -or $Report.pairs.Count -ne 2 -or $Report.modified_channels -ne 3 -or
+        @($Report.pairs | Where-Object capture_error_gray -ne 0).Count -ne 0) {
+        throw "The shared correction must preserve both exact replays."
+    }
+    for ($i = 0; $i -lt 4; ++$i) {
+        $Expected = New-SharedFixture "shared-expected-$i.png" (@(80, 95, 105, 120)[$i] + 8) (40 + 10 * $i)
+        $Receipt = Get-PixelReceipt (Join-Path $SharedOutput $Report.frames[$i])
+        if ($Receipt.Hash -ne (Get-PixelReceipt $Expected).Hash) {
+            throw "The observed phase differences and off-sensor pixels must be preserved."
+        }
+    }
+    Write-Output "shared short exposures preserved four phases and both replays"
 } finally {
     [Console]::OutputEncoding = $OldEncoding
     # Delete only the unique temporary tree created by this invocation.

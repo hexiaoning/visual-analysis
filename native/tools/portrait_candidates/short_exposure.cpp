@@ -273,6 +273,93 @@ ShortExposurePairProjection ShortExposurePair::project(const cv::Mat& observed, 
     return result;
 }
 
+SharedExposureProjection ShortExposurePair::project_shared(
+    const cv::Mat& observed, const cv::Mat& valid, const std::array<cv::Mat, 4>& bases,
+    const std::array<cv::Mat, 4>& proposals, int capture_tolerance, std::size_t channel_budget) const {
+    check_image(observed);
+    if (valid.size() != observed.size() || valid.type() != CV_8UC1)
+        throw std::invalid_argument("Expected a matching grayscale sensor mask");
+    if (capture_tolerance < 0 || capture_tolerance > 255)
+        throw std::invalid_argument("Capture tolerance must be between 0 and 255");
+
+    SharedExposureProjection result;
+    for (std::size_t phase = 0; phase < bases.size(); ++phase) {
+        check_pair(observed, bases[phase]);
+        check_pair(observed, proposals[phase]);
+        result.frames[phase] = bases[phase].clone();
+    }
+    constexpr std::array<std::array<int, 2>, 2> phase_pairs{{{0, 3}, {1, 2}}};
+    for (auto& companion : result.companions)
+        companion.create(observed.size(), CV_8UC3);
+
+    std::vector<ShortExposureCamera::Levels> limits;
+    for (int error = 0; error <= capture_tolerance; ++error)
+        limits.push_back(camera_.short_values(error, 510));
+    std::array<std::size_t, 2> base_changes{};
+    for (int y = 0; y < observed.rows; ++y) {
+        const auto* measured = observed.ptr<cv::Vec3b>(y);
+        const auto* support = valid.ptr<unsigned char>(y);
+        for (int x = 0; x < observed.cols; ++x) {
+            if (support[x] != 0 && support[x] != 255)
+                throw std::invalid_argument("Sensor mask must contain only 0 and 255");
+            for (int channel = 0; channel < 3; ++channel) {
+                std::array<int, 4> base{};
+                int low = -255, high = 255, residual_sum = 0;
+                for (std::size_t phase = 0; phase < bases.size(); ++phase) {
+                    base[phase] = bases[phase].at<cv::Vec3b>(y, x)[channel];
+                    low = std::max(low, -base[phase]);
+                    high = std::min(high, 255 - base[phase]);
+                    residual_sum += proposals[phase].at<cv::Vec3b>(y, x)[channel] - base[phase];
+                }
+                const int level = measured[x][channel];
+                std::array<int, 2> sums{}, errors{};
+                for (std::size_t pair = 0; pair < phase_pairs.size(); ++pair) {
+                    const int sum = base[phase_pairs[pair][0]] + base[phase_pairs[pair][1]];
+                    sums[pair] = sum;
+                    if (support[x] == 0)
+                        continue;
+                    const int companion = companion_by_sum_.at<unsigned char>(level, sum);
+                    const int error = std::abs(camera_.render_level(sum, companion) - level);
+                    if (error > capture_tolerance)
+                        throw std::invalid_argument("A base pair exceeds the capture tolerance");
+                    errors[pair] = error;
+                    base_changes[pair] += error != 0;
+                    const auto range = limits[error][level];
+                    low = std::max(low, ceil_divide(range.low - sum, 2));
+                    high = std::min(high, floor_divide(range.high - sum, 2));
+                }
+                if (low > 0 || high < 0)
+                    throw std::logic_error("The common correction excludes the unchanged base");
+                // Squared error over the four phases is minimized at the mean residual.
+                const int requested = floor_divide(residual_sum + 2, 4);
+                const int correction = support[x] ? std::clamp(requested, low, high) : 0;
+                result.modified_channels += correction != 0;
+                result.constrained_channels += support[x] && correction != requested;
+                for (std::size_t phase = 0; phase < result.frames.size(); ++phase)
+                    result.frames[phase].at<cv::Vec3b>(y, x)[channel] =
+                        static_cast<unsigned char>(base[phase] + correction);
+
+                for (std::size_t pair = 0; pair < phase_pairs.size(); ++pair) {
+                    const int sum = sums[pair] + 2 * correction;
+                    // With no sensor value, the midpoint is only a replay placeholder.
+                    const int wanted = support[x] ? level : (sum + 1) / 2;
+                    const auto companion = companion_by_sum_.at<unsigned char>(wanted, sum);
+                    result.companions[pair].at<cv::Vec3b>(y, x)[channel] = companion;
+                    const int error = std::abs(camera_.render_level(sum, companion) - wanted);
+                    if (error > errors[pair])
+                        throw std::logic_error("The common correction increased replay error");
+                    result.peak_error[pair] = std::max(result.peak_error[pair], error);
+                    result.changed_channels[pair] += error != 0;
+                }
+            }
+        }
+    }
+    for (const auto count : base_changes)
+        if (count > channel_budget)
+            throw std::invalid_argument("A base pair exceeds the capture error channel budget");
+    return result;
+}
+
 cv::Mat ShortExposurePair::replay(const ShortExposurePairProjection& frames) const {
     check_pair(frames.first, frames.second);
     check_pair(frames.first, frames.companion);

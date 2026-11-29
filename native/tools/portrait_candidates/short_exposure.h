@@ -48,6 +48,16 @@ struct ShortExposurePairProjection {
 };
 
 // Two co-located RGB8 short exposures have the same weight and share one long exposure.
+// Four registered short frames. Pair 0 uses frames 0 and 3, pair 1 uses 1 and 2.
+struct SharedExposureProjection {
+    std::array<cv::Mat, 4> frames;
+    std::array<cv::Mat, 2> companions;
+    std::array<std::size_t, 2> changed_channels{};
+    std::array<int, 2> peak_error{};
+    std::size_t modified_channels = 0;
+    std::size_t constrained_channels = 0;
+};
+
 class ShortExposurePair {
 public:
     ShortExposurePair(int short_weight, int long_weight, int companion_tolerance);
@@ -55,6 +65,11 @@ public:
     ShortExposurePairProjection project(const cv::Mat& observed, const cv::Mat& first, const cv::Mat& second,
                                         int capture_tolerance, std::size_t channel_budget) const;
     cv::Mat replay(const ShortExposurePairProjection& frames) const;
+    // Fit one signed correction per color channel while preserving every phase difference.
+    SharedExposureProjection project_shared(const cv::Mat& observed, const cv::Mat& valid,
+                                            const std::array<cv::Mat, 4>& bases,
+                                            const std::array<cv::Mat, 4>& proposals, int capture_tolerance,
+                                            std::size_t channel_budget) const;
 
 private:
     ShortExposureCamera camera_;
