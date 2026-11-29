@@ -7175,3 +7175,13 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 累计新增两份外观和一份高清。新增高清为 `rb-00009-0006` 的第 3 份清晰原片，两个联合模型的第 3 张候选均在标称位置通过，均值版本在五种参考对齐位置全部通过。这个候选逐像素等于未投影的成图，回放只在一个通道偏差 1 灰阶。同一时刻的初始、均值、偏重最弱部位及普通锐化外观门槛余量分别为 −0.046、0.208、0.188、−1.517。累计外观从 129/192 到 131/192，高清从 48/192 到 49/192，有高清匹配的输入从 15/48 到 16/48。[半像素复核](<D:/Data/Build/visual-analysis-dev/portrait-worst-region-transport-01/regional-offsets.json>) · [累计台账](<D:/Data/Build/visual-analysis-dev/portrait-worst-region-transport-01/regional-coverage-ledger.json>)
 
 69 张输入另用现有原生默认展示规则比较初始与均值模型，逐张核对同一时刻的输出像素。53 张发生一次默认替换。实拍默认高清联合由 16/192 到 19/192，可用文件为 26/192。第 3 时刻的新命中保存在可用文件，默认规则在该输入选了另一时刻。12 张带数字参考的屏拍此实验四路均无高清命中，历史累计 8/12。独立六张 TIP 屏拍上，偏重最弱部位和普通锐化有 1、2 份外观通过，四路高清均为零。用户第二张的暗眼区域和第三张的模糊眼口仍可见，锐化对照还放大了屏纹。33 项仓库测试及 56 项子测试通过。[默认与备选覆盖](<D:/Data/Build/visual-analysis-dev/portrait-worst-region-transport-01/regional-display-coverage.json>) · [独立屏拍](<D:/Data/Build/visual-analysis-dev/portrait-worst-region-transport-01/tip-independent-coverage.json>) · [留出原片对照](<D:/Data/Build/visual-analysis-dev/portrait-worst-region-transport-01/regional-matches.png>) · [三张用户图与同幅锐化](<D:/Data/Build/visual-analysis-dev/portrait-worst-region-transport-01/regional-user-candidates.png>)
+
+### 按整数回放和各时刻差异联合选择默认图
+
+`rb-00009-0006` 上对应新增高清参考的独立候选细频由 0.017142 到 0.017447。近似回放误差由 0.009579 到 0.009696，整数回放最大为 1 灰阶，两路分别影响 2、1 个通道。旧规则要求近似回放和细频同时改善，因而漏选。新增可选联合模式允许整数回放严格改善、近似误差增幅不超过 0.0006 的候选进入竞争。比较时使用同一观测遮罩、整数权重和已选位移。所有备选仍要确认与同一时刻底图的外观接近，保留旧组中经双向关键点和外观距离确认的两两差别。[原生命令及回执](../native/tools/portrait_candidates/README.md#枚举两段曝光相容的短曝光画面)
+
+在每个时刻的两个版本上搜索，最大化入选项的合计相对改善。剪枝使用剩余可选项的改善总和。几何约束在最终配对的时刻上检查，允许只能同时替换的组合。Windows C++ 核心通过同时替换、互斥替换及整数条件边界控制，并与 300 个小规模随机图上的完整穷举结果一致。公开原生回归保留旧接口并核对无变化及缺少底图列表的情况。[独立穷举对照](<D:/Data/Build/visual-analysis-dev/portrait-joint-display-01/verify_choices.cpp>)
+
+用两套已有候选各复跑 69 张输入，逐像素核对全部 552 个时刻位置的底图、独立备选和默认输出。独立复算的相机回放至多偏差 2 灰阶和 128 个通道。联合训练的候选中有 5 次默认替换由整数回放条件支持。48 张留出实拍的 192 份参考里，上一节默认规则的外观由 84 份增至 92 份，高清由 19 份增至 23 份，均无原有匹配损失。要求每个时刻的输出至多匹配一份参考时，高清由 17 到 19 份。另一套带通候选的默认外观和高清仍为 93 和 20 份，高清一一分配由 16 到 17 份。现有历史候选库的累计高清匹配仍为 49/192。[两组默认及备选覆盖](<D:/Data/Build/visual-analysis-dev/portrait-joint-display-01/joint-display-coverage.json>)
+
+`rb-00009-0006` 的新增高清候选通过同一时刻的整数回放和外观检查。与第 2 个时刻的任一版本比较时，带通距离仍大于 0.025，但双向关键点未能确认两者有可见差异，因此该候选留在可切换文件中。带数字参考的 12 张屏拍在两组默认输出中均无新增匹配。三张用户图没有清晰原片，第二张眼区偏暗带有屏纹，第三张眼口仍模糊。Windows 原生回归、33 项仓库测试及 56 项子测试通过。[候选回执](<D:/Data/Build/visual-analysis-dev/portrait-joint-display-01/regional-joint/rb-00009-0006/run-18196-264089564339900/exposure-cover.json>) · [三张用户图的默认输出](<D:/Data/Build/visual-analysis-dev/portrait-joint-display-01/joint-display-users.png>)

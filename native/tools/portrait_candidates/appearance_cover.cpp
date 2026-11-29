@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -556,6 +557,104 @@ std::optional<IndependentRepresentativeReplacement> prefer_independent_represent
             return IndependentRepresentativeReplacement{i, distance[i][j], replay[i], replay[j], detail[i], detail[j]};
     }
     return std::nullopt;
+}
+
+std::vector<IndependentRepresentativeReplacement> prefer_joint_independent_representatives(
+    const AppearanceEvidence& evidence, const std::vector<IndependentCaptureComparison>& capture,
+    const std::function<bool(std::size_t, std::size_t)>& visibly_different) {
+    const auto count = capture.size();
+    const auto size = 2 * count;
+    const auto& replay = evidence.replay_errors;
+    const auto& detail = evidence.candidate_detail;
+    const auto& distance = evidence.distances;
+    if (!visibly_different || count == 0 || replay.size() != size || detail.size() != size ||
+        distance.size() != size || std::any_of(distance.begin(), distance.end(),
+            [size](const auto& row) { return row.size() != size; }))
+        throw std::invalid_argument("Expected aligned source and capture evidence for each candidate pair");
+
+    constexpr double radius = .025;
+    constexpr double fit_slack = .0006;
+    std::vector<double> gain(count);
+    std::vector<bool> uses_capture(count);
+    std::vector<std::vector<signed char>> checked(size, std::vector<signed char>(size, -1));
+    const auto visible = [&](std::size_t i, std::size_t j) {
+        auto& result = checked[i][j];
+        if (result < 0)
+            result = visibly_different(i, j) ? 1 : 0;
+        return result != 0;
+    };
+    const auto separated = [&](std::size_t i, std::size_t j) {
+        return distance[i][j] > radius && visible(i, j) && visible(j, i);
+    };
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto j = count + i;
+        const auto& c = capture[i];
+        if (distance[i][j] > radius || detail[j] <= detail[i] || detail[j] < evidence.observed_detail)
+            continue;
+        const bool fitted_better = replay[j] < replay[i];
+        const bool capture_better = std::tie(c.peak_after, c.channels_after) <
+                                    std::tie(c.peak_before, c.channels_before);
+        if (!fitted_better && (!capture_better || replay[j] > replay[i] + fit_slack))
+            continue;
+        if (visible(i, j) || visible(j, i))
+            continue;
+
+        const double detail_gain = (detail[j] - detail[i]) / std::max(detail[i], 1.e-12);
+        double replay_gain = (replay[i] - replay[j]) / std::max(replay[i], .001);
+        if (!fitted_better) {
+            uses_capture[i] = true;
+            replay_gain = c.peak_before != c.peak_after ?
+                static_cast<double>(c.peak_before - c.peak_after) / c.peak_before :
+                static_cast<double>(c.channels_before - c.channels_after) / c.channels_before;
+        }
+        gain[i] = std::min(detail_gain, replay_gain);
+    }
+
+    std::vector<std::vector<bool>> preserve(count, std::vector<bool>(count));
+    for (std::size_t i = 0; i < count; ++i) {
+        for (std::size_t j = 0; j < i; ++j) {
+            if (gain[i] > 0 || gain[j] > 0)
+                preserve[i][j] = separated(i, j);
+        }
+    }
+    std::vector<double> remaining(count + 1);
+    for (std::size_t i = count; i-- > 0;)
+        remaining[i] = remaining[i + 1] + gain[i];
+    std::vector<std::size_t> chosen(count), best(count);
+    std::iota(best.begin(), best.end(), 0);
+    double best_gain = 0.;
+    // Comparing finalized slots also permits replacements that only work together.
+    const auto search = [&](auto&& self, std::size_t slot, double value) -> void {
+        if (value + remaining[slot] <= best_gain)
+            return;
+        if (slot == count) {
+            best_gain = value;
+            best = chosen;
+            return;
+        }
+        for (const auto index : {slot + count, slot}) {
+            if (index != slot && gain[slot] <= 0)
+                continue;
+            bool compatible = true;
+            for (std::size_t peer = 0; peer < slot && compatible; ++peer) {
+                if (preserve[slot][peer])
+                    compatible = separated(index, chosen[peer]);
+            }
+            if (compatible) {
+                chosen[slot] = index;
+                self(self, slot + 1, value + (index != slot ? gain[slot] : 0.));
+            }
+        }
+    };
+    search(search, 0, 0.);
+
+    std::vector<IndependentRepresentativeReplacement> selected;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto j = best[i];
+        if (i != j)
+            selected.push_back({i, distance[i][j], replay[i], replay[j], detail[i], detail[j], uses_capture[i]});
+    }
+    return selected;
 }
 
 std::optional<ClearRepresentativeReplacement> refine_clear_representative(

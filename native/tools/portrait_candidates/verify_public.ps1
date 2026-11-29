@@ -150,6 +150,16 @@ try {
     if ($LASTEXITCODE -eq 0 -or $Mismatched) { throw "Display inputs must have a one-to-one phase correspondence." }
     Write-Output "paired display preserves identical input and rejects a mismatched proposal list"
 
+    $JointDisplay = & $App --short-exposure-project $Primary $DisplayRoot 1 31 5 --joint-display --paired-display $Graph $PairedList $Primary
+    if ($LASTEXITCODE -ne 0) { throw "Could not project an identical input with joint display." }
+    $JointReport = Get-Content -Raw -LiteralPath (Join-Path $JointDisplay "exposure-cover.json") | ConvertFrom-Json
+    if ($JointReport.display.replacements.Count -ne 0 -or $JointReport.display.outputs[0].primary -cne $Entry.primary) {
+        throw "An identical image must remain the representative without a joint replacement." }
+    Test-Pixels (Join-Path $JointDisplay $JointReport.display.outputs[0].primary) 512 $CoverCase.input_hashes.codeformer
+    $MissingPairs = & $App --short-exposure-project $Primary $DisplayRoot 1 31 5 --joint-display $Primary 2>$null
+    if ($LASTEXITCODE -eq 0 -or $MissingPairs) { throw "Joint display must receive the baseline representatives." }
+    Write-Output "joint display preserves unchanged inputs and requires a paired list"
+
     $ExposureSource = Join-Path $OutputRoot "exposure-source.png"
     $Pixel = New-Object System.Drawing.Bitmap(1, 1)
     try {

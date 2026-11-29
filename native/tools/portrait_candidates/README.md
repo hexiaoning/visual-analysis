@@ -90,6 +90,15 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 `exposure-cover.json` 的 `display.outputs` 每个时刻只列一张 `primary`。`paired` 和 `independent` 指向同一时刻可切换的两份像素图，相同像素共用一个文件。独立回放及其见证仍记录在顶层 `outputs`。
 
+配合 `--paired-display` 加上 `--joint-display` 可同时更新多个时刻。独立候选的细频必须提高，且五官仍通过同一外观检查。如果近似拟合回放变差不超过 `0.0006`，可用更好的整数相机回放支持该候选。整数回放先比较最大灰阶误差，再比较受影响颜色通道数，并在同一遮罩和该次投影使用的位移下计算。搜索选择合计改善最大的可行组合，保留原代表间所有已确认的外观差别。
+
+```powershell
+& $exe --short-exposure-project .\source.png .\outputs 1 31 5 --capture-error 2 128 --sensor-mask .\valid.png `
+  --paired-display .\hr-nosa-wflw-geometry.onnx .\paired.json --joint-display .\proposal-1.png .\proposal-2.png
+```
+
+联合模式在 `display.replacements` 记录全部变动的时刻、证据类型以及整数误差。`capture_before` 和 `capture_after` 依次给出最大灰阶误差及受影响的颜色通道数。每个时刻的两份版本仍可从 `display.outputs` 取得。
+
 ### 核验两张短曝光候选的共同回放
 
 `--short-exposure-pair-project` 输入两张同坐标候选，短曝光权重对这两张分别生效。程序求两张图的像素平方总改动最小的相容解，输出各自的短曝光 PNG、两者共用的长曝光画面和实际回放。多组提案按传入的相邻两张成对处理。清单报告各自的平方改动和共同回放误差。这里用于判断两个候选能否在声明的模型内共同成像。

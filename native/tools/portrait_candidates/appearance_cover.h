@@ -36,11 +36,24 @@ struct IndependentRepresentativeReplacement {
     double replay_after;
     double detail_before;
     double detail_after;
+    bool capture_replay_used = false;
 };
 
 // The second half of the bank contains the independent variants in corresponding slots.
 std::optional<IndependentRepresentativeReplacement> prefer_independent_representative(
     const cv::Mat& source, const std::vector<cv::Mat>& candidates,
+    const std::function<bool(std::size_t, std::size_t)>& visibly_different);
+
+struct IndependentCaptureComparison {
+    int peak_before;
+    int peak_after;
+    std::size_t channels_before;
+    std::size_t channels_after;
+};
+
+// Preserve every confirmed difference between the starting representatives.
+std::vector<IndependentRepresentativeReplacement> prefer_joint_independent_representatives(
+    const AppearanceEvidence& evidence, const std::vector<IndependentCaptureComparison>& capture,
     const std::function<bool(std::size_t, std::size_t)>& visibly_different);
 
 struct EvidenceExtension {

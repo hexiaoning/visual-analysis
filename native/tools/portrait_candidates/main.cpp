@@ -510,7 +510,8 @@ fs::path short_exposure_shared(wchar_t **argv, int argc) {
 }
 
 Json independent_display(const fs::path& directory, const fs::path& model, const cv::Mat& source,
-                         const std::vector<cv::Mat>& candidates);
+                         const std::vector<cv::Mat>& candidates,
+                         const std::vector<portrait_selection::IndependentCaptureComparison>& capture);
 
 fs::path short_exposure(wchar_t **argv, int argc, bool project) {
     using Camera = portrait_selection::ShortExposureCamera;
@@ -524,6 +525,7 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
     std::optional<fs::path> mask_path;
     std::optional<fs::path> display_model;
     std::optional<fs::path> paired_manifest;
+    bool joint_display = false;
     while (next_arg < argc) {
         const std::wstring_view flag(argv[next_arg]);
         if (flag == L"--capture-error") {
@@ -554,10 +556,17 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
             display_model = argv[next_arg + 1];
             paired_manifest = argv[next_arg + 2];
             next_arg += 3;
+        } else if (flag == L"--joint-display") {
+            if (!project || joint_display)
+                throw std::invalid_argument("Joint display is only available once during projection");
+            joint_display = true;
+            ++next_arg;
         } else {
             break;
         }
     }
+    if (joint_display && !display_model)
+        throw std::invalid_argument("Joint display requires --paired-display");
     if (project ? next_arg >= argc : argc - next_arg > 1)
         throw std::invalid_argument("Expected projection inputs or one previous exposure page");
     const bool continued = !project && next_arg < argc;
@@ -574,6 +583,7 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
     const Cover cover(source, camera, capture_tolerance, channel_budget, offset, valid);
     const auto offsets = radius ? exposure_offsets(*radius, source.size()) : std::vector<cv::Point>{};
     std::vector<cv::Mat> display_candidates;
+    std::vector<portrait_selection::IndependentCaptureComparison> display_capture;
     if (paired_manifest) {
         std::ifstream stream(*paired_manifest, std::ios::binary);
         if (!stream)
@@ -629,6 +639,17 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
             const int changed = limited_error ? cv::countNonZero(difference.reshape(1)) : 0;
             if (error > capture_tolerance || changed > channel_budget)
                 throw std::runtime_error("Short and long exposure frames exceeded the capture error bounds");
+            if (joint_display) {
+                const auto& paired = display_candidates[report["outputs"].size()];
+                const auto aligned = radius ? Cover(source, camera, capture_tolerance, channel_budget, shift, valid)
+                    .short_frame_on_sensor(paired) : cover.short_frame_on_sensor(paired);
+                const auto prior_companion = camera.companion(source, aligned);
+                cv::Mat prior_difference;
+                cv::absdiff(camera.replay(aligned, prior_companion), source, prior_difference);
+                display_capture.push_back({static_cast<int>(cv::norm(prior_difference, cv::NORM_INF)),
+                    static_cast<int>(error), static_cast<std::size_t>(cv::countNonZero(prior_difference.reshape(1))),
+                    static_cast<std::size_t>(changed)});
+            }
             const auto label = std::to_string(report["outputs"].size() + 1);
             const auto candidate = "short-" + label + ".png";
             const auto witness = "long-" + label + ".png";
@@ -720,7 +741,7 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
             report["exhausted"] = !more;
         }
         if (display_model)
-            report["display"] = independent_display(directory, *display_model, source, display_candidates);
+            report["display"] = independent_display(directory, *display_model, source, display_candidates, display_capture);
         write_exposure_report(directory, report);
     });
 }
@@ -848,16 +869,39 @@ private:
 };
 
 Json independent_display(const fs::path& directory, const fs::path& model, const cv::Mat& source,
-                         const std::vector<cv::Mat>& candidates) {
+                         const std::vector<cv::Mat>& candidates,
+                         const std::vector<portrait_selection::IndependentCaptureComparison>& capture) {
     ShapeComparisons comparisons(model, candidates);
-    const auto choice = portrait_selection::prefer_independent_representative(source, candidates,
-        [&](auto previous, auto proposed) { return comparisons.different(previous, proposed); });
+    const auto visibly_different = [&](auto previous, auto proposed) { return comparisons.different(previous, proposed); };
+    std::vector<portrait_selection::IndependentRepresentativeReplacement> choices;
+    if (capture.empty()) {
+        const auto choice = portrait_selection::prefer_independent_representative(source, candidates, visibly_different);
+        if (choice)
+            choices.push_back(*choice);
+    } else {
+        const auto evidence = portrait_selection::analyse_appearance_bank(source, candidates);
+        choices = portrait_selection::prefer_joint_independent_representatives(evidence, capture, visibly_different);
+    }
     Json report{{"outputs", Json::array()}, {"replacement", nullptr}, {"pair_checks", comparisons.checks}};
-    if (choice)
-        report["replacement"] = {{"slot", choice->slot}, {"distance", choice->distance},
-            {"replay_before", choice->replay_before}, {"replay_after", choice->replay_after},
-            {"detail_before", choice->detail_before}, {"detail_after", choice->detail_after}};
     const auto count = candidates.size() / 2;
+    std::vector<bool> replaced(count);
+    if (!capture.empty())
+        report["replacements"] = Json::array();
+    for (const auto& choice : choices) {
+        replaced[choice.slot] = true;
+        Json entry{{"slot", choice.slot}, {"distance", choice.distance},
+            {"replay_before", choice.replay_before}, {"replay_after", choice.replay_after},
+            {"detail_before", choice.detail_before}, {"detail_after", choice.detail_after}};
+        if (capture.empty()) {
+            report["replacement"] = std::move(entry);
+        } else {
+            const auto& c = capture[choice.slot];
+            entry["evidence"] = choice.capture_replay_used ? "capture-replay" : "fitted-replay";
+            entry["capture_before"] = {c.peak_before, c.channels_before};
+            entry["capture_after"] = {c.peak_after, c.channels_after};
+            report["replacements"].push_back(std::move(entry));
+        }
+    }
     for (std::size_t i = 0; i < count; ++i) {
         const auto number = std::to_string(i + 1);
         const auto independent = "short-" + number + ".png";
@@ -866,7 +910,7 @@ Json independent_display(const fs::path& directory, const fs::path& model, const
             paired = "paired-" + number + ".png";
             write_image(directory / paired, candidates[i]);
         }
-        report["outputs"].push_back({{"slot", i}, {"primary", choice && choice->slot == i ? independent : paired},
+        report["outputs"].push_back({{"slot", i}, {"primary", replaced[i] ? independent : paired},
             {"paired", paired}, {"independent", independent}});
     }
     return report;
@@ -1408,7 +1452,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --transfer-guided-detail donor.png guide.png output-directory [donor2.png guide2.png output2 ...]\n"
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [--sensor-mask mask.png] [previous-run-directory]\n"
-            "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json] proposal.png [more.png ...]\n"
+            "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
             "PortraitCandidates.exe --cover-shapes radius output-directory primary.png [candidate.png ...]\n"
