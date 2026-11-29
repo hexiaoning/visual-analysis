@@ -7043,3 +7043,13 @@ DAEFR 作者的全图入口使用 FaceRestoreHelper 对齐。实验沿用其 512
 沿用上节固定的 24 份真实短曝光参考和 3 份屏拍数字原片。局部与整脸的直接成图及回放约束后的成图均为 0/27 外观匹配。在实拍组，移植亮度细节的局部与整脸分支分别匹配 3/24 和 4/24 份外观，均已在历史库中覆盖，高清联合仍为零。在屏拍组两路移植均未匹配。实拍全组累计保持 121/192 外观、47/192 高清联合，15/48 张输入获得高清匹配，屏拍仍为 3/12。局部码本采样增大了五官的数值差异，配对测试没有显示覆盖收益。[逐份配对评分](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/region-coverage.json>)
 
 三张用户图的对照包含原输入、确定性结果、整脸采样和三个局部采样。第一张的一次嘴部采样画出了胡茬，第二张的唇形变化可见且眼周仍暗，第三张的视线和唇形有轻微差异。三张均缺清晰原片。实验结果保存于 D:\Data，33 项仓库测试及 56 项子测试通过。[三张图对照](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/three-portrait-comparison.png>)
+
+### 在 GeoMAR 条件中替换裁切镜像填充
+
+根据 48 张实拍对应的原始模糊帧、已锁定索引和双精度裁切矩阵，逐像素复现全部研究裁切。把常数 1 的传感器遮罩用同一双线性变换映射到对齐坐标，只接受四邻域加权后仍为 1 的像素。42 张含有填充，6 张全部可观测。两种替换都逐值保留可观测像素。边界复制由传感器边缘延伸。平滑填充对有效区域的颜色做归一化低通，再填入无记录区域。[源图与遮罩核验](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/sensor-provenance-exact.json>) · [Windows C++ 裁切实现](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/source_crop.cpp>)
+
+Windows C++ 对 48 张独立复现镜像裁切、有效遮罩和边界复制，均逐像素一致。平滑填充仅 17 个填充区颜色分量相差 1 灰阶，有效区域逐像素一致。沿用上节原有 6 张实拍试验、文本条件、确定性及随机种子。六张的有效比例为 55.6% 至 98.9%，原图和替换图用于描述双眼、嘴和头部朝向的关键点均在有效区。两种替换共生成 24 张 GeoMAR 候选，图像编码、文本对齐、码本搜索和解码均为 Windows C++ OpenVINO GPU.0。按旧整数曝光权重对有效区核对回放，遮罩外用提案自身构造占位值。C++ 独立复算 24 对都逐像素复现两帧，有效区回放最多 2 灰阶、94 个颜色分量。[裁切数值核验](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/native-crop-proof.json>) · [生成记录](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/supported-gpu.json>) · [实际像素回放](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/native-valid-replay.json>)
+
+对两种填充重新定位并按原规则生成文本，六张图的主描述和备选描述均保持一致。图像分支仍受视野外内容影响。把 16×16 索引格按对应 32×32 像素窗的有效比例分类，六张图两种采样共有 2,294 个完全有效的格位置。只修改填充像素时，边界复制和平滑填充分别让其中 920 和 1,119 个位置的解码索引改变。完全有效这里只指对应像素窗，模型的感受野可超出这个窗。[条件文本核对](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/facial-conditions.json>) · [各空间位置的索引变化](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/spatial-token-effect.json>)
+
+冻结候选后，在同一 24 份真实短曝光参考上复测。镜像、边界复制、平滑三组的直接成图及曝光约束成图均为 0/24 外观及高清联合，实际库没有新增配对。以同一分支内的最佳配对余量衡量，边界复制改善 7/24 份，中位变化 −0.049。平滑填充改善 3/24 份，中位变化 −0.185。代表图的平滑填充去掉了上方的倒置脸。眼镜下的眼睑与清晰参考仍有明显差异。三张用户图和真实屏拍本轮未纳入传感器裁切元数据核验，该试验的生成结论限于六张实拍。33 项仓库测试和 56 项子测试通过。[配对评分](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/supported-coverage.json>) · [输入、有效区域和生成对照](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/border-effect-example.png>)
