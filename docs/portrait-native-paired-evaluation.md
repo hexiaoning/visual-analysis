@@ -7243,3 +7243,19 @@ Windows C++ 在 12 份代表输入上核对 CPU 和 Intel UHD 630 的方向亮�
 在 192 份留出实拍参考中，平衡、强调符号及等幅锐化分别通过 16、34 和 24 份高清联合。两个学习分支合计 41 份，与既有方向细节库合并后由 46 增至 48 份。按时刻各分配至多一份参考时，合并前后由 40 到 45 份。新增数值匹配均在历史全集已经覆盖的参考内，累计保持 56/192、17/48 张输入。12 张有数字参考的屏拍无新增高清。独立六张屏拍上，强调符号和等幅锐化各有四张通过外观，两个学习分支均为 0/6 高清。三张用户图中，平衡路线减弱了部分屏纹和重边，第二张眼部和第三张眼口仍不清晰。[留出覆盖](<D:/Data/Build/visual-analysis-dev/portrait-signed-window-01/signed-window-coverage.json>) · [独立屏拍](<D:/Data/Build/visual-analysis-dev/portrait-signed-window-01/signed-window-tip.json>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-signed-window-01/user-signed-window.png>)
 
 在按时刻分配出现增量的五张实拍上，重新用 Windows 原生工具测量所有配对合格候选的双向关键点和带通距离。要求所有最终分配的候选两两通过外观差异门槛，加入学习分支前后最多同时分配的参考均为 7 份。三张用户图的 24 张学习输出与同一时刻底图比较时，也均未通过形状差异门槛。模型、渲染器和评测保存在本机实验目录。33 项仓库测试及 56 项子测试通过。[逐候选差异回执与最大分配](<D:/Data/Build/visual-analysis-dev/portrait-signed-window-01/distinct-window-audit.json>)
+
+### 分别学习同一次曝光中的两个清晰时刻
+
+在上一节的两个亮度分支上增加两组局部位移场。训练时分别用同一长曝光对应的当前短时刻及对侧短时刻监督，使两路对同一输入学习不同形状和有符号细节。仍使用 98 张实拍拟合、10 张来源隔离的开发图选第 260 步。40 份开发参考上，同一时刻输出的四区域带通误差由 0.520 降到 0.502。直接用当前底图表示对侧时刻的误差为 0.585，学习分支降到 0.524，同源输入原有的对侧底图为 0.520。[训练及开发比较](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/two-moment-training.json>)
+
+Windows C++ 在有观测的面部范围逐渐施加位移，并约束像素邻域的位移斜率不超过 0.32，之后一次逆采样，再添加两路各自的有符号亮度残差。控制图的 3 像素横移和 −2 像素纵移逐像素复现。位移和残差均为零时保持输入，遮罩空洞保持底图。刻意构造的相邻像素正反位移被限幅，实际最大位移为 0.158 像素。[原生重采样控制](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/two-moment-controls.json>)
+
+开发组现有两时刻的五官带通差异平均为 3.91 灰阶，学习后的两路为 1.94 灰阶，去掉位移时为 1.80 灰阶。两份真实短曝光间平均为 7.10 灰阶，预测差与真实差的有符号相关分别为现有时刻 0.295、学习的两路 0.238。学习分支的几何取样和亮度修正共同产生较为接近的输出。[开发组的成对差异](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/pair-development-variation.json>)
+
+69 张输入的 Windows C++ 推理按 4 个底图时刻输出位移和细节，另对对侧分支输出去掉位移的对照。共冻结 828 张，逐像素复算假定短长曝光，816 张投影后保持原像素，误差至多 2 灰阶和 128 个通道。两路最大局部位移的逐图中位分别为 0.94、1.00 像素。CPU 与 Intel UHD 630 的代表性暖态推理中位分别为 69.0、69.1 毫秒，实际批次采用 CPU。[原生设备、几何量及全部回放](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/two-moments-generated.json>)
+
+在 192 份实拍参考中，当前、对侧和去位移分别通过 37、36 和 37 份高清联合，两个分支共 42 份。与方向细节库合并后仍为 46 份，按时刻各分配至多一份参考时由 40 到 42 份。历史累计保持 56/192、17/48 张输入。12 张有数字原片的屏拍和独立六张屏拍均无新增高清。固定抽查实拍的 48 对预测和用户样图的 12 对预测，按既有双向关键点和距离门槛，分别有一对和两对过线。对侧输出与其去位移版本的比较均未过外观差异门槛。8 份 CPU 和核显输出与训练模型的逐值差均小于 8.4×10⁻⁷。[留出覆盖](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/two-moments-coverage.json>) · [外观成对核验](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/moment-shape-check.json>) · [独立屏拍](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/two-moment-tip.json>) · [原生推理复算](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/reference-native-model.json>)
+
+在固定的 12 张实拍和三张用户图，将两路差分别放大 2、4、6 倍，限制每像素位移及邻域斜率。180 张提案做整数回放并锁定。原生盲筛要求备选与全部四张底图通过双向差异检查，近似回放误差增幅不超过 0.0006，并穷举选择两两分离的最大集合。实拍及用户图分别选到 26、2 张。26 张同各自的四份清晰原片做 104 次配对，高清联合为 0。[单图筛选回执](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/amplified-candidate-audit.json>) · [原片复评](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/amplified-reference-audit.json>)
+
+对 12 张实拍及两张用户图各取一个已提名备选，用同一字段分别只写回亮暗变化、只重采样几何，再复测差异门槛。仅写回亮暗时 14 张全部仍与各自四张底图分离，仅重采样时全部回到原外观范围。两张用户图的放大对照可见眼周、唇线的加粗轮廓和亮暗伪影。这组对照显示既有外观差异门槛会把过冲误判为不同五官形状。33 项仓库测试及 56 项子测试通过。[逐张分解](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/amplified-source-breakdown.json>) · [两张用户放大对照](<D:/Data/Build/visual-analysis-dev/portrait-two-moment-detail-01/amplified-user-alternatives.png>)
