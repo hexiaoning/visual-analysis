@@ -7217,3 +7217,15 @@ Windows 原生命令使用固定的 28 个模型系数和已有 OpenCV。12 个�
 Windows C++ 在 12 份代表输入上核对 CPU 和 Intel UHD 630 的方向亮度修正，最大差 8.7×10⁻⁷。含缓冲上传回读的暖态中位分别为 118 和 1,058 毫秒，命令采用 CPU。原生回归包含全遮罩、常量底图及未知档位控制。33 项仓库测试与 56 项子测试通过。[设备与运行记录](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-devices.json>) · [原生命令](../native/tools/portrait_candidates/README.md#沿五官边缘补偿细节)
 
 实际 Windows 命令逐张复跑两档共 552 张，382 张与研究提案逐像素相同。其余 170 张最多 21 个通道不同，各差 1 灰阶。对有差异的图、四份新增匹配及三张用户图共复算 181 个相机投影。在 53 张有原片的输入上复评受舍入影响的图，通过状态均一致。也用原生结果重新核对四份新增匹配的五个位置，通过状态均一致。[原生逐图数据](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-native-output.json>) · [原生参考复评](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/native-directional-rounding.json>) · [累计覆盖台账](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-ledger.json>)
+
+### 从同一输入的相邻候选补充短曝光形状
+
+在四张同源时刻提案的两对相邻时刻间估计双向光流，用正反映射闭合误差降低不一致位置的权重。将位移应用于带方向细节的候选，在观测区域边界依据距离逐渐减弱。位移场限制斜率后反求逆采样坐标，最后对原候选一次重采样。已知位移控制中，实际位移峰值为 4.15 像素，半程成图平均绝对误差由 0.06209 降至 0.00241，逆映射误差至多 0.0055 像素。零位移控制逐像素保持。[合成控制与开发锁定](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/morph-calibration.json>)
+
+10 张实拍开发图的清晰原片仅用于选定步长，留出推理仅读糊图和它已有的候选。限定同一对候选的位移为一个单位，向相邻时刻移动 0.75，以及向反方向移动 0.75。40 份开发参考上，原候选的最低四区域带通误差均值为 0.02980。保留原候选再分别加入两路选项时，降至 0.02966 和 0.02947。[开发逐档误差](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/morph-calibration.json>)
+
+69 张输入冻结 552 张提案并逐像素复算假定相机的整数投影。542 张投影后像素相同，回放差至多 2 灰阶、128 个通道。实际逆采样场的最小雅可比行列式为 0.783，位移峰值的逐图中位数为 2.08 像素，最高为 3.98 像素。新图相较底图的颜色通道 RMS 修改中位数为 0.56 灰阶。12 张代表图的逆采样阶段在 Windows CPU 与 Intel UHD 630 OpenCL 上分别耗时 44.7 和 35.0 毫秒，最终像素一致，采样坐标最大差为 0.000031 像素。光流阶段仍由 CPU 计算，中位耗时 131 毫秒。[冻结成图、投影及几何](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/morph-generated.json>) · [设备对照](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/morph-device.json>)
+
+192 份实拍参考中，朝相邻时刻移动和反向延伸分别通过 40 和 38 份高清联合。两路合计 42 份，加入上一轮方向细节候选后由 46 到 47 份。多出的参考此前已有其他候选匹配，累计仍为 56/192，至少命中一份的输入仍为 17/48。12 张有数字原片的屏拍无新增高清匹配。另固定抽查 12 张实拍及三张用户图。120 张新图与同一时刻的旧候选逐一比较，原生关键点和带通检查未判出可辨的形状差异。三张用户图的新结果仍接近旧候选，第二、三张未得到更清楚的眼口。[逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/morph-coverage.json>) · [原生外观对比](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/shape-inspection.json>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/user-morph.png>)
+
+以 31 张尚未命中高清的输入和它们的 124 份短曝光做诊断。每份用参考的中频选取最接近的已有时刻。四路依次保留底图、使用参考估计带斜率限制的几何位移、补入参考提供的同坐标有符号中高频亮度差、先调几何再补亮度差。外观通过分别为 31、32、120 和 120 份，高清通过为 0、0、26 和 31 份。两条补细节路线在同样 11 张输入上至少成功一次。几何附加在已补细节的条件下多匹配 5 份参考，保留原有 26 份。中高频差同时包含眼睑、唇线和镜框等轮廓，诊断反映的是候选缺少这些位置准确的明暗变化。诊断路线读取清晰原片、按原片选择底图，结果只用于定位缺失信息。33 项仓库测试及 56 项子测试通过。[124 份漏例诊断](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/shape-reference-audit.json>) · [诊断图与原片](<D:/Data/Build/visual-analysis-dev/portrait-within-capture-morph-01/reference-audit.png>)
