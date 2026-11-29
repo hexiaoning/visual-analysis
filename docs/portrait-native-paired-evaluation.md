@@ -7007,3 +7007,15 @@ DAEFR 作者的全图入口使用 FaceRestoreHelper 对齐。实验沿用其 512
 同一 192 份真实参考上，标准模型的外观与高清联合分别为 86 和 26。加强模型为 84 和 24，同强度普通锐化为 68 和 25。加强模型与普通锐化各有 8、9 份对方未命中的高清参考，两路共同命中 16 份。三种干预路线合计有 92 份外观和 33 份高清联合，均已在历史候选库覆盖。累计实拍外观和高清联合仍为 121/192、47/192，有高清候选的输入为 15/48。12 份屏拍均无新增过线，累积高清为 3/12。[配对成绩](<D:/Data/Build/visual-analysis-dev/portrait-supervised-eye-patch-01/full-coverage.json>) · [同强度的逐份交集](<D:/Data/Build/visual-analysis-dev/portrait-supervised-eye-patch-01/same-strength-coverage.json>)
 
 在上一轮真实眼区能够补齐的五份高清参考上，固定窗直接回贴真实眼区也能补到四份。实际模型的一个眼区结果达到外观门槛，五份仍无高清匹配。第二、三张用户屏拍的暗眼区和口部模糊明显，用户图都缺真实清晰原片。该隔离诊断使用真实参考像素，评估不计入模型盲生成。实验为本地离线运行，33 项仓库测试和 56 项子测试通过。[五份漏例控制图](<D:/Data/Build/visual-analysis-dev/portrait-supervised-eye-patch-01/eye-window-diagnostic.png>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-supervised-eye-patch-01/full-users.png>)
+
+### 用双眼共同分配四个短曝光候选
+
+使用同一批按拍摄组隔离的 98 张拟合图和 10 张开发图，重新组合成每张糊图、同图估计的四张短曝光及两侧眼窗。预测器同时读取同一侧和镜像的对侧眼窗，各输出四组中、细频亮度残差。比较固定时刻监督与集合监督，两个模型架构、初始参数及批次一致。集合监督在 24 个排列内按双眼共同的带符号频带误差挑一一对应，再用局部亮度、方向和时刻变化训练。合成控制验证能找回完全匹配的排列，也能发现左右眼使用不同排列的冲突。[训练和控制](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/training.json>) · [排列控制](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/controls.json>)
+
+两个模型均选开发组第 240 步。未经修正、固定时刻监督和集合监督的集合均方根误差分别为 0.014497、0.013636、0.013627。集合监督把候选之间的带通均方根差从 0.012242 降至 0.006595。另在开发组固定六档时刻保留量，在集合误差低于原底图的配置内，选择与真实参考间差异最接近的一档。选中的做法将四组模型残差平均后分别加回各短曝光底图，令训练修正不再压缩各自原有的差异。开发组的两两距离均值由 0.006046 到 0.011363，真实参考为 0.015979。集合误差为 0.014439。[差异校准](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/dispersion-calibration.json>)
+
+两个模型导出本地 OpenVINO IR，Windows C++ 在 CPU 和 Intel UHD 630 GPU.0 上各复测八个输入。最大张量差小于 5.22×10⁻⁸。按设备实测选定固定时刻模型的 CPU 和集合模型的 GPU.0，批处理暖态中位分别为 2.258、2.672 毫秒。48 张实拍留出、12 张真实屏拍和 3 张用户图共生成 756 张候选。全部整数回放误差最多 2 灰阶及 128 个颜色分量。三类输入各抽三张，108 对在 Windows C++ 中独立重算并逐像素复现两帧。[设备回执](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/devices.json>) · [候选及回放](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/merged-generated.json>) · [原生复核](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/native-replay-check.json>)
+
+在 192 份实拍参考上，四张未改底图、固定时刻监督、集合监督及保留差异方案的外观通过分别为 77、82、82、77，高清联合分别为 26、28、28、26。另按每个已解码候选最多分配给一份参考的规则，外观覆盖分别为 69、71、72、69，高清联合分别为 21、22、22、21。四路均只有一张实拍输入的四份原片同时获得不同的高清匹配。保留差异方案将四张成图眼区两两差的中位数由集合模型的 5.224 灰阶恢复至原底图的 5.858 灰阶。三路和历史库合并后的实拍外观及高清覆盖仍为 121/192 和 47/192，有高清匹配的输入为 15/48，屏拍高清为 3/12。[留出评分](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/merged-coverage.json>) · [逐候选一一分配](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/distinct-assignment.json>)
+
+训练结束后，在拟合数据及开发组核对排列。集合模型的双眼最优排列在 26/98 张拟合图和 1/10 张开发图偏离固定时刻。若左右眼分别独立求排列，开发组有 2/10 张得到不一致的顺序，原底图为 4/10。三张用户图在同一时刻的眼区改动仍小，第二张暗眼和第三张眼口模糊仍可见，三张均缺清晰原片。研究模型和结果留在本地。33 项仓库测试和 56 项子测试通过。[排列复核](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/phase-order-diagnostic.json>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-bilateral-set-training-01/merged-users.png>)
