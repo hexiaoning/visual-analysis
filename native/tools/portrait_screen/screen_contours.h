@@ -17,8 +17,10 @@ struct ScreenContourProjection {
     cv::Mat guided;
     cv::Mat projected;
     std::optional<std::array<ContourCamera, 2>> cameras;
+    std::array<cv::Mat, 2> intermediate;
 };
 
-ScreenContourProjection projectScreenContours(const cv::Mat& observed, const cv::Mat& guide, const cv::Mat& donor);
+ScreenContourProjection projectScreenContours(const cv::Mat& observed, const cv::Mat& guide, const cv::Mat& donor,
+                                              bool retainIntermediate = false);
 
 }

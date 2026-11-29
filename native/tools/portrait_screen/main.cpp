@@ -186,8 +186,11 @@ json run(const json& rows, const fs::path& output, bool writeNarrow, bool writeF
             if (writeScaleCorrection) {
                 const auto scaleBegin = Clock::now();
                 const auto scales = visual::screen::emphasizeLuminanceScales(fine.image);
+                cv::Mat mild;
+                cv::addWeighted(fine.image, .75, scales.moderate, .25, 0., mild);
                 audit[key]["scaleCorrectionMs"] = ms(Clock::now() - scaleBegin);
                 audit[key]["scaleCorrectionDevice"] = scales.usedOpenCl ? "opencl-gpu" : "cpu";
+                writeImage(out / L"scale-mild.png", mild);
                 writeImage(out / L"scale-moderate.png", scales.moderate);
                 writeImage(out / L"scale-broad.png", scales.broad);
             }
@@ -370,18 +373,23 @@ json runCaptureToneGuard(const nlohmann::ordered_json& rows, const fs::path& out
     return choices;
 }
 
-json runContourProjection(const json& rows, const fs::path& output) {
+json runContourProjection(const json& rows, const fs::path& output, bool writeProjectionSteps) {
     json results = json::object();
     for (const auto& [key, row] : rows.items()) {
         validateSample(key);
         const auto observed = load(row.at("observed")), guide = load(row.at("guide")), donor = load(row.at("donor"));
         const auto start = Clock::now();
-        const auto result = visual::screen::projectScreenContours(observed, guide, donor);
+        const auto result = visual::screen::projectScreenContours(observed, guide, donor, writeProjectionSteps);
         const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
         const auto out = output / key;
         fs::create_directory(out);
         writeImage(out / L"guided.png", result.guided);
         writeImage(out / L"projected.png", result.projected);
+        for (std::size_t i = 0; i < result.intermediate.size(); ++i) {
+            if (!result.intermediate[i].empty()) {
+                writeImage(out / ("projected-step-" + std::to_string(i + 1) + ".png"), result.intermediate[i]);
+            }
+        }
         auto cameras = json::array();
         if (result.cameras) {
             for (const auto& fit : *result.cameras)
@@ -442,7 +450,7 @@ int wmain(int argc, wchar_t** argv) {
             const auto config = json::parse(manifest);
             const auto& rows = samples(config);
             createOutput(output);
-            results = runContourProjection(rows, output);
+            results = runContourProjection(rows, output, config.value("writeProjectionSteps", false));
         } else if (tone) {
             const auto config = nlohmann::ordered_json::parse(manifest);
             const auto& rows = samples(config);

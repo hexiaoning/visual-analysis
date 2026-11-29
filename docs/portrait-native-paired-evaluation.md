@@ -7419,3 +7419,15 @@ Windows 原生工具增加可选的 `writeScaleCorrection`。17 张实际输入�
 Windows C++ 命令 `--project-screen-contours` 实跑 48 个组合，另测全黑输入。两折相机参数与研究版逐项一致，96 张引导和投影成图最大差两灰阶。原生成图的联合评分通过情况一致，新增配对的两张投影均通过回放。CPU 投影中位耗时 104.97 毫秒。单图成图和严格回放仍处于评测工具，当前结果支持候选库内的新增覆盖，正式应用的选入条件仍待改善。[原生逐图核对](<D:/Data/Build/visual-analysis-dev/portrait-screen-forward-admissibility-01/native-contour-projection-verification.json>) · [追加三张与原片](<D:/Data/Build/visual-analysis-dev/portrait-screen-forward-admissibility-01/native-contours-tip-extra.png>) · [三个用户样图](<D:/Data/Build/visual-analysis-dev/portrait-screen-forward-admissibility-01/native-contours-user.png>)
 
 生成张量的 DirectML 暖态中位耗时，PCFlow 为 2.02 秒，CodeFormer 为 4.60 秒。各取两张用同一可执行文件强制 CPU 核对，暖态探针分别为 5.56 和 13.71 秒，两条路径的成图最大相差一灰阶。33 项仓库测试和 56 项子测试通过。[提供方跟踪和像素复核](<D:/Data/Build/visual-analysis-dev/portrait-screen-forward-admissibility-01/moderate-conditioned-native-parity.json>)
+
+### 比较单图回贴轮次和较低幅度
+
+用 35 张已配对档案屏拍作开发组。其中有 10 个档案对象编号、八类拍摄条件，部分对象有重复拍摄。原生计算两档亮度引导，并在 DirectML 上运行 35 次 CodeFormer，暖态推理中位 4.85 秒。原生分别写出引导图和三轮回贴，开发组 70 个组合，九张 TIP 与三张用户图合计另有 48 个组合。后组的首、末两份成图与上轮版本逐字节一致。常色全黑输入复核无拟合时的输出，默认运行和启用中间轮次的既有成图一致。[开发组 DML 回执](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/development-donor-proposals.json>) · [开发组成图](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/native-step-bank-dev.json>) · [复评组成图](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/native-step-bank-held.json>)
+
+用回放分、相对底图的有符号五官响应和细频强度等源图特征，拟合候选对宽带图的数值评分差。每次留出一类拍摄条件，并把同一档案对象的其他拍摄从训练折移除，固定正式复评的盲选后才以 TIP 原片评分。开发组两档加强和模型各轮输出无联合通过，档案固定回贴、原首图、亮度保留底图分别为 14/35、7/35、4/35。分组验证没有支持可启用的替换规则。原六张 TIP 的候选库覆盖仍为 4/6，追加三张仍为 2/3。新轮次表明上一轮新增的 `image_test_part004_00003477` 从第二轮起已过线，回放分从引导图 0.1176 经第一轮 0.0480 降至第二轮 0.0353、第三轮 0.0313。固定宽带首图自动选中合格图为 4/9，只按最小回放误差选择为 1/9。各中间轮次没有带来达到双尺度分离门槛的新配对。[开发组底图对照](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/development-screen-controls.json>) · [分组校准](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/subject-step-selection-lock.json>) · [盲选与配对复核](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/holdout-step-selection-report.json>)
+
+另比较从亮度保留底图到中等档的 25%、50%、75%，两档中点和强于宽带的共五级。235 张成图先冻结，再进行配对评分。轻度档在开发组有两张同时通过外观、清晰度与回放。`control--fresh-capture-3-00235` 的三种已有对照均未过线，另一张已由亮度保留底图覆盖。加入轻度档后，本轮三种已有对照的联合覆盖净增加一张。九张 TIP 中的六份既有匹配未增加。[各档幅度复核](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/continuum-grades.json>)
+
+原生 `scale-mild.png` 在 47 张输入上与冻结的 25% 研究档逐像素一致，原三张成图也逐字节一致。强制 CPU 复算时最大相差两灰阶，44 张有原片样例的配对通过情况一致。生成全部亮度档的实际中位时间为 OpenCL 6.21 毫秒、CPU 31.77 毫秒，含传输和回读。33 项仓库测试与 56 项子测试通过。[原生轻度档复核](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/native-mild-proof.json>) · [节选与原片对照](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/mild-paired-native.png>)
+
+固定候选，只将两张轻度档过线的参考各做九种半像素对齐偏移。对新增的 00235 拍摄图，轻度档通过 9/9，亮度保留底图通过 3/9，档案固定回贴与原首图均为 0/9。对另一张 00106，轻度档和亮度保留底图均为 9/9。[参考位置复核](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/mild-offset-check.json>)

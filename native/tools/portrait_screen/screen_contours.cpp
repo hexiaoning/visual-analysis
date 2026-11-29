@@ -219,7 +219,8 @@ cv::Mat pullBack(const cv::Mat& image, const cv::Mat& observed, ContourCamera ca
 
 } // namespace
 
-ScreenContourProjection projectScreenContours(const cv::Mat& observed, const cv::Mat& guide, const cv::Mat& donor) {
+ScreenContourProjection projectScreenContours(const cv::Mat& observed, const cv::Mat& guide, const cv::Mat& donor,
+                                              bool retainIntermediate) {
     for (const auto& image : {observed, guide, donor}) {
         if (image.size() != cv::Size(cropSize, cropSize) || image.type() != CV_8UC3)
             throw std::invalid_argument("Screen contour projection requires three aligned 512 by 512 BGR images");
@@ -244,6 +245,9 @@ ScreenContourProjection projectScreenContours(const cv::Mat& observed, const cv:
         cv::Mat enlarged;
         cv::resize(common, enlarged, guide.size(), 0., 0., cv::INTER_CUBIC);
         result.projected = addLuminance(result.projected, enlarged * 255.f, 11.f);
+        if (retainIntermediate && iteration < static_cast<int>(result.intermediate.size())) {
+            result.intermediate[iteration] = result.projected;
+        }
     }
     return result;
 }
