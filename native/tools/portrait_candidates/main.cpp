@@ -449,6 +449,7 @@ fs::path short_exposure_pair(wchar_t **argv, int argc) {
 
 fs::path short_exposure_shared(wchar_t **argv, int argc) {
     using portrait_selection::ShortExposureCamera;
+    using portrait_selection::ShortExposurePair;
     const auto source = read_image(argv[2]);
     const auto mask = read_image(argv[3], cv::IMREAD_GRAYSCALE);
     const auto short_weight = exposure_argument(argv[5], ShortExposureCamera::max_weight);
@@ -456,18 +457,23 @@ fs::path short_exposure_shared(wchar_t **argv, int argc) {
     const auto companion_limit = exposure_argument(argv[7], 255);
     const auto tolerance = exposure_argument(argv[8], 255);
     const auto budget = exposure_argument(argv[9], std::numeric_limits<int>::max());
-    const portrait_selection::ShortExposurePair camera(short_weight, long_weight, companion_limit);
+    const ShortExposurePair camera(short_weight, long_weight, companion_limit);
     int first_phase = 10;
     std::optional<int> retained_separation;
+    std::optional<int> mean_block_side;
     if (argc == 20) {
-        if (std::wstring_view(argv[first_phase]) != L"--retain-separation")
-            throw std::invalid_argument("Expected --retain-separation percent before the phase images");
-        retained_separation = exposure_argument(argv[first_phase + 1], 100);
+        const std::wstring_view mode = argv[first_phase];
+        if (mode == L"--retain-separation")
+            retained_separation = exposure_argument(argv[first_phase + 1], 100);
+        else if (mode == L"--preserve-block-means")
+            mean_block_side = exposure_argument(argv[first_phase + 1], ShortExposurePair::max_mean_block_side);
+        else
+            throw std::invalid_argument("Expected --retain-separation percent or --preserve-block-means side");
         first_phase += 2;
     }
     const auto result = camera.project_shared(source, mask, read_phases(argv + first_phase),
                                               read_phases(argv + first_phase + 4), tolerance, budget,
-                                              retained_separation);
+                                              retained_separation, mean_block_side);
     return publish_run(argv[4], [&](const fs::path &directory) {
         Json report{{"schema", "short-shared-exposure-rgb8-v1"}, {"mask", "sensor-mask.png"},
                     {"observed", "observed.png"}, {"frames", Json::array()}, {"pairs", Json::array()},
@@ -479,6 +485,8 @@ fs::path short_exposure_shared(wchar_t **argv, int argc) {
                     {"phase_refined_channels", result.phase_refined_channels}};
         if (retained_separation)
             report["configuration"]["retained_separation_percent"] = *retained_separation;
+        if (mean_block_side)
+            report["configuration"]["mean_block_side"] = *mean_block_side;
         write_image(directory / "sensor-mask.png", mask);
         write_image(directory / "observed.png", source);
         for (std::size_t i = 0; i < result.frames.size(); ++i) {
@@ -1328,7 +1336,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [previous-run-directory]\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] proposal.png [more.png ...]\n"
-            "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
+            "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
             "PortraitCandidates.exe --cover-shapes radius output-directory primary.png [candidate.png ...]\n"
             "PortraitCandidates.exe --select-by-replay landmarks.onnx source.png primary.png output-directory "

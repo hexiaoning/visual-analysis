@@ -7115,3 +7115,15 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 按像素散列做参考到候选的一一分配，50% 和 100% 位移档分别匹配 76 和 78 份实拍外观，高清联合分别为 16 和 15 份。共同修正位移档对应为 80 份外观与 15 份高清，未修正底图为 69 份外观与 21 份高清。加入四组候选后，历史累计仍为 124/192 外观、47/192 高清联合和 15/48 张有高清匹配的实拍输入。已知数字参考的屏拍中，50% 强度档通过两张，均在原累计 8/12 中。六张独立 TIP 屏拍的四档均为 0/6，数字原片自比较为 6/6。[一一分配](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/distinct-refined.json>) · [完整留出评分](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/refined-coverage.json>) · [独立屏拍评分](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/tip-independent-coverage.json>)
 
 三张用户图中，单独修正带来的可见差异较小。第二张的眼区仍暗且有屏纹，第三张的五官仍模糊。三张均缺清晰原片，现有对照只能检查候选的可见细节与回放吻合程度。
+
+### 保留块平均色值并允许候选内的边缘移动
+
+用共同修正结果作为底图。两对短曝光依旧逐通道做等量反向变化，再限制每个不重叠方块中各通道的改变量之和为零。每张候选的分块平均色值、两对长曝光及回放逐值保持。块内原有的像素高低关系可发生变化。以提案的像素平方误差为目标，寻找单位改动的边际代价阈值。选择低于阈值的单位改动，再从阈值相同的改动中补足所需数量。由于每个颜色通道的边际代价递增，完成后的任何单单位交换均无法降低目标，因而达到该块的整数最优。[Windows 原生命令](../native/tools/portrait_candidates/README.md#保留四张候选的像素差)
+
+沿用已冻结的强度及像素位移提案，比较 4 和 12 像素方块。另在一组 12 像素位移提案中，在脸区沿成对底图的反向带通差强化各自边缘。滤波尺度为 0.85 与 2.4 像素，亮度增量取带通差的 0.75 倍并限幅到正负 12 灰阶。生成阶段只读取一张糊图及由它派生的底图和提案。独立的随机遮罩控制含有饱和颜色、整块无观测和边界残块。动态规划复算 216 个颜色通道块，全部达到最低平方误差。64 像素上限配置的裁剪块和无效边长也通过检查。33 项仓库测试及 56 项子测试通过。[随机控制与原生回放](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/masked-block-dp/masked-block-exact.json>)
+
+在真实配对参考评分前，冻结 69 张输入的 276 组、1,104 张候选。逐块检查两对短曝光的可行性和最优边际代价，共 9,079,434 份颜色通道检查，含空遮罩块。实际回放最大为 2 灰阶和 128 个颜色通道。4 像素和 12 像素位移档与共同修正相比，提案的总平方误差分别降低 28.5% 和 57.4%。12 像素位移档第一对候选的原有像素大小关系反转了中位 9,668 个通道。实拍脸部的候选带通两两距离中位为共同修正 1.48、4 像素位移 1.34、12 像素位移 1.16、反向带通 1.64 灰阶。[冻结候选及复算](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/block-generated.json>)
+
+48 张留出图的 192 份真实短曝光中，反向带通档有 92 份通过外观，19 份同时达到清晰度门槛。每张候选只分配给一份参考时，这两项为 81 和 15。共同位移修正为 80 和 15，12 像素位移档为 75 和 16。将同一底图时刻的所有变体合计为一个名额，加入新方案后，可分配数量仍为 93 份外观和 26 份高清。四条新路线的并集覆盖的 98 份外观及 21 份高清参考均已被历史库覆盖，累计保持 124/192 和 47/192。带数字原片的屏拍累计保持 8/12，四路在独立 TIP 屏拍上均为 0/6，数字原片自比较为 6/6。[完整留出评分](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/block-coverage.json>) · [不同候选一一分配](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/distinct-block.json>) · [同源时刻限额](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/source-phase-assignments.json>) · [独立屏拍](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/tip-independent-coverage.json>)
+
+三张用户图的反向带通方案保住大部分原有候选差异。对照中第二张仍有暗眼区与屏纹，第三张眼口仍模糊。三张均缺清晰原片。[用户案例对照](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/block-users.png>)

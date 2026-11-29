@@ -350,6 +350,28 @@ try {
         }
     }
     Write-Output "refined short exposures reached the constrained optimum with both replays unchanged"
+
+    $FullMask = New-SharedFixture "block-mask.png" 255 255
+    $BlockProposals = @()
+    for ($i = 0; $i -lt 4; ++$i) {
+        $BlockProposals += New-SharedFixture "block-proposal-$i.png" (@(90, 103, 97, 110)[$i]) (@(36, 52, 58, 74)[$i])
+    }
+    $BlockOutput = & $App --short-exposure-shared-project $SharedSource $FullMask `
+        (Join-Path $OutputRoot "block-exposure") 1 30 5 0 0 --preserve-block-means 2 @SharedBases @BlockProposals
+    if ($LASTEXITCODE -ne 0) { throw "Could not project the two-pixel block." }
+    $Report = Get-Content -Raw -LiteralPath (Join-Path $BlockOutput "exposure-cover.json") | ConvertFrom-Json
+    if ($Report.configuration.mean_block_side -ne 2 -or $Report.phase_refined_channels -ne 6 -or
+        $Report.modified_channels -ne 0 -or @($Report.pairs | Where-Object capture_error_gray -ne 0).Count -ne 0) {
+        throw "Block refinement must preserve the two exposure sums and the block means."
+    }
+    for ($i = 0; $i -lt 4; ++$i) {
+        $Expected = New-SharedFixture "block-expected-$i.png" (@(87, 98, 102, 113)[$i]) (@(33, 47, 63, 77)[$i])
+        $Receipt = Get-PixelReceipt (Join-Path $BlockOutput $Report.frames[$i])
+        if ($Receipt.Hash -ne (Get-PixelReceipt $Expected).Hash) {
+            throw "Block refinement must pick the minimum squared-error transfers that sum to zero."
+        }
+    }
+    Write-Output "block mean refinement reached the constrained optimum with both replays unchanged"
 } finally {
     [Console]::OutputEncoding = $OldEncoding
     # Delete only the unique temporary tree created by this invocation.

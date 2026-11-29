@@ -102,6 +102,14 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 
 在共同修正给定的两对曝光和不变的条件下，第二步选择四张候选与各自提案的像素平方总误差最小的整数解。遮罩外沿用底图。`configuration.retained_separation_percent` 记录阈值，`phase_refined_channels` 记录至少一对候选发生反向修改的颜色通道数。
 
+`--preserve-block-means 12` 可代替 `--retain-separation`。这个模式将图像从左上角切成边长 2 至 64 像素的方块，图像最右侧和最下侧按实有尺寸处理。每张图每块的三个颜色通道均值与共同修正结果完全相同。块内各像素可独立调整，两张短曝光仍在对应颜色通道上等量反向改动，长曝光和回放保持原值。遮罩外沿用底图。程序在这些条件下最小化四张图与提案的总像素平方误差，`configuration.mean_block_side` 记录边长。
+
+```powershell
+& $exe --short-exposure-shared-project .\source.png .\valid.png .\outputs 1 30 5 2 128 --preserve-block-means 12 `
+  .\base-1.png .\base-2.png .\base-3.png .\base-4.png `
+  .\proposal-1.png .\proposal-2.png .\proposal-3.png .\proposal-4.png
+```
+
 ## 对多张候选做严格回放筛选
 
 `--select-by-replay` 对同一张糊图的首选和一个或多个原始备选进行比较。输入都在同一 512×512 对齐坐标下。近似备选的拟合权重须大于 0.50，回放误差须不高于首选，测得的脸部带通强度须至少为糊图的 1.20 倍、至多为首选的 1.40 倍，才可替换为单张。上限用于减少屏摄细纹重新进入单张结果的情况。没有合格替换时，沿用已有的五官差异和回放条件挑选第二张，同时要求它达到糊图的 1.20 倍带通强度。同一类备选中优先选回放误差最低的，误差相同时沿用参数顺序。没有合格备选时输出首选。

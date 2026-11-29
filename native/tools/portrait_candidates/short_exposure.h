@@ -62,6 +62,7 @@ struct SharedExposureProjection {
 
 class ShortExposurePair {
 public:
+    static constexpr int max_mean_block_side = 64;
     ShortExposurePair(int short_weight, int long_weight, int companion_tolerance);
 
     ShortExposurePairProjection project(const cv::Mat& observed, const cv::Mat& first, const cv::Mat& second,
@@ -72,7 +73,8 @@ public:
                                             const std::array<cv::Mat, 4>& bases,
                                             const std::array<cv::Mat, 4>& proposals, int capture_tolerance,
                                             std::size_t channel_budget,
-                                            std::optional<int> retained_separation = std::nullopt) const;
+                                            std::optional<int> retained_separation = std::nullopt,
+                                            std::optional<int> mean_block_side = std::nullopt) const;
 
 private:
     ShortExposureCamera camera_;

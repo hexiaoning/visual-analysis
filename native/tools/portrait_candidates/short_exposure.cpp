@@ -134,6 +134,99 @@ std::array<int, 4> refine_phase_channel(const std::array<int, 4>& base,
     return {u, v, -v, -u};
 }
 
+constexpr std::array<std::array<int, 2>, 2> phase_pairs{{{0, 3}, {1, 2}}};
+
+struct PhaseTransfer {
+    unsigned char* first;
+    unsigned char* second;
+    std::size_t offset;
+    int low;
+    int high;
+    int target;
+
+    int at_marginal(int marginal) const {
+        return std::clamp(floor_divide(target + marginal + 1, 2), low, high);
+    }
+};
+
+void balance_phase_transfers(const std::vector<PhaseTransfer>& transfers, std::vector<unsigned char>& changed) {
+    const auto transfer_sum = [&](int marginal) {
+        int sum = 0;
+        for (const auto& transfer : transfers)
+            sum += transfer.at_marginal(marginal);
+        return sum;
+    };
+    int marginal = 0;
+    int excess = transfer_sum(0);
+    if (excess != 0) {
+        int low = excess < 0 ? 1 : -1024;
+        int high = excess < 0 ? 1024 : 0;
+        // Each unit of transfer has an increasing marginal cost. Select the lowest
+        // costs until the transfers sum to zero. The common solution is feasible.
+        while (low < high) {
+            const int middle = low + (high - low) / 2;
+            if (transfer_sum(middle) >= 0)
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        marginal = low;
+        excess = transfer_sum(marginal);
+    }
+    for (const auto& transfer : transfers) {
+        int delta = transfer.at_marginal(marginal);
+        if (excess > 0 && delta > transfer.low && 2 * delta - 1 - transfer.target == marginal) {
+            --delta;
+            --excess;
+        }
+        *transfer.first = static_cast<unsigned char>(*transfer.first + delta);
+        *transfer.second = static_cast<unsigned char>(*transfer.second - delta);
+        if (delta != 0)
+            changed[transfer.offset] = 1;
+    }
+}
+
+std::size_t refine_phase_block_means(std::array<cv::Mat, 4>& frames, const std::array<cv::Mat, 4>& proposals,
+                                    const cv::Mat& valid, int side) {
+    const auto area = static_cast<std::size_t>(side) * side;
+    std::vector<PhaseTransfer> transfers;
+    transfers.reserve(area);
+    std::vector<unsigned char> changed(area);
+    std::size_t channels = 0;
+    for (int top = 0; top < valid.rows; top += side) {
+        const int height = std::min(side, valid.rows - top);
+        for (int left = 0; left < valid.cols; left += side) {
+            const int width = std::min(side, valid.cols - left);
+            for (int channel = 0; channel < 3; ++channel) {
+                std::fill(changed.begin(), changed.end(), 0);
+                for (const auto& pair : phase_pairs) {
+                    const auto [i, j] = pair;
+                    transfers.clear();
+                    for (int y = top; y < top + height; ++y) {
+                        auto* first = frames[i].ptr<cv::Vec3b>(y);
+                        auto* second = frames[j].ptr<cv::Vec3b>(y);
+                        const auto* want_first = proposals[i].ptr<cv::Vec3b>(y);
+                        const auto* want_second = proposals[j].ptr<cv::Vec3b>(y);
+                        const auto* support = valid.ptr<unsigned char>(y);
+                        for (int x = left; x < left + width; ++x) {
+                            if (support[x] == 0)
+                                continue;
+                            const int a = first[x][channel], b = second[x][channel];
+                            const int target = (want_first[x][channel] - a) - (want_second[x][channel] - b);
+                            const auto offset = static_cast<std::size_t>(y - top) * side + x - left;
+                            transfers.push_back({&first[x][channel], &second[x][channel], offset,
+                                                 std::max(-a, b - 255), std::min(255 - a, b), target});
+                        }
+                    }
+                    balance_phase_transfers(transfers, changed);
+                }
+                channels += std::count(changed.begin(), changed.end(), 1);
+            }
+        }
+    }
+    return channels;
+}
+
 struct ChannelPair {
     int first;
     int second;
@@ -368,10 +461,14 @@ ShortExposurePairProjection ShortExposurePair::project(const cv::Mat& observed, 
 SharedExposureProjection ShortExposurePair::project_shared(
     const cv::Mat& observed, const cv::Mat& valid, const std::array<cv::Mat, 4>& bases,
     const std::array<cv::Mat, 4>& proposals, int capture_tolerance, std::size_t channel_budget,
-    std::optional<int> retained_separation) const {
+    std::optional<int> retained_separation, std::optional<int> mean_block_side) const {
     check_image(observed);
     if (retained_separation && (*retained_separation < 0 || *retained_separation > 100))
         throw std::invalid_argument("Phase separation must be between 0 and 100 percent");
+    if (mean_block_side && (*mean_block_side < 2 || *mean_block_side > max_mean_block_side))
+        throw std::invalid_argument("Phase mean block side must be between 2 and 64 pixels");
+    if (retained_separation && mean_block_side)
+        throw std::invalid_argument("Choose one phase refinement mode");
     if (valid.size() != observed.size() || valid.type() != CV_8UC1)
         throw std::invalid_argument("Expected a matching grayscale sensor mask");
     if (capture_tolerance < 0 || capture_tolerance > 255)
@@ -383,7 +480,6 @@ SharedExposureProjection ShortExposurePair::project_shared(
         check_pair(observed, proposals[phase]);
         result.frames[phase] = bases[phase].clone();
     }
-    constexpr std::array<std::array<int, 2>, 2> phase_pairs{{{0, 3}, {1, 2}}};
     for (auto& companion : result.companions)
         companion.create(observed.size(), CV_8UC3);
 
@@ -462,6 +558,8 @@ SharedExposureProjection ShortExposurePair::project_shared(
     for (const auto count : base_changes)
         if (count > channel_budget)
             throw std::invalid_argument("A base pair exceeds the capture error channel budget");
+    if (mean_block_side)
+        result.phase_refined_channels = refine_phase_block_means(result.frames, proposals, valid, *mean_block_side);
     return result;
 }
 
