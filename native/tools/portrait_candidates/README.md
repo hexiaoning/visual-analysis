@@ -322,7 +322,7 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
     .\source.png .\outputs .\primary.png .\alternative-1.png .\alternative-2.png
 ```
 
-启用后，每张拟追加图还需用控制图与所有已展示候选通过双向关键点检查，且五官带通距离超过可用的最小半径。`geometry_control_checks` 记录两张候选序号、控制图的距离与结果。回放和清晰度仍按完整候选计算，输出也使用完整候选。此检查适用于能提供反事实渲染的生成器。[配对验证](../../../docs/portrait-native-paired-evaluation.md)
+启用后，拟追加图与每张已展示图的控制图之间，五官带通距离须超过可用的最小半径。控制图的双向关键点差异不足时，工具先从脸外围校正整体平移及旋转，再用部分亮度块拟合局部位移。用未参与拟合的像素验证该位移能否同时降低亮度误差和两个色差通道的合计误差。`geometry_control_checks` 记录候选序号、控制图的距离与是否通过复核，启用色差复核时还记录 `color_displacement`。回放和清晰度使用完整候选，输出也使用完整候选。此检查适用于能分开渲染几何和亮度修正的生成器。[配对验证](../../../docs/portrait-native-paired-evaluation.md)
 
 ## 固定数量时复核已有候选
 

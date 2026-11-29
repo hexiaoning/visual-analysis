@@ -8,6 +8,7 @@
 #include "geometry_calibration.h"
 #include "guided_detail.h"
 #include "learned_exposure.h"
+#include "opponent_geometry.h"
 #include "regional_detail.h"
 #include "short_exposure.h"
 #include "source_evidence.h"
@@ -1097,10 +1098,18 @@ fs::path extend_shape_cover(wchar_t **argv, int argc) {
         if (!geometry_comparisons)
             return true;
         const double distance = geometry_distances[previous][proposed];
-        const bool separated = distance > close_radius.value_or(radius) &&
+        const bool sufficient_distance = distance > close_radius.value_or(radius);
+        const bool landmarks_separated = sufficient_distance &&
             geometry_comparisons->different(previous, proposed) && geometry_comparisons->different(proposed, previous);
-        geometry_checks.push_back({{"previous", previous}, {"proposed", proposed},
-                                   {"distance", distance}, {"separated", separated}});
+        std::optional<double> color_displacement;
+        if (sufficient_distance && !landmarks_separated)
+            color_displacement = portrait_selection::measure_color_displacement(geometry[previous], geometry[proposed]);
+        constexpr double color_displacement_threshold = .152712;
+        const bool separated = landmarks_separated || color_displacement.value_or(0.) > color_displacement_threshold;
+        Json record{{"previous", previous}, {"proposed", proposed}, {"distance", distance}, {"separated", separated}};
+        if (color_displacement)
+            record["color_displacement"] = *color_displacement;
+        geometry_checks.push_back(std::move(record));
         return separated;
     };
     std::function<bool(std::size_t, std::size_t)> compatible;
