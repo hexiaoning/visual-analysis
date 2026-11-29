@@ -7317,3 +7317,17 @@ Windows 原生工具使用 `--enhance-phase-detail` 从同一糊图、有效遮�
 192 份留出实拍上，六路网络及锐化对照合计命中 49 份，两路显式位移合计命中 43 份，联合仍命中 49 份。每个底图时刻至多分配一份参考时，加入显式位移从 46 增至 47 份。累计仍为 57/192、17/48 张输入。12 张有数字原片的屏拍均无新增清晰匹配。原生追加核对的 2,208 份候选中，2,103 份未达到分离距离，103 份被拟合回放容差拒绝，两份未过关键点判定。三张用户图无原生追加，第二张的眼周仍有屏纹，第三张眼口仍模糊。试验权重和成图保留在本机。33 项仓库测试与 56 项子测试通过。[留出逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-coverage.json>) · [原生追加回执](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-native-display.json>) · [三张用户图略图](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/three-user-edge-network.png>)
 
 分配增量来自 `rb-00008-0467`。加入位移候选后，四个底图时刻可分别配对这张图的四份短曝光，第 5 份使用此前未分配的第 0 个底图时刻。四张配对候选的六组两两比较中，三组同时通过双向形状检查和 0.025 带通距离门槛。相近候选仍需逐对审查。并排可见，预测眼周和唇部的明暗对比仍偏强。[时刻分配](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-slot-allocation.json>) · [四个时刻与原片](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/rb-00008-0467-four-slots.png>) · [候选两两检查](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-assignment-review.json>)
+
+### 检查同源候选能否拼出缺失的局部亮度细节
+
+每张输入汇集四个时刻的底图、频域细节、排序细节及显式位移候选，共至多 32 张。各候选拆成粗、中、细三段亮度信号。双眼、鼻、口用各自的局部窗配对，在两个交错空间折比较候选和目标的带符号误差。单供体方案每处使用同一张图的三个频段。分频方案独立选源，细频提案还受与已选中频轮廓接近程度的约束。另比较只替换中高频和保留低证据时的近分替代。原糊图、底图及四时刻平均图提供盲选参考，实际推理限制在同一或相邻时刻的候选。软窗内只改亮度，有效采样区外保持底图。[单图组合和回放](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/donor-generated.json>)
+
+在累计仍未命中的 135 份清晰原片上，放宽到同一输入的所有候选，使用原片替组合挑选供体。供体单独、按部位单供体、按频段分供体及只分配中高频四种比较均未补到新的高清匹配。人工双部位对照能从不同供体恢复预设的亮暗方向，零修改保持底图。[真实参考诊断](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/local-donor-capacity.json>)
+
+另允许每个采样位置在所有候选的亮度最小值至最大值之间独立取值。把同一清晰原片的亮度裁到该区间，得到该逐像素混合族在写回和投影前可达到的最低亮度平方误差。再放宽到半径两像素的方形邻域，区间随之扩大。135 份漏例的最差部位误差下界中位数从 9.98 到 6.87 灰阶，最差部位内落在区间半灰阶容差内的像素比例中位数从 41.4% 到 60.3%。用原片选出的成图经过曝光回放后，两档各有 5、11 份通过联合门槛。此处逐像素独立取值的诊断使用原片，能恢复的局部范围受候选的像素包络限制。[逐像素可达范围及回放](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/local-donor-envelope.json>)
+
+同样的两个亮度取值范围用于另一次单图生成。在脸外侧的交错空间折拟合四时刻均值的高斯近似成像与亮度，再固定其余时刻的底图。根据原糊图的回放残差做 12 次投影梯度更新，保持每个像素在其允许区间内，并保留初始细节的软约束。人工已知亮度扰动的回放均方误差剩 14.4%。常量对照的浮点最大差为 5.96×10⁻⁸，量化后逐像素保持。两档各生成 276 份成图，逐图改变量中位分别为 2.75 和 4.31 灰阶。连续亮度更新前后的近似回放误差全部下降。552 份实际量化图在原生整数曝光投影后均保持像素，最大回放偏差为 2 灰阶和 128 个颜色通道。[单图区间拟合及真实成图](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/bounded-generated.json>)
+
+最初的四路分区组合共冻结 1,104 份候选，1,100 份回放投影后逐像素保持。分频方案在 1,104 次五官区域选择中有 1,074 次分频段使用不同供体，成图的逐图 RMS 改动中位为 0.28 灰阶。四路并集在 192 份实拍参考中通过 42 份。逐像素区间方案固定坐标通过 14 份，放宽邻域通过零份，全部已经在分区组合覆盖内。原片引导的扩大区间通过的 11 份，对应最佳单图区间候选的最弱部位清晰度分数中位差为 0.333。历史累计保持 57/192、17/48 张输入。12 张有数字原片的屏拍无新增高清。[独立供体统计](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/donor-separation.json>) · [留出联合及诊断差距](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/combined-donor-bounded-coverage.json>) · [原片引导对照](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/envelope-reference-only-comparison.png>)
+
+Windows 筛选对分区组合没有追加。区间方案追加 23 张实拍候选和第三张用户图的一张候选。逐像素核对追加输出等于冻结候选，23 张实拍追加均未达到清晰原片的联合门槛。第三张图实际追加的眼口仍偏软，面部另有细纹；该图缺少清晰原片。33 项仓库测试和 56 项子测试通过。[实际追加回执](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/bounded-display-audit.json>) · [第三张用户图实际追加](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/native-bounded-user-append.png>)
