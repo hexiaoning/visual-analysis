@@ -7201,3 +7201,19 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 将细节版本纳入历史候选库，基准对齐位置的高清匹配从 49/192 增至 52/192，命中的模糊输入数仍为 16/48。三份新增中，`rb-00009-0006` 的第 5 时刻和 `rb-00010-0117` 的第 5 时刻在五个位置均过门槛，`rb-00009-0006` 的第 1 时刻在三个位置过门槛。两个 0006 时刻与同一张候选匹配。另有一份外观匹配仍偏软。[新增匹配与原片](<D:/Data/Build/visual-analysis-dev/portrait-conditional-region-fusion-01/novel-reference-comparison.png>)
 
 Windows 原生命令使用固定的 28 个模型系数和已有 OpenCV。12 个代表输入的原生亮度修正在 CPU 和核显上的暖态中位耗时分别为 163 和 280 毫秒，命令使用 CPU。原生命令逐张复跑 276 张，其中 249 张与冻结的研究提案逐像素一致，其余 27 张最大差 1 灰阶。对有新增匹配的三张实拍及三张用户图复算 24 份相机投影，所有新增匹配的最终候选像素与评分版本一致。27 张舍入有差异的图另外重放，涉及的 16 张有参考输入重新评分后通过状态全部一致。公开原生回归、33 项仓库测试及 56 项子测试通过。[原生命令](../native/tools/portrait_candidates/README.md#融合同一时刻的带符号细节) · [原生复跑](<D:/Data/Build/visual-analysis-dev/portrait-conditional-region-fusion-01/ship-native.json>) · [舍入复评](<D:/Data/Build/visual-analysis-dev/portrait-conditional-region-fusion-01/native-rounding-audit.json>) · [累计台账](<D:/Data/Build/visual-analysis-dev/portrait-conditional-region-fusion-01/fusion-coverage-ledger.json>)
+
+### 沿五官边缘法向和切向补偿细节
+
+上一轮有 32 张实拍输入尚未命中高清。当前三条融合路线及锐化对照在这 32 张中有 17 张没有外观匹配，3 张有外观匹配且最弱区域细节分达到 0.75。另 12 张的外观匹配最弱处均低于 0.75。这些数字使用已评过的留出数据，表明仅调整细节只能解决部分漏例。[上一轮逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-conditional-region-fusion-01/fusion-coverage.json>)
+
+从同一时刻的既有候选估计局部亮度梯度的主方向，将细尺度和中尺度的二阶亮度变化各拆成穿过边缘与沿着边缘的成分。用糊图及候选间的带通一致性、相对能量和局部亮度调节四个成分。仍以 98 张配对拟合，用 10 张按拍摄组隔离的开发图锁定两档。合成斜边中，法向成分的 RMS 是切向的 108 倍，常量输入修正为零。40 份开发参考上，弱档及强档的最弱部位有符号投影均值从 0.228 分别增至 0.237、0.307。四部位平均带通误差从 0.515 分别变为 0.514、0.572。强档保留作扩大候选覆盖的对照。[拟合、开发选择和控制图](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-fit.json>)
+
+在 12 个方向的已知软边上，旧图、弱档、强档和等幅锐化的边缘宽度中位数分别为 4.92、4.57、3.30、3.43 像素。强档和等幅锐化的亮度过冲均为约 12 灰阶。69 张输入共冻结 828 份成图，逐像素复算回放至多相差 2 灰阶和 128 个通道，818 张投影后逐像素保持。强档和等幅锐化的改变量 RMS 中位均为 1.02 灰阶，逐图差最多 0.000044 灰阶。[已知斜边对照](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/angled-control.json>) · [冻结成图及投影](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-generated.json>)
+
+用与既有评测同一四部位清晰度门槛筛出可配对项，再用原外观门槛逐对核验。筛选中复用九个位移后的带通信号，与逐项程序对照的最大分差为 1.2×10⁻⁷，贴近门槛的项以原程序复算。192 份留出实拍短曝光中，弱档、强档和等幅锐化分别通过 30、40 和 29 份，弱强两档合计 46 份。每个时刻至多匹配一份参考时，分别为 26、35、25 和 40。12 张有数字参考的屏拍高清均为零。独立的六张屏拍上，强档与等幅锐化各有三张通过外观，高清均为零。[留出逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-coverage.json>) · [独立屏拍](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-tip.json>)
+
+两档与历史候选库合并后，高清匹配从 52/192 到 56/192，至少有一个高清匹配的输入从 16/48 到 17/48。首次命中的实拍输入是 `rb-00009-0854`，同一候选匹配时刻 1 和 3，两份分别在五个对齐位置通过五次和三次。另有 `rb-00008-0895` 的时刻 7 通过五次、`rb-00009-0006` 的时刻 7 通过四次，后者另有上一轮等幅锐化对照通过五次。对照仍可见五官细节与原片的差别。三张用户图中，强档增强了既有明暗边缘，第二张屏纹暗带和第三张眼口模糊仍清楚可见。[四份新增及原片](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/novel-directional.png>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/user-directional.png>)
+
+Windows C++ 在 12 份代表输入上核对 CPU 和 Intel UHD 630 的方向亮度修正，最大差 8.7×10⁻⁷。含缓冲上传回读的暖态中位分别为 118 和 1,058 毫秒，命令采用 CPU。原生回归包含全遮罩、常量底图及未知档位控制。33 项仓库测试与 56 项子测试通过。[设备与运行记录](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-devices.json>) · [原生命令](../native/tools/portrait_candidates/README.md#沿五官边缘补偿细节)
+
+实际 Windows 命令逐张复跑两档共 552 张，382 张与研究提案逐像素相同。其余 170 张最多 21 个通道不同，各差 1 灰阶。对有差异的图、四份新增匹配及三张用户图共复算 181 个相机投影。在 53 张有原片的输入上复评受舍入影响的图，通过状态均一致。也用原生结果重新核对四份新增匹配的五个位置，通过状态均一致。[原生逐图数据](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-native-output.json>) · [原生参考复评](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/native-directional-rounding.json>) · [累计覆盖台账](<D:/Data/Build/visual-analysis-dev/portrait-directional-edge-01/directional-ledger.json>)

@@ -110,6 +110,15 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 输出可和该时刻的原候选一起交给 `--short-exposure-project` 复核。Windows 构建使用现有 OpenCV 和固定系数即可离线运行此步骤。[实验与复核记录](../../../docs/portrait-native-paired-evaluation.md#根据观测与同一时刻的多个提案拟合细节)
 
+### 沿五官边缘补偿细节
+
+给定对齐的 512×512 糊图、二值传感器遮罩，以及由糊图生成的一张时刻候选，`--enhance-directional-detail` 分别校正穿过边缘和沿边缘的亮度变化。两档均使用实拍配对拟合的固定系数。保留底图和 `profile` 的轻度结果，可另用 `strong` 生成强度较高的备选，再把提案送入 `--short-exposure-project`。强档在软边对照中也会增强过冲。[两档强度和留出复测](../../../docs/portrait-native-paired-evaluation.md#沿五官边缘法向和切向补偿细节)
+
+```powershell
+.\PortraitCandidates.exe --enhance-directional-detail profile .\source.png .\mask.png .\baseline.png .\profile.png
+.\PortraitCandidates.exe --enhance-directional-detail strong .\source.png .\mask.png .\baseline.png .\strong.png
+```
+
 ### 核验两张短曝光候选的共同回放
 
 `--short-exposure-pair-project` 输入两张同坐标候选，短曝光权重对这两张分别生效。程序求两张图的像素平方总改动最小的相容解，输出各自的短曝光 PNG、两者共用的长曝光画面和实际回放。多组提案按传入的相邻两张成对处理。清单报告各自的平方改动和共同回放误差。这里用于判断两个候选能否在声明的模型内共同成像。

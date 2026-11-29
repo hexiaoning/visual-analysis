@@ -145,6 +145,9 @@ try {
         $WrongMask = Join-Path $OutputRoot "non-binary-observations.png"
         $MaskGraphics.Clear([Drawing.Color]::Gray)
         $Mask.Save($WrongMask, [Drawing.Imaging.ImageFormat]::Png)
+        $VisiblePixels = Join-Path $OutputRoot "full-observations.png"
+        $MaskGraphics.Clear([Drawing.Color]::White)
+        $Mask.Save($VisiblePixels, [Drawing.Imaging.ImageFormat]::Png)
     } finally {
         $MaskGraphics.Dispose()
         $Mask.Dispose()
@@ -161,6 +164,21 @@ try {
     if ($LASTEXITCODE -eq 0) { throw "Regional detail fusion overwrote its destination." }
     Test-Pixels $Fusion 512 $CoverCase.input_hashes.codeformer
     Write-Output "regional detail fusion preserves unobserved pixels and existing outputs"
+
+    $Directional = Join-Path $OutputRoot "directional-detail.png"
+    & $App --enhance-directional-detail strong $Alternate $HiddenPixels $Primary $Directional
+    if ($LASTEXITCODE -ne 0) { throw "Directional detail rejected a binary mask." }
+    Test-Pixels $Directional 512 $CoverCase.input_hashes.codeformer
+    $ConstantDetail = Join-Path $OutputRoot "constant-directional-detail.png"
+    & $App --enhance-directional-detail profile $Alternate $VisiblePixels $HiddenPixels $ConstantDetail
+    if ($LASTEXITCODE -ne 0) { throw "Directional detail rejected a constant baseline." }
+    Test-Pixels $ConstantDetail 512 (Get-PixelReceipt $HiddenPixels).Hash
+    $InvalidDirection = Join-Path $OutputRoot "invalid-directional-detail.png"
+    & $App --enhance-directional-detail unknown $Alternate $VisiblePixels $Primary $InvalidDirection 2>$null
+    if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $InvalidDirection)) {
+        throw "Directional detail accepted an unknown profile."
+    }
+    Write-Output "directional detail preserves unobserved and flat pixels"
 
     $PairedList = Join-Path $OutputRoot "paired-display.json"
     ConvertTo-Json -InputObject @($Primary) | Set-Content -LiteralPath $PairedList -Encoding UTF8

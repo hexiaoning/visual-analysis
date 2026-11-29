@@ -1439,6 +1439,7 @@ int wmain(int argc, wchar_t **argv) {
             "third.png output.png\n"
             "PortraitCandidates.exe --combine-detail-consensus first.png second.png third.png output.png\n"
             "PortraitCandidates.exe --fuse-regional-detail source.png mask.png initial.png baseline.png alternate.png opposite.png output.png\n"
+            "PortraitCandidates.exe --enhance-directional-detail profile|strong source.png mask.png baseline.png output.png\n"
             "PortraitCandidates.exe --mouth-variants landmarks.onnx aligned.png output-directory opening [opening2 ...]\n"
             "PortraitCandidates.exe --recombine-exposure landmarks.onnx first.png second.png output-directory [first2.png second2.png output2 ...]\n"
             "PortraitCandidates.exe --discrete-exposures observation.png shapes.json output-directory seed0.png seed1.png seed2.png seed3.png\n"
@@ -1465,6 +1466,20 @@ int wmain(int argc, wchar_t **argv) {
             return 0;
         }
         const std::wstring_view option = argc > 1 ? argv[1] : L"";
+        if (option == L"--enhance-directional-detail") {
+            if (argc != 7)
+                throw std::invalid_argument(usage);
+            const std::wstring_view profile = argv[2];
+            if (profile != L"profile" && profile != L"strong")
+                throw std::invalid_argument("Specify profile or strong for directional detail");
+            const auto strength = profile == L"strong" ? portrait_selection::DirectionalStrength::strong
+                                                        : portrait_selection::DirectionalStrength::profile;
+            cv::setNumThreads(1);
+            const auto result = portrait_selection::enhance_directional_detail(
+                read_image(argv[3]), read_image(argv[4], cv::IMREAD_GRAYSCALE), read_image(argv[5]), strength);
+            publish_new_image(argv[6], result);
+            return 0;
+        }
         if (option == L"--fuse-regional-detail") {
             if (argc != 9)
                 throw std::invalid_argument(usage);
