@@ -6947,3 +6947,15 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 冻结成图后才读取原片评分。DAEFR 的直接成图及回放投影图在 192 份短曝光原片和 12 份数字原片上均未达到既定外观门槛。累积实拍外观覆盖为 119/192，外观和清晰度联合覆盖为 47/192，有联合匹配的输入为 15/48。有数字原片的屏拍累积联合覆盖为 3/12。并排图可见清晰细节增加，也有眼口、发际线和色调的偏移。用户样图的第一和第三张成图更清楚，第二张眼周仍较暗。两组附加候选间主要是局部变化，且三张用户图均缺清晰原片。[实拍评分](<D:/Data/Build/visual-analysis-dev/portrait-daefr-generator-01/all-gpu-coverage.json>) · [累积覆盖复算](<D:/Data/Build/visual-analysis-dev/portrait-daefr-generator-01/all-gpu-union-confirmed.json>) · [屏拍评分](<D:/Data/Build/visual-analysis-dev/portrait-daefr-generator-01/screen-gpu-coverage.json>) · [屏拍和数字原片](<D:/Data/Build/visual-analysis-dev/portrait-daefr-generator-01/screen-vs-digital-original.png>) · [用户三图对比](<D:/Data/Build/visual-analysis-dev/portrait-daefr-generator-01/all-gpu-three-users.png>)
 
 另用只接收一张已对齐图片的 Windows C++ 命令行原型生成第三张用户图。推理与采样均在原生程序中运行，默认图与 GPU 批处理逐像素一致，两个采样图与默认图的像素均方根差为 9.18 和 8.89 灰阶。成图使用本机模型和运行库。研究原型、模型和对照图保留在本地。33 项仓库测试和 56 项子测试通过。[原生命令行回执](<D:/Data/Build/visual-analysis-dev/portrait-daefr-generator-01/native-standalone.json>)
+
+### 对齐 DAEFR 的亮度细节
+
+用同一张糊图得到的 DAEFR 默认成图，以及两个已从该糊图估计出的短曝光底图。逐个底图比较五种候选。第一种移植底图的宽尺度色调，第二种只对齐模型成图，第三种同时做对齐和色调修正，另两种仅移植模型的亮度高频，分别保留原位置或先对齐。对齐使用 128 像素的局部对比度归一化亮度图。双向光流回到原位的误差和估计位移共同控制采样场。亮度移植保留底图的低频结构和颜色。常量输入逐像素保持，人为平移 8、−4 像素的对照中，中央平均绝对亮度误差由 5.060 降至 0.230 灰阶。[生成脚本](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/transfer.py>) · [对照检查](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/controls.json>)
+
+对 32 份实拍参考复算评分余量。DAEFR 默认图最紧的门槛分布为 19 份边缘、13 份结构，色调校正后相同。移植对齐细节后分布为 25 份边缘、7 份结构。另 12 份屏拍最紧门槛由 4 份边缘、3 份结构、5 份过高对比度，变为 6 份边缘、6 份过高对比度。这里的边缘和结构是与参考图的比较量，余量只描述这套评测门槛。[余量和门槛复核](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/pilot-margins.json>)
+
+48 张实拍长曝光、12 张有数字原片的真实屏拍和 3 张用户图共得到 630 张候选。全量实拍的外观余量中位数由 DAEFR 默认的 −2.057 改善至对齐细节路线的 −0.619，同一输入的两个原有短曝光底图为 −0.091。对齐细节的路线有 8/192 份通过外观门槛，历史候选池均已覆盖，高清联合为 0/192。12 张屏拍的新候选也未过外观门槛。两组均在生成并锁定成图后读取清晰参考。[生成回执](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/full-generated.json>) · [全量评分](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/full-coverage.json>)
+
+对齐后的亮度差再以 20%、45% 和 70% 三档加回底图，另生成 378 张候选。三档各自覆盖 68、62、32 份实拍外观参考，高清联合为 22、17、7 份。合并三档后覆盖 74 份外观和 22 份高清联合，新增外观参考是 rb-00009-0201 第 5 份。45% 强度的候选在标称位置及四个半像素偏移位置均通过外观门槛。标称位置最弱部位清晰度为 0.1162，低于门槛 0.9104，图中仍能看见重影。累计实拍外观覆盖由 119/192 增至 120/192，高清联合为 47/192，有高清匹配的输入为 15/48。累计屏拍高清联合为 3/12。[三档评分](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/taper-full-coverage.json>) · [合并分数和偏移复验](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/transfer-confirmed.json>) · [新增匹配与原片对比](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/confirmed-gains.png>)
+
+两组共 1,008 对整数回放，最大误差为 2 个灰阶、128 个颜色分量。另从实拍、真实屏拍和用户图各取三张，在 Windows C++ 独立验算 144 对，两帧逐像素复现。三张用户图的亮度移植保留了原有低频模糊，第三张眼口仍有重影，且三张均缺清晰原片核对。方法为本地研究实验。仓库 33 项测试和 56 项子测试通过。[原生回放](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/native-replay-check.json>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/full-users.png>)
