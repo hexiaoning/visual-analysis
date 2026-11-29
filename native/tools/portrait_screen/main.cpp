@@ -138,7 +138,7 @@ void validateSample(const std::string& key) {
     }
 }
 
-json run(const json& rows, const fs::path& output, bool writeNarrow, bool writeFineCorrection) {
+json run(const json& rows, const fs::path& output, bool writeNarrow, bool writeFineCorrection, bool writeScaleCorrection) {
     json audit = json::object();
     for (auto entry = rows.begin(); entry != rows.end(); ++entry) {
         const auto& key = entry.key();
@@ -174,12 +174,22 @@ json run(const json& rows, const fs::path& output, bool writeNarrow, bool writeF
             audit[key]["subtractMs"] = ms(Clock::now() - begin);
             writeImage(out / L"narrow.png", narrow);
         }
-        if (writeFineCorrection) {
+        if (writeFineCorrection || writeScaleCorrection) {
             const auto begin = Clock::now();
             const auto fine = visual::screen::retainLowFrequencies(raw, phase);
             audit[key]["fineCorrectionMs"] = ms(Clock::now() - begin);
             audit[key]["fineCorrectionDevice"] = fine.usedOpenCl ? "opencl-gpu" : "cpu";
-            writeImage(out / L"fine-correction.png", fine.image);
+            if (writeFineCorrection) {
+                writeImage(out / L"fine-correction.png", fine.image);
+            }
+            if (writeScaleCorrection) {
+                const auto scaleBegin = Clock::now();
+                const auto scales = visual::screen::emphasizeLuminanceScales(fine.image);
+                audit[key]["scaleCorrectionMs"] = ms(Clock::now() - scaleBegin);
+                audit[key]["scaleCorrectionDevice"] = scales.usedOpenCl ? "opencl-gpu" : "cpu";
+                writeImage(out / L"scale-moderate.png", scales.moderate);
+                writeImage(out / L"scale-broad.png", scales.broad);
+            }
         }
         std::cout << key << ": " << (result.usePhase ? "phase" : "previous") << '\n';
     }
@@ -415,6 +425,7 @@ int wmain(int argc, wchar_t** argv) {
             const auto& rows = samples(config);
             const auto writeNarrow = config.value("writeNarrow", false);
             const auto writeFineCorrection = config.value("writeFineCorrection", false);
+            const auto writeScaleCorrection = config.value("writeScaleCorrection", false);
             const auto replay = config.value("rankAtCaptureResolution", false);
             const auto guard = replay && config.value("guardCaptureDetail", false);
             const auto balance = config.value("balanceCaptureDetail", false);
@@ -423,7 +434,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             createOutput(output);
             results = replay ? runCaptureReplay(rows, output, guard, balance)
-                             : run(rows, output, writeNarrow, writeFineCorrection);
+                             : run(rows, output, writeNarrow, writeFineCorrection, writeScaleCorrection);
         }
         const auto pending = output / L"results.pending.json";
         std::ofstream report(pending, std::ios::binary);

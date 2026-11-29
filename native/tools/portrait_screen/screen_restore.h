@@ -24,6 +24,14 @@ struct FineScreenCorrection {
 
 FineScreenCorrection retainLowFrequencies(const cv::Mat& alignedRaw, const cv::Mat& periodAverage);
 
+struct ScreenScaleCandidates {
+    cv::Mat moderate;
+    cv::Mat broad;
+    bool usedOpenCl{};
+};
+
+ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& fineCorrection);
+
 struct Selection {
     bool usePhase{};
     double carrierRatio{};

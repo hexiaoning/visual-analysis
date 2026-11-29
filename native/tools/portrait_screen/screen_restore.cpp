@@ -527,6 +527,127 @@ FineScreenCorrection retainLowFrequencies(const cv::Mat& raw, const cv::Mat& ave
     return {std::move(corrected), false};
 }
 
+namespace {
+
+std::optional<ScreenScaleCandidates> scalesOpenCl(const cv::Mat& base) {
+    if (!cv::ocl::useOpenCL() || !(cv::ocl::Device::getDefault().type() & cv::ocl::Device::TYPE_GPU)) {
+        return std::nullopt;
+    }
+    static const cv::ocl::ProgramSource program("portrait", "luminance_scales", R"CLC(
+        int reflect101(int p) { return p < 0 ? -p : (p >= 512 ? 1022-p : p); }
+        __kernel void luminance(__global const uchar* bgr, int bp, __global float* out, int op) {
+            const int x = get_global_id(0), y = get_global_id(1);
+            out[y*op+x] = dot(convert_float3(vload3(0, bgr+y*bp+3*x)), (float3)(.114f, .587f, .299f));
+        }
+        __kernel void rows(__global const float* gray, int gp, __global float4* out, int op,
+                           __global const float4* taps) {
+            const int x = get_global_id(0), y = get_global_id(1);
+            float4 sum = 0;
+            for (int i = -36; i <= 36; ++i) sum += gray[y*gp+reflect101(x+i)] * taps[i+36];
+            out[y*op+x] = sum;
+        }
+        __kernel void finish(__global const uchar* base, int bp, __global const float* gray, int gp,
+                             __global const float4* partial, int pp, __global const float4* taps,
+                             __global uchar* moderate, int mp, __global uchar* broad, int wp) {
+            const int x = get_global_id(0), y = get_global_id(1);
+            const float2 face = (float2)(x-254.f, y-306.f)/169.f;
+            const float alpha = clamp((1.33f-length(face))/.33f, 0.f, 1.f);
+            const float3 bgr = convert_float3(vload3(0, base+y*bp+3*x));
+            float4 filtered = 0;
+            if (alpha > 0) {
+                for (int i = -36; i <= 36; ++i) filtered += partial[reflect101(y+i)*pp+x] * taps[i+36];
+            }
+            const float mid = filtered.x-filtered.y, contour = filtered.y-filtered.z;
+            const float fine = gray[y*gp+x]-filtered.x;
+            const float m = alpha * clamp(1.25f*mid+.32f*contour, -30.f, 30.f);
+            const float w = alpha * clamp(.55f*fine+1.85f*mid+.65f*contour, -30.f, 30.f);
+            vstore3(convert_uchar3_sat_rte(bgr+m), 0, moderate+y*mp+3*x);
+            vstore3(convert_uchar3_sat_rte(bgr+w), 0, broad+y*wp+3*x);
+        }
+    )CLC", "");
+    static const cv::Mat taps = [] {
+        cv::Mat result = cv::Mat::zeros(1, 73, CV_32FC4);
+        constexpr std::array widths{11, 29, 73};
+        constexpr std::array sigmas{1.2, 3.4, 9.};
+        for (int c = 0; c < 3; ++c) {
+            const cv::Mat weights = cv::getGaussianKernel(widths[c], sigmas[c], CV_32F);
+            for (int i = 0; i < widths[c]; ++i) {
+                result.at<cv::Vec4f>(0, i + (73 - widths[c]) / 2)[c] = weights.at<float>(i);
+            }
+        }
+        return result;
+    }();
+    try {
+        cv::ocl::Kernel luminance("luminance", program), rows("rows", program), finish("finish", program);
+        if (luminance.empty() || rows.empty() || finish.empty()) {
+            return std::nullopt;
+        }
+        cv::UMat bytes, weights;
+        cv::UMat gray(base.size(), CV_32F), partial(base.size(), CV_32FC4);
+        cv::UMat moderate(base.size(), CV_8UC3), broad(base.size(), CV_8UC3);
+        base.copyTo(bytes);
+        taps.copyTo(weights);
+        const auto componentStride = [](const cv::UMat& image) {
+            return static_cast<int>(image.step / image.elemSize1());
+        };
+        using Arg = cv::ocl::KernelArg;
+        luminance.args(Arg::PtrReadOnly(bytes), componentStride(bytes), Arg::PtrWriteOnly(gray), componentStride(gray));
+        rows.args(Arg::PtrReadOnly(gray), componentStride(gray), Arg::PtrWriteOnly(partial), componentStride(partial) / 4,
+                  Arg::PtrReadOnly(weights));
+        finish.args(Arg::PtrReadOnly(bytes), componentStride(bytes), Arg::PtrReadOnly(gray), componentStride(gray),
+                    Arg::PtrReadOnly(partial), componentStride(partial) / 4, Arg::PtrReadOnly(weights),
+                    Arg::PtrWriteOnly(moderate), componentStride(moderate), Arg::PtrWriteOnly(broad), componentStride(broad));
+        std::size_t grid[]{512, 512};
+        if (!luminance.run(2, grid, nullptr, false) || !rows.run(2, grid, nullptr, false) ||
+            !finish.run(2, grid, nullptr, true)) {
+            return std::nullopt;
+        }
+        ScreenScaleCandidates candidates;
+        moderate.copyTo(candidates.moderate);
+        broad.copyTo(candidates.broad);
+        candidates.usedOpenCl = true;
+        return candidates;
+    } catch (const cv::Exception&) {
+        return std::nullopt;
+    }
+}
+
+} // namespace
+
+ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& base) {
+    checkBgr(base);
+    if (base.size() != cv::Size(512, 512)) {
+        throw std::invalid_argument("Luminance scale correction requires a 512 by 512 crop");
+    }
+    if (auto accelerated = scalesOpenCl(base)) {
+        return std::move(*accelerated);
+    }
+    cv::Mat brightness, floating;
+    base.convertTo(floating, CV_32F);
+    cv::cvtColor(floating, brightness, cv::COLOR_BGR2GRAY);
+    const cv::Mat shortScale = gaussian(brightness, 1.2);
+    const cv::Mat middleScale = gaussian(brightness, 3.4);
+    const cv::Mat longScale = gaussian(brightness, 9.);
+    ScreenScaleCandidates result{base.clone(), base.clone(), false};
+    for (int y = 0; y < base.rows; ++y) {
+        for (int x = 0; x < base.cols; ++x) {
+            const float u = (x - 254.f) / 169.f, v = (y - 306.f) / 169.f;
+            const float alpha = std::clamp((1.33f - std::sqrt(u*u + v*v)) / .33f, 0.f, 1.f);
+            const float fine = brightness.at<float>(y, x) - shortScale.at<float>(y, x);
+            const float mid = shortScale.at<float>(y, x) - middleScale.at<float>(y, x);
+            const float contour = middleScale.at<float>(y, x) - longScale.at<float>(y, x);
+            const float m = alpha * std::clamp(1.25f * mid + .32f * contour, -30.f, 30.f);
+            const float w = alpha * std::clamp(.55f * fine + 1.85f * mid + .65f * contour, -30.f, 30.f);
+            const auto pixel = base.at<cv::Vec3b>(y, x);
+            for (int c = 0; c < 3; ++c) {
+                result.moderate.at<cv::Vec3b>(y, x)[c] = cv::saturate_cast<unsigned char>(pixel[c] + m);
+                result.broad.at<cv::Vec3b>(y, x)[c] = cv::saturate_cast<unsigned char>(pixel[c] + w);
+            }
+        }
+    }
+    return result;
+}
+
 cv::Mat subtractCoherentCarrier(const cv::Mat& image, const Peaks& peaks) {
     checkBgr(image);
     if (peaks.periods.empty()) {

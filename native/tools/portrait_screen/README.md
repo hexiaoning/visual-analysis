@@ -43,6 +43,8 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 设置 `"writeFineCorrection": true` 可额外保存 `fine-correction.png`。用标准差为 2.2 像素的高斯滤波取得对齐原图与周期平均图的低频亮度差，将同一个亮度差加到周期平均图的三个颜色通道。这样保留较宽尺度的原图亮度和周期平均图的色差。`fineCorrectionMs` 和 `fineCorrectionDevice` 分别记录此步耗时和实际设备。兼容的 OpenCL GPU 可加速此步，CPU 提供回退。它是一张额外的评测候选，部分成图仍可见屏纹。[屏拍配对验证](../../../docs/portrait-native-paired-evaluation.md#用局部相干性检验屏纹的谐波和交叉频率)
 
+设置 `"writeScaleCorrection": true` 可额外保存 `scale-moderate.png` 与 `scale-broad.png`。工具从同一糊图计算亮度保留底图，再以 1.2、3.4 和 9 像素的高斯尺度分开处理细节及较宽的五官轮廓。两种幅度受脸区软窗和灰阶改变量上限约束。它们提供同一外观的两档处理强度，供离线评测。`scaleCorrectionMs` 和 `scaleCorrectionDevice` 记录这一计算的耗时和实际设备。兼容的 OpenCL GPU 优先，CPU 提供回退。`writeFineCorrection` 可独立控制是否另存亮度保留底图。[配对验证](../../../docs/portrait-native-paired-evaluation.md#独立屏拍的亮度轮廓诊断和单图修正)
+
 ## 按拍摄像素重排已有候选
 
 清单设置 `"rankAtCaptureResolution": true` 时，每个样例提供原生拍摄图、原生图到对齐脸区的仿射矩阵，以及该脸区的 512×512 候选。用 `previous` 给出目前展示的一个或两个候选名称。
