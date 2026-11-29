@@ -236,6 +236,109 @@ void fit_guide_at_fixed_sums(const Camera& camera, const Box& box, const cv::Mat
     });
 }
 
+constexpr std::array luma_weights{29, 150, 77};
+
+struct PathScore {
+    std::int64_t contrast = std::numeric_limits<std::int64_t>::min();
+    std::int64_t distance{};
+
+    bool valid() const { return contrast != std::numeric_limits<std::int64_t>::min(); }
+};
+
+bool better(PathScore trial, PathScore old) {
+    return trial.contrast > old.contrast || (trial.contrast == old.contrast && trial.distance < old.distance);
+}
+
+void maximize_path(const cv::Mat& observed, const Camera& camera, const Box& domain,
+                   const cv::Mat& anchor, const std::vector<cv::Point>& chain, const std::vector<int>& signs,
+                   int channel, int direction, std::vector<std::array<std::uint8_t, 256>>& predecessor,
+                   cv::Mat& output) {
+    std::array<PathScore, 256> previous, current;
+    predecessor.resize(chain.size());
+    for (std::size_t i = 0; i < chain.size(); ++i) {
+        const auto at = chain[i];
+        const auto range = domain.at(at, channel);
+        const int prior = anchor.at<cv::Vec3b>(at)[channel];
+        const int weight = direction * signs[i] * luma_weights[channel];
+        current.fill({});
+        const int sum = i == 0 ? 0 : 2 * observed.at<cv::Vec3b>(chain[i - 1] - camera.sensor.tl())[channel];
+        for (int value = range.low; value <= range.high; ++value) {
+            PathScore base{0, 0};
+            if (i != 0) {
+                base = {};
+                for (const int v : {sum - value - 1, sum - value}) {
+                    if (v >= 0 && v <= 255 && previous[v].valid() && better(previous[v], base)) {
+                        base = previous[v];
+                        predecessor[i][value] = static_cast<std::uint8_t>(v);
+                    }
+                }
+                if (!base.valid())
+                    continue;
+            }
+            const int delta = value - prior;
+            current[value] = {base.contrast + weight * value, base.distance + delta * delta};
+        }
+        previous.swap(current);
+    }
+    int value = 0;
+    for (int v = 1; v < 256; ++v) {
+        if (better(previous[v], previous[value]))
+            value = v;
+    }
+    if (!previous[value].valid())
+        throw std::logic_error("The exact contrast search lost a feasible path");
+    for (std::size_t i = chain.size(); i-- > 0;) {
+        output.at<cv::Vec3b>(chain[i])[channel] = static_cast<std::uint8_t>(value);
+        if (i != 0)
+            value = predecessor[i][value];
+    }
+}
+
+std::int64_t read_contrast(const cv::Mat& image, const TwoTapContrast& feature) {
+    const auto sum = [&](cv::Rect area) {
+        std::int64_t total = 0;
+        for (int y = area.y; y < area.y + area.height; ++y) {
+            const auto* row = image.ptr<cv::Vec3b>(y);
+            for (int x = area.x; x < area.x + area.width; ++x) {
+                for (int c = 0; c < 3; ++c)
+                    total += luma_weights[c] * row[x][c];
+            }
+        }
+        return total;
+    };
+    return sum(feature.positive) - sum(feature.negative);
+}
+
+cv::Mat path_parity(const Camera& camera) {
+    cv::Mat result(camera.clear_size, CV_8U);
+    for_chains(camera, [&](const std::vector<cv::Point>& chain) {
+        for (std::size_t i = 0; i < chain.size(); ++i)
+            result.at<std::uint8_t>(chain[i]) = static_cast<std::uint8_t>(i % 2);
+    });
+    return result;
+}
+
+cv::Mat interpolate_on_paths(const cv::Mat& parity, const cv::Mat& first, const cv::Mat& second,
+                              int part, int count) {
+    cv::Mat result(first.size(), CV_8UC3);
+    std::array<std::uint8_t, 256 * 16> quotient{};
+    for (int n = 0; n < 256 * count; ++n)
+        quotient[n] = static_cast<std::uint8_t>(n / count);
+    for (int y = 0; y < result.rows; ++y) {
+        const auto* a = first.ptr<cv::Vec3b>(y);
+        const auto* b = second.ptr<cv::Vec3b>(y);
+        const auto* phase = parity.ptr<std::uint8_t>(y);
+        auto* dest = result.ptr<cv::Vec3b>(y);
+        for (int x = 0; x < result.cols; ++x) {
+            // Alternating floor and ceil keeps each rounded pair sum within the original integer bin.
+            const int round = phase[x] * (count - 1);
+            for (int c = 0; c < 3; ++c)
+                dest[x][c] = quotient[(count - part) * a[x][c] + part * b[x][c] + round];
+        }
+    }
+    return result;
+}
+
 } // namespace
 
 TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, unsigned maximum_count,
@@ -318,6 +421,94 @@ cv::Mat replay_two_tap(const cv::Mat& clear, cv::Size sensor, cv::Point shift) {
             for (int c = 0; c != 3; ++c)
                 row[x][c] = static_cast<std::uint8_t>((first[x][c] + second[x][c] + 1) / 2);
         }
+    }
+    return result;
+}
+
+TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point shift,
+                                           const std::vector<TwoTapContrast>& features, int maximum_deviation,
+                                           int subdivisions_per_side) {
+    if (observed.type() != CV_8UC3 || features.empty() || maximum_deviation < 0 || maximum_deviation > 255)
+        throw std::invalid_argument("Expected an RGB8 observation, a contrast list, and a deviation of 0–255");
+    if (subdivisions_per_side < 1 || subdivisions_per_side > 16)
+        throw std::invalid_argument("Expected one to sixteen contrast subdivisions per side");
+    const Camera camera(observed.size(), shift);
+    const auto area = [&](cv::Rect r) {
+        if (r.empty() || r.x < 0 || r.y < 0 || r.width > camera.clear_size.width - r.x ||
+            r.height > camera.clear_size.height - r.y)
+            throw std::invalid_argument("A contrast rectangle must lie inside the clear raster");
+        return static_cast<std::int64_t>(r.width) * r.height;
+    };
+    for (const auto& feature : features) {
+        if (area(feature.positive) != area(feature.negative))
+            throw std::invalid_argument("The two contrast rectangles must have equal area");
+    }
+    TwoTapContrastAudit result{camera.shift, camera.clear_size, {}, {}};
+    Box box{cv::Mat(camera.clear_size, CV_8UC3, cv::Scalar::all(0)),
+            cv::Mat(camera.clear_size, CV_8UC3, cv::Scalar::all(255))};
+    Split widest;
+    if (!tighten(observed, camera, box, widest))
+        return result;
+
+    result.anchor.create(camera.clear_size, CV_8UC3);
+    render(camera, box, &result.anchor, nullptr, nullptr);
+    if (widest.radius() != 0) {
+        const cv::Mat clean = null_filtered_guide(result.anchor, camera.shift);
+        fit_guide_at_fixed_sums(camera, box, clean, widest.radius(), result.anchor);
+    }
+    if (maximum_deviation < 255) {
+        cv::Mat lower, upper;
+        const auto distance = cv::Scalar::all(maximum_deviation);
+        cv::subtract(result.anchor, distance, lower);
+        cv::add(result.anchor, distance, upper);
+        cv::max(box.lower, lower, box.lower);
+        cv::min(box.upper, upper, box.upper);
+        Split limited;
+        if (!tighten(observed, camera, box, limited))
+            throw std::logic_error("The exact contrast search must admit its anchor");
+    }
+    std::vector<int> signs;
+    std::vector<std::array<std::uint8_t, 256>> predecessor;
+    const auto parity = subdivisions_per_side > 1 ? path_parity(camera) : cv::Mat{};
+    result.ranges.reserve(features.size());
+    for (const auto& feature : features) {
+        TwoTapContrastRange range;
+        range.minimum_witness = result.anchor.clone();
+        range.maximum_witness = result.anchor.clone();
+        for_chains(camera, [&](const std::vector<cv::Point>& chain) {
+            signs.resize(chain.size());
+            bool active = false;
+            for (std::size_t i = 0; i < chain.size(); ++i) {
+                signs[i] = static_cast<int>(feature.positive.contains(chain[i])) - feature.negative.contains(chain[i]);
+                active |= signs[i] != 0;
+            }
+            if (active) {
+                for (int c = 0; c < 3; ++c) {
+                    maximize_path(observed, camera, box, result.anchor, chain, signs, c, -1, predecessor,
+                                  range.minimum_witness);
+                    maximize_path(observed, camera, box, result.anchor, chain, signs, c, 1, predecessor,
+                                  range.maximum_witness);
+                }
+            }
+        });
+        range.anchor_value = read_contrast(result.anchor, feature);
+        range.minimum = read_contrast(range.minimum_witness, feature);
+        range.maximum = read_contrast(range.maximum_witness, feature);
+        std::vector values{range.minimum, range.anchor_value, range.maximum};
+        for (const auto& witness : {range.minimum_witness, range.maximum_witness}) {
+            for (int step = 1; step < subdivisions_per_side; ++step) {
+                auto image = interpolate_on_paths(parity, result.anchor, witness, step, subdivisions_per_side);
+                const auto current = read_contrast(image, feature);
+                if (std::find(values.begin(), values.end(), current) == values.end()) {
+                    values.push_back(current);
+                    range.samples.push_back({std::move(image), current});
+                }
+            }
+        }
+        std::sort(values.begin(), values.end());
+        for (std::size_t j = 1; j < values.size(); ++j)
+            range.cover_radius = std::max(range.cover_radius, (values[j] - values[j - 1]) / 2);
+        result.ranges.push_back(std::move(range));
     }
     return result;
 }

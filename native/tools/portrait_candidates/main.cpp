@@ -360,6 +360,75 @@ fs::path two_tap_cover(wchar_t** argv, bool suppress_null_stripes) {
     });
 }
 
+fs::path two_tap_contrasts(wchar_t** argv) {
+    const auto observed = read_image(argv[2]);
+    const cv::Point shift(exposure_offset(argv[4]), exposure_offset(argv[5]));
+    std::ifstream stream(fs::path(argv[6]), std::ios::binary);
+    if (!stream)
+        throw std::runtime_error("Could not open the contrast manifest");
+    const auto job = Json::parse(stream);
+    const auto number = [](const Json& value, int maximum) {
+        if (!value.is_number_integer() || value < 0 || value > maximum)
+            throw std::invalid_argument("Expected a nonnegative integer contrast parameter within range");
+        return value.get<int>();
+    };
+    const auto rectangle = [&](const Json& value) {
+        if (!value.is_array() || value.size() != 4)
+            throw std::invalid_argument("Expected a contrast rectangle [x, y, width, height]");
+        const auto n = [&](std::size_t i) { return number(value.at(i), std::numeric_limits<int>::max()); };
+        return cv::Rect(n(0), n(1), n(2), n(3));
+    };
+    const int deviation = number(job.contains("max_deviation_gray") ? job.at("max_deviation_gray") : Json(255), 255);
+    const int subdivisions = number(job.contains("subdivisions_per_side") ? job.at("subdivisions_per_side") : Json(1), 16);
+    const auto& catalog = job.at("contrasts");
+    if (!catalog.is_object() || catalog.empty() || catalog.size() > 16)
+        throw std::invalid_argument("Expected one to sixteen named contrasts");
+    std::vector<portrait_selection::TwoTapContrast> features;
+    for (const auto& value : catalog)
+        features.push_back({rectangle(value.at("positive")), rectangle(value.at("negative"))});
+    const auto start = std::chrono::steady_clock::now();
+    const auto audit = portrait_selection::audit_two_tap_contrasts(observed, shift, features, deviation, subdivisions);
+    const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    return publish_run(argv[3], [&](const fs::path& directory) {
+        Json report{{"schema", "two-tap-contrasts-v1"}, {"observed", "observed.png"},
+                    {"tap_offset_xy", {audit.shift.x, audit.shift.y}},
+                    {"clear_size_xy", {audit.clear_size.width, audit.clear_size.height}},
+                    {"whole_quantized_domain", deviation == 255}, {"max_deviation_gray", deviation},
+                    {"subdivisions_per_side", subdivisions},
+                    {"feasible", !audit.anchor.empty()}, {"contrasts", Json::object()}, {"compute_ms", elapsed}};
+        write_image(directory / "observed.png", observed);
+        if (!audit.anchor.empty()) {
+            write_two_tap_result(directory / "anchor.png", audit.anchor, observed, audit.shift);
+            report["anchor"] = "anchor.png";
+            auto entry = catalog.begin();
+            for (std::size_t i = 0; i < audit.ranges.size(); ++i, ++entry) {
+                const auto& range = audit.ranges[i];
+                const auto lower = "contrast-" + std::to_string(i + 1) + "-min.png";
+                const auto upper = "contrast-" + std::to_string(i + 1) + "-max.png";
+                write_two_tap_result(directory / lower, range.minimum_witness, observed, audit.shift);
+                write_two_tap_result(directory / upper, range.maximum_witness, observed, audit.shift);
+                const auto span = range.maximum - range.minimum;
+                const auto& sample = features[i].positive;
+                const auto units = static_cast<std::int64_t>(sample.width) * sample.height * 256;
+                Json samples = Json::array();
+                for (std::size_t j = 0; j < range.samples.size(); ++j) {
+                    const auto name = "contrast-" + std::to_string(i + 1) + "-sample-" + std::to_string(j + 1) + ".png";
+                    write_two_tap_result(directory / name, range.samples[j].image, observed, audit.shift);
+                    samples.push_back({{"image", name}, {"value", range.samples[j].value}});
+                }
+                report["contrasts"][entry.key()] = {{"minimum", range.minimum}, {"maximum", range.maximum},
+                    {"anchor_value", range.anchor_value}, {"gray_normalizer", units},
+                    {"contrast_cover_radius_upper_bound", range.cover_radius}, {"samples", samples},
+                    {"anchor_cover_radius", std::max(range.maximum - range.anchor_value,
+                                                     range.anchor_value - range.minimum)},
+                    {"single_cover_radius_lower_bound", (span + 1) / 2},
+                    {"minimum_witness", lower}, {"maximum_witness", upper}};
+            }
+        }
+        write_exposure_report(directory, report);
+    });
+}
+
 fs::path two_tap_blind(wchar_t** argv) {
     const auto observed = read_image(argv[2]);
     const auto extent = exposure_argument(argv[4], 64);
@@ -1595,6 +1664,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [--sensor-mask mask.png] [previous-run-directory]\n"
             "PortraitCandidates.exe --two-tap-cover source.png output-directory dx dy radius-gray maximum-candidates [--destripe]\n"
+            "PortraitCandidates.exe --two-tap-contrasts source.png output-directory dx dy contrasts.json\n"
             "PortraitCandidates.exe --two-tap-blind source.png output-directory maximum-shift maximum-models\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
@@ -1663,6 +1733,13 @@ int wmain(int argc, wchar_t **argv) {
                 throw std::invalid_argument(usage);
             cv::setNumThreads(1);
             print_output_path(two_tap_blind(argv));
+            return 0;
+        }
+        if (option == L"--two-tap-contrasts") {
+            if (argc != 7)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            print_output_path(two_tap_contrasts(argv));
             return 0;
         }
         if (option == L"--short-exposure-pair-project") {

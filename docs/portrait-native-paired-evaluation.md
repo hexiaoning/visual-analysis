@@ -7431,3 +7431,13 @@ Windows C++ 命令 `--project-screen-contours` 实跑 48 个组合，另测全�
 原生 `scale-mild.png` 在 47 张输入上与冻结的 25% 研究档逐像素一致，原三张成图也逐字节一致。强制 CPU 复算时最大相差两灰阶，44 张有原片样例的配对通过情况一致。生成全部亮度档的实际中位时间为 OpenCL 6.21 毫秒、CPU 31.77 毫秒，含传输和回读。33 项仓库测试与 56 项子测试通过。[原生轻度档复核](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/native-mild-proof.json>) · [节选与原片对照](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/mild-paired-native.png>)
 
 固定候选，只将两张轻度档过线的参考各做九种半像素对齐偏移。对新增的 00235 拍摄图，轻度档通过 9/9，亮度保留底图通过 3/9，档案固定回贴与原首图均为 0/9。对另一张 00106，轻度档和亮度保留底图均为 9/9。[参考位置复核](<D:/Data/Build/visual-analysis-dev/portrait-screen-step-selection-01/mild-offset-check.json>)
+
+### 对同一观测量化局部轮廓差异的覆盖
+
+固定等权两段位移，按双眼、鼻和口的四项有符号亮度差求精确上下界。路径动态规划在每个合法 RGB8 值处保留最佳部分解。达到同一极值时选距去条纹代表平方差最小者。独立穷举核对 28 张小图的 224 个极值及最小平方差，另复核无解输入。按相邻采样路径交替取整，从去条纹代表向两端生成中间图。96 次四等分控制均精确回放，使用同一组端点和通常的逐像素四舍五入均无法精确回放。[极值穷举](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/contrast-enumeration-proof.json>) · [四等分取整对照](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/even-interval-rounding-controls.json>)
+
+在 30 张受控人像和可行的一张用户样图上，于去条纹代表的 ±24 灰阶域从两侧各三等分。496 张中间图重新解码后逐像素回放。加密后 124 项对比度的覆盖半径上界中位由 11.23 降至 3.80 灰阶。30 份清晰原片的四项对比度都在无附加像素限制的精确区间内。16 份原片的实际像素整体落在 ±24 灰阶域。每项区间只覆盖一个亮度差，以不同局部量通过的图像可以不同。[成像与覆盖对照](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/contrast-appearance-audit.json>) · [全部中间图和覆盖界](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/exact-interval-samples.json>)
+
+受控组与去条纹代表合用时，联合评分由 29/30 到 30/30。新增的 `rb-00009-0635` 有一张右眼对比度下端见证和两张中间图过线。极值图与旧代表相比达到双尺度轮廓阈值，同时可见沿位移方向重复的条纹。第一张中间图的条纹较轻。在原片的九种半像素偏移下，旧代表、极值图和这张中间图的联合通过数分别为 0/9、5/9 和 9/9。三张用户样图中，前两张的所测位移无解。第三张在所测位移下可回放，四项对比度变化较窄，极值图及 16 张中间图均未过轮廓差异阈值。该实验的覆盖证书只适用于声明的成像和局部亮度量。[中间图配对评分](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/sampled-interval-grades.json>) · [新增两档与原片对照](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/new-precision-with-interior.png>) · [半像素复核](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/contrast-interior-offsets.json>) · [第三张用户图的差异检测](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/user-exact-sample-screening.json>)
+
+最终构建重新生成 496 张中间 PNG，和初版逐字节一致。四项局部范围与中间图的 CPU 计算中位为 0.65 秒，未计入 PNG 写出。用缓存路径奇偶的连续像素遍历后，三张代表图的分段取整 CPU 中位为 1.42 至 1.53 毫秒，Intel UHD 630 的 OpenCL 对照计入传输为 1.09 至 1.46 毫秒，逐像素一致。CPU 完成原生命令的精确求解和取整。独立穷举、公开原生回归及仓库测试通过。[最终构建逐图复核](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/final-contrast-build-parity.json>) · [取整设备比较](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-contrast-01/interpolation-device-optimized.txt>)

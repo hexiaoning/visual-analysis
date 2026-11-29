@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <opencv2/core.hpp>
 #include <vector>
 
@@ -28,5 +29,38 @@ struct TwoTapCover {
 TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, unsigned maximum_count,
                          bool suppress_null_stripes = false);
 cv::Mat replay_two_tap(const cv::Mat& clear, cv::Size sensor, cv::Point shift);
+
+struct TwoTapContrast {
+    cv::Rect positive;
+    cv::Rect negative;
+};
+
+struct TwoTapContrastSample {
+    cv::Mat image;
+    std::int64_t value;
+};
+
+struct TwoTapContrastRange {
+    std::int64_t minimum{};
+    std::int64_t maximum{};
+    std::int64_t anchor_value{};
+    cv::Mat minimum_witness;
+    cv::Mat maximum_witness;
+    std::vector<TwoTapContrastSample> samples;
+    std::int64_t cover_radius{};
+};
+
+struct TwoTapContrastAudit {
+    cv::Point shift;
+    cv::Size clear_size;
+    cv::Mat anchor;
+    std::vector<TwoTapContrastRange> ranges;
+};
+
+// Contrast is the difference of the equal-area sums of (29 B + 150 G + 77 R).
+// An empty anchor indicates that the declared exposure cannot produce the input.
+TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point shift,
+                                           const std::vector<TwoTapContrast>& features, int maximum_deviation = 255,
+                                           int subdivisions_per_side = 1);
 
 } // namespace portrait_selection

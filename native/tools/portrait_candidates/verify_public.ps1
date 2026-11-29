@@ -328,6 +328,43 @@ try {
     }
     Write-Output "two-tap cover shared pixel verified, 2 exact representatives and an empty preimage"
 
+    $ContrastSource = Join-Path $OutputRoot "contrast-source.png"
+    $ContrastManifest = Join-Path $OutputRoot "contrasts.json"
+    $ContrastBitmap = New-Object System.Drawing.Bitmap(2, 1)
+    try {
+        $ContrastBitmap.SetPixel(0, 0, [Drawing.Color]::FromArgb(2, 2, 2))
+        $ContrastBitmap.SetPixel(1, 0, [Drawing.Color]::FromArgb(3, 3, 3))
+        $ContrastBitmap.Save($ContrastSource, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $ContrastBitmap.Dispose()
+    }
+    '{"subdivisions_per_side":4,"contrasts":{"edge":{"positive":[0,0,1,1],"negative":[1,0,1,1]}}}' |
+        Set-Content -Encoding Ascii -LiteralPath $ContrastManifest
+    $ContrastOutput = & $App --two-tap-contrasts $ContrastSource $TapRoot 1 0 $ContrastManifest
+    if ($LASTEXITCODE -ne 0) { throw "Could not cover the two-tap contrast interval." }
+    $ContrastReport = Get-Content -Raw -LiteralPath (Join-Path $ContrastOutput "exposure-cover.json") | ConvertFrom-Json
+    $Edge = $ContrastReport.contrasts.edge
+    if (!$ContrastReport.whole_quantized_domain -or $Edge.minimum -ne -1024 -or $Edge.maximum -ne 1024 -or
+        $Edge.anchor_value -ne 0 -or $Edge.contrast_cover_radius_upper_bound -ne 256 -or
+        ($Edge.samples.value -join ',') -ne '-512,512') {
+        throw "Unexpected contrast bounds or sampled interval."
+    }
+    for ($i = 0; $i -lt $Edge.samples.Count; ++$i) {
+        $Candidate = New-Object System.Drawing.Bitmap((Join-Path $ContrastOutput $Edge.samples[$i].image))
+        try {
+            $expected = if ($i -eq 0) { @(1, 3, 2) } else { @(3, 1, 4) }
+            for ($x = 0; $x -lt 3; ++$x) {
+                if ($Candidate.GetPixel($x, 0).ToArgb() -ne
+                    [Drawing.Color]::FromArgb($expected[$x], $expected[$x], $expected[$x]).ToArgb()) {
+                    throw "Alternating interpolation changed the exact sample."
+                }
+            }
+        } finally {
+            $Candidate.Dispose()
+        }
+    }
+    Write-Output "two-tap contrasts verified with exact extrema and two intermediate values"
+
     $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1
     if ($LASTEXITCODE -ne 0) { throw "Could not search the two-tap camera grid." }
     $BlindReport = Get-Content -Raw -LiteralPath (Join-Path $BlindOutput "exposure-cover.json") | ConvertFrom-Json

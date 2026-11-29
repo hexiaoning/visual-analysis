@@ -111,6 +111,26 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 可在命令后加 `--destripe`。工具从原观测确定的中点图生成低响应频率抑制的指导图，再为每个分区选择与指导图最接近的相容代表。选取时同时保持原有覆盖半径和每对采样取整前的和值，回执记录 `null_stripe_suppression`。这项操作适用于声明的位移成像。[去条纹求解](../../../docs/portrait-candidate-set.md#保持覆盖半径的去条纹代表)
 
+### 测量相容原像的局部对比度
+
+```powershell
+& $exe --two-tap-contrasts D:\cases\source.png D:\cases\contrast-run 12 0 D:\cases\contrasts.json
+```
+
+清单包含一至十六项局部对比度。每项由两个等面积的矩形定义，坐标为扩展后的清晰像素网格中的 `[x, y, width, height]`。
+
+```json
+{
+  "max_deviation_gray": 24,
+  "subdivisions_per_side": 3,
+  "contrasts": {
+    "right-lid": {"positive": [305, 221, 28, 6], "negative": [305, 238, 28, 6]}
+  }
+}
+```
+
+`max_deviation_gray` 默认为 255，表示在声明位移下的全部相容量化光栅。较小的设置将每个像素通道限制在去条纹代表附近。`subdivisions_per_side` 默认为 1，可设至 16。提高该值会从代表到两个极值之间加密取样，输出仍逐像素回放观测。用 `gray_normalizer` 除对比度整数，可得到两个矩形的平均亮度差。回执记录极值、使极值成立的图像，以及该项对比度至最近样本的最坏距离上界 `contrast_cover_radius_upper_bound`。[精确范围及取整依据](../../../docs/portrait-candidate-set.md#局部对比度范围和取样覆盖)
+
 ### 从一张观测搜索两段位移
 
 ```powershell
