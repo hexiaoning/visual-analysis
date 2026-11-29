@@ -49,7 +49,7 @@ $Arguments = @(
     (Join-Path $PSScriptRoot "short_exposure.cpp"), (Join-Path $PSScriptRoot "source_evidence.cpp"),
     (Join-Path $PSScriptRoot "regional_detail.cpp"),
     (Join-Path $PSScriptRoot "opponent_geometry.cpp"),
-    (Join-Path $PSScriptRoot "phase_detail.cpp"),
+    (Join-Path $PSScriptRoot "phase_detail.cpp"), (Join-Path $PSScriptRoot "two_tap_cover.cpp"),
     "/link", "/subsystem:console", "/incremental:no", "/libpath:$MsvcDirectory\lib\x64",
     "/libpath:$SdkLib\ucrt\x64", "/libpath:$SdkLib\um\x64",
     (Join-Path $OrtNative "onnxruntime.lib"), $World[0].FullName

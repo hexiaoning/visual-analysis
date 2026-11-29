@@ -13,6 +13,7 @@
 #include "regional_detail.h"
 #include "short_exposure.h"
 #include "source_evidence.h"
+#include "two_tap_cover.h"
 
 #include <algorithm>
 #include <array>
@@ -307,6 +308,49 @@ void write_exposure_report(const fs::path &directory, const Json &report) {
     stream.close();
     if (!stream)
         throw std::runtime_error("Could not save exposure-cover.json");
+}
+
+fs::path two_tap_cover(wchar_t** argv) {
+    const auto observed = read_image(argv[2]);
+    const cv::Point shift(exposure_offset(argv[4]), exposure_offset(argv[5]));
+    const int radius = exposure_argument(argv[6], 255);
+    const auto count = static_cast<unsigned>(exposure_argument(argv[7], 64));
+    const auto cover = portrait_selection::cover_two_tap(observed, shift, radius, count);
+    return publish_run(argv[3], [&](const fs::path& directory) {
+        Json report{{"schema", "two-tap-cover-v1"},
+                    {"observed", "observed.png"},
+                    {"tap_offset_xy", {cover.shift.x, cover.shift.y}},
+                    {"clear_size_xy", {cover.clear_size.width, cover.clear_size.height}},
+                    {"requested_radius_gray", radius}, {"maximum_candidates", count},
+                    {"feasible", !cover.representatives.empty()},
+                    {"outputs", Json::array()}};
+        write_image(directory / "observed.png", observed);
+        if (!cover.representatives.empty()) {
+            const auto emit = [&](const std::string& name, const cv::Mat& image) {
+                if (cv::norm(portrait_selection::replay_two_tap(image, observed.size(), cover.shift),
+                             observed, cv::NORM_INF) != 0.)
+                    throw std::logic_error("Two-tap result did not replay the input exactly");
+                write_image(directory / name, image);
+            };
+            int achieved = 0;
+            for (const auto& rep : cover.representatives) {
+                const auto name = "candidate-" + std::to_string(report["outputs"].size() + 1) + ".png";
+                emit(name, rep.image);
+                report["outputs"].push_back({{"candidate", name}, {"partition_radius_gray", rep.radius}});
+                achieved = std::max(achieved, rep.radius);
+            }
+            emit("witness-a.png", cover.first_witness);
+            emit("witness-b.png", cover.second_witness);
+            report["diameter_witnesses"] = {"witness-a.png", "witness-b.png"};
+            report["diameter_gray"] = static_cast<int>(cv::norm(cover.first_witness, cover.second_witness, cv::NORM_INF));
+            report["optimal_single_radius_gray"] = cover.single_radius;
+            report["candidate_budget_radius_lower_bound_gray"] = cover.minimum_budget_radius;
+            report["independent_span_counts"] = cover.independent_span_counts;
+            report["achieved_partition_radius_gray"] = achieved;
+            report["requested_radius_met"] = achieved <= radius;
+        }
+        write_exposure_report(directory, report);
+    });
 }
 
 std::array<cv::Point2f, 98> parse_landmarks(const Json& values) {
@@ -1508,6 +1552,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --transfer-guided-detail donor.png guide.png output-directory [donor2.png guide2.png output2 ...]\n"
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [--sensor-mask mask.png] [previous-run-directory]\n"
+            "PortraitCandidates.exe --two-tap-cover source.png output-directory dx dy radius-gray maximum-candidates\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
@@ -1561,6 +1606,12 @@ int wmain(int argc, wchar_t **argv) {
                 throw std::invalid_argument(usage);
             cv::setNumThreads(1);
             print_output_path(short_exposure_shared(argv, argc));
+            return 0;
+        }
+        if (option == L"--two-tap-cover") {
+            if (argc != 8)
+                throw std::invalid_argument(usage);
+            print_output_path(two_tap_cover(argv));
             return 0;
         }
         if (option == L"--short-exposure-pair-project") {

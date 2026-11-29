@@ -263,6 +263,58 @@ try {
     }
     Write-Output "short-exposure-cover pages=2 exhausted=true"
 
+    $TapSource = Join-Path $OutputRoot "two-tap-source.png"
+    $TapConflict = Join-Path $OutputRoot "two-tap-conflict.png"
+    $TapRoot = Join-Path $OutputRoot "two-tap"
+    $TapBitmap = New-Object System.Drawing.Bitmap(2, 1)
+    try {
+        $TapBitmap.SetPixel(0, 0, [Drawing.Color]::Black)
+        $TapBitmap.SetPixel(1, 0, [Drawing.Color]::FromArgb(0, 0, 1))
+        $TapBitmap.Save($TapSource, [Drawing.Imaging.ImageFormat]::Png)
+        $TapBitmap.SetPixel(1, 0, [Drawing.Color]::FromArgb(0, 0, 255))
+        $TapBitmap.Save($TapConflict, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $TapBitmap.Dispose()
+    }
+    $Single = & $App --two-tap-cover $TapSource $TapRoot 1 0 0 1
+    if ($LASTEXITCODE -ne 0) { throw "Could not cover the two-tap control with one representative." }
+    $SingleReport = Get-Content -Raw -LiteralPath (Join-Path $Single "exposure-cover.json") | ConvertFrom-Json
+    if (!$SingleReport.feasible -or $SingleReport.optimal_single_radius_gray -ne 1 -or
+        $SingleReport.candidate_budget_radius_lower_bound_gray -ne 1 -or $SingleReport.requested_radius_met) {
+        throw "Two different feasible rasters require radius 1 with one representative."
+    }
+    $Exact = & $App --two-tap-cover $TapSource $TapRoot -1 0 0 2
+    if ($LASTEXITCODE -ne 0) { throw "Could not partition the two-tap control." }
+    $ExactReport = Get-Content -Raw -LiteralPath (Join-Path $Exact "exposure-cover.json") | ConvertFrom-Json
+    if (!$ExactReport.requested_radius_met -or $ExactReport.achieved_partition_radius_gray -ne 0 -or
+        $ExactReport.candidate_budget_radius_lower_bound_gray -ne 0 -or
+        $ExactReport.outputs.Count -ne 2) {
+        throw "The shared pixel ties the two taps to exactly two feasible rasters."
+    }
+    $LastBlue = foreach ($item in $ExactReport.outputs) {
+        $image = New-Object System.Drawing.Bitmap((Join-Path $Exact $item.candidate))
+        try {
+            if ($image.Width -ne 3 -or $image.Height -ne 1 -or
+                $image.GetPixel(0, 0).ToArgb() -ne [Drawing.Color]::Black.ToArgb() -or
+                $image.GetPixel(1, 0).ToArgb() -ne [Drawing.Color]::Black.ToArgb()) {
+                throw "Two-tap representative does not preserve the fixed observation channels."
+            }
+            $last = $image.GetPixel(2, 0)
+            if ($last.R -ne 0 -or $last.G -ne 0) { throw "Two-tap representative changed a fixed channel." }
+            $last.B
+        } finally {
+            $image.Dispose()
+        }
+    }
+    if (($LastBlue -join ',') -ne '1,2') { throw "Unexpected two-tap exact representatives." }
+    $Empty = & $App --two-tap-cover $TapConflict $TapRoot 1 0 0 2
+    if ($LASTEXITCODE -ne 0) { throw "Could not record the infeasible two-tap observation." }
+    $EmptyReport = Get-Content -Raw -LiteralPath (Join-Path $Empty "exposure-cover.json") | ConvertFrom-Json
+    if ($EmptyReport.feasible -or $EmptyReport.outputs.Count -ne 0) {
+        throw "Contradictory observations share a pixel and cannot be replayed."
+    }
+    Write-Output "two-tap cover shared pixel verified, 2 exact representatives and an empty preimage"
+
     $SparseArgs = @("--short-exposure-cover", $Black, $ExposureRoot, 1, 1, 0, 0, 4, "--capture-error", 1, 1)
     $FirstPage = & $App @SparseArgs
     if ($LASTEXITCODE -ne 0) { throw "Could not generate the first page with capture error." }
