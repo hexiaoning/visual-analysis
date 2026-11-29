@@ -7,6 +7,7 @@
 #include <opencv2/dnn.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
+#include "../portrait_candidates/short_exposure.h"
 
 #include <algorithm>
 #include <array>
@@ -157,7 +158,8 @@ struct Refinement {
     ov::InferRequest request;
 };
 
-SequenceConditioning sequenceConditioning(ov::InferRequest& seed_session, const cv::Mat& portrait) {
+SequenceConditioning sequenceConditioning(ov::InferRequest& seed_session, const cv::Mat& portrait,
+                                          bool clamp_pixels = true) {
     const cv::Mat tensor = rgbBlob(portrait, seed_side);
     std::copy_n(tensor.ptr<float>(), 3 * seed_plane, seed_session.get_input_tensor().data<float>());
     seed_session.infer();
@@ -166,7 +168,8 @@ SequenceConditioning sequenceConditioning(ov::InferRequest& seed_session, const 
     if (!std::all_of(raw_values, raw_values + raw_seeds.get_size(), [](float v) { return std::isfinite(v); }))
         throw std::runtime_error("The sequence graph returned non-finite pixels.");
     std::vector<float> seed_values(raw_values, raw_values + raw_seeds.get_size());
-    for (auto& pixel : seed_values) pixel = std::clamp(pixel, 0.f, 1.f);
+    if (clamp_pixels)
+        for (auto& pixel : seed_values) pixel = std::clamp(pixel, 0.f, 1.f);
     return {tensor, std::move(seed_values)};
 }
 
@@ -328,6 +331,146 @@ void refineSequence(const std::string& device, wchar_t** argv, int argc) {
         renderRefinedSequence(seed_request, refinements, readPortrait(argv[arg]), argv[arg + 1], positions);
 }
 
+constexpr int pair_side = 192;
+constexpr std::size_t pair_plane = pair_side * pair_side;
+constexpr std::array<std::size_t, 4> pair_positions{0, 2, 4, 6};
+constexpr std::array<std::array<std::size_t, 2>, 2> exposure_pairs{{{0, 3}, {1, 2}}};
+constexpr std::array<float, 2> detail_strengths{1.85f, 1.f};
+
+cv::Mat sequenceSpread(const SequenceConditioning& conditioning) {
+    cv::Mat minimum, maximum;
+    for (std::size_t phase = 0; phase < 7; ++phase) {
+        cv::Mat reduced;
+        cv::resize(bgr(conditioning.frames.data() + phase * 3 * seed_plane, seed_side),
+                   reduced, {pair_side, pair_side}, 0, 0, cv::INTER_AREA);
+        cv::max(reduced, 0., reduced);
+        cv::min(reduced, 1., reduced);
+        if (phase == 0) {
+            minimum = reduced.clone();
+            maximum = reduced;
+        } else {
+            cv::min(minimum, reduced, minimum);
+            cv::max(maximum, reduced, maximum);
+        }
+    }
+    // The edge model was calibrated with the range reduced to 128 pixels,
+    // then expanded back to the inference grid.
+    cv::Mat reduced, expanded;
+    cv::resize(maximum - minimum, reduced, {128, 128}, 0, 0, cv::INTER_AREA);
+    cv::resize(reduced, expanded, {pair_side, pair_side}, 0, 0, cv::INTER_LINEAR);
+    return expanded;
+}
+
+std::array<cv::Mat, 4> sequenceAnchors(const SequenceConditioning& conditioning, cv::Size size) {
+    std::array<cv::Mat, 4> anchors;
+    for (std::size_t i = 0; i < anchors.size(); ++i) {
+        cv::Mat expanded;
+        cv::resize(bgr(conditioning.frames.data() + pair_positions[i] * 3 * seed_plane, seed_side),
+                   expanded, size, 0, 0, cv::INTER_CUBIC);
+        expanded.convertTo(anchors[i], CV_8UC3, 255.);
+    }
+    return anchors;
+}
+
+cv::Mat exposureTaper(cv::Size size) {
+    constexpr int taper_side = 128;
+    cv::Mat taper(taper_side, taper_side, CV_32FC1);
+    for (int y = 0; y < taper.rows; ++y) {
+        auto* row = taper.ptr<float>(y);
+        const float dy = ((static_cast<float>(y) + .5f) / taper_side - .575f) / .39f;
+        for (int x = 0; x < taper.cols; ++x) {
+            const float dx = ((static_cast<float>(x) + .5f) / taper_side - .5f) / .40f;
+            const float w = std::clamp((1.f - std::sqrt(dx * dx + dy * dy)) * 2.7f, 0.f, 1.f);
+            row[x] = w * w;
+        }
+    }
+    cv::Mat mask;
+    cv::resize(taper, mask, size, 0, 0, cv::INTER_CUBIC);
+    cv::min(mask, 1., mask);
+    cv::threshold(mask, mask, .001, 0., cv::THRESH_TOZERO);
+    return mask;
+}
+
+void packExposurePair(float* input, const cv::Mat& first, const cv::Mat& second, const cv::Mat& raw,
+                      const cv::Mat& spread) {
+    const auto images = std::array{rgbBlob(first, pair_side), rgbBlob(second, pair_side), raw};
+    for (std::size_t p = 0; p < images.size(); ++p)
+        std::copy_n(images[p].ptr<float>(), 3 * pair_plane, input + p * 3 * pair_plane);
+    for (int y = 0; y < pair_side; ++y) {
+        const auto* line = spread.ptr<cv::Vec3f>(y);
+        for (int x = 0; x < pair_side; ++x) {
+            const auto index = static_cast<std::size_t>(y * pair_side + x);
+            for (std::size_t color = 0; color < 3; ++color)
+                input[(9 + color) * pair_plane + index] = line[x][static_cast<int>(2 - color)];
+            input[12 * pair_plane + index] = (static_cast<float>(x) + .5f) / pair_side - .5f;
+            input[13 * pair_plane + index] = (static_cast<float>(y) + .5f) / pair_side - .5f;
+        }
+    }
+}
+
+cv::Mat addPairDetail(const cv::Mat& anchor, const float* terms, float strength, const cv::Mat& mask) {
+    const cv::Mat delta = bgr(terms, pair_side) + bgr(terms + 3 * pair_plane, pair_side) * strength;
+    cv::Mat detail, output(anchor.size(), CV_8UC3);
+    cv::resize(delta, detail, anchor.size(), 0, 0, cv::INTER_CUBIC);
+    for (int y = 0; y < anchor.rows; ++y) {
+        const auto* original = anchor.ptr<cv::Vec3b>(y);
+        const auto* change = detail.ptr<cv::Vec3f>(y);
+        const auto* weights = mask.ptr<float>(y);
+        auto* row = output.ptr<cv::Vec3b>(y);
+        for (int x = 0; x < anchor.cols; ++x)
+            for (int c = 0; c < 3; ++c)
+                row[x][c] = cv::saturate_cast<unsigned char>(
+                    original[x][c] + (change[x][c] * 255.f) * weights[x]);
+    }
+    return output;
+}
+
+void renderExposurePairs(ov::InferRequest& sequence, ov::InferRequest& detail, const cv::Mat& portrait,
+                         const fs::path& output, const std::string& device) {
+    const auto starting = sequenceConditioning(sequence, portrait, false);
+    const auto spread = sequenceSpread(starting);
+    const auto anchors = sequenceAnchors(starting, portrait.size());
+    const auto observation = rgbBlob(portrait, pair_side);
+    const auto mask = exposureTaper(portrait.size());
+    const portrait_selection::ShortExposurePair camera(1, 30, 5);
+    std::array<std::array<cv::Mat, 4>, 2> banks;
+    for (const auto& [i, j] : exposure_pairs) {
+        const auto starting_pair = camera.project(portrait, anchors[i], anchors[j], 2, 128);
+        packExposurePair(detail.get_input_tensor().data<float>(), starting_pair.first, starting_pair.second,
+                         observation, spread);
+        const auto started = std::chrono::steady_clock::now();
+        detail.infer();
+        const auto prediction = detail.get_output_tensor();
+        const auto* values = prediction.data<const float>();
+        if (!std::all_of(values, values + prediction.get_size(), [](float v) { return std::isfinite(v); }))
+            throw std::runtime_error("The exposure detail graph returned non-finite pixels.");
+        std::cout << "pair=" << i << ',' << j << " device=" << device << " seconds="
+                  << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << '\n';
+        for (std::size_t level = 0; level < banks.size(); ++level) {
+            const auto left = addPairDetail(starting_pair.first, values, detail_strengths[level], mask);
+            const auto right = addPairDetail(starting_pair.second, values + 8 * pair_plane, detail_strengths[level], mask);
+            const auto verified = camera.project(portrait, left, right, 2, 128);
+            banks[level][i] = verified.first;
+            banks[level][j] = verified.second;
+        }
+    }
+    publishPortraits(output, 8, [&](const fs::path& path, std::size_t index) {
+        writeImage(path, banks[index / 4][index % 4]);
+    });
+}
+
+void refineExposurePairs(const std::string& device, wchar_t** argv, int argc) {
+    cv::setNumThreads(1);
+    ov::Core core;
+    auto seed = compilePortraitGraph(core, device, argv[3], {1, 3, seed_side, seed_side}, {1, 21, seed_side, seed_side});
+    auto detail = compilePortraitGraph(core, device, argv[4], {1, 14, pair_side, pair_side}, {1, 16, pair_side, pair_side});
+    const auto target = detail.get_property(ov::execution_devices).front();
+    auto seed_request = seed.create_infer_request();
+    auto detail_request = detail.create_infer_request();
+    for (int arg = 5; arg < argc; arg += 2)
+        renderExposurePairs(seed_request, detail_request, readPortrait(argv[arg]), argv[arg + 1], target);
+}
+
 void produce(const std::string& device, const fs::path& graph, const cv::Mat& portrait,
              const fs::path& output, const std::vector<float>& requested) {
     constexpr int side = 256;
@@ -363,17 +506,23 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         const bool refine = argc > 1 && std::wstring_view(argv[1]) == L"--refine-sequence";
-        if ((refine && (argc < 7 || argc % 2 == 0)) || (!refine && argc < 5))
+        const bool paired = argc > 1 && std::wstring_view(argv[1]) == L"--refine-exposure-pairs";
+        const bool sequence = refine || paired;
+        if ((sequence && (argc < 7 || argc % 2 == 0)) || (!sequence && argc < 5))
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "
-                                        "portrait.png output [portrait2.png output2 ...]");
-        const std::wstring_view device(argv[refine ? 2 : 1]);
+                                        "portrait.png output [portrait2.png output2 ...]\n"
+                                        "or PortraitMoments.exe --refine-exposure-pairs CPU|GPU sequence.onnx "
+                                        "individual-edges.onnx portrait.png output [portrait2.png output2 ...]");
+        const std::wstring_view device(argv[sequence ? 2 : 1]);
         if (device != L"CPU" && device != L"GPU")
             throw std::invalid_argument("Expected CPU or GPU.");
         const std::string backend = device == L"CPU" ? "CPU" : "GPU";
         if (refine)
             refineSequence(backend, argv, argc);
+        else if (paired)
+            refineExposurePairs(backend, argv, argc);
         else
             produce(backend, argv[2], readPortrait(argv[3]), argv[4], moments(argc, argv));
         return 0;

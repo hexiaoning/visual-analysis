@@ -23,12 +23,14 @@ if ($World.Count -ne 1) {
 
 $Folder = New-Item -ItemType Directory -Path $OutputDirectory -Force
 $Exe = Join-Path $Folder.FullName "PortraitMoments.exe"
-$Object = Join-Path $Folder.FullName "PortraitMoments.obj"
+$Objects = Join-Path $Folder.FullName "obj"
+$null = New-Item -ItemType Directory -Path $Objects -Force
 $Arguments = @(
     "/nologo", "/std:c++20", "/EHsc", "/O2", "/MT", "/W4", "/utf-8", "/DNOMINMAX",
     "/external:W0", "/external:I$OpenVinoDirectory\include", "/external:I$OpenCvDirectory\include",
     "/I$MsvcDirectory\include", "/I$Headers\ucrt", "/I$Headers\um", "/I$Headers\shared",
-    "/Fe$Exe", "/Fo$Object", (Join-Path $PSScriptRoot "main.cpp"),
+    "/Fe$Exe", "/Fo$Objects\", (Join-Path $PSScriptRoot "main.cpp"),
+    (Join-Path $PSScriptRoot "..\portrait_candidates\short_exposure.cpp"),
     "/link", "/subsystem:console", "/incremental:no", "/libpath:$MsvcDirectory\lib\x64",
     "/libpath:$Libraries\ucrt\x64", "/libpath:$Libraries\um\x64", $World[0].FullName,
     (Join-Path $OpenVinoDirectory "libs\openvino.lib"),

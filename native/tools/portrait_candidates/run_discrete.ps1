@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)][string]$MotionPrior,
     [Parameter(Mandatory)][string]$MomentsExecutable,
     [Parameter(Mandatory)][string]$CandidatesExecutable,
-    [ValidateSet("GPU", "CPU")][string]$Device = "GPU"
+    [ValidateSet("GPU", "CPU")][string]$Device = "GPU",
+    [switch]$PairedDetail
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,7 +17,13 @@ $Moments = (Resolve-Path -LiteralPath $MomentsExecutable).ProviderPath
 $Candidates = (Resolve-Path -LiteralPath $CandidatesExecutable).ProviderPath
 $Prior = (Resolve-Path -LiteralPath $MotionPrior).ProviderPath
 $Models = @{}
-foreach ($Name in "jin-240.onnx", "signed-512.onnx", "tail-2.onnx", "hr-nosa-wflw-geometry.onnx") {
+$Names = @("jin-240.onnx", "hr-nosa-wflw-geometry.onnx")
+if ($PairedDetail) {
+    $Names += "individual-edges.onnx"
+} else {
+    $Names += @("signed-512.onnx", "tail-2.onnx")
+}
+foreach ($Name in $Names) {
     $Models[$Name] = (Resolve-Path -LiteralPath (Join-Path $ModelDirectory $Name)).ProviderPath
 }
 $Destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
@@ -43,14 +50,14 @@ function Read-Run([string]$Directory, [string]$Log) {
     return $Run
 }
 
-Push-Location -LiteralPath $Pending
-try {
-    Invoke-Stage $Moments @("--refine-sequence", $Device, $Models["jin-240.onnx"], $Models["signed-512.onnx"],
-        "--additional-refinement", $Models["tail-2.onnx"], "--positions", "1,3,5,7", $InputFile, "phases") "moments.log"
-    $Seed = @(5..8 | ForEach-Object { "phases/candidate-$_.png" })
-    Invoke-Stage $Candidates @("--short-exposure-pair-project", $InputFile, "projection", "1", "30", "5",
-        "--capture-error", "2", "128", $Seed[0], $Seed[3], $Seed[1], $Seed[2]) "projection.log"
-    $Projection = Read-Run "projection" "projection.log"
+function Build-Alternatives([string[]]$Seed, [string]$Suffix) {
+    $ProjectionDirectory = "projection$Suffix"
+    $CandidateDirectory = "alternatives$Suffix"
+    $ProjectionLog = "$ProjectionDirectory.log"
+    $CandidateLog = "$CandidateDirectory.log"
+    Invoke-Stage $Candidates @("--short-exposure-pair-project", $InputFile, $ProjectionDirectory, "1", "30", "5",
+        "--capture-error", "2", "128", $Seed[0], $Seed[3], $Seed[1], $Seed[2]) $ProjectionLog
+    $Projection = Read-Run $ProjectionDirectory $ProjectionLog
     $Proof = Get-Content -LiteralPath (Join-Path $Projection "exposure-cover.json") -Raw | ConvertFrom-Json
     if ($Proof.outputs.Count -ne 2) {
         throw "Expected two projected exposure pairs."
@@ -62,12 +69,31 @@ try {
         (Join-Path $Projection $Proof.outputs[0].second)
     )
     $Compose = @("--generate-discrete-exposures", $InputFile, $Models["hr-nosa-wflw-geometry.onnx"],
-        $Seed[0], $Prior, "alternatives") + $Projected
-    Invoke-Stage $Candidates $Compose "alternatives.log"
-    $Run = Read-Run "alternatives" "alternatives.log"
-    $Receipt = Join-Path $Run "exposure-cover.json"
-    Set-Content -LiteralPath "alternatives.log" -Value $Receipt -Encoding utf8
-    Set-Content -LiteralPath "projection.log" -Value (Join-Path $Projection "exposure-cover.json") -Encoding utf8
+        $Seed[0], $Prior, $CandidateDirectory) + $Projected
+    Invoke-Stage $Candidates $Compose $CandidateLog
+    $Run = Read-Run $CandidateDirectory $CandidateLog
+    $Result = Join-Path $Run "exposure-cover.json"
+    Set-Content -LiteralPath $CandidateLog -Value $Result -Encoding utf8
+    Set-Content -LiteralPath $ProjectionLog -Value (Join-Path $Projection "exposure-cover.json") -Encoding utf8
+    return $Result
+}
+
+Push-Location -LiteralPath $Pending
+try {
+    if ($PairedDetail) {
+        Invoke-Stage $Moments @("--refine-exposure-pairs", $Device, $Models["jin-240.onnx"],
+            $Models["individual-edges.onnx"], $InputFile, "phases") "moments.log"
+        $Strong = @(1..4 | ForEach-Object { "phases/candidate-$_.png" })
+        $Nominal = @(5..8 | ForEach-Object { "phases/candidate-$_.png" })
+        $Receipt = Build-Alternatives $Strong ""
+        $Lower = Build-Alternatives $Nominal "-nominal"
+        [ordered]@{ strong = $Receipt; nominal = $Lower } | ConvertTo-Json |
+            Set-Content -LiteralPath "pair-banks.json" -Encoding utf8
+    } else {
+        Invoke-Stage $Moments @("--refine-sequence", $Device, $Models["jin-240.onnx"], $Models["signed-512.onnx"],
+            "--additional-refinement", $Models["tail-2.onnx"], "--positions", "1,3,5,7", $InputFile, "phases") "moments.log"
+        $Receipt = Build-Alternatives @(5..8 | ForEach-Object { "phases/candidate-$_.png" }) ""
+    }
 } finally {
     Pop-Location
 }

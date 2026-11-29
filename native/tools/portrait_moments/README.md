@@ -56,3 +56,13 @@ Windows x64 研究工具从一张对齐的 512×512 人像生成多个候选。�
     .\jin-240.onnx .\decoder-a.onnx --additional-refinement .\decoder-b.onnx `
     .\portrait.png .\eight-candidates
 ```
+
+## 联合细化两张短曝光
+
+```powershell
+& $exe --refine-exposure-pairs GPU .\jin-240.onnx .\individual-edges.onnx .\blurred.png .\seeds
+```
+
+对同一张对齐糊图运行七帧模型，以第 1、7 及第 3、5 个位置各组成一对。每对先建立同一长曝光分量，再输入有符号边缘模型。模型接收 `[1,14,192,192]`，包含两张短曝光、原糊图、七帧范围及坐标，输出 `[1,16,192,192]`。七帧范围按校准时的步骤先缩至 128 像素，再放回 192 像素。程序分别用 1.85 和 1.0 的细节强度生成两组并重新做整数曝光投影。输出编号 1 至 4 和 5 至 8 分别对应两组，各按时刻 1、3、5、7 排列。可用 `CPU` 在 CPU 上运行相同模型。多个输入可在命令末尾追加图片与输出目录对，复用同一个推理会话。
+
+该步骤使用本地 ONNX。实测的有符号边缘模型 SHA-256 为 `14f802daf698fc323bccbeb1ea77afff0d387efa8523a6e06b841a2e08856fc8`。 [单图组合入口](../portrait_candidates/README.md#组合不同部位的曝光候选)
