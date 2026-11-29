@@ -7331,3 +7331,19 @@ Windows 原生工具使用 `--enhance-phase-detail` 从同一糊图、有效遮�
 最初的四路分区组合共冻结 1,104 份候选，1,100 份回放投影后逐像素保持。分频方案在 1,104 次五官区域选择中有 1,074 次分频段使用不同供体，成图的逐图 RMS 改动中位为 0.28 灰阶。四路并集在 192 份实拍参考中通过 42 份。逐像素区间方案固定坐标通过 14 份，放宽邻域通过零份，全部已经在分区组合覆盖内。原片引导的扩大区间通过的 11 份，对应最佳单图区间候选的最弱部位清晰度分数中位差为 0.333。历史累计保持 57/192、17/48 张输入。12 张有数字原片的屏拍无新增高清。[独立供体统计](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/donor-separation.json>) · [留出联合及诊断差距](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/combined-donor-bounded-coverage.json>) · [原片引导对照](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/envelope-reference-only-comparison.png>)
 
 Windows 筛选对分区组合没有追加。区间方案追加 23 张实拍候选和第三张用户图的一张候选。逐像素核对追加输出等于冻结候选，23 张实拍追加均未达到清晰原片的联合门槛。第三张图实际追加的眼口仍偏软，面部另有细纹；该图缺少清晰原片。33 项仓库测试和 56 项子测试通过。[实际追加回执](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/bounded-display-audit.json>) · [第三张用户图实际追加](<D:/Data/Build/visual-analysis-dev/portrait-local-band-donors-01/native-bounded-user-append.png>)
+
+### 用清晰配对学习同源亮度区间内的取值
+
+从原糊图和四个底图时刻导出亮度特征。模型在每个位置从同源候选的最小值和最大值之间选择亮度，分别预测当前时刻、侧重最弱五官细节的当前时刻，以及对侧时刻。以截在允许区间内的清晰参考监督亮度，用未裁剪原片监督有符号带通。98 份长短曝光用于拟合，另用十份隔离的长曝光选取第 150 步。拟合区间来自同一输入的八张已有底图和预测，留出区间来自该输入至多 32 张先前冻结的候选。开发组普通分支的带通误差由 0.548 降到 0.505，最弱部位的投影由 0.359 降到 0.306。细节分支的两项分别为 0.551、0.363。[训练划分、各分支及对照](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/range-training.json>)
+
+固定和放宽两像素邻域的区间均冻结后再生成。Windows 原生 OpenVINO 在八组代表输入及一份等端点控制上实测。CPU 和 Intel UHD 630 的暖态中位分别为 71.7 与 93.3 毫秒，两条推理路径的最大逐值差分别为 4.77×10⁻⁷ 与 4.17×10⁻⁷，比较基准为训练图。等端点控制逐值保持。69 张输入的 552 份原生批量推理使用 CPU，最大越界为 5.96×10⁻⁸。[区间和来源](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/range-inputs.json>) · [原生模型、设备和推理](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/range-native.json>)
+
+固定开发区间，单独以当前底图替换原糊图输入通道，或替换相邻时刻通道并清零其差值。细节分支的带通误差分别升到 0.555 和 0.557，五官加权的平均亮度改变量分别为 0.22 与 0.34 灰阶。开发组和留出实拍的四个区域在扩大邻域后的亮度区间宽度中位约为 19 至 32 和 22 至 29 灰阶，三张用户图相应为 41 至 66 灰阶。[遮蔽输入及区间宽度](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/range-dependency.json>)
+
+用相同的颜色写回、有效区窗和 Windows 整数曝光投影比较六路模型输出。另把扩大区间内的细节改动乘以 0.62，并把同一强度的普通带通锐化限制在该区间。留出评分沿用此前的带符号细节和外观联合门槛。生成和追加仅使用同一糊图及其既有成图，生成的像素冻结后再和清晰参考对照。
+
+69 张糊图共冻结 2,208 份候选，2,172 份投影后逐像素保持，量化回放误差至多 2 灰阶和 128 个颜色通道。扩大区间的普通、细节、对侧分支的逐图 RMS 改动中位分别为 1.62、1.85、7.05 灰阶，锐化对照为 1.05 灰阶。写回时有效区之外保留原来的底图像素。[逐候选的改动、像素记录和回放](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/range-generated.json>)
+
+192 份留出实拍原片中，七路学习候选合计匹配 45 份，全部已有历史命中。锐化对照匹配 21 份，其中一份此前未通过。该份来自 `rb-00008-0911`，标称位置与四个半像素偏移合计通过三次，且与已有展示距离过近，未获追加。对于前一轮由原片指导取值得到的 11 份匹配，学习后最弱部位的有符号细节分与原片指导对照的中位差由 0.333 缩至 0.108，仍缺少新增的清晰度与外观联合通过。12 张有数字原片的屏拍无新增匹配。累计经验证的覆盖仍为 57/192、17/48 张实拍输入。[留出评分及对齐敏感性](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/range-coverage.json>) · [逐份原片指导差距](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/range-outcome.json>)
+
+Windows 筛选将 1,929 份判为距离过近、259 份判为回放超出容差、19 份判为形状差异不足。只追加一张实拍试验候选，逐像素核对输出与冻结成图一致，该张未匹配对应输入的任一原片。三张用户图均无追加，目视可见第二张仍有屏纹和过强的眼周亮暗边，第三张眼口仍模糊。试验模型保留在本地实验目录，33 项仓库测试和 56 项子测试通过。[原生追加回执](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/range-native-display.json>) · [三张用户图对比](<D:/Data/Build/visual-analysis-dev/portrait-learned-envelope-01/three-user-learned-range.png>)
