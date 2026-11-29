@@ -7079,3 +7079,17 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 对照组的 48 份原片和自身逐项比较，48 份均达到外观与高清门槛。原片经 HQ 编码后，最近邻码本和连续解码在有填充组分别复现 3/24 和 5/24 份外观，在无填充组分别复现 5/24 和 9/24 份外观。两种重建在两组的高清联合均为零。含填充组的像素差 RMS 中位分别为 8.42 和 8.14 灰阶，无填充组为 7.36 和 7.27。部分重建即使直接输入清晰原片也会抹去眼睑或改变视线。绕过量化提高了本次外观得分，编码和解码组合仍丢失原片细节。这只测量作者 HQ 编码和最近邻重建路径及其连续对照。[配对评分](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/codebook-coverage.json>) · [清晰原片与重建对照](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/hq-codebook-comparison.png>)
 
 最近邻和连续两路短曝光重建、两档引导及逐格随机采样均未对六张实拍的 24 份参考增加外观或高清匹配。原候选库的全组高清累计仍为 47/192。三次原生代表任务中 CPU 和 GPU.0 的最近邻索引及引导索引全部一致，连续解码最大浮点差为 1.39×10⁻⁴。仓库 33 项测试和 56 项子测试通过。[设备复核](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/phase-device-check.json>)
+
+### 用同源像素位移和亮度响应修正短曝光
+
+沿用 98 张训练长曝光和 10 张独立开发图，每张配四个原短曝光估计和四份真实参考。沿用此前冻结的四帧一一对应。保留原 512 坐标下的 320×352 中央原像素，训练在 112×128 像素裁块上取样。每次输入一张糊图、要修正的短曝光估计和相反时刻的估计。保留直接的 RGB 像素路径，24,102 参数的网络只预测本图的位移及两种有符号细节系数。对照路只允许细节强度变化。位移路移动底图 RGB 与底图亮度频带，并独立移动糊图亮度频带。频带为 σ 0.8 和 2.7 的高斯差。两路用相同批次顺序、起始权重和原片像素、带符号梯度损失。[成对训练数据](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/pixel-data.json>) · [训练实现](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/train_motion.py>)
+
+开发目标在原底图、只调强度和位移方案分别为 0.030256、0.029037、0.028358。强度和位移分别选第 165、260 步。导出定尺寸 FP32 OpenVINO 图。C++ 直接在原像素上运行插值、复用源图频带和写回结果。可核实实际传感器范围的实拍，仅用有效像素降采样，并在实际范围内缩 17 像素以覆盖位移和滤波的取样范围。中心支持窗外保留底图。其他输入沿用全对齐裁切的假设。[冻结权重和开发误差](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/pixel-training.json>) · [原生像素成图](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/render_motion.cpp>)
+
+相同八次推理中，只调强度的暖态中位为 CPU 25.461、GPU.0 16.926 毫秒，位移路为 CPU 10.588、GPU.0 8.835 毫秒。最大张量差为 1.91×10⁻⁶，两路均由 GPU 批处理。C++ 成图和 Python 参考对照在 16 张里共 24 个颜色分量相差 1 灰阶。零位移和零增益逐像素复现底图，恒定 2 像素位移在有效窗内逐像素复现整数平移。替换视野外填充后的输入张量完全相同。用四档极限位移及一组学习位移，C++ 成图的有效像素也完全相同。[设备与候选](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-generated.json>) · [视野外像素扰动](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-total-support.json>)
+
+在 48 张实拍、12 张带数字原片的屏拍和三张用户图上冻结 504 张候选。独立 C++ 复算全部整数回放，最大误差为 2 灰阶、128 个颜色分量。实拍的拍摄组及原糊图散列均与训练和开发隔离。在 192 份短曝光参考中，强度路有 51 份外观和 8 份高清联合通过，位移路有 83 份外观和 16 份高清联合通过。相对历史库位移路补到两份外观，分别在五种半像素位置中的 5、3 种通过，高清仍未达标。实拍累计为 123/192 外观、47/192 高清联合，15/48 张有高清匹配。[原生回放](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/native-guarded-replay.json>) · [全组配对评分](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-coverage.json>)
+
+强度路在 12 张屏拍上独立通过 6 张高清联合，位移路为零。和历史候选库合并后，从 3/12 到 8/12，新增五张。在原位置及四个横纵半像素偏移中，新增五张通过次数为 1、5、5、4、4。同幅正向锐化的对照也使用原底图和同一空间窗，冻结后为 0/12。48 对幅度匹配的输出在回放后的 RMS 改变量最大相差 0.000041 灰阶。[半像素复验](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-offsets.json>) · [同幅锐化配对评分](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/plain-sharpen-results.json>) · [累计状态及幅度核对](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/extended-coverage-ledger.json>)
+
+屏拍四候选的脸部带通两两距离中位由底图 3.57 灰阶降到强度路 0.90、位移路 1.15。约束回放前后几乎一致。三张用户图同一量由 4.03 降至 1.10、1.21，第二张在眼区仍有暗带，第三张眼口仍模糊，三个均缺清晰原片。实验收益限于有配对参考及当前数值门槛的屏拍和实拍。33 项仓库测试和 56 项子测试通过。[候选差异](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/pipeline-dispersion.json>) · [新增参考对照](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-matches.png>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-observed-pixel-motion-01/guarded-users.png>)
