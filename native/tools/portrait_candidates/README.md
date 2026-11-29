@@ -119,6 +119,15 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 .\PortraitCandidates.exe --enhance-directional-detail strong .\source.png .\mask.png .\baseline.png .\strong.png
 ```
 
+`--enhance-phase-detail` 从同一糊图的四个时刻候选预测双眼、鼻和口的亮度细节。`phase` 为从 0 开始的时刻序号。传入该时刻的底图和按生成顺序排列的四张均值区域候选，所有图须在同一 512×512 坐标。`VAPHS01` 系数文件在本地读取。生成只调整有效传感器区域，并保留已有输出文件。
+
+```powershell
+.\PortraitCandidates.exe --enhance-phase-detail .\contrast.bin 2 .\source.png .\mask.png .\baseline-2.png `
+    .\moment0.png .\moment1.png .\moment2.png .\moment3.png .\proposal.png
+```
+
+该命令生成一张提案。已有的 `--short-exposure-project` 可以接收该文件，校验及投影到声明的曝光约束。[配对验证与系数](../../../docs/portrait-native-paired-evaluation.md#分解亮度频段并约束相位预测)
+
 ### 核验两张短曝光候选的共同回放
 
 `--short-exposure-pair-project` 输入两张同坐标候选，短曝光权重对这两张分别生效。程序求两张图的像素平方总改动最小的相容解，输出各自的短曝光 PNG、两者共用的长曝光画面和实际回放。多组提案按传入的相邻两张成对处理。清单报告各自的平方改动和共同回放误差。这里用于判断两个候选能否在声明的模型内共同成像。

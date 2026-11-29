@@ -9,6 +9,7 @@
 #include "guided_detail.h"
 #include "learned_exposure.h"
 #include "opponent_geometry.h"
+#include "phase_detail.h"
 #include "regional_detail.h"
 #include "short_exposure.h"
 #include "source_evidence.h"
@@ -1491,6 +1492,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --combine-detail-consensus first.png second.png third.png output.png\n"
             "PortraitCandidates.exe --fuse-regional-detail source.png mask.png initial.png baseline.png alternate.png opposite.png output.png\n"
             "PortraitCandidates.exe --enhance-directional-detail profile|strong source.png mask.png baseline.png output.png\n"
+            "PortraitCandidates.exe --enhance-phase-detail coefficients.bin phase source.png mask.png baseline.png moment0.png moment1.png moment2.png moment3.png output.png\n"
             "PortraitCandidates.exe --mouth-variants landmarks.onnx aligned.png output-directory opening [opening2 ...]\n"
             "PortraitCandidates.exe --recombine-exposure landmarks.onnx first.png second.png output-directory [first2.png second2.png output2 ...]\n"
             "PortraitCandidates.exe --discrete-exposures observation.png shapes.json output-directory seed0.png seed1.png seed2.png seed3.png\n"
@@ -1517,6 +1519,19 @@ int wmain(int argc, wchar_t **argv) {
             return 0;
         }
         const std::wstring_view option = argc > 1 ? argv[1] : L"";
+        if (option == L"--enhance-phase-detail") {
+            if (argc != 12)
+                throw std::invalid_argument(usage);
+            const std::wstring_view phase(argv[3]);
+            if (phase.size() != 1 || phase[0] < L'0' || phase[0] > L'3')
+                throw std::invalid_argument("Specify a phase from 0 to 3");
+            cv::setNumThreads(1);
+            const auto result = portrait_selection::enhance_phase_detail(argv[2], phase[0] - L'0',
+                read_image(argv[4]), read_image(argv[5], cv::IMREAD_GRAYSCALE), read_image(argv[6]),
+                {read_image(argv[7]), read_image(argv[8]), read_image(argv[9]), read_image(argv[10])});
+            publish_new_image(argv[11], result);
+            return 0;
+        }
         if (option == L"--enhance-directional-detail") {
             if (argc != 7)
                 throw std::invalid_argument(usage);
