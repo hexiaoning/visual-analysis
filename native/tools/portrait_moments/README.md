@@ -69,4 +69,6 @@ Windows x64 研究工具从一张对齐的 512×512 人像生成多个候选。�
 
 可再添加 `--additional-detail-levels`。程序在标准输出图之后追加原配对的两档带符号细节强度 1.40 和 2.55，各保留四个时刻。单独使用时编号为 9 至 16，与 `--all-pairings` 合用时为 25 至 32。额外图片复用原配对的模型响应，各自通过整数曝光投影。
 
+添加 `--right-eye-detail` 可在末尾追加四张候选。脸部带符号细节以 1.40 为基础，向画面右侧眼周的 2.55 平滑过渡。四张均复用原配对的推理响应并做整数曝光投影。也可与前两个选项合用，参数顺序为 `--all-pairings --additional-detail-levels --right-eye-detail`。
+
 该步骤使用本地 ONNX。实测的有符号边缘模型 SHA-256 为 `14f802daf698fc323bccbeb1ea77afff0d387efa8523a6e06b841a2e08856fc8`。 [单图组合入口](../portrait_candidates/README.md#组合不同部位的曝光候选)

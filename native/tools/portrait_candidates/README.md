@@ -374,6 +374,8 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 
 添加 `-ExpandDetailLevels` 可随常规候选一并输出原配对的中间强度 1.40 和更强的 2.55。可独立使用或与 `-AllPairings` 合用。`candidate-banks.json` 的 `middle` 和 `extra` 各提供一个 `initial` 回执，可读取四张候选及其成对回放。
 
+添加 `-RightEyeDetail` 可随常规候选一并输出四张偏重画面右侧眼周的候选。该选项可独立使用，也可与 `-AllPairings` 和 `-ExpandDetailLevels` 合用。`candidate-banks.json` 中的 `right_eye_detail.initial` 指向四张候选和回放。
+
 已准备初始曝光候选和关键点时，可独立运行组合步骤。
 
 ```powershell

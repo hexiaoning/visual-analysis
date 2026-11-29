@@ -9,7 +9,8 @@ param(
     [ValidateSet("GPU", "CPU")][string]$Device = "GPU",
     [switch]$PairedDetail,
     [switch]$AllPairings,
-    [switch]$ExpandDetailLevels
+    [switch]$ExpandDetailLevels,
+    [switch]$RightEyeDetail
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,7 +19,7 @@ $InputFile = (Resolve-Path -LiteralPath $InputPng).ProviderPath
 $Moments = (Resolve-Path -LiteralPath $MomentsExecutable).ProviderPath
 $Candidates = (Resolve-Path -LiteralPath $CandidatesExecutable).ProviderPath
 $Prior = (Resolve-Path -LiteralPath $MotionPrior).ProviderPath
-$UsePairedDetail = $PairedDetail -or $AllPairings -or $ExpandDetailLevels
+$UsePairedDetail = $PairedDetail -or $AllPairings -or $ExpandDetailLevels -or $RightEyeDetail
 $Models = @{}
 $Names = @("jin-240.onnx", "hr-nosa-wflw-geometry.onnx")
 if ($UsePairedDetail) {
@@ -91,6 +92,7 @@ try {
         $Arguments = @("--refine-exposure-pairs", $Device, $Models["jin-240.onnx"], $Models["individual-edges.onnx"])
         if ($AllPairings) { $Arguments += "--all-pairings" }
         if ($ExpandDetailLevels) { $Arguments += "--additional-detail-levels" }
+        if ($RightEyeDetail) { $Arguments += "--right-eye-detail" }
         Invoke-Stage $Moments ($Arguments + @($InputFile, "phases")) "moments.log"
         $Strong = @(1..4 | ForEach-Object { "phases/candidate-$_.png" })
         $Nominal = @(5..8 | ForEach-Object { "phases/candidate-$_.png" })
@@ -111,12 +113,17 @@ try {
                 $Banks["${Name}_nominal"] = Build-ExposureBank $Low "-$Name-nominal"
             }
         }
+        $Offset = if ($AllPairings) { 24 } else { 8 }
         if ($ExpandDetailLevels) {
-            $Offset = if ($AllPairings) { 24 } else { 8 }
             $Middle = @(1..4 | ForEach-Object { "phases/candidate-$($Offset + $_).png" })
             $Extra = @(5..8 | ForEach-Object { "phases/candidate-$($Offset + $_).png" })
             $Banks["middle"] = Build-ExposureBank $Middle "-middle" -InitialOnly
             $Banks["extra"] = Build-ExposureBank $Extra "-extra" -InitialOnly
+            $Offset += 8
+        }
+        if ($RightEyeDetail) {
+            $RightEye = @(1..4 | ForEach-Object { "phases/candidate-$($Offset + $_).png" })
+            $Banks["right_eye_detail"] = Build-ExposureBank $RightEye "-right-eye" -InitialOnly
         }
         $Combined = [ordered]@{}
         foreach ($Name in $Banks.Keys) {
