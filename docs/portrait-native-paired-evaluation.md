@@ -7031,3 +7031,15 @@ DAEFR 作者的全图入口使用 FaceRestoreHelper 对齐。实验沿用其 512
 沿用此前冻结的外观与高清联合门槛，分别评分生成原图和约束回放后的图。两路在 24 份真实短曝光参考和 3 份真实屏拍数字原片上均没有通过外观或高清联合。原候选库在本次抽测的 24 份短曝光参考里有 15 份达到外观，5 份同时达到高清，覆盖 3/6 张输入。原库的全组累计仍为 121/192 份外观、47/192 份高清联合，高清覆盖 15/48 张实拍输入及 3/12 张真实屏拍。GeoMAR 的数字只来自本次抽测。[配对评分](<D:/Data/Build/visual-analysis-dev/portrait-geomar-native-01/pilot-coverage.json>) · [屏拍及其数字原片](<D:/Data/Build/visual-analysis-dev/portrait-geomar-native-01/pilot-screens.png>)
 
 三张用户图的五官轮廓均比输入更容易辨认。第二张仍有重眼影和偏红的脸部，第三张出现发际线及脸部细节的明显推断。按 512 像素工作图计算相同输入各候选之间的眼、鼻、嘴区域关键点位移中位数，各图最大值分别为 1.89、2.42、2.96 像素。三种采样集中在相近的五官构型。三张均缺少清晰原片，无法核实新增细节。模型和生成图保存在 D:\Data，本轮未纳入交付版。33 项仓库测试及 56 项子测试通过。[三张图对照](<D:/Data/Build/visual-analysis-dev/portrait-geomar-native-01/pilot-users.png>) · [生成原图对照](<D:/Data/Build/visual-analysis-dev/portrait-geomar-native-01/pilot-users-direct.png>) · [五官差异量测](<D:/Data/Build/visual-analysis-dev/portrait-geomar-native-01/pilot-user-measurements.json>)
+
+### GeoMAR 固定周边码本后重采样五官
+
+复用上节 12 张输入的离线特征及确定性 GeoMAR 结果。用糊图关键点在 16×16 码本格上标出双眼、嘴部、双眼和嘴部三个区域。C++ 分四轮在各范围内重采样，锁定范围以外的确定性码本。局部温度固定为 1.32，三种范围各使用一个固定种子。另用同一条件向量和同样三个种子做原有整脸采样。比较成图、约束整数曝光的成图，以及把对齐后的亮度细节移植到同一糊图推得的两个短曝光底图。局部移植和整脸对照使用相同的部位窗及对齐规则。[C++ 采样实现](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/geomar_search.cpp>) · [实验生成脚本](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/region_experiment.py>)
+
+12 张输入各生成 3 张局部和 3 张整脸随机图。两组每张相对确定性结果平均分别改变 17.0 和 156.7 个码本索引，所有局部范围外的索引保持一致。在同张输入的三个候选间，比较眼、鼻、嘴各区域的关键点位移中位数，并取部位及候选对的最大值。该量跨 12 张输入的中位数，局部和整脸分别为 5.27 和 3.79 像素，局部在 10 张上较大。最大异常为 56.59 像素，输入裁切上方有倒置人脸，成图有眼镜弯折和局部五官失真，因此位移不能直接作为可信多解的计数。[生成记录](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/region-generated.json>) · [异常输入](<D:/Data/Build/visual-analysis-dev/portrait-shutter-finetune-01/images/rb-00009-0866/raw.png>) · [异常候选](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/inference/rb-00009-0866/local-combined/direct.png>)
+
+同一实拍上复跑三个整脸及三个局部任务，Windows C++ CPU 与 GPU.0 的六份输出码本逐索引一致，GPU 复跑与批处理一致。三个局部任务的打分耗时中位数为 CPU 1.07 秒、GPU 0.65 秒，不含解码或条件提取。批处理的 216 对候选经独立 Windows 原生整数曝光复算，两帧逐像素一致，实际回放误差至多 2 灰阶、128 个颜色分量。[设备复测](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/sampler-validation/comparison.json>) · [原生曝光复算](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/native-replay-check.json>)
+
+沿用上节固定的 24 份真实短曝光参考和 3 份屏拍数字原片。局部与整脸的直接成图及回放约束后的成图均为 0/27 外观匹配。在实拍组，移植亮度细节的局部与整脸分支分别匹配 3/24 和 4/24 份外观，均已在历史库中覆盖，高清联合仍为零。在屏拍组两路移植均未匹配。实拍全组累计保持 121/192 外观、47/192 高清联合，15/48 张输入获得高清匹配，屏拍仍为 3/12。局部码本采样增大了五官的数值差异，配对测试没有显示覆盖收益。[逐份配对评分](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/region-coverage.json>)
+
+三张用户图的对照包含原输入、确定性结果、整脸采样和三个局部采样。第一张的一次嘴部采样画出了胡茬，第二张的唇形变化可见且眼周仍暗，第三张的视线和唇形有轻微差异。三张均缺清晰原片。实验结果保存于 D:\Data，33 项仓库测试及 56 项子测试通过。[三张图对照](<D:/Data/Build/visual-analysis-dev/portrait-geomar-region-01/three-portrait-comparison.png>)
