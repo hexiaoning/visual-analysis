@@ -6901,3 +6901,15 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 另用 192 份真实清晰帧作回放区分力对照。面部以同一软窗分别放入真实参考、向右错移 24 像素的参考和其他拍摄组的参考，窗外取原糊图。数学上检查是否存在任意 8 位的第二个短曝光及容差内的伴随图。长曝光权重为 30、伴随图容差为 5 时，三组分别有 192、179、138 份可行。容差减到 2 时为 192、158、109。进一步把长曝光权重降至 14、容差减到 2 时为 164、54、13，已经排除了 28 份真实清晰帧。当前整数回放的可行性只提供较弱的外观证据，收紧曝光权重会损失真实候选覆盖。[回放区分力逐份结果](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/replay-separation.json>)
 
 去掉软窗，在完整对齐图上用同一判定复查。伴随图容差由 5 减到 2 后，真实参考可行数由 191/192 降到 190/192，本轮生成的去重候选可行数由 452/452 降到 408/452。新增被排除的真实清晰参考是 `rb-00009-0866` 第 7 份。这组容差宜保留在诊断数据中，真实参考的误拒会直接影响候选覆盖。[完整图复核](<D:/Data/Build/visual-analysis-dev/portrait-local-contrast-projection-01/tightened-containment.json>)
+
+### 用同一张糊图的候选组合五官细节
+
+在原生四个短曝光时刻上，从相邻时刻及同图生成的名义细节、分位、分区增强和去重影候选取局部细节。每个区域比较两个做法。一个按观察一致性选单个候选。另一个从至多六个候选中拟合两张的组合系数，用一组交错图块拟合，在另一组图块检查。两个做法都以当前时刻和原糊图为依据，在双眼、鼻、口只替换带符号亮度差，保留底图的低频和色度。配对投影优先保留待评分的候选，回放使用原糊图。[生成实现](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/components.py>)
+
+48 张实拍和 3 张用户图的两路各生成 204 张，另 12 张有数字原片的屏拍各生成 48 张。同底图的双候选组合与单候选成图有像素差。实拍及用户组的 816 次区域组合里，有 285 次采用超出两图线性混合区间的有限系数。屏拍组的 192 次区域组合中有 37 次。抽取 3 张实拍、3 张用户图和 3 张有数字原片的屏拍，用 Windows 原生工具重做全部 72 对整数回放，两帧逐像素一致。最大回放误差为 2 个灰阶、128 个颜色分量。[实拍生成](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/held-generated.json>) · [屏拍生成](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/screen-generated.json>) · [原生回放](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/native-replay-check.json>)
+
+对 192 份清晰参考，单候选和双候选方案各自覆盖 37 和 57 份外观，高清联合为 16 和 22 份。取两路并集为 58 份外观、24 份高清联合，均已在此前覆盖。累计外观为 115/192，高清联合为 47/192，有至少一个高清匹配的模糊输入为 15/48。12 张屏拍的候选未达到外观门槛。三张用户图的两路五官外观差别很小，第二张仍可见屏纹和暗眼区，第三张眼口仍偏软。[实拍逐参考评分](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/held-coverage.json>) · [有数字原片的屏拍评分](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/screen-coverage.json>) · [三张用户图对比](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/three-user-comparison.png>)
+
+冻结实际成图后，对现有候选能表达的细节另做诊断。每张实拍只汇集从同一糊图生成的候选。分别拟合四个区域在 128 像素网格上的带符号细频。比较最接近的单个候选、最接近的 8 个候选之间的两两凸组合、以及允许正负系数的 3、8、16 个主方向和全部数值稳定方向。所有拟合都使用真实清晰参考，用来量出可表达的细节差距。每份参考取四区域的最大残差，数值是拟合残差与真实细节的加权均方根之比。已知线性信号及其正交信号对照均通过。[线性诊断实现](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/analyze_span.py>)
+
+总计核对 11,999 张去重候选，其中 8,735 张来自历史库，3,264 张来自较新的单图流程及本轮成图。对 145 份仍无高清匹配的参考，使用完整候选库时，四区域最差残差的中位数由最接近单个候选的 0.9130，降到双候选凸组合的 0.8930。用 16 个自由方向降到 0.8321，允许全部数值稳定方向时还有 0.6087。对 47 份已有高清匹配参考，全部方向的对应中位数为 0.3583。另从无高清匹配的输入中按编号等间距取 6 张、24 份参考，对每五官区尝试横纵各一格的平移，允许分别取最优偏移。全部方向下的相对误差中位数由 0.5890 到 0.5740。即使给拟合提供真实清晰帧和局部配准自由度，现有候选之间的线性组合仍缺少一部分正确细节。实现和成图保留供本地复验。33 项仓库测试和 56 项子测试通过。[11,999 张候选的统计](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/component-bound.json>) · [局部偏移复核](<D:/Data/Build/visual-analysis-dev/portrait-component-spectrum-01/span-shift-control.json>)
