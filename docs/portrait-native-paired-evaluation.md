@@ -7065,3 +7065,17 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 四路共生成并冻结 48 张图。独立用 Windows C++ 在有效区复算 48 对，两帧逐像素一致，实际像素回放最多 2 灰阶和 128 个颜色分量。视野外用两短曝光提案的均值构造可行的回放占位值，它不计入真实像素误差。把镜像切换成平滑填充时，未加遮罩及只在对齐和预测阶段加遮罩，分别改变 2,294 个完全可见码本格中的 1,119 和 1,250 个，实际像素 RGB 均方根变化中位分别为 9.00、10.04 灰阶。完整编码遮罩隔离了填充扰动。[冻结候选](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/masked-attention-pilot.json>) · [原生有效区回放](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/native-masked-replay.json>)
 
 在对应的 24 份真实短曝光参考上，四条新路线和两条原路线均为 0/24 外观及高清联合匹配，累积覆盖没有增加。完整遮罩的代表图仍在视野外生成不自然的形状，实际眼睑也与参考不同。试验限于有精确相机遮罩的六张留出图，模型权重保持作者原版本。33 项仓库测试和 56 项子测试通过。[配对评分](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/masked-attention-coverage.json>) · [遮罩与生成对照](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/attention-mask-comparison.png>)
+
+### GeoMAR 清晰码本诊断与同源曝光引导
+
+拆出 GeoMAR 作者的 `HQ_encoder`、`HQ_quant_conv` 和码本距离。公开测试图上 256 个最近邻索引和量化前张量与作者实现一致。用同一解码器直接查表，和已有 Windows 采样所用的拆分取码路径逐值一致。作者训练量化返回值有直通计算的浮点舍入，最终 RGB 最大差为 1 灰阶。另导出量化前连续张量直通同一解码器的对照路径。[作者路径核对](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/hq-author-check.json>) · [导出实现](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/export_capacity.py>)
+
+对只输入糊图的路线，用已有两个同源短曝光估计的 HQ 码本距离作为额外对数权重。先在各位置减去最近距离并以约第 10 百分位的距离差归一化。在原糊图定位的眼、鼻、嘴窗内按有效像素比例加权，比较 0.45 和 1.35 两档，沿用同一个随机种子。对照为直接重建两个短曝光估计，包括最近邻索引及连续解码。Windows C++ 依然按原八轮顺序逐步释放索引。候选全部冻结后才打开清晰参考。[源图引导实现](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/phase_guidance.py>) · [原生采样](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/geomar_search.cpp>)
+
+六张糊图得到 48 张源图候选。六次零权重对照逐索引复现原采样器。弱、强引导各有中位 38 个受引导的位置，窗内分别改变约 25 个索引，窗外中位分别改变 123、132 个。原实现依序取随机数，释放顺序一变就会改变未释放格所拿到的随机数。另使用 `(种子, 轮次, 格子)` 固定每次抽样的随机数，冻结 18 张额外候选，包括无引导的对照。强引导比较中的窗外变化中位降至 57.5，窗内中位为 23。按格固定仍允许预测网络在格子间传递信息。66 对候选均通过 Windows C++ 独立有效区回放，两帧逐像素复现，最多相差 2 灰阶和 118 个颜色分量。[第一组候选](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/phase-guided-blind.json>) · [逐格固定随机数实现](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/sitewise-sampler/geomar_search.cpp>) · [逐格对照](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/sitewise-guided.json>) · [首组 C++ 回放](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/phase-native-replay.json>) · [逐格 C++ 回放](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/sitewise-native-replay.json>)
+
+参考诊断读取六张已有试验输入及另外六张无填充裁切对应的 48 份真实短曝光。把清晰图本身送入同一 HQ 编码器，再用最近邻索引或量化前向量重建。逐一复核了最近距离的 12,288 个索引。对相同代表输入，Windows C++ 的 HQ 编码在 CPU 和 GPU.0 上暖态中位为 1.63、1.04 秒，连续解码为 4.08、2.62 秒。[参考诊断原始输出](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/sharp-reference-controls.json>)
+
+对照组的 48 份原片和自身逐项比较，48 份均达到外观与高清门槛。原片经 HQ 编码后，最近邻码本和连续解码在有填充组分别复现 3/24 和 5/24 份外观，在无填充组分别复现 5/24 和 9/24 份外观。两种重建在两组的高清联合均为零。含填充组的像素差 RMS 中位分别为 8.42 和 8.14 灰阶，无填充组为 7.36 和 7.27。部分重建即使直接输入清晰原片也会抹去眼睑或改变视线。绕过量化提高了本次外观得分，编码和解码组合仍丢失原片细节。这只测量作者 HQ 编码和最近邻重建路径及其连续对照。[配对评分](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/codebook-coverage.json>) · [清晰原片与重建对照](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/hq-codebook-comparison.png>)
+
+最近邻和连续两路短曝光重建、两档引导及逐格随机采样均未对六张实拍的 24 份参考增加外观或高清匹配。原候选库的全组高清累计仍为 47/192。三次原生代表任务中 CPU 和 GPU.0 的最近邻索引及引导索引全部一致，连续解码最大浮点差为 1.39×10⁻⁴。仓库 33 项测试和 56 项子测试通过。[设备复核](<D:/Data/Build/visual-analysis-dev/portrait-codebook-capacity-01/phase-device-check.json>)
