@@ -135,6 +135,21 @@ try {
     Test-Pixels (Join-Path $CoverFolder $Cover.outputs[1].png) 512 $CoverCase.input_hashes.amd
     Write-Output "2762 mode=shape-cover selected=0,1"
 
+    $PairedList = Join-Path $OutputRoot "paired-display.json"
+    ConvertTo-Json -InputObject @($Primary) | Set-Content -LiteralPath $PairedList -Encoding UTF8
+    $DisplayRoot = Join-Path $OutputRoot "with-display"
+    $Display = & $App --short-exposure-project $Primary $DisplayRoot 1 31 5 --paired-display $Graph $PairedList $Primary
+    if ($LASTEXITCODE -ne 0) { throw "Paired display regression could not project the original candidate." }
+    $DisplayReport = Get-Content -Raw -LiteralPath (Join-Path $Display "exposure-cover.json") | ConvertFrom-Json
+    $Entry = $DisplayReport.display.outputs[0]
+    if ($null -ne $DisplayReport.display.replacement -or $DisplayReport.display.outputs.Count -ne 1 -or
+        $Entry.slot -ne 0 -or $Entry.primary -cne $Entry.paired -or $Entry.paired -cne $Entry.independent) {
+        throw "An identical independent variant must share its existing display file." }
+    Test-Pixels (Join-Path $Display $Entry.primary) 512 $CoverCase.input_hashes.codeformer
+    $Mismatched = & $App --short-exposure-project $Primary $DisplayRoot 1 31 5 --paired-display $Graph $PairedList $Primary $Alternate 2>$null
+    if ($LASTEXITCODE -eq 0 -or $Mismatched) { throw "Display inputs must have a one-to-one phase correspondence." }
+    Write-Output "paired display preserves identical input and rejects a mismatched proposal list"
+
     $ExposureSource = Join-Path $OutputRoot "exposure-source.png"
     $Pixel = New-Object System.Drawing.Bitmap(1, 1)
     try {

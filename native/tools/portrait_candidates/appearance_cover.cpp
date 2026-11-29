@@ -520,6 +520,44 @@ std::optional<RepresentativeReplacement> refine_representative(
     return std::nullopt;
 }
 
+std::optional<IndependentRepresentativeReplacement> prefer_independent_representative(
+    const cv::Mat& source, const std::vector<cv::Mat>& candidates,
+    const std::function<bool(std::size_t, std::size_t)>& visibly_different) {
+    if (candidates.empty() || candidates.size() % 2 != 0 || !visibly_different)
+        throw std::invalid_argument("Expected corresponding paired and independent candidates");
+    constexpr double radius = .025;
+    const auto count = candidates.size() / 2;
+    const auto evidence = analyse_appearance_bank(source, candidates);
+    const auto& replay = evidence.replay_errors;
+    const auto& detail = evidence.candidate_detail;
+    const auto& distance = evidence.distances;
+    std::vector<std::pair<std::size_t, double>> choices;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto j = count + i;
+        if (distance[i][j] > radius || replay[j] >= replay[i] || detail[j] <= detail[i] ||
+            detail[j] < evidence.observed_detail)
+            continue;
+        const double replay_gain = (replay[i] - replay[j]) / std::max(replay[i], .001);
+        const double detail_gain = (detail[j] - detail[i]) / std::max(detail[i], 1.e-12);
+        choices.emplace_back(i, std::min(replay_gain, detail_gain));
+    }
+    std::stable_sort(choices.begin(), choices.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    for (const auto& choice : choices) {
+        const auto i = choice.first;
+        const auto j = count + i;
+        if (visibly_different(i, j) || visibly_different(j, i))
+            continue;
+        bool keeps_separation = true;
+        for (std::size_t k = 0; k < count && keeps_separation; ++k) {
+            if (distance[i][k] > radius && visibly_different(i, k) && visibly_different(k, i))
+                keeps_separation = distance[j][k] > radius && visibly_different(j, k) && visibly_different(k, j);
+        }
+        if (keeps_separation)
+            return IndependentRepresentativeReplacement{i, distance[i][j], replay[i], replay[j], detail[i], detail[j]};
+    }
+    return std::nullopt;
+}
+
 std::optional<ClearRepresentativeReplacement> refine_clear_representative(
     const cv::Mat& source, const std::vector<cv::Mat>& candidates,
     std::size_t kept_count, std::size_t added_count,

@@ -29,6 +29,20 @@ struct AppearanceEvidence {
 
 AppearanceEvidence analyse_appearance_bank(const cv::Mat& source, const std::vector<cv::Mat>& candidates);
 
+struct IndependentRepresentativeReplacement {
+    std::size_t slot;
+    double distance;
+    double replay_before;
+    double replay_after;
+    double detail_before;
+    double detail_after;
+};
+
+// The second half of the bank contains the independent variants in corresponding slots.
+std::optional<IndependentRepresentativeReplacement> prefer_independent_representative(
+    const cv::Mat& source, const std::vector<cv::Mat>& candidates,
+    const std::function<bool(std::size_t, std::size_t)>& visibly_different);
+
 struct EvidenceExtension {
     std::vector<std::size_t> representatives;
     std::vector<double> replay_errors;

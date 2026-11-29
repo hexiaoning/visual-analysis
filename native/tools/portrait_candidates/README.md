@@ -81,6 +81,15 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 & $exe --short-exposure-project .\source.png .\outputs 1 31 5 --sensor-mask .\valid.png .\candidate-a.png
 ```
 
+投影还可加 `--paired-display landmarks.onnx paired.json`，用于从同一糊图的成对候选与独立投影中选默认展示。`paired.json` 是 UTF-8 的路径数组，相对路径以该文件所在目录为准。每条路径按同一底图时刻对应一份投影提案。程序先完成独立回放，再用糊图比较细频和拟合回放误差，两项都改善才检查五官。双向关键点检验要将备选判在同一外观内，并保留与其它时刻已确认的差别。每次最多更换一个时刻的默认图。
+
+```powershell
+& $exe --short-exposure-project .\source.png .\outputs 1 31 5 --capture-error 2 128 --sensor-mask .\valid.png `
+  --paired-display .\hr-nosa-wflw-geometry.onnx .\paired.json .\proposal-1.png .\proposal-2.png
+```
+
+`exposure-cover.json` 的 `display.outputs` 每个时刻只列一张 `primary`。`paired` 和 `independent` 指向同一时刻可切换的两份像素图，相同像素共用一个文件。独立回放及其见证仍记录在顶层 `outputs`。
+
 ### 核验两张短曝光候选的共同回放
 
 `--short-exposure-pair-project` 输入两张同坐标候选，短曝光权重对这两张分别生效。程序求两张图的像素平方总改动最小的相容解，输出各自的短曝光 PNG、两者共用的长曝光画面和实际回放。多组提案按传入的相邻两张成对处理。清单报告各自的平方改动和共同回放误差。这里用于判断两个候选能否在声明的模型内共同成像。

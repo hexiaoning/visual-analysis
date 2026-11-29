@@ -509,6 +509,9 @@ fs::path short_exposure_shared(wchar_t **argv, int argc) {
     });
 }
 
+Json independent_display(const fs::path& directory, const fs::path& model, const cv::Mat& source,
+                         const std::vector<cv::Mat>& candidates);
+
 fs::path short_exposure(wchar_t **argv, int argc, bool project) {
     using Camera = portrait_selection::ShortExposureCamera;
     using Cover = portrait_selection::ShortExposureCover;
@@ -519,6 +522,8 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
     std::optional<cv::Point> fixed_offset;
     std::optional<int> radius;
     std::optional<fs::path> mask_path;
+    std::optional<fs::path> display_model;
+    std::optional<fs::path> paired_manifest;
     while (next_arg < argc) {
         const std::wstring_view flag(argv[next_arg]);
         if (flag == L"--capture-error") {
@@ -543,6 +548,12 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
                 throw std::invalid_argument("Specify one sensor mask image");
             mask_path = argv[next_arg + 1];
             next_arg += 2;
+        } else if (flag == L"--paired-display") {
+            if (!project || display_model || argc - next_arg < 3)
+                throw std::invalid_argument("Paired display requires one landmark model and one paired image list");
+            display_model = argv[next_arg + 1];
+            paired_manifest = argv[next_arg + 2];
+            next_arg += 3;
         } else {
             break;
         }
@@ -562,6 +573,21 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
     const cv::Point offset = fixed_offset.value_or(cv::Point{});
     const Cover cover(source, camera, capture_tolerance, channel_budget, offset, valid);
     const auto offsets = radius ? exposure_offsets(*radius, source.size()) : std::vector<cv::Point>{};
+    std::vector<cv::Mat> display_candidates;
+    if (paired_manifest) {
+        std::ifstream stream(*paired_manifest, std::ios::binary);
+        if (!stream)
+            throw std::runtime_error("Could not open the paired image list");
+        const auto list = Json::parse(stream);
+        if (!list.is_array() || list.size() != static_cast<std::size_t>(argc - next_arg))
+            throw std::invalid_argument("Expected one paired image path for each independent proposal");
+        display_candidates.reserve(2 * list.size());
+        for (const auto& item : list) {
+            const auto name = item.get<std::string>();
+            display_candidates.push_back(read_image(paired_manifest->parent_path() /
+                                                    fs::path(std::u8string(name.begin(), name.end()))));
+        }
+    }
     return publish_run(argv[3], [&](const fs::path &directory) {
         Json configuration{{"short_weight", short_weight}, {"long_weight", long_weight},
                            {"companion_tolerance_gray", tolerance}};
@@ -626,6 +652,8 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
                 entry["changed_channels"] = changed;
             }
             report["outputs"].push_back(std::move(entry));
+            if (display_model)
+                display_candidates.push_back(short_frame);
         };
         if (project) {
             for (int i = next_arg; i < argc; ++i) {
@@ -691,6 +719,8 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
             report["continued"] = continued;
             report["exhausted"] = !more;
         }
+        if (display_model)
+            report["display"] = independent_display(directory, *display_model, source, display_candidates);
         write_exposure_report(directory, report);
     });
 }
@@ -816,6 +846,31 @@ private:
     std::vector<std::optional<portrait_selection::ShapeDescriptor>> descriptions_;
     bool record_checks_;
 };
+
+Json independent_display(const fs::path& directory, const fs::path& model, const cv::Mat& source,
+                         const std::vector<cv::Mat>& candidates) {
+    ShapeComparisons comparisons(model, candidates);
+    const auto choice = portrait_selection::prefer_independent_representative(source, candidates,
+        [&](auto previous, auto proposed) { return comparisons.different(previous, proposed); });
+    Json report{{"outputs", Json::array()}, {"replacement", nullptr}, {"pair_checks", comparisons.checks}};
+    if (choice)
+        report["replacement"] = {{"slot", choice->slot}, {"distance", choice->distance},
+            {"replay_before", choice->replay_before}, {"replay_after", choice->replay_after},
+            {"detail_before", choice->detail_before}, {"detail_after", choice->detail_after}};
+    const auto count = candidates.size() / 2;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto number = std::to_string(i + 1);
+        const auto independent = "short-" + number + ".png";
+        auto paired = independent;
+        if (cv::norm(candidates[i], candidates[count + i], cv::NORM_INF) != 0) {
+            paired = "paired-" + number + ".png";
+            write_image(directory / paired, candidates[i]);
+        }
+        report["outputs"].push_back({{"slot", i}, {"primary", choice && choice->slot == i ? independent : paired},
+            {"paired", paired}, {"independent", independent}});
+    }
+    return report;
+}
 
 fs::path inspect_appearance_bank(wchar_t **argv, int argc) {
     cv::setNumThreads(1);
@@ -1353,7 +1408,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --transfer-guided-detail donor.png guide.png output-directory [donor2.png guide2.png output2 ...]\n"
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [--sensor-mask mask.png] [previous-run-directory]\n"
-            "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] proposal.png [more.png ...]\n"
+            "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
             "PortraitCandidates.exe --cover-shapes radius output-directory primary.png [candidate.png ...]\n"

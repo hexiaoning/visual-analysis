@@ -7139,3 +7139,13 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 192 份实拍参考上，原始提案和独立投影分别通过同一批 98 份外观、19 份高清，成对修正通过 98 份外观、21 份高清。逐参考交集显示，成对修正相对原提案新增 3 份高清，同时漏掉 1 份。独立投影保住了这一份，即 `rb-00008-0187` 的第 3 时刻。对应候选逐像素等于原提案，回放只有 3 个通道偏差 1 灰阶。标称位置及四个横纵半像素偏移共五次检验，独立投影通过四次，成对修正输出通过零次。与历史候选库取并后，外观从 124/192 到 125/192，高清从 47/192 到 48/192，仍有 15/48 张输入至少匹配一份高清参考。[逐参考三阶段评分](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-coverage.json>) · [半像素复验](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-offsets.json>) · [增量台账](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-coverage-ledger.json>) · [新增匹配与原片](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/independent-matches.png>)
 
 12 张有数字原片的屏拍中，独立投影通过 6 张，成对修正通过 2 张，均在累计通过的 8 张中。独立六张 TIP 屏拍三阶段均为 0/6，数字原片自比较为 6/6。三阶段对照显示，第二张用户图在投影前就缺眼部细节，第三张缺眼口细节。现有原生清晰度替换规则仅用糊图和候选在四个试验输入上检查原有四张候选，均保留原四张。新增高清匹配只计入候选库。[独立屏拍](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-tip-coverage.json>) · [原生替换回执](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/selector-controls.json>) · [三阶段用户案例](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/three-stage-users.png>)
+
+### 用独立回放选择同一时刻的默认图
+
+从每个时刻的成对短帧和独立投影开始。只用糊图和候选，在完整对齐裁切上比较已有的脸区细频强度和近似回放误差。独立帧须同时降低误差、提高细频，且细频不低于观察输入。要求成对与独立候选的带通距离在 0.025 以内，再双向检查关键点和局部像素是否出现可见变化。原代表与其它时刻已确认的外观差异须在替换后仍成立。按清晰度和回放误差相对改善的较弱一项排序，最多替换一个时刻。独立回放用有效遮罩验证；这里用于选默认图的近似回放分数沿用整幅对齐裁切。[原生命令和输出结构](../native/tools/portrait_candidates/README.md#枚举两段曝光相容的短曝光画面)
+
+按带通距离和两项得分先做不含关键点的对照。69 张输入中拟替换 38 张。48 张实拍的默认四张图在 192 份参考上从 92 到 93 份外观、19 到 20 份高清。其中新获两份外观，失去一份原有的外观匹配。试验复用此前的留出数据。这个结果促使实际输出保留每个时刻的成对和独立两个像素版本，同时只列出一张默认图。[冻结优先级及逐份对照](<D:/Data/Build/visual-analysis-dev/portrait-independent-selection-01/source-pilot-result.json>)
+
+以 Windows 原生命令复跑全部 69 张输入，实际替换 35 张，其中 22 张实拍、10 张带数字参考的屏拍和三张用户图。逐一解码核对 276 份默认图及其保留版本，所有成对像素可回取，独立投影与上轮冻结的像素一致且仍可回放。`rb-00008-0187` 的第 4 个候选位置实际选中独立投影，匹配前一轮发现的第 3 时刻参考。既有的替换规则曾保留原图，第 3 时刻的高清匹配现在进入这个原生实验分支的默认输出。[原生输出验证](<D:/Data/Build/visual-analysis-dev/portrait-independent-selection-01/native-display-results.json>)
+
+关键点检查后的默认输出实拍成绩为 93/192 外观和 20/192 高清，复现了初试的两份外观增量和一份外观损失。损失的 `rb-00010-0141` 第 3 时刻仍可从保留的成对版本匹配。把可切换文件计入后为 96/192 和 21/192。每个底图时刻至多分配给一份参考时，原默认、现默认和可用版本的高清匹配分别是 15、16、18。该反向带通分支在 12 张屏拍无新增匹配。第二、三张用户图的默认选择改变后，眼口细节仍不清楚。原生回归及 33 项仓库测试与 56 项子测试通过。[默认与可切换版本评分](<D:/Data/Build/visual-analysis-dev/portrait-independent-selection-01/native-display-coverage.json>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-independent-selection-01/display-users.png>)
