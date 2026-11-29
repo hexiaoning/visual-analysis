@@ -7379,3 +7379,19 @@ Windows 原生命令用一个观测及固定的等权整数位移，建立清晰
 48 张实拍中有 28 张、12 张屏拍全部得到能精确回放的小位移，入选成图的位移长度至多 3 像素。对 192 份实拍参考和 12 份屏拍参考，新增候选的外观通过为零。三张用户样图中只有第三张有六个精确可行位移，其候选眼口仍模糊。另用逐通道灰阶容差对相同位移范围做独立诊断，前两张的最低可行容差分别为 11 和 5 灰阶，在中央裁切分别为 11 和 3。精确回放通过的参数仍需验证其是否能解释真正的模糊和原像外观。[用户图结果](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/blind-user-comparison.png>) · [位移与容差实测](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/blind-grid.json>)
 
 三个 684 位移的代表输入上，纯位移筛查的 CPU 暖态中位为 105 至 280 毫秒，Intel UHD 630 上的实际 OpenCL 内核计入传输为 57 至 60 毫秒。原生工具在 123 张输入实跑 OpenCL，位移清单与排名以及全部 263 张 PNG 均与 CPU 实跑一致。另用同一可执行文件关闭 OpenCL 复测，并用 8,320 个位移检验分批覆盖。公开原生回归、33 项测试和 56 项子测试通过。[设备耗时](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/search-device.txt>) · [完整设备核对](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/full-device-parity.json>) · [CPU 回退及分批](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/native-device-parity.json>)
+
+### 用局部相干性检验屏纹的谐波和交叉频率
+
+用原生检测器确定最多两个屏纹基频。在拍摄像素的 72×72 重叠窗口，对原图与四邻域均值的差拟合正弦和余弦，按这一差分对各频率的响应复原校正量。比较只拟合基频和加入二倍频及两个基频之和、差。对每个频项，用两组交错小块分别拟合，只有两组复系数相近且互相降低留出误差才扣除。限制校正幅度并对重叠窗口加权。实拍源像素取自已迁移的原始记录，用户图按同一仿射回贴校正差值。冻结后再读取数字原片评分。[实现及冻结成图](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/modes-frozen.json>)
+
+六张已知基频的注入屏纹对照，RGB 均方根误差中位数从 7.55 灰阶降到基频分支的 4.75 和全部频项分支的 0.62，既有周期平均为 3.07。全部频项把亮度梯度误差中位数从 2.57 降至 0.18 灰阶。给六张无附加屏纹的对照同样频率，输出逐像素保持。这里的基频已知，用来检验分离算法。[正负对照及逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/modes-graded.json>)
+
+12 张有数字原片的对齐屏拍中，全部频项分支无外观通过，原有周期平均的外观及高清联合通过为 8 和 6。另对 20 组有已存数字原片的屏拍在对齐前处理，全部频项仍无外观通过，周期平均为 20 和 10。第一、二张用户图的谐波及交叉频带亮度残差功率分别约为原图的 22.5% 和 69.7%。并排可见部分屏纹减弱，第二张眼周暗带和第三张模糊眼口仍在。三张均缺清晰原片。[原生像素配对复验](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/archive-capture-evaluation.json>) · [用户图并排](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/user-comparison.png>)
+
+三种去纹输入再送原生两段位移搜索。去纹后的观测可逐像素回放，再加回同一幅估计的屏纹差值，复现存档的原观测。12 张屏拍中，周期平均输入所得候选有 5 张外观通过、4 张高清联合，另外两路均为零。三张用户图仍只有第三张能生成相容位移候选。另按周期平均的实际取样核，尝试对远离屏纹且有足够响应的频带做有限反卷积。12 张屏拍的联合通过从 6 到 5。33 项仓库测试和 56 项子测试通过。[去纹后的回放和评分](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/clean-replay-evaluation.json>) · [反卷积对照](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/inverse-average-evaluation.json>)
+
+把周期平均相对于局部频项结果的差值按 2.2 和 6.5 像素拆分，比较单独写回低频、低频加轮廓或只写回高频。20 张档案组的低频和低频加轮廓两路联合通过为零，只写回高频为 12，完整周期平均为 10。其中四张由高频路线补上，两张只由完整周期平均覆盖。将起点直接换成原对齐图复验，两个组的联合通过及新增名单相同。[分频对照](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/attribution-evaluation.json>) · [原图起点复验](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/raw-fine-evaluation.json>)
+
+三通道回贴会重新带入部分彩色网纹。另测避开已测频率和仅保留亮度两路，联合通过数相同。原生 `writeFineCorrection` 采用后者，在周期平均图上加回原图和周期平均图的低频亮度差。41 张 GPU 成图与独立实现比较，191 个通道相差一灰阶，其余逐值相同。12 张组与原候选合用时联合通过由 6 到 7，额外的一张已在历史覆盖内。20 张档案组联合通过由 10 到 14，独立六张 TIP 屏拍的联合通过为零，另有一张外观通过。新入选的部分档案照片仍有网纹。[命令选项](../native/tools/portrait_screen/README.md#执行) · [原生重评分](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/fine-final-native-scoring.json>) · [档案新增与原片对照](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/luminance-fine-archive.png>)
+
+原生 42 张对照启停附加成图，既有成图逐字节一致，平坦图逐像素保持。41 张屏拍走 Intel UHD 630 的 OpenCL 核并逐张强制 CPU 回退复算，两边最大差为一灰阶。含传输的实际中位耗时分别为 3.02 和 6.20 毫秒。[原生像素和设备核对](<D:/Data/Build/visual-analysis-dev/portrait-screen-lattice-modes-01/fine-final-native-validation.json>)

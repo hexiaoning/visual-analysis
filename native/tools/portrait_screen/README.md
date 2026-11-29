@@ -41,6 +41,8 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 需要比较去屏纹后再去运动模糊时，可在清单的 `rows` 同级设置 `"writeNarrow": true`。每个样例会额外保存 `narrow.png` 并记录 `subtractMs`。该分支在线性 RGB 像素中估计实测频峰附近的本地正弦和余弦幅度，按相位一致性减少重复纹理。若下游模型需保留拍摄像素尺度，可使用 512×512 原生区域，将该区域同时填作 `native`、`alignedRaw` 和 `previous`，并使用单位矩阵及 `direct` 传递。该对照不参与 `selected.png` 的选择。
 
+设置 `"writeFineCorrection": true` 可额外保存 `fine-correction.png`。用标准差为 2.2 像素的高斯滤波取得对齐原图与周期平均图的低频亮度差，将同一个亮度差加到周期平均图的三个颜色通道。这样保留较宽尺度的原图亮度和周期平均图的色差。`fineCorrectionMs` 和 `fineCorrectionDevice` 分别记录此步耗时和实际设备。兼容的 OpenCL GPU 可加速此步，CPU 提供回退。它是一张额外的评测候选，部分成图仍可见屏纹。[屏拍配对验证](../../../docs/portrait-native-paired-evaluation.md#用局部相干性检验屏纹的谐波和交叉频率)
+
 ## 按拍摄像素重排已有候选
 
 清单设置 `"rankAtCaptureResolution": true` 时，每个样例提供原生拍摄图、原生图到对齐脸区的仿射矩阵，以及该脸区的 512×512 候选。用 `previous` 给出目前展示的一个或两个候选名称。

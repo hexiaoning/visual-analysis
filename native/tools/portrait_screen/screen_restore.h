@@ -17,6 +17,13 @@ Peaks detect(const cv::Mat& nativeBgr);
 cv::Mat averagePeriods(const cv::Mat& nativeBgr, const Peaks& peaks);
 cv::Mat subtractCoherentCarrier(const cv::Mat& nativeBgr, const Peaks& peaks);
 
+struct FineScreenCorrection {
+    cv::Mat image;
+    bool usedOpenCl{};
+};
+
+FineScreenCorrection retainLowFrequencies(const cv::Mat& alignedRaw, const cv::Mat& periodAverage);
+
 struct Selection {
     bool usePhase{};
     double carrierRatio{};

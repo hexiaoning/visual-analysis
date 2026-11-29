@@ -1,4 +1,5 @@
 #include "screen_restore.h"
+#include <opencv2/core/ocl.hpp>
 
 #include <algorithm>
 #include <array>
@@ -445,6 +446,85 @@ cv::Mat averagePeriods(const cv::Mat& image, const Peaks& peaks) {
         }
     }
     return output;
+}
+
+namespace {
+
+std::optional<cv::Mat> fineOpenCl(const cv::Mat& raw, const cv::Mat& average) {
+    if (raw.size() != cv::Size(512, 512) || !cv::ocl::useOpenCL() ||
+        !(cv::ocl::Device::getDefault().type() & cv::ocl::Device::TYPE_GPU)) {
+        return std::nullopt;
+    }
+    static const cv::ocl::ProgramSource program("portrait", "fine_luminance", R"CLC(
+        int reflect101(int x, int side) { return x < 0 ? -x : (x >= side ? 2*side-x-2 : x); }
+        __kernel void horizontal(__global const uchar* raw, __global const uchar* average, __global float* out,
+                                  __global const float* taps, int width, int height, int rp, int ap, int op) {
+            const int index = get_global_id(0), x = index % width, y = index / width;
+            if (y >= height) return;
+            float correction = 0;
+            for (int i = -9; i <= 9; ++i) {
+                const int at = 3*reflect101(x+i, width);
+                const float3 diff = convert_float3(vload3(0, raw+y*rp+at)) -
+                                    convert_float3(vload3(0, average+y*ap+at));
+                correction += dot(diff, (float3)(.114f, .587f, .299f))*taps[i+9];
+            }
+            out[y*op+x] = correction;
+        }
+        __kernel void vertical(__global const float* rows, __global const uchar* average, __global uchar* out,
+                                __global const float* taps, int width, int height, int mp, int ap, int op) {
+            const int index = get_global_id(0), x = index % width, y = index / width;
+            if (y >= height) return;
+            float3 result = convert_float3(vload3(0, average+y*ap+3*x));
+            for (int i = -9; i <= 9; ++i) result += rows[reflect101(y+i,height)*mp+x]*taps[i+9];
+            vstore3(convert_uchar3_sat_rte(result), 0, out+y*op+3*x);
+        }
+    )CLC", "");
+    try {
+        cv::ocl::Kernel horizontal("horizontal", program), vertical("vertical", program);
+        if (horizontal.empty() || vertical.empty()) {
+            return std::nullopt;
+        }
+        static const cv::Mat weights = cv::getGaussianKernel(19, 2.2, CV_32F);
+        cv::UMat first, second, taps, partial(raw.size(), CV_32F), final(raw.size(), CV_8UC3);
+        raw.copyTo(first);
+        average.copyTo(second);
+        weights.copyTo(taps);
+        using Arg = cv::ocl::KernelArg;
+        horizontal.args(Arg::PtrReadOnly(first), Arg::PtrReadOnly(second), Arg::PtrWriteOnly(partial), Arg::PtrReadOnly(taps),
+                        raw.cols, raw.rows, static_cast<int>(first.step), static_cast<int>(second.step),
+                        static_cast<int>(partial.step / sizeof(float)));
+        vertical.args(Arg::PtrReadOnly(partial), Arg::PtrReadOnly(second), Arg::PtrWriteOnly(final), Arg::PtrReadOnly(taps),
+                      raw.cols, raw.rows, static_cast<int>(partial.step / sizeof(float)), static_cast<int>(second.step),
+                      static_cast<int>(final.step));
+        std::size_t cells = raw.total();
+        if (!horizontal.run(1, &cells, nullptr, true) || !vertical.run(1, &cells, nullptr, true)) {
+            return std::nullopt;
+        }
+        cv::Mat output;
+        final.copyTo(output);
+        return output;
+    } catch (const cv::Exception&) {
+        return std::nullopt;
+    }
+}
+
+} // namespace
+
+FineScreenCorrection retainLowFrequencies(const cv::Mat& raw, const cv::Mat& average) {
+    checkBgr(raw);
+    checkBgr(average);
+    if (raw.size() != average.size()) {
+        throw std::invalid_argument("Fine screen correction requires crops on the same grid");
+    }
+    if (auto accelerated = fineOpenCl(raw, average)) {
+        return {std::move(*accelerated), true};
+    }
+    cv::Mat difference, brightness, correction, corrected;
+    cv::subtract(raw, average, difference, cv::noArray(), CV_32F);
+    cv::cvtColor(difference, brightness, cv::COLOR_BGR2GRAY);
+    cv::cvtColor(gaussian(brightness, 2.2), correction, cv::COLOR_GRAY2BGR);
+    cv::add(average, correction, corrected, cv::noArray(), CV_8U);
+    return {std::move(corrected), false};
 }
 
 cv::Mat subtractCoherentCarrier(const cv::Mat& image, const Peaks& peaks) {
