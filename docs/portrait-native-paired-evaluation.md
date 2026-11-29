@@ -7287,3 +7287,15 @@ Windows C++ 在控制图的带通距离达标、双向关键点条件不足时�
 Windows 原生工具使用 `--enhance-phase-detail` 从同一糊图、有效遮罩、底图和四个时刻候选直接重建频域提案。频域系数以本地定长二进制读取。10 张代表输入的 80 份成图和回放与冻结版本比较，四份逐像素相同，其余单通道差至多一个灰阶。零系数对照保持底图，截断系数、非法时刻和已存在的输出路径均被拒绝。新增实拍的四条原生路线在标称位置均通过，偏重清晰度的版本仍通过五个对齐位置中的四个。原生公开回归、33 项仓库测试及 56 项子测试通过。[原生命令](../native/tools/portrait_candidates/README.md) · [本地系数](<D:/Data/Build/visual-analysis-dev/portrait-band-causality-01/phase-native-coefficients.json>) · [原生逐像素和原片复验](<D:/Data/Build/visual-analysis-dev/portrait-band-causality-01/phase-native-validation.json>) · [累计覆盖台账](<D:/Data/Build/visual-analysis-dev/portrait-band-causality-01/phase-coverage-ledger.json>)
 
 用三个代表输入的 24 个频谱窗口比较 OpenCV 的 CPU `Mat` 接口和配置为 Intel UHD 630 的 OpenCL `UMat` 接口。正逆变换的回读结果逐值一致。每图 48 次变换的实测中位耗时为 CPU 2.37–2.43 毫秒，`UMat` 数据驻留 2.66–2.79 毫秒，计入上传与回读为 3.35–3.46 毫秒。该试验只比较变换接口和数据移动耗时。原生提案继续使用 CPU 变换。[计算用时](<D:/Data/Build/visual-analysis-dev/portrait-band-causality-01/phase-dft-device.json>)
+
+### 将粗轮廓修正拆成共同量与时刻差异
+
+从同一糊图的四个既有时刻裁出 256×288 像素，缩为 32×32 后取 191 个低频 DCT 系数。在原糊图、当前和对侧候选等七路信号之间拟合跨频点的亮度映射。分别估计同一曝光四时刻的平均修正和每时刻偏离均值的量。训练沿用隔离的 98 张配对图，10 张独立拍摄来源的开发长曝光用于锁定正则化和合成增量。开发参考的粗频系数 RMS，原图为 0.03327，公共量为 0.03385，公共量与同一时刻变化合成为 0.03168，只写入时刻差异为 0.03105。保留公共量并交换到对侧时刻后为 0.03737。[独立开发与系数](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/coarse-fit.json>)
+
+与前一节相同的评测中，使用截至 57/192 台账仍缺高清匹配的 135 份原片构造相位对照。固定该时刻的真实中高频残差，只改变所用粗频。只写入真实中高频、加四时刻共有粗频、加同一时刻真实粗频、加对侧时刻真实粗频时，高清联合分别是 48、40、124、33 份。若换成前一轮生成的中高频并加正确的真实粗频，则通过数为零。这组原片干预把时刻错配和高频预测不足分开量度。[逐时刻的原片干预](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/coarse-causal-controls.json>)
+
+单图推理继续使用此前按同一时刻生成的 Fourier 细节。将稠密 DCT 修正分别按公共量、同刻合成、对侧交换、加宽时刻变化和仅时刻变化五种方式与细节合并。输出先按有效区域冻结，再送入 Windows 原生曝光投影。69 张输入共生成 1,380 份，1,360 份经投影保持原像素，最大回放偏差为 2 灰阶和 128 个通道。五路亮度修改的逐图 RMS 中位分别为 0.59、0.87、0.86、1.27、0.74 灰阶。[冻结候选和回放](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/joint-generated.json>)
+
+在 192 份实拍参考上，前一版细节路线及本轮五路各通过 40 份高清联合，五路并集为 41 份。每个底图时刻至多匹配一份参考时，五路并集为 36 份。所有通过均在此前累计的 57 份内，48 张输入有至少一份匹配的仍为 17 张。12 张有数字原片的屏拍无新增高清。[留出逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/joint-coverage.json>)
+
+以原有四张细节候选作前缀，Windows 追加流程在 69 张图均保留前缀。有 1,246 份新提案的最小带通距离未达到分离要求，130 份超出拟合的回放容差，余下四份未过关键点复核。三张用户图另走同组清晰度替换流程，四张原代表均未被替换。并排图中，第二张仍有屏纹遮挡眼周，第三张的眼口仍偏软。这组生成实验保存在本机。33 项仓库测试和 56 项子测试通过。[原生追加回执](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/joint-native-display.json>) · [用户图同组复核](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/joint-user-refine.json>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/three-user-joint-candidates.png>)
