@@ -45,6 +45,14 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 设置 `"writeScaleCorrection": true` 可额外保存 `scale-moderate.png` 与 `scale-broad.png`。工具从同一糊图计算亮度保留底图，再以 1.2、3.4 和 9 像素的高斯尺度分开处理细节及较宽的五官轮廓。两种幅度受脸区软窗和灰阶改变量上限约束。它们提供同一外观的两档处理强度，供离线评测。`scaleCorrectionMs` 和 `scaleCorrectionDevice` 记录这一计算的耗时和实际设备。兼容的 OpenCL GPU 优先，CPU 提供回退。`writeFineCorrection` 可独立控制是否另存亮度保留底图。[配对验证](../../../docs/portrait-native-paired-evaluation.md#独立屏拍的亮度轮廓诊断和单图修正)
 
+## 用糊图校正生成候选的五官细节
+
+```powershell
+& $exe --project-screen-contours D:\cases\contour-manifest.json D:\cases\contour-run-01
+```
+
+清单的 `rows` 为样例名到输入对象的映射。每个对象提供 `observed`、`guide` 和 `donor`，分别是糊图裁切、同源亮度引导图和同源模型候选，三者使用相同的 512×512 对齐坐标。工具按原图轮廓的支持程度合成 `guided.png`。再用五官外围的两个交错区域分别拟合模糊、平移和亮度，回贴两折方向一致的残差，得到 `projected.png`。拟合数据不足时保留引导成图。回执的 `cameras` 记录两折的标准差、横向及纵向偏移，单位为 192 像素裁切上的像素。`projectionMs` 记录本地投影的处理耗时。[配对评测](../../../docs/portrait-native-paired-evaluation.md#以屏拍回放约束整脸生成候选)
+
 ## 按拍摄像素重排已有候选
 
 清单设置 `"rankAtCaptureResolution": true` 时，每个样例提供原生拍摄图、原生图到对齐脸区的仿射矩阵，以及该脸区的 512×512 候选。用 `previous` 给出目前展示的一个或两个候选名称。

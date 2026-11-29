@@ -1,5 +1,6 @@
 #include "align_model_views.h"
 #include "grid_fusion.h"
+#include "screen_contours.h"
 #include "screen_restore.h"
 
 #include <algorithm>
@@ -369,6 +370,28 @@ json runCaptureToneGuard(const nlohmann::ordered_json& rows, const fs::path& out
     return choices;
 }
 
+json runContourProjection(const json& rows, const fs::path& output) {
+    json results = json::object();
+    for (const auto& [key, row] : rows.items()) {
+        validateSample(key);
+        const auto observed = load(row.at("observed")), guide = load(row.at("guide")), donor = load(row.at("donor"));
+        const auto start = Clock::now();
+        const auto result = visual::screen::projectScreenContours(observed, guide, donor);
+        const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        const auto out = output / key;
+        fs::create_directory(out);
+        writeImage(out / L"guided.png", result.guided);
+        writeImage(out / L"projected.png", result.projected);
+        auto cameras = json::array();
+        if (result.cameras) {
+            for (const auto& fit : *result.cameras)
+                cameras.push_back({fit.sigma, fit.x, fit.y});
+        }
+        results[key] = {{"cameras", cameras}, {"projectionMs", elapsed}};
+    }
+    return results;
+}
+
 void createOutput(const fs::path& output) {
     if (!output.parent_path().empty()) {
         fs::create_directories(output.parent_path());
@@ -387,11 +410,12 @@ int wmain(int argc, wchar_t** argv) {
         const bool grid = mode == L"--grid-fusion";
         const bool alignViews = mode == L"--align-model-views";
         const bool mixDetails = mode == L"--mix-generated-detail";
-        const bool namedMode = tone || grid || alignViews || mixDetails;
+        const bool projectContours = mode == L"--project-screen-contours";
+        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours;
         if (argc != 3 && !namedMode) {
             throw std::invalid_argument(
                 "Usage: PortraitScreen.exe [--capture-tone-guard | --grid-fusion | --align-model-views | "
-                "--mix-generated-detail] "
+                "--mix-generated-detail | --project-screen-contours] "
                 "manifest.json output-directory");
         }
         const int firstPath = namedMode ? 2 : 1;
@@ -414,6 +438,11 @@ int wmain(int argc, wchar_t** argv) {
             createOutput(output);
             results = alignViews ? runModelViewAlignment(rows, output)
                                  : runGeneratedDetailMix(rows, output, method == "band-transfer");
+        } else if (projectContours) {
+            const auto config = json::parse(manifest);
+            const auto& rows = samples(config);
+            createOutput(output);
+            results = runContourProjection(rows, output);
         } else if (tone) {
             const auto config = nlohmann::ordered_json::parse(manifest);
             const auto& rows = samples(config);
