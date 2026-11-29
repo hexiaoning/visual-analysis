@@ -7127,3 +7127,15 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 48 张留出图的 192 份真实短曝光中，反向带通档有 92 份通过外观，19 份同时达到清晰度门槛。每张候选只分配给一份参考时，这两项为 81 和 15。共同位移修正为 80 和 15，12 像素位移档为 75 和 16。将同一底图时刻的所有变体合计为一个名额，加入新方案后，可分配数量仍为 93 份外观和 26 份高清。四条新路线的并集覆盖的 98 份外观及 21 份高清参考均已被历史库覆盖，累计保持 124/192 和 47/192。带数字原片的屏拍累计保持 8/12，四路在独立 TIP 屏拍上均为 0/6，数字原片自比较为 6/6。[完整留出评分](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/block-coverage.json>) · [不同候选一一分配](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/distinct-block.json>) · [同源时刻限额](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/source-phase-assignments.json>) · [独立屏拍](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/tip-independent-coverage.json>)
 
 三张用户图的反向带通方案保住大部分原有候选差异。对照中第二张仍有暗眼区与屏纹，第三张眼口仍模糊。三张均缺清晰原片。[用户案例对照](<D:/Data/Build/visual-analysis-dev/portrait-block-mean-refine-01/block-users.png>)
+
+### 分开核对原始提案、独立回放和成对修正
+
+在 Windows 原生命令的两段曝光投影和分页中加入传感器有效遮罩。只有对应到实测像素的位置受成像区间与稀疏误差预算限制。无观测及视野外的通道可以完整保留提案，也可按分箱独立枚举。遮罩在传感器坐标中和整数位移一起使用，续跑逐像素核对遮罩。回放短帧在无观测位置用输入图作为占位。[原生用法与回执](../native/tools/portrait_candidates/README.md#枚举两段曝光相容的短曝光画面)
+
+含一个无观测像素的控制图上，逐通道穷举相机回放，由四页完整枚举 32 个量化单元。其中 8 个完全回放，24 个各消耗一个误差额度。对另 18 份提案，逐通道穷举全部 256 个灰阶及三个允许的平移，均与原生搜索的全局最小平方改动相符。不同遮罩的续跑、错尺寸及非二值遮罩均被拒绝。原生回归及 33 项仓库测试和 56 项子测试通过。[独立原生控制](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-controls.json>)
+
+比较上一轮三种相同来源的提案。原始提案直接保留作诊断，成对方案沿用 12 像素块修正。新路线逐张独立求可行短曝光，短长权重为 1:31，长曝光相对观测最多偏差 5 灰阶，允许最多 128 个通道的 2 灰阶回放误差。两套回放假设不同。69 张输入中有 42 张含无观测裁切位置。在全部 828 张投影输出上，以独立整数区间和误差排序复算得到相同像素，真实位置的回放最大为 2 灰阶、128 个通道。独立投影原样保留 817 张提案，成对修正的 828 张均有像素变化。在这批数据及宽容差下，无遮罩对照也未改变无观测像素。[参考评分前冻结的候选与像素复算](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-generated.json>)
+
+192 份实拍参考上，原始提案和独立投影分别通过同一批 98 份外观、19 份高清，成对修正通过 98 份外观、21 份高清。逐参考交集显示，成对修正相对原提案新增 3 份高清，同时漏掉 1 份。独立投影保住了这一份，即 `rb-00008-0187` 的第 3 时刻。对应候选逐像素等于原提案，回放只有 3 个通道偏差 1 灰阶。标称位置及四个横纵半像素偏移共五次检验，独立投影通过四次，成对修正输出通过零次。与历史候选库取并后，外观从 124/192 到 125/192，高清从 47/192 到 48/192，仍有 15/48 张输入至少匹配一份高清参考。[逐参考三阶段评分](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-coverage.json>) · [半像素复验](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-offsets.json>) · [增量台账](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-coverage-ledger.json>) · [新增匹配与原片](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/independent-matches.png>)
+
+12 张有数字原片的屏拍中，独立投影通过 6 张，成对修正通过 2 张，均在累计通过的 8 张中。独立六张 TIP 屏拍三阶段均为 0/6，数字原片自比较为 6/6。三阶段对照显示，第二张用户图在投影前就缺眼部细节，第三张缺眼口细节。现有原生清晰度替换规则仅用糊图和候选在四个试验输入上检查原有四张候选，均保留原四张。新增高清匹配只计入候选库。[独立屏拍](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/masked-tip-coverage.json>) · [原生替换回执](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/selector-controls.json>) · [三阶段用户案例](<D:/Data/Build/visual-analysis-dev/portrait-masked-single-exposure-01/three-stage-users.png>)

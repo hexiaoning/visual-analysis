@@ -595,17 +595,32 @@ cv::Mat ShortExposureCamera::replay(const cv::Mat& short_frame, const cv::Mat& l
 
 ShortExposureCover::ShortExposureCover(const cv::Mat& observed, const ShortExposureCamera& camera,
                                        int capture_tolerance, std::size_t channel_budget,
-                                       cv::Point short_offset)
-    : observed_(observed.clone()), channel_budget_(channel_budget) {
+                                       cv::Point short_offset, const cv::Mat& valid)
+    : observed_(observed.clone()), valid_(valid.clone()), channel_budget_(channel_budget) {
     check_image(observed_);
+    if (!valid_.empty()) {
+        if (valid_.size() != observed_.size() || valid_.type() != CV_8UC1)
+            throw std::invalid_argument("Expected a matching grayscale sensor mask");
+        cv::Mat invalid;
+        cv::inRange(valid_, cv::Scalar(1), cv::Scalar(254), invalid);
+        if (cv::countNonZero(invalid))
+            throw std::invalid_argument("Sensor mask must contain only 0 and 255");
+    }
     if (short_offset.x <= -observed.cols || short_offset.x >= observed.cols ||
         short_offset.y <= -observed.rows || short_offset.y >= observed.rows)
         throw std::invalid_argument("Short exposure translation must overlap the observation");
     sensor_overlap_ = {std::max(0, short_offset.x), std::max(0, short_offset.y),
                        observed.cols - std::abs(short_offset.x), observed.rows - std::abs(short_offset.y)};
     short_overlap_ = sensor_overlap_ - short_offset;
+    cv::Mat missing;
+    if (!valid_.empty())
+        cv::bitwise_not(valid_(sensor_overlap_), missing);
     const auto bounds_in_short_frame = [&](int tolerance) {
         auto overlap_bounds = camera.bounds(observed_(sensor_overlap_), tolerance);
+        if (!missing.empty()) {
+            overlap_bounds.lower.setTo(cv::Scalar::all(0), missing);
+            overlap_bounds.upper.setTo(cv::Scalar::all(255), missing);
+        }
         if (short_offset == cv::Point{})
             return overlap_bounds;
         // The observation places no constraint on short-frame pixels outside the sensor crop.
@@ -621,11 +636,12 @@ ShortExposureCover::ShortExposureCover(const cv::Mat& observed, const ShortExpos
 
 cv::Mat ShortExposureCover::short_frame_on_sensor(const cv::Mat& short_frame) const {
     check_pair(observed_, short_frame);
-    if (sensor_overlap_ == short_overlap_)
+    if (sensor_overlap_ == short_overlap_ && valid_.empty())
         return short_frame;
-    // Choose one feasible outside-crop short exposure for the replay witness.
+    // Fill slots outside the observed overlap only to construct a complete witness raster.
     cv::Mat on_sensor = observed_.clone();
-    short_frame(short_overlap_).copyTo(on_sensor(sensor_overlap_));
+    const auto valid_overlap = valid_.empty() ? cv::Mat{} : valid_(sensor_overlap_);
+    short_frame(short_overlap_).copyTo(on_sensor(sensor_overlap_), valid_overlap);
     return on_sensor;
 }
 

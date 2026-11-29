@@ -85,7 +85,7 @@ class ShortExposureCover {
 public:
     ShortExposureCover(const cv::Mat& observed, const ShortExposureCamera& camera,
                        int capture_tolerance, std::size_t channel_budget,
-                       cv::Point short_offset = {});
+                       cv::Point short_offset = {}, const cv::Mat& valid = {});
 
     const ShortExposureBounds& exact_bounds() const { return exact_; }
     const ShortExposureBounds& allowed_bounds() const { return allowed_; }
@@ -105,6 +105,7 @@ private:
     void reset_suffix(cv::Mat& cursor, std::size_t start, int width, std::size_t allowance) const;
 
     cv::Mat observed_;
+    cv::Mat valid_;
     const std::size_t channel_budget_;
     cv::Rect sensor_overlap_;
     cv::Rect short_overlap_;

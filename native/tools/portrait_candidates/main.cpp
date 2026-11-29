@@ -518,6 +518,7 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
     int channel_budget = 0;
     std::optional<cv::Point> fixed_offset;
     std::optional<int> radius;
+    std::optional<fs::path> mask_path;
     while (next_arg < argc) {
         const std::wstring_view flag(argv[next_arg]);
         if (flag == L"--capture-error") {
@@ -537,6 +538,11 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
                 throw std::invalid_argument("Translation search is only for projection and requires a single radius");
             radius = exposure_argument(argv[next_arg + 1], 8);
             next_arg += 2;
+        } else if (flag == L"--sensor-mask") {
+            if (mask_path || argc - next_arg < 2)
+                throw std::invalid_argument("Specify one sensor mask image");
+            mask_path = argv[next_arg + 1];
+            next_arg += 2;
         } else {
             break;
         }
@@ -545,15 +551,16 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
         throw std::invalid_argument("Expected projection inputs or one previous exposure page");
     const bool continued = !project && next_arg < argc;
     const bool moving = fixed_offset.has_value() || radius.has_value();
-    const char* schema = moving ? "short-exposure-rgb8-v3" :
-        (limited_error ? "short-exposure-rgb8-v2" : "short-exposure-rgb8-v1");
+    const char* schema = mask_path ? "short-exposure-rgb8-v4" : (moving ? "short-exposure-rgb8-v3" :
+        (limited_error ? "short-exposure-rgb8-v2" : "short-exposure-rgb8-v1"));
     const auto source = read_image(argv[2]);
+    const auto valid = mask_path ? read_image(*mask_path, cv::IMREAD_GRAYSCALE) : cv::Mat{};
     const int short_weight = exposure_argument(argv[4], Camera::max_weight);
     const int long_weight = exposure_argument(argv[5], Camera::max_weight);
     const int tolerance = exposure_argument(argv[6], 255);
     const Camera camera(short_weight, long_weight, tolerance);
     const cv::Point offset = fixed_offset.value_or(cv::Point{});
-    const Cover cover(source, camera, capture_tolerance, channel_budget, offset);
+    const Cover cover(source, camera, capture_tolerance, channel_budget, offset, valid);
     const auto offsets = radius ? exposure_offsets(*radius, source.size()) : std::vector<cv::Point>{};
     return publish_run(argv[3], [&](const fs::path &directory) {
         Json configuration{{"short_weight", short_weight}, {"long_weight", long_weight},
@@ -571,6 +578,10 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
         Json report{{"schema", schema}, {"configuration", configuration},
                     {"observed", "observed.png"}, {"outputs", Json::array()}};
         write_image(directory / "observed.png", source);
+        if (mask_path) {
+            report["sensor_mask"] = "sensor-mask.png";
+            write_image(directory / "sensor-mask.png", valid);
+        }
         if (!radius) {
             report["lower"] = "lower.png";
             report["upper"] = "upper.png";
@@ -598,10 +609,12 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
             write_image(directory / candidate, short_frame);
             write_image(directory / witness, long_frame);
             Json entry{{"candidate", candidate}, {"companion", witness}};
-            if (moving) {
+            if (moving || mask_path) {
                 const auto aligned = "sensor-short-" + label + ".png";
                 write_image(directory / aligned, on_sensor);
                 entry["sensor_short"] = aligned;
+            }
+            if (moving) {
                 entry["short_offset_xy"] = {shift.x, shift.y};
                 entry["overlap_pixels"] = static_cast<std::int64_t>(source.cols - std::abs(shift.x)) *
                     (source.rows - std::abs(shift.y));
@@ -626,7 +639,7 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
                 cv::Point nearest;
                 auto best = std::numeric_limits<std::int64_t>::max();
                 for (const auto shift : offsets) {
-                    const Cover translated(source, camera, capture_tolerance, channel_budget, shift);
+                    const Cover translated(source, camera, capture_tolerance, channel_budget, shift, valid);
                     auto frame = translated.project(proposal);
                     const auto distance = std::llround(cv::norm(frame, proposal, cv::NORM_L2SQR));
                     if (distance < best) {
@@ -657,6 +670,11 @@ fs::path short_exposure(wchar_t **argv, int argc, bool project) {
                     receipt.at("exhausted") != false || prior_source.size() != source.size() ||
                     cv::norm(prior_source, source, cv::NORM_INF) != 0)
                     throw std::invalid_argument("Previous page has a different observation or exposure model");
+                if (mask_path) {
+                    const auto prior_mask = read_image(prior / "sensor-mask.png", cv::IMREAD_GRAYSCALE);
+                    if (prior_mask.size() != valid.size() || cv::norm(prior_mask, valid, cv::NORM_INF) != 0)
+                        throw std::invalid_argument("Previous page has a different sensor mask");
+                }
                 cell = read_image(prior / "next-cell.png");
                 cover.validate_cell(cell, width);
             }
@@ -1334,8 +1352,8 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --inspect-appearance-bank radius [--directed [--swap-prefix count replay-tolerance]] landmarks.onnx|--distance-only source.png output-directory candidate.png [more.png ...]\n"
             "PortraitCandidates.exe --transfer-guided-detail donor.png guide.png output-directory [donor2.png guide2.png output2 ...]\n"
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
-            "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [previous-run-directory]\n"
-            "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] proposal.png [more.png ...]\n"
+            "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [--sensor-mask mask.png] [previous-run-directory]\n"
+            "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
             "PortraitCandidates.exe --cover-shapes radius output-directory primary.png [candidate.png ...]\n"

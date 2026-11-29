@@ -73,6 +73,14 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 
 `--translation-radius` 只适用于投影，取值为 0 到 8。程序遍历横纵各在给定范围内且有重叠的整数偏移，为每张提案选择像素平方改动最小的结果。改动相同时依次按偏移长度、纵向偏移、横向偏移排序。它可以和 `--capture-error` 同时使用。清单为每张输出记录所选偏移、重叠像素数、平方改动量和回放画面。范围含多个偏移时，各偏移的可行集合需要取并集。需要完整枚举时，对每个固定偏移分别运行分页命令。
 
+如果观测有未覆盖或裁切后填充的像素，可添加 `--sensor-mask mask.png`。遮罩和观测同尺寸，在传感器坐标中用 `255` 标记实际观测、用 `0` 标记无观测。位移后映到无观测位置的候选像素取值为 `[0,255]`，不占用误差额度。此选项可和位移、投影位移搜索以及误差额度同用。输出的 `sensor_short` 用原观测值为无观测位置构造回放占位。续跑还会比较 `sensor-mask.png` 的解码像素。
+
+```powershell
+$first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --sensor-mask .\valid.png
+& $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --sensor-mask .\valid.png $first
+& $exe --short-exposure-project .\source.png .\outputs 1 31 5 --sensor-mask .\valid.png .\candidate-a.png
+```
+
 ### 核验两张短曝光候选的共同回放
 
 `--short-exposure-pair-project` 输入两张同坐标候选，短曝光权重对这两张分别生效。程序求两张图的像素平方总改动最小的相容解，输出各自的短曝光 PNG、两者共用的长曝光画面和实际回放。多组提案按传入的相邻两张成对处理。清单报告各自的平方改动和共同回放误差。这里用于判断两个候选能否在声明的模型内共同成像。

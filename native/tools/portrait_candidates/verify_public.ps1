@@ -302,6 +302,45 @@ try {
         $Path
     }
 
+    $SensorMask = New-SharedFixture "sensor-mask.png" 0 255
+    $OtherMask = New-SharedFixture "other-mask.png" 255 0
+    $MaskedArgs = @("--short-exposure-cover", $MotionSource, $ExposureRoot, 1, 1, 0, 7, 4, "--sensor-mask")
+    $FirstPage = & $App @MaskedArgs $SensorMask
+    if ($LASTEXITCODE -ne 0) { throw "Could not enumerate the first masked page." }
+    $LastPage = & $App @MaskedArgs $SensorMask $FirstPage
+    if ($LASTEXITCODE -ne 0) { throw "Could not resume the masked enumeration." }
+    $Distinct.Clear()
+    foreach ($Page in @($FirstPage, $LastPage)) {
+        $Report = Get-Content -Raw -LiteralPath (Join-Path $Page "exposure-cover.json") | ConvertFrom-Json
+        if ($Report.schema -cne "short-exposure-rgb8-v4" -or
+            $Report.exhausted -ne ($Page -ceq $LastPage) -or $Report.outputs.Count -ne 4 -or
+            (Get-PixelReceipt (Join-Path $Page $Report.sensor_mask)).Hash -cne (Get-PixelReceipt $SensorMask).Hash) {
+            throw "The masked receipt must preserve the mask and enumerate all eight bins."
+        }
+        foreach ($Output in $Report.outputs) {
+            $Candidate = Get-PixelReceipt (Join-Path $Page $Output.candidate)
+            $Witness = Get-PixelReceipt (Join-Path $Page $Output.sensor_short)
+            if (-not $Distinct.Add($Candidate.Hash) -or $Witness.Hash -cne $MotionHash) {
+                throw "A free masked pixel must vary independently of the observed witness."
+            }
+        }
+    }
+    $WrongMask = & $App @MaskedArgs $OtherMask $FirstPage 2>$null
+    if ($LASTEXITCODE -eq 0 -or $WrongMask) { throw "Resume must reject a different sensor mask." }
+    $Masked = & $App --short-exposure-project $MotionSource $ExposureRoot 1 1 0 --sensor-mask $SensorMask $MotionProposal
+    if ($LASTEXITCODE -ne 0) { throw "Could not preserve the unobserved short frame pixel." }
+    $Report = Get-Content -Raw -LiteralPath (Join-Path $Masked "exposure-cover.json") | ConvertFrom-Json
+    if ((Get-PixelReceipt (Join-Path $Masked $Report.outputs[0].candidate)).Hash -cne (Get-PixelReceipt $MotionProposal).Hash) {
+        throw "A sensor hole must not change an otherwise compatible proposal."
+    }
+    $MaskedShift = & $App --short-exposure-project $MotionSource $ExposureRoot 1 1 0 --sensor-mask $SensorMask --short-offset 1 0 $MotionProposal
+    if ($LASTEXITCODE -ne 0) { throw "Could not project a masked translated frame." }
+    $Report = Get-Content -Raw -LiteralPath (Join-Path $MaskedShift "exposure-cover.json") | ConvertFrom-Json
+    if ((Get-PixelReceipt (Join-Path $MaskedShift $Report.outputs[0].candidate)).Hash -cne $MotionHash) {
+        throw "A translated candidate must use the mask in sensor coordinates."
+    }
+    Write-Output "masked short exposure pages=2 free_bins=8 mask_bound=true translated_witness=true"
+
     $SharedSource = New-SharedFixture "shared-source.png" 100 113
     $SharedMask = New-SharedFixture "shared-mask.png" 255 0
     $SharedBases = @()
