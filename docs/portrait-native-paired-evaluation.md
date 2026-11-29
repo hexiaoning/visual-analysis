@@ -7299,3 +7299,21 @@ Windows 原生工具使用 `--enhance-phase-detail` 从同一糊图、有效遮�
 在 192 份实拍参考上，前一版细节路线及本轮五路各通过 40 份高清联合，五路并集为 41 份。每个底图时刻至多匹配一份参考时，五路并集为 36 份。所有通过均在此前累计的 57 份内，48 张输入有至少一份匹配的仍为 17 张。12 张有数字原片的屏拍无新增高清。[留出逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/joint-coverage.json>)
 
 以原有四张细节候选作前缀，Windows 追加流程在 69 张图均保留前缀。有 1,246 份新提案的最小带通距离未达到分离要求，130 份超出拟合的回放容差，余下四份未过关键点复核。三张用户图另走同组清晰度替换流程，四张原代表均未被替换。并排图中，第二张仍有屏纹遮挡眼周，第三张的眼口仍偏软。这组生成实验保存在本机。33 项仓库测试和 56 项子测试通过。[原生追加回执](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/joint-native-display.json>) · [用户图同组复核](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/joint-user-refine.json>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-joint-frequency-01/three-user-joint-candidates.png>)
+
+### 按同一时刻约束边缘位置
+
+用同一拍摄时刻的短曝光监督双眼、鼻和口周围的像素级细节。输入为原糊图及同源时刻候选的七个亮度平面和上一节预测的粗频时刻变化。网络共享特征，分别输出普通回归和排序监督的亮度修正。排序分支要求候选的局部带通信号更接近同一时刻原片，参照对侧时刻和有两像素偏移的边缘，并提高漏失有符号边缘的训练权重。98 张训练长曝光、10 张按拍摄来源隔离的开发图沿用原划分。已知边缘位移的人工对照中，正确时刻的排序损失低于对侧时刻和错位边缘。[训练与冻结参数](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-model-training.json>) · [人工及替换输入对照](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-conditioning-controls.json>)
+
+开发组锁定第 140 步。普通回归和排序分支的归一带通误差分别为 0.4908、0.5006，旧底图为 0.5475。最弱五官部位的同方向投影分别为 0.2785、0.3069，旧图为 0.3585。以保留同方向投影为目标另锁定两档增强系数 0.30 和 1.18。排序分支在两档下的最弱投影为 0.3372、0.4219，带通误差为 0.5221、0.6116。保持写回的粗频一致，分别用正确、清零和对侧粗频作为网络输入，带通误差分别为 0.50061、0.50029、0.50026。输入粗频对细节输出的影响很小。[强度的独立开发验证](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-strength.json>)
+
+固定 512 像素网络两个输入的形状后，用 Windows 原生 OpenVINO 分别实跑 CPU 和 Intel UHD 630 GPU.0。八组暖态中位耗时分别为 44.3 与 63.2 毫秒，两者与训练图的最大逐值差均为 1.12×10⁻⁷。276 份留出推理采用 CPU。生成和投影只读糊图及其同源候选。[设备、模型和源图批次](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-native-results.json>)
+
+用 Windows 渲染器冻结普通回归、排序、排序加两档细节强度、排序后不写回粗频，以及近等幅普通锐化六路提案。强档模型和普通锐化逐图改变量中位分别为 1.06 和 1.07 灰阶。69 张输入的 1,656 份提案中，1,634 份经曝光投影保持所有像素，最大回放偏差为 2 灰阶和 128 个通道。零修正保持底图，有效区域外保持原像素。[原生成实测](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-generated.json>)
+
+另用显式位移连接两档频率。在局部窗口消去亮度偏移后，以底图粗频的横纵梯度拟合粗轮廓变化。位移峰值限制为 4.5 像素，任一分量的相邻差限制为 0.23 像素。沿该位移重采样底图及模型的细节，再加回同一时刻的低频预测。此对照只使用由糊图预测的位移和细节。
+
+已知横向 2.3、纵向 −1.5 像素的人工位移，中间区域的估计中位为 2.04 和 −1.38，零变化给出零位移。69 张输入的两路位移候选共 552 份，峰值位移逐图中位 2.16 像素，544 份经投影逐像素保持，最大回放偏差为 2 灰阶和 128 个通道。[位移及回放](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-aligned-generated.json>)
+
+192 份留出实拍上，六路网络及锐化对照合计命中 49 份，两路显式位移合计命中 43 份，联合仍命中 49 份。每个底图时刻至多分配一份参考时，加入显式位移从 46 增至 47 份。累计仍为 57/192、17/48 张输入。12 张有数字原片的屏拍均无新增清晰匹配。原生追加核对的 2,208 份候选中，2,103 份未达到分离距离，103 份被拟合回放容差拒绝，两份未过关键点判定。三张用户图无原生追加，第二张的眼周仍有屏纹，第三张眼口仍模糊。试验权重和成图保留在本机。33 项仓库测试与 56 项子测试通过。[留出逐份评分](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-coverage.json>) · [原生追加回执](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-native-display.json>) · [三张用户图略图](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/three-user-edge-network.png>)
+
+分配增量来自 `rb-00008-0467`。加入位移候选后，四个底图时刻可分别配对这张图的四份短曝光，第 5 份使用此前未分配的第 0 个底图时刻。四张配对候选的六组两两比较中，三组同时通过双向形状检查和 0.025 带通距离门槛。相近候选仍需逐对审查。并排可见，预测眼周和唇部的明暗对比仍偏强。[时刻分配](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-slot-allocation.json>) · [四个时刻与原片](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/rb-00008-0467-four-slots.png>) · [候选两两检查](<D:/Data/Build/visual-analysis-dev/portrait-temporal-edge-rank-01/edge-assignment-review.json>)
