@@ -7053,3 +7053,15 @@ Windows C++ 对 48 张独立复现镜像裁切、有效遮罩和边界复制，�
 对两种填充重新定位并按原规则生成文本，六张图的主描述和备选描述均保持一致。图像分支仍受视野外内容影响。把 16×16 索引格按对应 32×32 像素窗的有效比例分类，六张图两种采样共有 2,294 个完全有效的格位置。只修改填充像素时，边界复制和平滑填充分别让其中 920 和 1,119 个位置的解码索引改变。完全有效这里只指对应像素窗，模型的感受野可超出这个窗。[条件文本核对](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/facial-conditions.json>) · [各空间位置的索引变化](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/spatial-token-effect.json>)
 
 冻结候选后，在同一 24 份真实短曝光参考上复测。镜像、边界复制、平滑三组的直接成图及曝光约束成图均为 0/24 外观及高清联合，实际库没有新增配对。以同一分支内的最佳配对余量衡量，边界复制改善 7/24 份，中位变化 −0.049。平滑填充改善 3/24 份，中位变化 −0.185。代表图的平滑填充去掉了上方的倒置脸。眼镜下的眼睑与清晰参考仍有明显差异。三张用户图和真实屏拍本轮未纳入传感器裁切元数据核验，该试验的生成结论限于六张实拍。33 项仓库测试和 56 项子测试通过。[配对评分](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/supported-coverage.json>) · [输入、有效区域和生成对照](<D:/Data/Build/visual-analysis-dev/portrait-valid-observation-01/border-effect-example.png>)
+
+### 在 GeoMAR 模型层屏蔽传感器视野外信息
+
+复用上节从原始传感器投影得到的有效像素遮罩。编码器的空间统计只按实际可见像素加权，卷积之前清零无像素支持的位置，逐层下采样遮罩。编码器注意力、图文对齐及码本预测的视觉注意力均屏蔽有效比例不足 50% 的视觉格。生成的码本状态仍可彼此传递信息。比较原网络零填充、在镜像或平滑输入上仅给对齐和码本预测传递遮罩，以及从编码开始一路传递遮罩。六张实拍、文本特征、 两种采样种子及清晰参考沿用上节。[遮罩和导出实现](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/export_masked.py>) · [原生码本采样](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/geomar_search.cpp>)
+
+完整遮罩为全可见时，PyTorch 拆分实现与作者网络的编码最大差为 3.34×10⁻⁶。在固定相同编码输入时，对齐和码本评分逐值一致。随机替换 93,745 个视野外像素，带遮罩编码、对齐和码本分数均逐值一致。直接扰动被屏蔽的键，在该试验中也不改变受支持位置的对齐或码本 logits。模型导出为定尺寸 FP32 OpenVINO IR。[模型层对照](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/pytorch-controls.json>) · [导出和校验记录](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/masked-ir.json>)
+
+Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改写在各设备上均保持完整编码输出逐值一致。编码张量两设备最大差为 0.000168。直接扰动被遮罩的图文对齐键，受支持位置的输出在各设备内逐值一致。直接扰动被遮罩的码本预测输入，同图同种子的 256 个索引在两设备内及设备之间都一致。对同一组六个编码任务，暖态 CPU 和 GPU 中位为 2.30、2.62 秒。单图两次对照的码本搜索中位为 CPU 2.19 秒、GPU 1.47 秒。这些分别是编码和搜索的计时。[原生控制](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/native-masked-layer-check.json>) · [同任务计时](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/same-jobs-encoder-clock.json>)
+
+四路共生成并冻结 48 张图。独立用 Windows C++ 在有效区复算 48 对，两帧逐像素一致，实际像素回放最多 2 灰阶和 128 个颜色分量。视野外用两短曝光提案的均值构造可行的回放占位值，它不计入真实像素误差。把镜像切换成平滑填充时，未加遮罩及只在对齐和预测阶段加遮罩，分别改变 2,294 个完全可见码本格中的 1,119 和 1,250 个，实际像素 RGB 均方根变化中位分别为 9.00、10.04 灰阶。完整编码遮罩隔离了填充扰动。[冻结候选](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/masked-attention-pilot.json>) · [原生有效区回放](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/native-masked-replay.json>)
+
+在对应的 24 份真实短曝光参考上，四条新路线和两条原路线均为 0/24 外观及高清联合匹配，累积覆盖没有增加。完整遮罩的代表图仍在视野外生成不自然的形状，实际眼睑也与参考不同。试验限于有精确相机遮罩的六张留出图，模型权重保持作者原版本。33 项仓库测试和 56 项子测试通过。[配对评分](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/masked-attention-coverage.json>) · [遮罩与生成对照](<D:/Data/Build/visual-analysis-dev/portrait-attention-support-01/attention-mask-comparison.png>)
