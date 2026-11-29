@@ -6969,3 +6969,15 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 另固定包含原有底图和模型补充图的 19 张实际候选，先用糊图证据排序，再用已冻结的配对成绩核对。全量可覆盖 26 份高清参考。原顺序和三种新排序的首 1、2、4 张均分别覆盖 20、25、25 份高清参考。反向边缘排序在前两张保住原有的同一组 25 份高清参考，外观匹配数由 69 降到 66。[候选排序及覆盖](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/rank-audit.json>)
 
 另用已有隔离协议中的 49 对真实屏拍与原片单独校准。半径 2 格时，反向边缘阈值为 0.007817。另 35 份开发原片和 12 份留出原片均未被标记。该阈值标记了两张实际 DAEFR 备选，均未通过此前的外观评测。两张分别在画面左眼与右眼附近最为明显。标称位置及四个半像素偏移中，两张分别被标记 3 次和 5 次，相应数字原片在五个位置均通过。累计高清联合覆盖仍为实拍 47/192、屏拍 3/12。上述筛选与排序为本地证据实验。33 项仓库测试和 56 项子测试通过。[屏拍独立校准](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/screen-specific-results.json>) · [半像素位置复验](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/screen-flagged-recheck.json>) · [输入、生成图与数字原片](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/screen-flagged-comparison.png>)
+
+### 用糊图关键点重新取景后生成
+
+DAEFR 作者的全图入口使用 FaceRestoreHelper 对齐。实验沿用其 512×512 的 FFHQ 五点模板，改用本机 HR-noSA 从糊图检测双眼、鼻尖和嘴角。先估计相似变换，按模板及人脸缩至标准档 84% 的较宽取景两种方式给同一组权重输入，固定默认码本选择。生成图按逆变换放回，脸区外使用原输入。对照使用既有 DAEFR 成图和同一回贴窗，保留原输入坐标。常量平移缩放对照逐像素复原，标记中心的往返位置误差为零。[作者入口](https://github.com/LIAGM/DAEFR/blob/02d50109741341950a252c48fc0283bcbfbd0b21/scripts/test.py) · [FFHQ 模板](https://github.com/xinntao/facexlib/blob/master/facexlib/utils/face_restoration_helper.py) · [本地实现](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/reframe.py>)
+
+输入为 48 张实拍留出、12 张有原片的屏拍和 3 张用户图。60 张通过重对齐误差检查，3 张只保留旧取景回贴，20 张另生成较宽取景。OpenVINO 关键点使用 GPU.0，两个 DAEFR 阶段均使用 Windows C++ OpenVINO GPU.0，80 张新取景图暖态编码和解码中位分别约为 2.200、2.367 秒。Windows C++ 独立重做 143 对整数回放，两帧逐像素复现，最大回放误差为 2 灰阶及 128 个颜色分量。在三类代表输入上，CPU 和 GPU 各做 12 次暖态关键点推理，中位 1186、367 毫秒，关键点最大偏差 0.0052 像素。这组定位计时含预处理。[生成回执](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/full-generated.json>) · [设备核对](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/landmark-device-check.json>) · [原生回放](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/native-replay-check.json>)
+
+确认生成清单后，把真实清晰短曝光作为变换端的诊断输入，执行同样的取景、逆变换和回贴。只回贴、标准取景、较宽取景的最弱部位清晰度中位分别为 0.9980、0.9776、0.9753，各组的 192、180、20 份均达到 0.9104 清晰度门槛。该试验中，来回重采样后的真实清晰参考都保留了通过门槛的细节。[真实参考的变换控制](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/known-reference-transform-control.json>)
+
+对同一 180 份实拍参考，标准取景较只回贴的对照有 152 份评分提高，改善余量中位为 0.503。12 份屏拍数字原片上有 11 份评分提高，余量中位改善 0.238。实拍的四部位有符号亮度带距离均有所降低。标准取景中 112/180 份参考的最大偏差依然出现在两只眼睛之一。两种新取景和只回贴的对照均未增加外观或高清匹配。累积实拍有 120/192 外观匹配、47/192 高清匹配，累计屏拍高清为 3/12。[留出评分](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/full-coverage.json>) · [同参考配对差和部位检查](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/paired-margin-and-regions.json>)
+
+三张用户图的标准及较宽取景候选四部位最大关键点均方根位移分别为 5.51、8.68、7.29 像素，较宽档的眼睛开合、口形及局部色调出现可见变化。用此前的屏拍阈值核对，只读糊图的边缘冲突报告标记了第二、第三张的较宽取景版本。三张均缺清晰原片核实。上述为本地离线实验。33 项仓库测试和 56 项子测试通过。[三张样图](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/full-users.png>) · [关键点复测](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/user-geometry-check.json>) · [屏拍边缘报告](<D:/Data/Build/visual-analysis-dev/portrait-daefr-reframe-01/source-edge-check.json>)
