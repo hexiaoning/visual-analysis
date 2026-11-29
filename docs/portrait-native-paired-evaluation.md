@@ -7103,3 +7103,15 @@ Windows C++ 在 CPU 和 GPU.0 上独立复测。三张图的视野外像素改�
 在 192 份实拍参考上，独立位移候选与保留差值的位移候选分别有 72、80 份可分配到不同像素哈希的外观候选。同时通过高清的分别有 15、15 份。四个真实时刻同时各有一个外观匹配的输入由 9 到 11 张。未修正底图有 21 份可分配的高清匹配。与历史候选库合并，新增一份外观，累计外观由 123/192 到 124/192，高清联合仍为 47/192。该新增在五种半像素位置中有三种通过外观。[一一分配](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/distinct-four-phase.json>) · [留出评分](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/shared-coverage.json>) · [累计台账](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/shared-coverage-ledger.json>)
 
 12 张屏拍上的三路共同修正只通过同一张已有匹配，累计高清保持 8/12。独立六张 TIP 屏拍使用 ESDNet 和既有屏摄修正产生四张同源底图。直接应用两种模型或保留四候选差值的三路均为 0/6 外观与高清联合，数字原片自比较为 6/6。三张用户图的候选带通两两距离保持约 4.08 灰阶，第二张仍有暗眼区和屏纹，第三张眼口仍模糊。[独立屏拍原片复验](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/tip-independent-coverage.json>) · [三张用户图对照](<D:/Data/Build/visual-analysis-dev/portrait-four-phase-preserved-01/shared-users.png>)
+
+### 固定两对曝光回放并分别修正四张候选
+
+沿用 69 张输入、同源底图及强度、位移提案。共同修正后，各对短曝光逐通道做等量反向变化，保持两对像素和，因此长曝光和实际回放都不变。比较保留原有非零像素差至少 50% 和 100% 两档。每种提案均由 Windows C++ 精确求取固定像素和下最接近四张提案的整数解。差值门槛逐通道生效，合规候选仍需复核外观和清晰度。[原生命令与回执说明](../native/tools/portrait_candidates/README.md#保留四张候选的像素差)
+
+先生成和校验全部 276 组、1,104 张候选，再开启清晰参考评分。各对短帧和与共同修正方案逐通道一致，遮罩外逐像素不变。实际 PNG 复算最大回放误差为 2 灰阶及 128 个颜色通道。对 1,656 个通道和提案配置组合穷举两对的所有整数变化，均复现最小平方误差。再用包含饱和和相等灰阶的 720 个随机颜色通道复验五档阈值，3,600 个整数解均达到穷举最小误差，各档长曝光和回放 PNG 的散列一致。[候选散列、约束复算和分组统计](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/refined-generated.json>) · [随机 RGB8 穷举](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/rgb8-stress-proof/rgb8-stress.json>)
+
+相对于共同修正，50% 档让强度和位移提案的总像素平方误差分别下降 41.2% 和 43.2%，100% 档分别下降 3.1% 和 5.8%。三张用户图的四候选带通两两距离中位，100% 位移档为 4.05 灰阶，50% 位移档为 3.30，共同修正为 4.08。原生回归及 33 项仓库测试和 56 项子测试通过。[三张用户图与曝光回放](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/three-user-replay-comparison.png>)
+
+按像素散列做参考到候选的一一分配，50% 和 100% 位移档分别匹配 76 和 78 份实拍外观，高清联合分别为 16 和 15 份。共同修正位移档对应为 80 份外观与 15 份高清，未修正底图为 69 份外观与 21 份高清。加入四组候选后，历史累计仍为 124/192 外观、47/192 高清联合和 15/48 张有高清匹配的实拍输入。已知数字参考的屏拍中，50% 强度档通过两张，均在原累计 8/12 中。六张独立 TIP 屏拍的四档均为 0/6，数字原片自比较为 6/6。[一一分配](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/distinct-refined.json>) · [完整留出评分](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/refined-coverage.json>) · [独立屏拍评分](<D:/Data/Build/visual-analysis-dev/portrait-pair-nullspace-01/tip-independent-coverage.json>)
+
+三张用户图中，单独修正带来的可见差异较小。第二张的眼区仍暗且有屏纹，第三张的五官仍模糊。三张均缺清晰原片，现有对照只能检查候选的可见细节与回放吻合程度。

@@ -328,6 +328,28 @@ try {
         }
     }
     Write-Output "shared short exposures preserved four phases and both replays"
+
+    $RefinedProposals = @()
+    for ($i = 0; $i -lt 4; ++$i) {
+        $RefinedProposals += New-SharedFixture "refined-proposal-$i.png" (@(90, 103, 97, 110)[$i]) 200
+    }
+    $RefinedOutput = & $App --short-exposure-shared-project $SharedSource $SharedMask `
+        (Join-Path $OutputRoot "refined-exposure") 1 30 5 0 0 --retain-separation 50 @SharedBases @RefinedProposals
+    if ($LASTEXITCODE -ne 0) { throw "Could not refine the four short exposures." }
+    $Report = Get-Content -Raw -LiteralPath (Join-Path $RefinedOutput "exposure-cover.json") | ConvertFrom-Json
+    if ($Report.configuration.retained_separation_percent -ne 50 -or $Report.phase_refined_channels -ne 3 -or
+        $Report.modified_channels -ne 0 -or @($Report.pairs | Where-Object capture_error_gray -ne 0).Count -ne 0) {
+        throw "Independent phase refinement must leave both exposure sums unchanged."
+    }
+    # The closest feasible transfers to (10, 8) are (9, 2).
+    for ($i = 0; $i -lt 4; ++$i) {
+        $Expected = New-SharedFixture "refined-expected-$i.png" (@(89, 97, 103, 111)[$i]) (40 + 10 * $i)
+        $Receipt = Get-PixelReceipt (Join-Path $RefinedOutput $Report.frames[$i])
+        if ($Receipt.Hash -ne (Get-PixelReceipt $Expected).Hash) {
+            throw "Phase refinement must find the nearest legal values and preserve the off-sensor pixels."
+        }
+    }
+    Write-Output "refined short exposures reached the constrained optimum with both replays unchanged"
 } finally {
     [Console]::OutputEncoding = $OldEncoding
     # Delete only the unique temporary tree created by this invocation.

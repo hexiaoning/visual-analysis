@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <vector>
 #include <opencv2/core.hpp>
 
@@ -56,6 +57,7 @@ struct SharedExposureProjection {
     std::array<int, 2> peak_error{};
     std::size_t modified_channels = 0;
     std::size_t constrained_channels = 0;
+    std::size_t phase_refined_channels = 0;
 };
 
 class ShortExposurePair {
@@ -65,11 +67,12 @@ public:
     ShortExposurePairProjection project(const cv::Mat& observed, const cv::Mat& first, const cv::Mat& second,
                                         int capture_tolerance, std::size_t channel_budget) const;
     cv::Mat replay(const ShortExposurePairProjection& frames) const;
-    // Fit one signed correction per color channel while preserving every phase difference.
+    // Fit a common correction, then optionally refine phases at fixed exposure-pair sums.
     SharedExposureProjection project_shared(const cv::Mat& observed, const cv::Mat& valid,
                                             const std::array<cv::Mat, 4>& bases,
                                             const std::array<cv::Mat, 4>& proposals, int capture_tolerance,
-                                            std::size_t channel_budget) const;
+                                            std::size_t channel_budget,
+                                            std::optional<int> retained_separation = std::nullopt) const;
 
 private:
     ShortExposureCamera camera_;

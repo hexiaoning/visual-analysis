@@ -42,6 +42,98 @@ void keep_best_changes(std::vector<Change>& changes, std::size_t budget) {
     changes.resize(budget);
 }
 
+struct LinearLimit {
+    int slope = 0;
+    int intercept = 0;
+
+    int at(int argument) const {
+        return slope * argument + intercept;
+    }
+};
+
+std::array<int, 4> refine_phase_channel(const std::array<int, 4>& base,
+                                        const std::array<int, 4>& proposals, int percentage) {
+    // (u, v, -v, -u) holds both exposure-pair sums fixed.
+    constexpr std::array<int, 4> u_factor{1, 0, 0, -1};
+    constexpr std::array<int, 4> v_factor{0, 1, -1, 0};
+    int u_min = std::max(-base[0], base[3] - 255);
+    int u_max = std::min(255 - base[0], base[3]);
+    std::array<LinearLimit, 7> lower{}, upper{};
+    lower[0] = {0, std::max(-base[1], base[2] - 255)};
+    upper[0] = {0, std::min(255 - base[1], base[2])};
+    std::size_t lower_count = 1, upper_count = 1;
+
+    for (std::size_t i = 0; i < base.size(); ++i) {
+        for (std::size_t j = i + 1; j < base.size(); ++j) {
+            if (base[i] == base[j])
+                continue;
+            const auto high = base[i] > base[j] ? i : j;
+            const auto low = base[i] > base[j] ? j : i;
+            const int gap = base[high] - base[low];
+            const int margin = ceil_divide(gap * percentage, 100) - gap;
+            const int a = u_factor[high] - u_factor[low];
+            const int b = v_factor[high] - v_factor[low];
+            // Preserve the sign and requested minimum of the original nonzero gap.
+            // If |b| is two, the comparison only involves the v pair, so a is zero.
+            if (b > 0)
+                lower[lower_count++] = {-a / b, ceil_divide(margin, b)};
+            else if (b < 0)
+                upper[upper_count++] = {a / -b, floor_divide(-margin, -b)};
+            else if (a > 0)
+                u_min = std::max(u_min, ceil_divide(margin, a));
+            else
+                u_max = std::min(u_max, floor_divide(-margin, -a));
+        }
+    }
+
+    // A feasible u makes each lower bound on v at most each upper bound.
+    for (std::size_t i = 0; i < lower_count; ++i) {
+        for (std::size_t j = 0; j < upper_count; ++j) {
+            const int slope = lower[i].slope - upper[j].slope;
+            const int intercept = upper[j].intercept - lower[i].intercept;
+            if (slope > 0)
+                u_max = std::min(u_max, floor_divide(intercept, slope));
+            else if (slope < 0)
+                u_min = std::max(u_min, ceil_divide(-intercept, -slope));
+        }
+    }
+
+    const int target_u = (proposals[0] - base[0]) - (proposals[3] - base[3]);
+    const int target_v = (proposals[1] - base[1]) - (proposals[2] - base[2]);
+    const int preferred_u = floor_divide(target_u + 1, 2);
+    const int preferred_v = floor_divide(target_v + 1, 2);
+    const auto nearest_v = [&](int u) {
+        int begin = lower[0].at(u), end = upper[0].at(u);
+        for (std::size_t i = 1; i < lower_count; ++i)
+            begin = std::max(begin, lower[i].at(u));
+        for (std::size_t i = 1; i < upper_count; ++i)
+            end = std::min(end, upper[i].at(u));
+        return std::clamp(preferred_v, begin, end);
+    };
+
+    int u = std::clamp(preferred_u, u_min, u_max);
+    int v = nearest_v(u);
+    if (u != preferred_u || v != preferred_v) {
+        // v's feasible interval has convex lower and concave upper envelopes.
+        // The minimum squared error over integer v is a discrete convex function of u.
+        const auto cost = [&](int x) {
+            const int a = 2 * x - target_u;
+            const int b = 2 * nearest_v(x) - target_v;
+            return a * a + b * b;
+        };
+        while (u_min < u_max) {
+            const int center = u_min + (u_max - u_min) / 2;
+            if (cost(center) <= cost(center + 1))
+                u_max = center;
+            else
+                u_min = center + 1;
+        }
+        u = u_min;
+        v = nearest_v(u);
+    }
+    return {u, v, -v, -u};
+}
+
 struct ChannelPair {
     int first;
     int second;
@@ -275,8 +367,11 @@ ShortExposurePairProjection ShortExposurePair::project(const cv::Mat& observed, 
 
 SharedExposureProjection ShortExposurePair::project_shared(
     const cv::Mat& observed, const cv::Mat& valid, const std::array<cv::Mat, 4>& bases,
-    const std::array<cv::Mat, 4>& proposals, int capture_tolerance, std::size_t channel_budget) const {
+    const std::array<cv::Mat, 4>& proposals, int capture_tolerance, std::size_t channel_budget,
+    std::optional<int> retained_separation) const {
     check_image(observed);
+    if (retained_separation && (*retained_separation < 0 || *retained_separation > 100))
+        throw std::invalid_argument("Phase separation must be between 0 and 100 percent");
     if (valid.size() != observed.size() || valid.type() != CV_8UC1)
         throw std::invalid_argument("Expected a matching grayscale sensor mask");
     if (capture_tolerance < 0 || capture_tolerance > 255)
@@ -335,9 +430,19 @@ SharedExposureProjection ShortExposurePair::project_shared(
                 const int correction = support[x] ? std::clamp(requested, low, high) : 0;
                 result.modified_channels += correction != 0;
                 result.constrained_channels += support[x] && correction != requested;
+                for (auto& value : base)
+                    value += correction;
+                std::array<int, 4> shift{};
+                if (retained_separation && support[x]) {
+                    std::array<int, 4> goals{};
+                    for (std::size_t phase = 0; phase < goals.size(); ++phase)
+                        goals[phase] = proposals[phase].at<cv::Vec3b>(y, x)[channel];
+                    shift = refine_phase_channel(base, goals, *retained_separation);
+                    result.phase_refined_channels += shift[0] != 0 || shift[1] != 0;
+                }
                 for (std::size_t phase = 0; phase < result.frames.size(); ++phase)
                     result.frames[phase].at<cv::Vec3b>(y, x)[channel] =
-                        static_cast<unsigned char>(base[phase] + correction);
+                        static_cast<unsigned char>(base[phase] + shift[phase]);
 
                 for (std::size_t pair = 0; pair < phase_pairs.size(); ++pair) {
                     const int sum = sums[pair] + 2 * correction;
