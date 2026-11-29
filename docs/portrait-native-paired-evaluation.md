@@ -6959,3 +6959,13 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 对齐后的亮度差再以 20%、45% 和 70% 三档加回底图，另生成 378 张候选。三档各自覆盖 68、62、32 份实拍外观参考，高清联合为 22、17、7 份。合并三档后覆盖 74 份外观和 22 份高清联合，新增外观参考是 rb-00009-0201 第 5 份。45% 强度的候选在标称位置及四个半像素偏移位置均通过外观门槛。标称位置最弱部位清晰度为 0.1162，低于门槛 0.9104，图中仍能看见重影。累计实拍外观覆盖由 119/192 增至 120/192，高清联合为 47/192，有高清匹配的输入为 15/48。累计屏拍高清联合为 3/12。[三档评分](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/taper-full-coverage.json>) · [合并分数和偏移复验](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/transfer-confirmed.json>) · [新增匹配与原片对比](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/confirmed-gains.png>)
 
 两组共 1,008 对整数回放，最大误差为 2 个灰阶、128 个颜色分量。另从实拍、真实屏拍和用户图各取三张，在 Windows C++ 独立验算 144 对，两帧逐像素复现。三张用户图的亮度移植保留了原有低频模糊，第三张眼口仍有重影，且三张均缺清晰原片核对。方法为本地研究实验。仓库 33 项测试和 56 项子测试通过。[原生回放](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/native-replay-check.json>) · [三张用户图](<D:/Data/Build/visual-analysis-dev/portrait-daefr-frequency-transfer-01/full-users.png>)
+
+### 从原糊图检查有符号边缘
+
+在 128 像素网格上比较两个平滑尺度的横纵亮度梯度，只用同向且幅度足够的观察位置。对候选在半径 1、2 和 4 格内取同方向梯度的极值，分别记录候选所有位置均与观察反向的边缘比例，以及缺少同向响应的比例。各比例按观察梯度幅度加权，在双眼、鼻和嘴分别计算。支撑点不足时不评分。固定非负移位混合的对照不标记原图，标记方向完全反转的对照，无纹理输入不评分。[实验实现](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/edge_envelope.py>) · [对照结果](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/controls.json>)
+
+用 98 张实拍所对应的 392 份短曝光校准标记阈值，40 份开发参考及 192 份实拍留出参考与 12 份屏拍数字原片独立复核。生成阶段从 63 张单图读取各自已有的 23 个候选，锁定 1,449 个分数后才加载留出原片。三档半径和两种比例均未标记留出原片，也未标记 1,140 张有配对成绩的实际候选。最小半径的反向边缘比例仍能标记 118/192 份实拍和 12/12 份屏拍的人工反转嘴部对照。人工反转比模型生成的细微错误更易检出。[分数冻结](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/blind-scores.json>) · [真实参考检验](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/reference-evaluation.json>) · [阈值诊断](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/diagnostic-limit.json>)
+
+另固定包含原有底图和模型补充图的 19 张实际候选，先用糊图证据排序，再用已冻结的配对成绩核对。全量可覆盖 26 份高清参考。原顺序和三种新排序的首 1、2、4 张均分别覆盖 20、25、25 份高清参考。反向边缘排序在前两张保住原有的同一组 25 份高清参考，外观匹配数由 69 降到 66。[候选排序及覆盖](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/rank-audit.json>)
+
+另用已有隔离协议中的 49 对真实屏拍与原片单独校准。半径 2 格时，反向边缘阈值为 0.007817。另 35 份开发原片和 12 份留出原片均未被标记。该阈值标记了两张实际 DAEFR 备选，均未通过此前的外观评测。两张分别在画面左眼与右眼附近最为明显。标称位置及四个半像素偏移中，两张分别被标记 3 次和 5 次，相应数字原片在五个位置均通过。累计高清联合覆盖仍为实拍 47/192、屏拍 3/12。上述筛选与排序为本地证据实验。33 项仓库测试和 56 项子测试通过。[屏拍独立校准](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/screen-specific-results.json>) · [半像素位置复验](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/screen-flagged-recheck.json>) · [输入、生成图与数字原片](<D:/Data/Build/visual-analysis-dev/portrait-visible-edge-envelope-01/screen-flagged-comparison.png>)
