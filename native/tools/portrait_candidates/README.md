@@ -368,7 +368,9 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 
 可通过 `-Device CPU` 指定时序模型在 CPU 上运行。程序输出组合回执路径。输出目录中的 `projection.log` 指向两对时刻的整数回放回执，`alternatives.log` 指向组合回执。组合保持每对短曝光的通道和，因此同一相机参数下可用该对原有的长曝光分量回放。
 
-添加 `-PairedDetail` 可选择先联合重建每对曝光的有符号边缘。此时模型目录提供 `individual-edges.onnx`、`jin-240.onnx` 和 `hr-nosa-wflw-geometry.onnx`。程序分别组合高强度与常规强度的初始候选，每组输出各自的回放。`pair-banks.json` 记录两个组合回执的相对路径。标准输出给出高强度回执。 [成对模型输入说明](../portrait_moments/README.md#联合细化两张短曝光)
+添加 `-PairedDetail` 可选择先联合重建每对曝光的有符号边缘。此时模型目录提供 `individual-edges.onnx`、`jin-240.onnx` 和 `hr-nosa-wflw-geometry.onnx`。程序分别组合高强度与常规强度的初始候选，每组输出各自的回放。使用 `-AllPairings` 可额外生成相邻时刻及交叉时刻各自的两组候选，使用同一组模型。
+
+成对模式中的 `candidate-banks.json` 按组记录两种相对路径。`initial` 指向整数投影回执，可读取两对初始候选及对应回放。`combined` 指向部件组合回执，可读取该组的 16 张生成图。`pair-banks.json` 仍可用于直接读取各组的组合回执。标准输出给出原配对的高强度回执。 [成对模型输入说明](../portrait_moments/README.md#联合细化两张短曝光)
 
 已准备初始曝光候选和关键点时，可独立运行组合步骤。
 

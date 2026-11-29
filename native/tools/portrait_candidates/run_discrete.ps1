@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory)][string]$MomentsExecutable,
     [Parameter(Mandatory)][string]$CandidatesExecutable,
     [ValidateSet("GPU", "CPU")][string]$Device = "GPU",
-    [switch]$PairedDetail
+    [switch]$PairedDetail,
+    [switch]$AllPairings
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,7 +19,7 @@ $Candidates = (Resolve-Path -LiteralPath $CandidatesExecutable).ProviderPath
 $Prior = (Resolve-Path -LiteralPath $MotionPrior).ProviderPath
 $Models = @{}
 $Names = @("jin-240.onnx", "hr-nosa-wflw-geometry.onnx")
-if ($PairedDetail) {
+if ($PairedDetail -or $AllPairings) {
     $Names += "individual-edges.onnx"
 } else {
     $Names += @("signed-512.onnx", "tail-2.onnx")
@@ -73,26 +74,49 @@ function Build-Alternatives([string[]]$Seed, [string]$Suffix) {
     Invoke-Stage $Candidates $Compose $CandidateLog
     $Run = Read-Run $CandidateDirectory $CandidateLog
     $Result = Join-Path $Run "exposure-cover.json"
+    $Initial = Join-Path $Projection "exposure-cover.json"
     Set-Content -LiteralPath $CandidateLog -Value $Result -Encoding utf8
-    Set-Content -LiteralPath $ProjectionLog -Value (Join-Path $Projection "exposure-cover.json") -Encoding utf8
-    return $Result
+    Set-Content -LiteralPath $ProjectionLog -Value $Initial -Encoding utf8
+    return @{ initial = $Initial; combined = $Result }
 }
 
 Push-Location -LiteralPath $Pending
 try {
-    if ($PairedDetail) {
-        Invoke-Stage $Moments @("--refine-exposure-pairs", $Device, $Models["jin-240.onnx"],
-            $Models["individual-edges.onnx"], $InputFile, "phases") "moments.log"
+    if ($PairedDetail -or $AllPairings) {
+        $Arguments = @("--refine-exposure-pairs", $Device, $Models["jin-240.onnx"], $Models["individual-edges.onnx"])
+        if ($AllPairings) { $Arguments += "--all-pairings" }
+        Invoke-Stage $Moments ($Arguments + @($InputFile, "phases")) "moments.log"
         $Strong = @(1..4 | ForEach-Object { "phases/candidate-$_.png" })
         $Nominal = @(5..8 | ForEach-Object { "phases/candidate-$_.png" })
-        $Receipt = Build-Alternatives $Strong ""
-        $Lower = Build-Alternatives $Nominal "-nominal"
-        [ordered]@{ strong = $Receipt; nominal = $Lower } | ConvertTo-Json |
-            Set-Content -LiteralPath "pair-banks.json" -Encoding utf8
+        $Banks = [ordered]@{
+            strong = (Build-Alternatives $Strong "")
+            nominal = (Build-Alternatives $Nominal "-nominal")
+        }
+        if ($AllPairings) {
+            # The composition command pairs its input slots (0,3) and (1,2).
+            foreach ($Group in @(
+                @{ Name = "adjacent"; Order = @(9, 11, 12, 10) },
+                @{ Name = "crossed"; Order = @(17, 18, 20, 19) }
+            )) {
+                $Name = $Group.Name
+                $High = @($Group.Order | ForEach-Object { "phases/candidate-$_.png" })
+                $Low = @($Group.Order | ForEach-Object { "phases/candidate-$($_ + 4).png" })
+                $Banks["${Name}_strong"] = Build-Alternatives $High "-$Name"
+                $Banks["${Name}_nominal"] = Build-Alternatives $Low "-$Name-nominal"
+            }
+        }
+        $Combined = [ordered]@{}
+        foreach ($Name in $Banks.Keys) {
+            $Combined[$Name] = $Banks[$Name].combined
+        }
+        $Combined | ConvertTo-Json | Set-Content -LiteralPath "pair-banks.json" -Encoding utf8
+        @{ schema = "portrait-candidate-banks-v1"; banks = $Banks } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "candidate-banks.json" -Encoding utf8
+        $Receipt = $Banks.strong.combined
     } else {
         Invoke-Stage $Moments @("--refine-sequence", $Device, $Models["jin-240.onnx"], $Models["signed-512.onnx"],
             "--additional-refinement", $Models["tail-2.onnx"], "--positions", "1,3,5,7", $InputFile, "phases") "moments.log"
-        $Receipt = Build-Alternatives @(5..8 | ForEach-Object { "phases/candidate-$_.png" }) ""
+        $Receipt = (Build-Alternatives @(5..8 | ForEach-Object { "phases/candidate-$_.png" }) "").combined
     }
 } finally {
     Pop-Location
