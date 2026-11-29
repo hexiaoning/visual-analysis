@@ -99,6 +99,17 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 联合模式在 `display.replacements` 记录全部变动的时刻、证据类型以及整数误差。`capture_before` 和 `capture_after` 依次给出最大灰阶误差及受影响的颜色通道数。每个时刻的两份版本仍可从 `display.outputs` 取得。
 
+### 融合同一时刻的带符号细节
+
+`--fuse-regional-detail` 使用 512×512 的糊图、二值传感器遮罩、同一时刻的初始提案、均值区域提案和偏重最弱区域的提案，以及对侧时刻的初始底图。后三个模型提案与对侧底图都由同一张糊图派生。命令使用在实拍配对上拟合的固定系数，每个像素的三色通道共用有界亮度改变量。保留遮罩外的像素，并在面部区域边缘平滑减弱改变量。
+
+```powershell
+.\PortraitCandidates.exe --fuse-regional-detail .\source.png .\mask.png .\initial-2.png `
+  .\mean-regions-2.png .\worst-regions-2.png .\opposite-2.png .\detail-2.png
+```
+
+输出可和该时刻的原候选一起交给 `--short-exposure-project` 复核。Windows 构建使用现有 OpenCV 和固定系数即可离线运行此步骤。[实验与复核记录](../../../docs/portrait-native-paired-evaluation.md#根据观测与同一时刻的多个提案拟合细节)
+
 ### 核验两张短曝光候选的共同回放
 
 `--short-exposure-pair-project` 输入两张同坐标候选，短曝光权重对这两张分别生效。程序求两张图的像素平方总改动最小的相容解，输出各自的短曝光 PNG、两者共用的长曝光画面和实际回放。多组提案按传入的相邻两张成对处理。清单报告各自的平方改动和共同回放误差。这里用于判断两个候选能否在声明的模型内共同成像。

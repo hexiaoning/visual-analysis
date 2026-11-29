@@ -8,6 +8,7 @@
 #include "geometry_calibration.h"
 #include "guided_detail.h"
 #include "learned_exposure.h"
+#include "regional_detail.h"
 #include "short_exposure.h"
 #include "source_evidence.h"
 
@@ -1437,6 +1438,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --compose-local-donors weights.json baseline.png first.png second.png "
             "third.png output.png\n"
             "PortraitCandidates.exe --combine-detail-consensus first.png second.png third.png output.png\n"
+            "PortraitCandidates.exe --fuse-regional-detail source.png mask.png initial.png baseline.png alternate.png opposite.png output.png\n"
             "PortraitCandidates.exe --mouth-variants landmarks.onnx aligned.png output-directory opening [opening2 ...]\n"
             "PortraitCandidates.exe --recombine-exposure landmarks.onnx first.png second.png output-directory [first2.png second2.png output2 ...]\n"
             "PortraitCandidates.exe --discrete-exposures observation.png shapes.json output-directory seed0.png seed1.png seed2.png seed3.png\n"
@@ -1463,6 +1465,16 @@ int wmain(int argc, wchar_t **argv) {
             return 0;
         }
         const std::wstring_view option = argc > 1 ? argv[1] : L"";
+        if (option == L"--fuse-regional-detail") {
+            if (argc != 9)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            const auto result = portrait_selection::fuse_regional_detail(
+                read_image(argv[2]), read_image(argv[3], cv::IMREAD_GRAYSCALE),
+                read_image(argv[4]), read_image(argv[5]), read_image(argv[6]), read_image(argv[7]));
+            publish_new_image(argv[8], result);
+            return 0;
+        }
         if (option == L"--short-exposure-shared-project") {
             if (argc != 18 && argc != 20)
                 throw std::invalid_argument(usage);

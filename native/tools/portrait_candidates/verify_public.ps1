@@ -135,6 +135,33 @@ try {
     Test-Pixels (Join-Path $CoverFolder $Cover.outputs[1].png) 512 $CoverCase.input_hashes.amd
     Write-Output "2762 mode=shape-cover selected=0,1"
 
+    $HiddenPixels = Join-Path $OutputRoot "no-observations.png"
+    $Fusion = Join-Path $OutputRoot "regional-detail.png"
+    $Mask = New-Object System.Drawing.Bitmap(512, 512)
+    $MaskGraphics = [Drawing.Graphics]::FromImage($Mask)
+    try {
+        $MaskGraphics.Clear([Drawing.Color]::Black)
+        $Mask.Save($HiddenPixels, [Drawing.Imaging.ImageFormat]::Png)
+        $WrongMask = Join-Path $OutputRoot "non-binary-observations.png"
+        $MaskGraphics.Clear([Drawing.Color]::Gray)
+        $Mask.Save($WrongMask, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $MaskGraphics.Dispose()
+        $Mask.Dispose()
+    }
+    & $App --fuse-regional-detail $Alternate $HiddenPixels $Alternate $Primary $Alternate $Alternate $Fusion
+    if ($LASTEXITCODE -ne 0) { throw "Regional detail fusion rejected a binary mask." }
+    Test-Pixels $Fusion 512 $CoverCase.input_hashes.codeformer
+    $InvalidFusion = Join-Path $OutputRoot "invalid-regional-detail.png"
+    & $App --fuse-regional-detail $Alternate $WrongMask $Alternate $Primary $Alternate $Alternate $InvalidFusion 2>$null
+    if ($LASTEXITCODE -eq 0 -or (Test-Path -LiteralPath $InvalidFusion)) {
+        throw "Regional detail fusion accepted a non-binary mask."
+    }
+    & $App --fuse-regional-detail $Alternate $HiddenPixels $Alternate $Alternate $Alternate $Alternate $Fusion 2>$null
+    if ($LASTEXITCODE -eq 0) { throw "Regional detail fusion overwrote its destination." }
+    Test-Pixels $Fusion 512 $CoverCase.input_hashes.codeformer
+    Write-Output "regional detail fusion preserves unobserved pixels and existing outputs"
+
     $PairedList = Join-Path $OutputRoot "paired-display.json"
     ConvertTo-Json -InputObject @($Primary) | Set-Content -LiteralPath $PairedList -Encoding UTF8
     $DisplayRoot = Join-Path $OutputRoot "with-display"
