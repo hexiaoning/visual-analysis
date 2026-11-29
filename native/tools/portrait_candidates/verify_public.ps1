@@ -328,6 +328,18 @@ try {
     }
     Write-Output "two-tap cover shared pixel verified, 2 exact representatives and an empty preimage"
 
+    $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1
+    if ($LASTEXITCODE -ne 0) { throw "Could not search the two-tap camera grid." }
+    $BlindReport = Get-Content -Raw -LiteralPath (Join-Path $BlindOutput "exposure-cover.json") | ConvertFrom-Json
+    $Offsets = @($BlindReport.offsets | ForEach-Object { $_.tap_offset_xy -join ',' })
+    $Represented = @($BlindReport.offsets | Where-Object { $_.PSObject.Properties.Name -contains 'candidate' })
+    if ($BlindReport.tested_offset_count -ne 4 -or $BlindReport.compatible_offset_count -ne 3 -or
+        ($Offsets -join ';') -ne '0,1;1,-1;1,1' -or $Represented.Count -ne 1 -or
+        $BlindReport.all_compatible_offsets_represented) {
+        throw "Blind search must retain the feasible camera list and mark the truncated candidate set."
+    }
+    Write-Output "two-tap blind grid tested=4 compatible=3 emitted=1"
+
     $SparseArgs = @("--short-exposure-cover", $Black, $ExposureRoot, 1, 1, 0, 0, 4, "--capture-error", 1, 1)
     $FirstPage = & $App @SparseArgs
     if ($LASTEXITCODE -ne 0) { throw "Could not generate the first page with capture error." }

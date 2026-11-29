@@ -14,6 +14,7 @@
 #include "short_exposure.h"
 #include "source_evidence.h"
 #include "two_tap_cover.h"
+#include "two_tap_search.h"
 
 #include <algorithm>
 #include <array>
@@ -310,6 +311,14 @@ void write_exposure_report(const fs::path &directory, const Json &report) {
         throw std::runtime_error("Could not save exposure-cover.json");
 }
 
+void write_two_tap_result(const fs::path& destination, const cv::Mat& candidate, const cv::Mat& observed,
+                          cv::Point shift) {
+    if (cv::norm(portrait_selection::replay_two_tap(candidate, observed.size(), shift), observed,
+                 cv::NORM_INF) != 0.)
+        throw std::logic_error("Two-tap result did not replay the input exactly");
+    write_image(destination, candidate);
+}
+
 fs::path two_tap_cover(wchar_t** argv, bool suppress_null_stripes) {
     const auto observed = read_image(argv[2]);
     const cv::Point shift(exposure_offset(argv[4]), exposure_offset(argv[5]));
@@ -328,10 +337,7 @@ fs::path two_tap_cover(wchar_t** argv, bool suppress_null_stripes) {
         write_image(directory / "observed.png", observed);
         if (!cover.representatives.empty()) {
             const auto emit = [&](const std::string& name, const cv::Mat& image) {
-                if (cv::norm(portrait_selection::replay_two_tap(image, observed.size(), cover.shift),
-                             observed, cv::NORM_INF) != 0.)
-                    throw std::logic_error("Two-tap result did not replay the input exactly");
-                write_image(directory / name, image);
+                write_two_tap_result(directory / name, image, observed, cover.shift);
             };
             int achieved = 0;
             for (const auto& rep : cover.representatives) {
@@ -349,6 +355,41 @@ fs::path two_tap_cover(wchar_t** argv, bool suppress_null_stripes) {
             report["independent_span_counts"] = cover.independent_span_counts;
             report["achieved_partition_radius_gray"] = achieved;
             report["requested_radius_met"] = achieved <= radius;
+        }
+        write_exposure_report(directory, report);
+    });
+}
+
+fs::path two_tap_blind(wchar_t** argv) {
+    const auto observed = read_image(argv[2]);
+    const auto extent = exposure_argument(argv[4], 64);
+    const auto capacity = static_cast<std::size_t>(exposure_argument(argv[5], 64));
+    const auto search = portrait_selection::rank_two_tap_shifts(observed, extent);
+    const auto& shifts = search.offsets;
+    const int x_max = std::min(extent, observed.cols), y_max = std::min(extent, observed.rows);
+    return publish_run(argv[3], [&](const fs::path& directory) {
+        Json report{{"schema", "two-tap-blind-v1"}, {"observed", "observed.png"},
+                    {"maximum_shift_pixels", extent},
+                    {"tested_offset_count", x_max * (2 * y_max + 1) + y_max},
+                    {"compatible_offset_count", shifts.size()}, {"maximum_models", capacity},
+                    {"feasibility_device", search.used_opencl ? "opencl-gpu" : "cpu"},
+                    {"all_compatible_offsets_represented", shifts.size() <= capacity},
+                    {"offsets", Json::array()}};
+        write_image(directory / "observed.png", observed);
+        for (std::size_t i = 0; i < shifts.size(); ++i) {
+            const auto& shift = shifts[i];
+            Json entry{{"tap_offset_xy", {shift.offset.x, shift.offset.y}},
+                       {"spectral_evidence", shift.spectral_evidence}};
+            if (i < capacity) {
+                const auto cover = portrait_selection::cover_two_tap(observed, shift.offset, 128, 1, true);
+                if (cover.representatives.size() != 1)
+                    throw std::logic_error("A feasible two-tap shift did not produce a representative");
+                const auto name = "candidate-" + std::to_string(i + 1) + ".png";
+                write_two_tap_result(directory / name, cover.representatives.front().image, observed, cover.shift);
+                entry["candidate"] = name;
+                entry["optimal_single_radius_gray"] = cover.single_radius;
+            }
+            report["offsets"].push_back(std::move(entry));
         }
         write_exposure_report(directory, report);
     });
@@ -1554,6 +1595,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --bounded-exposure-directions dictionary.bin input.png anchor1.png anchor2.png seed-directory output-directory\n"
             "PortraitCandidates.exe --short-exposure-cover source.png output-directory short-weight long-weight companion-tolerance discard-bits count [--capture-error gray max-channels] [--short-offset dx dy] [--sensor-mask mask.png] [previous-run-directory]\n"
             "PortraitCandidates.exe --two-tap-cover source.png output-directory dx dy radius-gray maximum-candidates [--destripe]\n"
+            "PortraitCandidates.exe --two-tap-blind source.png output-directory maximum-shift maximum-models\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
@@ -1614,6 +1656,13 @@ int wmain(int argc, wchar_t **argv) {
             if (argc != 8 && !suppress)
                 throw std::invalid_argument(usage);
             print_output_path(two_tap_cover(argv, suppress));
+            return 0;
+        }
+        if (option == L"--two-tap-blind") {
+            if (argc != 6)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            print_output_path(two_tap_blind(argv));
             return 0;
         }
         if (option == L"--short-exposure-pair-project") {

@@ -7369,3 +7369,13 @@ Windows 原生命令用一个观测及固定的等权整数位移，建立清晰
 旧组清晰度与外观联合通过由 8/12 到 12/12，新组由 10/18 到 17/18。30 张均通过外观评分。八张配额的联合通过数与单张代表相同。唯一漏例 `rb-00009-0635` 通过外观，最弱部位的清晰度约为 0.88，低于 0.9104 的门槛。允许每对采样在同一取整箱内改变和值的早期试验有 8/30 联合通过，两组带外残差功率均超过原方法的两倍。三张用户样图在尝试的四个位移下仍为空解。这里评测的是已声明的两段位移模型。[观测、两种代表与清晰原片](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-null-phase-01/destripe-known-camera-comparison.png>) · [允许和值变化的对照](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-clean-01/destripe-appearance.json>)
 
 在三个代表输入上，指导图 CPU 路径中位耗时为 30 至 61 毫秒，选择 Intel UHD 630 的 OpenCV UMat 路径为 56 至 139 毫秒，生成的指导图逐像素一致。完整 CPU 单张去条纹求解为 0.196 至 0.207 秒。公开原生回归及 33 项测试和 56 项子测试通过。[穷举与设备比较](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-null-phase-01/proof-guide-device.txt>)
+
+### 从单张糊图搜索未知整数位移
+
+原生工具在横纵各 18 像素的范围内搜索 684 个规范位移，用采样链的精确量化区间排除矛盾参数。对通过的位移，以最多九个重叠亮度块的倒谱比较位移及其二倍位置，再综合邻点和同半径方向的响应给出排序。按默认评测配额只生成前三个位移，各自调用原有的固定和值去条纹求解。30 张小图使用独立逐值枚举核对相容位移集合。原生倒谱排序分与独立实现的最大差为 2.69×10⁻⁷。[原生命令](../native/tools/portrait_candidates/README.md#从一张观测搜索两段位移) · [原生验证及所有候选](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/blind-native-gpu.json>)
+
+30 张已有受控观测和同样清晰帧再用九种不同整数位移制作的 30 张额外观测，生成阶段均只收到糊图。60 份的真实位移均进入前三，排名首位为 35/60。仅按位移长度从大到小取三项和从小到大取三项，分别保留 47 和 22 份真实位移。两组合计生成 164 张候选，全部精确回放。原有组清晰度和外观联合通过 29/30，额外位移组为 18/30。只用第一张时两组分别为 17/30 和 10/30。[排序对照](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/blind-ranking.json>) · [留出原片评分](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/blind-appearance.json>)
+
+48 张实拍中有 28 张、12 张屏拍全部得到能精确回放的小位移，入选成图的位移长度至多 3 像素。对 192 份实拍参考和 12 份屏拍参考，新增候选的外观通过为零。三张用户样图中只有第三张有六个精确可行位移，其候选眼口仍模糊。另用逐通道灰阶容差对相同位移范围做独立诊断，前两张的最低可行容差分别为 11 和 5 灰阶，在中央裁切分别为 11 和 3。精确回放通过的参数仍需验证其是否能解释真正的模糊和原像外观。[用户图结果](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/blind-user-comparison.png>) · [位移与容差实测](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/blind-grid.json>)
+
+三个 684 位移的代表输入上，纯位移筛查的 CPU 暖态中位为 105 至 280 毫秒，Intel UHD 630 上的实际 OpenCL 内核计入传输为 57 至 60 毫秒。原生工具在 123 张输入实跑 OpenCL，位移清单与排名以及全部 263 张 PNG 均与 CPU 实跑一致。另用同一可执行文件关闭 OpenCL 复测，并用 8,320 个位移检验分批覆盖。公开原生回归、33 项测试和 56 项子测试通过。[设备耗时](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/search-device.txt>) · [完整设备核对](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/full-device-parity.json>) · [CPU 回退及分批](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-blind-01/native-device-parity.json>)

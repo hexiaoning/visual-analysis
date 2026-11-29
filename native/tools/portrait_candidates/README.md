@@ -111,6 +111,14 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 可在命令后加 `--destripe`。工具从原观测确定的中点图生成低响应频率抑制的指导图，再为每个分区选择与指导图最接近的相容代表。选取时同时保持原有覆盖半径和每对采样取整前的和值，回执记录 `null_stripe_suppression`。这项操作适用于声明的位移成像。[去条纹求解](../../../docs/portrait-candidate-set.md#保持覆盖半径的去条纹代表)
 
+### 从一张观测搜索两段位移
+
+```powershell
+& $exe --two-tap-blind observation.png blind-motion-cover 18 3
+```
+
+最后两个参数是横纵位移的绝对值上限和最多输出的位移数，分别接受 1 至 64 和 0 至 64。配额为零时只列出位移。清单包含所检验的位移数量、所有精确相容的位移和倒谱排序分。每个入选位移输出一张去条纹原像，并记录单张代表的最优像素覆盖半径。`all_compatible_offsets_represented` 表示所有相容位移均有成图，`feasibility_device` 记录筛查所用设备。兼容的 OpenCL 核显或独显可加速大图筛查，小图和 OpenCL 不可用时使用 CPU。[搜索和证明边界](../../../docs/portrait-candidate-set.md#位移未知时的单图搜索)
+
 ### 融合同一时刻的带符号细节
 
 `--fuse-regional-detail` 使用 512×512 的糊图、二值传感器遮罩、同一时刻的初始提案、均值区域提案和偏重最弱区域的提案，以及对侧时刻的初始底图。后三个模型提案与对侧底图都由同一张糊图派生。命令使用在实拍配对上拟合的固定系数，每个像素的三色通道共用有界亮度改变量。保留遮罩外的像素，并在面部区域边缘平滑减弱改变量。
