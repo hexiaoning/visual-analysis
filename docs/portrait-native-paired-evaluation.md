@@ -6873,3 +6873,15 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 原生单图入口新增可选的 `-QuantileModel`。从一张糊图生成投影底图及强细节图，在 C++ 中完成关键点定位、22 路像素特征、分位残差与整数回放。51 张输入共追加 612 张候选，596 张与研究版逐像素一致，其余最大相差两个灰阶。306 对新增候选的模糊回放通过预算检查，最大偏差两个灰阶，单对最多 128 个通道有差。第三张用户图在同时开启旧成对选项的 CPU 单图入口独立复现，三组新候选的回放均逐像素等于输入。[C++ 像素与回放验算](<D:/Data/Build/visual-analysis-dev/portrait-lineage-recovery-01/cpp-generated.json>) · [CPU 单图入口回执](<D:/Data/Build/visual-analysis-dev/portrait-lineage-recovery-01/wrapper-native-cpu-verified.json>) · [原生运行说明](../native/tools/portrait_candidates/README.md#组合不同部位的曝光候选)
 
 48 张实拍的 576 张新增原生成图中，565 张逐像素相同，沿用同图同参考的评分，另 11 张独立复评。原生结果保住全部四份新增高清匹配，累计为 47/192，有高清匹配的输入为 15/48。原生候选池的外观覆盖为 113/192。默认入口的 16 张 PNG 与上一版逐字节一致。33 项仓库测试和 56 项子测试通过。[原生成图评分](<D:/Data/Build/visual-analysis-dev/portrait-lineage-recovery-01/native-confirmed-coverage.json>) · [像素变化复评统计](<D:/Data/Build/visual-analysis-dev/portrait-lineage-recovery-01/native-delta-audit.json>) · [默认入口回归](<D:/Data/Build/visual-analysis-dev/portrait-lineage-recovery-01/native-default-regression.txt>)
+
+### 将去重影残差用于短曝光候选
+
+用 Windows C++ 和 OpenVINO 从同一张糊图生成四种候选。第一种对四张短曝光底图分别运行 MIMO-UNet，第二种在此基础上重新预测成对细节，第三种把原糊图的去重影残差加到各个时刻，第四种用双向光流把该残差分别对齐到各时刻。各路线都以原始糊图作成对回放。对 48 张实拍长曝光和 3 张用户屏拍测试 256 像素模型。在此前未出现高清匹配的 33 张输入中按编号等间距选 9 张，另加 3 张用户屏拍测试 384 像素模型。另用 12 张有数字原片的真实屏幕翻拍验证 256 像素模型。[原生原型](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/prototype/main.cpp>) · [固定测试输入和回放验算](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/deghost.py>)
+
+256 像素模型在 GPU 上从 51 张单图新增 816 张像素图，原有 408 张候选逐字节一致。408 对整数回放通过检查，最大误差 2 个灰阶，单对最多 128 个颜色通道分量有差。两张 CPU 对照以相同的 10 次模型调用计时，推理中位 GPU 为 0.654 秒、CPU 为 7.919 秒，设备间成图最大相差 3 个灰阶。[生成和回放](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/256-gpu-all.json>) · [逐输入设备对照](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/CPU-GPU-comparison.json>)
+
+48 张留出长曝光的 192 份参考中，新增池有 59 份外观达标、20 份外观与清晰度同时达标。20 份此前均已覆盖。逐时刻去重影再预测成对细节的路线补到 `rb-00009-0854` 第 5 份外观参考，其最弱部位清晰度 0.8615，低于 0.9104 的高清门槛。累计外观覆盖从 113/192 到 114/192，高清联合覆盖为 47/192，有高清匹配的输入为 15/48。[留出评分](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/256-gpu-all-coverage.json>)
+
+12 张有数字原片的屏拍共生成 192 张新增候选，96 对通过整数回放。四路新增候选均未达到外观门槛，历史池累计仍为 3/12 张同时达到外观与清晰度门槛。三张用户屏拍缺少清晰原片。并排观察，第一、二张的共享残差路线加重了部分屏纹，第三张的眼睛和嘴仍偏软。[屏拍回放](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/256-gpu-screen.json>) · [带数字原片的得分](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/screen-reference-coverage.json>) · [三张用户屏拍的对比](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/256-gpu-all-user-examples.png>)
+
+384 像素模型在本机 GPU 的组合流程提前退出。相同样本转到 CPU 后，12 张单图得到 192 张候选及 96 对有效回放。9 张留出输入的 36 份参考中，新增候选有 9 份外观达标，均已在历史池覆盖。36 份仍无高清联合匹配。两种模型分辨率的实现及结果保留供本地复验。[384 像素 CPU 生成](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/384-cpu-pilot.json>) · [384 像素留出评分](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/384-cpu-pilot-coverage.json>) · [三张用户屏拍的 384 像素对比](<D:/Data/Build/visual-analysis-dev/portrait-deghost-anchor-01/384-cpu-pilot-user-examples.png>)
