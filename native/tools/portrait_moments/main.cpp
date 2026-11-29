@@ -341,6 +341,7 @@ constexpr std::array<ExposurePairing, 3> exposure_pairings{{
     {{{0, 2}, {1, 3}}},
 }};
 constexpr std::array<float, 2> detail_strengths{1.85f, 1.f};
+constexpr std::array<float, 2> additional_detail_strengths{1.4f, 2.55f};
 
 cv::Mat sequenceSpread(const SequenceConditioning& conditioning) {
     cv::Mat minimum, maximum;
@@ -431,7 +432,8 @@ cv::Mat addPairDetail(const cv::Mat& anchor, const float* terms, float strength,
 }
 
 void renderExposurePairs(ov::InferRequest& sequence, ov::InferRequest& detail, const cv::Mat& portrait,
-                         const fs::path& output, const std::string& device, bool all_pairings) {
+                         const fs::path& output, const std::string& device, bool all_pairings,
+                         bool expand_detail_levels) {
     const auto starting = sequenceConditioning(sequence, portrait, false);
     const auto spread = sequenceSpread(starting);
     const auto anchors = sequenceAnchors(starting, portrait.size());
@@ -439,7 +441,9 @@ void renderExposurePairs(ov::InferRequest& sequence, ov::InferRequest& detail, c
     const auto mask = exposureTaper(portrait.size());
     const portrait_selection::ShortExposurePair camera(1, 30, 5);
     const auto count = all_pairings ? exposure_pairings.size() : 1;
-    std::vector<std::array<cv::Mat, 4>> banks(count * detail_strengths.size());
+    const auto standard_count = count * detail_strengths.size();
+    std::vector<std::array<cv::Mat, 4>> banks(
+        standard_count + (expand_detail_levels ? additional_detail_strengths.size() : 0));
     for (std::size_t group = 0; group < count; ++group) {
         for (const auto& [i, j] : exposure_pairings[group]) {
             const auto starting_pair = camera.project(portrait, anchors[i], anchors[j], 2, 128);
@@ -453,15 +457,19 @@ void renderExposurePairs(ov::InferRequest& sequence, ov::InferRequest& detail, c
                 throw std::runtime_error("The exposure detail graph returned non-finite pixels.");
             std::cout << "pair=" << i << ',' << j << " device=" << device << " seconds="
                       << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << '\n';
-            for (std::size_t level = 0; level < detail_strengths.size(); ++level) {
-                const auto left = addPairDetail(starting_pair.first, values, detail_strengths[level], mask);
+            const auto render = [&](auto& bank, float strength) {
+                const auto left = addPairDetail(starting_pair.first, values, strength, mask);
                 const auto right = addPairDetail(starting_pair.second, values + 8 * pair_plane,
-                                                 detail_strengths[level], mask);
+                                                 strength, mask);
                 const auto verified = camera.project(portrait, left, right, 2, 128);
-                auto& bank = banks[group * detail_strengths.size() + level];
                 bank[i] = verified.first;
                 bank[j] = verified.second;
-            }
+            };
+            for (std::size_t level = 0; level < detail_strengths.size(); ++level)
+                render(banks[group * detail_strengths.size() + level], detail_strengths[level]);
+            if (expand_detail_levels && group == 0)
+                for (std::size_t level = 0; level < additional_detail_strengths.size(); ++level)
+                    render(banks[standard_count + level], additional_detail_strengths[level]);
         }
     }
     publishPortraits(output, 4 * banks.size(), [&](const fs::path& path, std::size_t index) {
@@ -471,7 +479,10 @@ void renderExposurePairs(ov::InferRequest& sequence, ov::InferRequest& detail, c
 
 void refineExposurePairs(const std::string& device, wchar_t** argv, int argc) {
     const bool all_pairings = std::wstring_view(argv[5]) == L"--all-pairings";
-    const int first_portrait = all_pairings ? 6 : 5;
+    int first_portrait = all_pairings ? 6 : 5;
+    const bool expand_detail_levels = first_portrait < argc &&
+        std::wstring_view(argv[first_portrait]) == L"--additional-detail-levels";
+    first_portrait += expand_detail_levels;
     if (argc < first_portrait + 2 || (argc - first_portrait) % 2 != 0)
         throw std::invalid_argument("Expected portrait and output pairs after the exposure graph.");
     cv::setNumThreads(1);
@@ -482,7 +493,8 @@ void refineExposurePairs(const std::string& device, wchar_t** argv, int argc) {
     auto seed_request = seed.create_infer_request();
     auto detail_request = detail.create_infer_request();
     for (int arg = first_portrait; arg < argc; arg += 2)
-        renderExposurePairs(seed_request, detail_request, readPortrait(argv[arg]), argv[arg + 1], target, all_pairings);
+        renderExposurePairs(seed_request, detail_request, readPortrait(argv[arg]), argv[arg + 1], target,
+                            all_pairings, expand_detail_levels);
 }
 
 void produce(const std::string& device, const fs::path& graph, const cv::Mat& portrait,
@@ -528,7 +540,8 @@ int wmain(int argc, wchar_t** argv) {
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "
                                         "portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-exposure-pairs CPU|GPU sequence.onnx "
-                                        "individual-edges.onnx [--all-pairings] portrait.png output [portrait2.png output2 ...]");
+                                        "individual-edges.onnx [--all-pairings] [--additional-detail-levels] "
+                                        "portrait.png output [portrait2.png output2 ...]");
         const std::wstring_view device(argv[sequence ? 2 : 1]);
         if (device != L"CPU" && device != L"GPU")
             throw std::invalid_argument("Expected CPU or GPU.");

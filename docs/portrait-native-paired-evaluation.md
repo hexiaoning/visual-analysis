@@ -6837,3 +6837,13 @@ Windows 原生工具加入 `--move-detail-band` 命令。用三组实际对齐�
 48 张实拍的扩充候选池覆盖 109/192 份外观参考，外观及清晰度同时达标为 37/192。相对保留初始候选的原配对分别多 6 份和 4 份。新增高清匹配来自较强细节档的组合，分别为 rb-00008-0245 第 3 份、rb-00008-0187 第 5 份、rb-00009-0518 第 1 份、rb-00008-0895 第 3 份。在正位与上下左右各半像素偏移的五次参考对齐中，四份通过次数依次是 5、3、3、4。原配对保留初始候选时，11/48 张输入至少有一份高清匹配。扩充配对后为 13/48 张。分数基于同一批短曝光原片及既定门槛，统计范围是全部候选。[全组评分明细](<D:/Data/Build/visual-analysis-dev/portrait-pair-permutations-01/all-coverage.json>) · [参考位置复验](<D:/Data/Build/visual-analysis-dev/portrait-pair-permutations-01/reference-offset-check.json>) · [六份与短曝光原片的对照](<D:/Data/Build/visual-analysis-dev/portrait-pair-permutations-01/recovered-reference-comparison.png>)
 
 用仓库单图入口在 GPU 上重新运行此前没有任何高清匹配的两张输入 rb-00008-0245 和 rb-00008-0895。两张新增达标候选与评分所用图片逐像素一致，各自重新计算的模糊回放与输入最多相差一个及两个灰阶。[GPU 单图复验](<D:/Data/Build/visual-analysis-dev/portrait-pair-permutations-01/expanded-entry-verification.json>)
+
+### 补充两档带符号细节强度
+
+重新核对 48 张实拍的 192 份短曝光参考。已有 37 份同时通过外观和清晰度门槛。未达标的 155 份中，72 份有外观过线的候选，83 份没有。在这 72 份各自最接近联合门槛的候选中，最弱部位按图像左眼、右眼、鼻、嘴计为 13、35、3、21 份。15 份的最弱部位距既定清晰度门槛不超过 0.10。[评分与缺口汇总](<D:/Data/Build/visual-analysis-dev/portrait-detail-level-sweep-01/coverage.json>)
+
+以原有 1.00 和 1.85 两档为基线，对同一糊图各自生成 1.40、2.55 两档带符号细节。在三种曝光配对上走 Windows 原生 OpenVINO GPU，从 51 张输入生成 1,224 张初始候选。独立解码并验证 612 对整数回放，最差相差两个灰阶，单对最多 128 个通道有差。两张 CPU 对照的候选与 GPU 最大相差两个灰阶。三张用户屏拍依然存在屏纹或模糊，目视差异主要是局部对比度。[回放与设备核对](<D:/Data/Build/visual-analysis-dev/portrait-detail-level-sweep-01/verified-replay.json>) · [三张屏拍对照](<D:/Data/Build/visual-analysis-dev/portrait-detail-level-sweep-01/three-screen-detail-levels.png>)
+
+原配对的两档补足所有五份新增高清参考。1.40 覆盖三份，2.55 覆盖两份。扩充后的完整候选池由 109/192 份外观覆盖和 37/192 份高清联合覆盖，增至 110/192 和 42/192。至少有一个候选同时过两道门槛的输入从 13/48 增至 15/48。五份新增参考分别在 3、4、4、5、3 个正位或半像素偏移位置通过门槛。图中仍可见眼镜反光、皮肤纹理和裁切上缘与实拍参考的差异。[实际生成与原片对照](<D:/Data/Build/visual-analysis-dev/portrait-detail-level-sweep-01/new-matches.png>) · [原配对参考位置复验](<D:/Data/Build/visual-analysis-dev/portrait-detail-level-sweep-01/gain-offset-verification.json>)
+
+单图入口的 `-ExpandDetailLevels` 复用原配对的推理响应，将八张新增初始候选和成对回放加入索引。三张产生增量的实拍在 GPU 单图入口重跑，五份评分所用候选均逐像素复现，回放差至多一个灰阶。第三张用户屏拍也通过 CPU 单图流程，新增候选的回放与输入逐像素一致。默认 GPU 路径的 16 张组合图与前一版逐字节一致。[单图入口](../native/tools/portrait_candidates/README.md#组合不同部位的曝光候选) · [入口回执验算](<D:/Data/Build/visual-analysis-dev/portrait-detail-level-sweep-01/integrated-entry-verified.json>) · [默认入口回归](<D:/Data/Build/visual-analysis-dev/portrait-detail-level-sweep-01/integrated-default-regression.txt>)

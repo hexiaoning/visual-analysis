@@ -372,6 +372,8 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 
 成对模式中的 `candidate-banks.json` 按组记录两种相对路径。`initial` 指向整数投影回执，可读取两对初始候选及对应回放。`combined` 指向部件组合回执，可读取该组的 16 张生成图。`pair-banks.json` 仍可用于直接读取各组的组合回执。标准输出给出原配对的高强度回执。 [成对模型输入说明](../portrait_moments/README.md#联合细化两张短曝光)
 
+添加 `-ExpandDetailLevels` 可随常规候选一并输出原配对的中间强度 1.40 和更强的 2.55。可独立使用或与 `-AllPairings` 合用。`candidate-banks.json` 的 `middle` 和 `extra` 各提供一个 `initial` 回执，可读取四张候选及其成对回放。
+
 已准备初始曝光候选和关键点时，可独立运行组合步骤。
 
 ```powershell

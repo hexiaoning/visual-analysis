@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory)][string]$CandidatesExecutable,
     [ValidateSet("GPU", "CPU")][string]$Device = "GPU",
     [switch]$PairedDetail,
-    [switch]$AllPairings
+    [switch]$AllPairings,
+    [switch]$ExpandDetailLevels
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,9 +18,10 @@ $InputFile = (Resolve-Path -LiteralPath $InputPng).ProviderPath
 $Moments = (Resolve-Path -LiteralPath $MomentsExecutable).ProviderPath
 $Candidates = (Resolve-Path -LiteralPath $CandidatesExecutable).ProviderPath
 $Prior = (Resolve-Path -LiteralPath $MotionPrior).ProviderPath
+$UsePairedDetail = $PairedDetail -or $AllPairings -or $ExpandDetailLevels
 $Models = @{}
 $Names = @("jin-240.onnx", "hr-nosa-wflw-geometry.onnx")
-if ($PairedDetail -or $AllPairings) {
+if ($UsePairedDetail) {
     $Names += "individual-edges.onnx"
 } else {
     $Names += @("signed-512.onnx", "tail-2.onnx")
@@ -51,7 +53,7 @@ function Read-Run([string]$Directory, [string]$Log) {
     return $Run
 }
 
-function Build-Alternatives([string[]]$Seed, [string]$Suffix) {
+function Build-ExposureBank([string[]]$Seed, [string]$Suffix, [switch]$InitialOnly) {
     $ProjectionDirectory = "projection$Suffix"
     $CandidateDirectory = "alternatives$Suffix"
     $ProjectionLog = "$ProjectionDirectory.log"
@@ -62,6 +64,11 @@ function Build-Alternatives([string[]]$Seed, [string]$Suffix) {
     $Proof = Get-Content -LiteralPath (Join-Path $Projection "exposure-cover.json") -Raw | ConvertFrom-Json
     if ($Proof.outputs.Count -ne 2) {
         throw "Expected two projected exposure pairs."
+    }
+    $Initial = Join-Path $Projection "exposure-cover.json"
+    Set-Content -LiteralPath $ProjectionLog -Value $Initial -Encoding utf8
+    if ($InitialOnly) {
+        return @{ initial = $Initial }
     }
     $Projected = @(
         (Join-Path $Projection $Proof.outputs[0].first),
@@ -74,23 +81,22 @@ function Build-Alternatives([string[]]$Seed, [string]$Suffix) {
     Invoke-Stage $Candidates $Compose $CandidateLog
     $Run = Read-Run $CandidateDirectory $CandidateLog
     $Result = Join-Path $Run "exposure-cover.json"
-    $Initial = Join-Path $Projection "exposure-cover.json"
     Set-Content -LiteralPath $CandidateLog -Value $Result -Encoding utf8
-    Set-Content -LiteralPath $ProjectionLog -Value $Initial -Encoding utf8
     return @{ initial = $Initial; combined = $Result }
 }
 
 Push-Location -LiteralPath $Pending
 try {
-    if ($PairedDetail -or $AllPairings) {
+    if ($UsePairedDetail) {
         $Arguments = @("--refine-exposure-pairs", $Device, $Models["jin-240.onnx"], $Models["individual-edges.onnx"])
         if ($AllPairings) { $Arguments += "--all-pairings" }
+        if ($ExpandDetailLevels) { $Arguments += "--additional-detail-levels" }
         Invoke-Stage $Moments ($Arguments + @($InputFile, "phases")) "moments.log"
         $Strong = @(1..4 | ForEach-Object { "phases/candidate-$_.png" })
         $Nominal = @(5..8 | ForEach-Object { "phases/candidate-$_.png" })
         $Banks = [ordered]@{
-            strong = (Build-Alternatives $Strong "")
-            nominal = (Build-Alternatives $Nominal "-nominal")
+            strong = (Build-ExposureBank $Strong "")
+            nominal = (Build-ExposureBank $Nominal "-nominal")
         }
         if ($AllPairings) {
             # The composition command pairs its input slots (0,3) and (1,2).
@@ -101,13 +107,22 @@ try {
                 $Name = $Group.Name
                 $High = @($Group.Order | ForEach-Object { "phases/candidate-$_.png" })
                 $Low = @($Group.Order | ForEach-Object { "phases/candidate-$($_ + 4).png" })
-                $Banks["${Name}_strong"] = Build-Alternatives $High "-$Name"
-                $Banks["${Name}_nominal"] = Build-Alternatives $Low "-$Name-nominal"
+                $Banks["${Name}_strong"] = Build-ExposureBank $High "-$Name"
+                $Banks["${Name}_nominal"] = Build-ExposureBank $Low "-$Name-nominal"
             }
+        }
+        if ($ExpandDetailLevels) {
+            $Offset = if ($AllPairings) { 24 } else { 8 }
+            $Middle = @(1..4 | ForEach-Object { "phases/candidate-$($Offset + $_).png" })
+            $Extra = @(5..8 | ForEach-Object { "phases/candidate-$($Offset + $_).png" })
+            $Banks["middle"] = Build-ExposureBank $Middle "-middle" -InitialOnly
+            $Banks["extra"] = Build-ExposureBank $Extra "-extra" -InitialOnly
         }
         $Combined = [ordered]@{}
         foreach ($Name in $Banks.Keys) {
-            $Combined[$Name] = $Banks[$Name].combined
+            if ($Banks[$Name].ContainsKey("combined")) {
+                $Combined[$Name] = $Banks[$Name].combined
+            }
         }
         $Combined | ConvertTo-Json | Set-Content -LiteralPath "pair-banks.json" -Encoding utf8
         @{ schema = "portrait-candidate-banks-v1"; banks = $Banks } |
@@ -116,7 +131,7 @@ try {
     } else {
         Invoke-Stage $Moments @("--refine-sequence", $Device, $Models["jin-240.onnx"], $Models["signed-512.onnx"],
             "--additional-refinement", $Models["tail-2.onnx"], "--positions", "1,3,5,7", $InputFile, "phases") "moments.log"
-        $Receipt = (Build-Alternatives @(5..8 | ForEach-Object { "phases/candidate-$_.png" }) "").combined
+        $Receipt = (Build-ExposureBank @(5..8 | ForEach-Object { "phases/candidate-$_.png" }) "").combined
     }
 } finally {
     Pop-Location
