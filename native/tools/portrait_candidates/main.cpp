@@ -1,6 +1,7 @@
 #include "portrait_selection.h"
 #include "appearance_cover.h"
 #include "band_motion.h"
+#include "discrete_exposure.h"
 #include "exposure_normalizer.h"
 #include "exposure_recombination.h"
 #include "fine_band_limit.h"
@@ -303,6 +304,89 @@ void write_exposure_report(const fs::path &directory, const Json &report) {
     stream.close();
     if (!stream)
         throw std::runtime_error("Could not save exposure-cover.json");
+}
+
+std::array<cv::Point2f, 98> parse_landmarks(const Json& values) {
+    std::array<cv::Point2f, 98> points;
+    if (!values.is_array() || values.size() != points.size())
+        throw std::invalid_argument("Each facial shape must have 98 landmarks");
+    for (size_t i = 0; i < points.size(); ++i) {
+        const auto& entry = values.at(i);
+        if (!entry.is_array() || entry.size() != 2 || !entry.at(0).is_number() || !entry.at(1).is_number())
+            throw std::invalid_argument("A facial landmark must contain two numeric coordinates");
+        points[i] = {entry.at(0).get<float>(), entry.at(1).get<float>()};
+    }
+    return points;
+}
+
+portrait_selection::RegionResponses parse_motion_caps(const Json& values) {
+    portrait_selection::RegionResponses caps;
+    if (!values.is_array() || values.size() != caps.size())
+        throw std::invalid_argument("Expected one motion cap per facial region");
+    for (size_t i = 0; i < caps.size(); ++i) {
+        if (!values[i].is_number())
+            throw std::invalid_argument("Motion caps must be numeric");
+        caps[i] = values[i].get<float>();
+    }
+    return caps;
+}
+
+portrait_selection::ExposurePhases read_phases(wchar_t** paths) {
+    portrait_selection::ExposurePhases frames;
+    for (size_t i = 0; i < frames.size(); ++i)
+        frames[i] = read_image(paths[i]);
+    return frames;
+}
+
+fs::path publish_discrete_exposures(const fs::path& output, const portrait_selection::DiscreteExposure& alternatives,
+                                    bool rebuild_from_seeds) {
+    return publish_run(output, [&](const fs::path& pending) {
+        Json report{{"schema", "discrete-local-exposure-v1"}, {"parents", rebuild_from_seeds ? "generated" : "supplied"},
+                    {"pairs", {{0, 3}, {1, 2}}},
+                    {"evidence", alternatives.evidence}, {"alternatives", Json::object()}};
+        for (size_t i = 0; i < alternatives.patterns.size(); ++i) {
+            const std::string pattern(alternatives.patterns[i]);
+            const auto& frames = alternatives.alternatives[i];
+            Json paths = Json::array();
+            for (size_t phase = 0; phase < frames.size(); ++phase) {
+                const auto name = pattern + "-phase-" + std::to_string(phase) + ".png";
+                write_image(pending / name, frames[phase]);
+                paths.push_back(name);
+            }
+            report["alternatives"][pattern] = {{"photos", std::move(paths)}, {"weights", alternatives.weights[i]}};
+        }
+        write_exposure_report(pending, report);
+    });
+}
+
+fs::path enumerate_discrete_exposures(wchar_t** argv, bool rebuild_from_seeds) {
+    std::ifstream shapes(fs::path(argv[3]), std::ios::binary);
+    if (!shapes)
+        throw std::invalid_argument("Unable to open exposure shape file");
+    const auto geometry = Json::parse(shapes);
+    const auto observed = parse_landmarks(geometry.at("raw"));
+    const auto anchor = parse_landmarks(geometry.at("first"));
+    const auto observation = read_image(argv[2]);
+    const auto fixed = read_phases(argv + 5);
+    const auto alternatives = rebuild_from_seeds
+        ? portrait_selection::generate_local_exposures(observation, fixed, observed, anchor,
+                                                       parse_motion_caps(geometry.at("motion_caps")))
+        : portrait_selection::enumerate_local_exposures(observation, fixed, read_phases(argv + 9), observed, anchor);
+    return publish_discrete_exposures(argv[4], alternatives, rebuild_from_seeds);
+}
+
+fs::path generate_discrete_exposures(wchar_t** argv) {
+    std::ifstream prior(fs::path(argv[5]), std::ios::binary);
+    if (!prior)
+        throw std::invalid_argument("Unable to open the exposure motion prior");
+    const auto caps = parse_motion_caps(Json::parse(prior).at("caps_512"));
+    const auto observation = read_image(argv[2]);
+    portrait_selection::Selector selector(argv[3]);
+    const auto observed = selector.describe_shape(observation);
+    const auto anchor = selector.describe_shape(read_image(argv[4]));
+    const auto alternatives = portrait_selection::generate_local_exposures(
+        observation, read_phases(argv + 7), observed.points, anchor.points, caps);
+    return publish_discrete_exposures(argv[6], alternatives, true);
 }
 
 fs::path short_exposure_pair(wchar_t **argv, int argc) {
@@ -1176,6 +1260,9 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --combine-detail-consensus first.png second.png third.png output.png\n"
             "PortraitCandidates.exe --mouth-variants landmarks.onnx aligned.png output-directory opening [opening2 ...]\n"
             "PortraitCandidates.exe --recombine-exposure landmarks.onnx first.png second.png output-directory [first2.png second2.png output2 ...]\n"
+            "PortraitCandidates.exe --discrete-exposures observation.png shapes.json output-directory seed0.png seed1.png seed2.png seed3.png\n"
+            "PortraitCandidates.exe --discrete-exposures observation.png shapes.json output-directory fixed0.png fixed1.png fixed2.png fixed3.png shifted0.png shifted1.png shifted2.png shifted3.png\n"
+            "PortraitCandidates.exe --generate-discrete-exposures observation.png landmarks.onnx anchor.png motion-prior.json output-directory seed0.png seed1.png seed2.png seed3.png\n"
             "PortraitCandidates.exe --extend-shape-cover radius replay-tolerance kept-count [--max-additions count [--close-separation radius]] [--landmarks model.onnx] source.png output-directory candidate.png [more.png ...]\n"
             "PortraitCandidates.exe --refine-representatives kept-count landmarks.onnx source.png output-directory shown.png [more.png ...]\n"
             "PortraitCandidates.exe --refine-clear-representatives kept-count added-count landmarks.onnx source.png output-directory shown.png [more.png ...]\n"
@@ -1252,6 +1339,20 @@ int wmain(int argc, wchar_t **argv) {
             if (argc < 6)
                 throw std::invalid_argument(usage);
             print_output_path(mouth_variants(argv, argc));
+            return 0;
+        }
+        if (option == L"--discrete-exposures") {
+            if (argc != 9 && argc != 13)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            print_output_path(enumerate_discrete_exposures(argv, argc == 9));
+            return 0;
+        }
+        if (option == L"--generate-discrete-exposures") {
+            if (argc != 11)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            print_output_path(generate_discrete_exposures(argv));
             return 0;
         }
         if (option == L"--recombine-exposure") {
@@ -1392,20 +1493,8 @@ int wmain(int argc, wchar_t **argv) {
             if (!shape_stream)
                 throw std::invalid_argument("Unable to open detail band shape file");
             const auto geometry = Json::parse(shape_stream);
-            const auto parse_points = [](const Json& values) {
-                std::array<cv::Point2f, 98> points;
-                if (!values.is_array() || values.size() != points.size())
-                    throw std::invalid_argument("Each detail band shape must have 98 landmarks");
-                for (size_t i = 0; i < points.size(); ++i) {
-                    const auto& entry = values.at(i);
-                    if (!entry.is_array() || entry.size() != 2 || !entry.at(0).is_number() || !entry.at(1).is_number())
-                        throw std::invalid_argument("A detail band landmark must contain two coordinates");
-                    points[i] = {entry.at(0).get<float>(), entry.at(1).get<float>()};
-                }
-                return points;
-            };
-            const auto observed = parse_points(geometry.at("raw"));
-            const auto anchor = parse_points(geometry.at("first"));
+            const auto observed = parse_landmarks(geometry.at("raw"));
+            const auto anchor = parse_landmarks(geometry.at("first"));
             cv::setNumThreads(1);
             const auto candidate = read_image(argv[5]);
             publish_new_image(output, portrait_selection::move_detail_band(candidate, observed, anchor, match->second, phase));

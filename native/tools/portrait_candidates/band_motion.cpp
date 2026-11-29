@@ -45,7 +45,7 @@ cv::Point2f average(std::span<const cv::Point2f> points, int first, int last) {
 }
 
 Window make_window(std::span<const cv::Point2f> observed, std::span<const cv::Point2f> anchor,
-                   const RegionLayout& spec) {
+                   const RegionLayout& spec, bool align_axis) {
     const cv::Point2f usual = spec.center * side - cv::Point2f(.5f, .5f);
     const auto center = average(observed, spec.start, spec.end);
     const auto comparison = average(anchor, spec.start, spec.end);
@@ -62,6 +62,10 @@ Window make_window(std::span<const cv::Point2f> observed, std::span<const cv::Po
     if (cv::norm(center - comparison) > 28. || cv::norm(center - usual) > 92. || spread < 9.f || spread > 155.f)
         return {usual, spec.radius * side, {1.f, 0.f}, 0.f};
 
+    const auto adjusted = center * .83f + comparison * .17f;
+    if (!align_axis)
+        return {adjusted, spec.radius * side, {1.f, 0.f}, 0.f};
+
     const auto line = spec.axis_start == spec.axis_end
         ? average(observed, 68, 76) - average(observed, 60, 68)
         : observed[static_cast<size_t>(spec.axis_end)] - observed[static_cast<size_t>(spec.axis_start)];
@@ -75,7 +79,7 @@ Window make_window(std::span<const cv::Point2f> observed, std::span<const cv::Po
         upper = std::max(upper, projected);
     }
     const float scale = std::clamp(std::sqrt((upper - lower) / std::max(15.f, spec.radius.x * side)), .82f, 1.18f);
-    return {center * .83f + comparison * .17f, {spec.radius.x * side * scale, spec.radius.y * side / scale}, axis, angle};
+    return {adjusted, {spec.radius.x * side * scale, spec.radius.y * side / scale}, axis, angle};
 }
 
 float weight(const Window& window, const cv::Point2f& point) {
@@ -83,6 +87,16 @@ float weight(const Window& window, const cv::Point2f& point) {
     const float u = d.dot(window.axis) / window.radius.x;
     const float v = d.dot(cv::Point2f(-window.axis.y, window.axis.x)) / window.radius.y;
     return std::pow(std::max(0.f, 1.f - (u * u + v * v)), 1.8f);
+}
+
+cv::Mat fill_mask(const Window& window) {
+    cv::Mat mask(side, side, CV_32FC1);
+    for (int y = 0; y < side; ++y) {
+        auto* row = mask.ptr<float>(y);
+        for (int x = 0; x < side; ++x)
+            row[x] = weight(window, {static_cast<float>(x), static_cast<float>(y)});
+    }
+    return mask;
 }
 
 float displacement(BandMotion mode) {
@@ -102,19 +116,43 @@ cv::Mat gaussian(const cv::Mat& input, double sigma) {
     return output;
 }
 
-} // namespace
-
-cv::Mat move_detail_band(const cv::Mat& candidate, std::span<const cv::Point2f> observed,
-                         std::span<const cv::Point2f> anchor, BandMotion mode, int phase) {
-    if (candidate.size() != cv::Size(side, side) || candidate.type() != CV_8UC3 || phase < 0 || phase > 3 ||
-        observed.size() != 98 || anchor.size() != 98)
-        throw std::invalid_argument("Expected a 512x512 BGR candidate, two 98-point shapes and phase 0 through 3");
+void validate_shapes(std::span<const cv::Point2f> observed, std::span<const cv::Point2f> anchor) {
+    if (observed.size() != 98 || anchor.size() != 98)
+        throw std::invalid_argument("Expected two 98-point facial landmark arrays");
     for (auto shape : {observed, anchor}) {
         for (const auto p : shape) {
             if (!std::isfinite(p.x) || !std::isfinite(p.y) || std::max(std::abs(p.x), std::abs(p.y)) > 4096.f)
-                throw std::invalid_argument("Band motion landmark coordinates are out of range");
+                throw std::invalid_argument("Facial landmark coordinates are out of range");
         }
     }
+}
+
+} // namespace
+
+std::array<cv::Mat, 4> canonical_face_masks() {
+    std::array<cv::Mat, 4> regions;
+    for (size_t i = 0; i < regions.size(); ++i) {
+        const auto& spec = layout[i];
+        regions[i] = fill_mask({spec.center * side - cv::Point2f(.5f, .5f), spec.radius * side,
+                                {1.f, 0.f}, 0.f});
+    }
+    return regions;
+}
+
+std::array<cv::Mat, 4> translated_face_masks(std::span<const cv::Point2f> observed,
+                                             std::span<const cv::Point2f> anchor) {
+    validate_shapes(observed, anchor);
+    std::array<cv::Mat, 4> regions;
+    for (size_t i = 0; i < regions.size(); ++i)
+        regions[i] = fill_mask(make_window(observed, anchor, layout[i], false));
+    return regions;
+}
+
+cv::Mat move_detail_band(const cv::Mat& candidate, std::span<const cv::Point2f> observed,
+                         std::span<const cv::Point2f> anchor, BandMotion mode, int phase) {
+    if (candidate.size() != cv::Size(side, side) || candidate.type() != CV_8UC3 || phase < 0 || phase > 3)
+        throw std::invalid_argument("Expected a 512x512 BGR candidate and phase 0 through 3");
+    validate_shapes(observed, anchor);
 
     std::array<Window, 4> windows;
     std::array<cv::Point2f, 4> offsets;
@@ -122,7 +160,7 @@ cv::Mat move_detail_band(const cv::Mat& candidate, std::span<const cv::Point2f> 
     const float upper = phase & 1 ? -1.f : 1.f;
     const float lower = phase & 2 ? -1.f : 1.f;
     for (size_t i = 0; i < windows.size(); ++i) {
-        windows[i] = make_window(observed, anchor, layout[i]);
+        windows[i] = make_window(observed, anchor, layout[i], true);
         const float angle = windows[i].angle + (mode == BandMotion::Tangent ? 0.f : .5f * pi);
         const float side_sign = mode == BandMotion::Crossed && i % 2 ? -1.f : 1.f;
         offsets[i] = cv::Point2f(std::cos(angle), std::sin(angle)) * (amount * (i < 2 ? upper : lower) * side_sign);

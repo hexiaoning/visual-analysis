@@ -355,3 +355,28 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 3 12 --shor
 程序在新的结果目录写出四个拟合状态、八个局部方向的正负方案及 `directions.json`。回执记录权重、改动所在部位、时刻、相反符号方案以及按 2.2 伽马估计的最大回放差。整组回放明显降低且状态差异达到门槛时，回执才标记可进入展示筛选。
 
 字典使用小端字节序。头为八个字节 `VADIR01\0` 及一个无符号 32 位样本数，当前版本为 168。每行依次是一个无符号 32 位拍摄组编号、四个部位各 63 个 float32 观测值、四个部位各 32×38 个按行排序的 float32 带符号差分。每份拍摄的六种时刻组合连续存放。已验证的本机文件为 `D:/Data/Build/visual-analysis-dev/portrait-learned-native-01/models/learned-exposure.bin`，SHA-256 为 `89a1abb1b8a0d5092463a03e0c5338d5dfa0830ed362fb43ded551a0386c6444`。
+
+## 组合不同部位的曝光候选
+
+`run_discrete.ps1` 从一张对齐的糊图生成全部中间图并保留回放。模型目录提供 `jin-240.onnx`、`signed-512.onnx`、`tail-2.onnx`、`hr-nosa-wflw-geometry.onnx` 及各模型引用的本地权重。运动先验文件包含四个 `caps_512` 值。按 [PortraitMoments 的运行说明](../portrait_moments/README.md#运行) 配置本机运行库。
+
+```powershell
+.\run_discrete.ps1 -InputPng .\blurred.png -OutputDirectory .\alternatives `
+    -ModelDirectory .\models -MotionPrior .\motion-prior.json `
+    -MomentsExecutable .\PortraitMoments.exe -CandidatesExecutable $exe
+```
+
+可通过 `-Device CPU` 指定时序模型在 CPU 上运行。程序输出组合回执路径。输出目录中的 `projection.log` 指向两对时刻的整数回放回执，`alternatives.log` 指向组合回执。组合保持每对短曝光的通道和，因此同一相机参数下可用该对原有的长曝光分量回放。
+
+已准备初始曝光候选和关键点时，可独立运行组合步骤。
+
+```powershell
+& $exe --discrete-exposures .\blurred.png .\shapes.json .\alternatives `
+    .\seed0.png .\seed1.png .\seed2.png .\seed3.png
+```
+
+原图及四张初始曝光候选均为同一输入的 512×512 对齐裁切。形状文件的 `raw` 和 `first` 各包含 98 对坐标，分别来自原图和用于核对的候选。四个 `motion_caps` 值按图像左眼、右眼、鼻、嘴顺序给出，单位为像素，范围为大于 0 且不超过 32。程序计算双向光流，分别用固定位置和贴合原图关键点的窗口生成两组候选。
+
+也可向同一命令传入固定窗四张、关键点窗四张，按各组时刻顺序排列。这种用法的形状文件只需提供 `raw` 和 `first`。两组的第 0、3 张以及第 1、2 张须各自具有相同的逐像素通道和。
+
+程序用交错像素拟合曝光并在另一组像素复核。两组证据方向一致且超过阈值时，采用该区域支持的候选。其余区域按双眼、鼻、嘴形成四种组合，覆盖任意两组部位的全部二元选项。配对的像素和在整数舍入后仍保持。新的运行目录包含 16 张 PNG 和 `exposure-cover.json`，其中记录两组区域响应及各组合的权重。由糊图生成初始四时刻及关键点属于上游步骤。
