@@ -622,11 +622,14 @@ fs::path compound_motion(int argc, wchar_t** argv) {
     portrait_selection::MotionDefocusOptions options;
     options.step = {exposure_offset(argv[4]), exposure_offset(argv[5])};
     options.samples = exposure_argument(argv[6], 16);
-    std::size_t used = 0;
-    const std::wstring sigma(argv[7]);
-    options.sigma = std::stod(sigma, &used);
-    if (used != sigma.size())
-        throw std::invalid_argument("Invalid defocus scale");
+    const auto parse_sigma = [](const std::wstring& value) {
+        std::size_t used = 0;
+        const double sigma = std::stod(value, &used);
+        if (used != value.size())
+            throw std::invalid_argument("Invalid defocus scale");
+        return sigma;
+    };
+    options.sigma = parse_sigma(argv[7]);
     options.target_error = exposure_argument(argv[8], 255);
     options.guide_limit = exposure_argument(argv[10], 255);
     options.iterations = exposure_argument(argv[11], 1024);
@@ -638,16 +641,21 @@ fs::path compound_motion(int argc, wchar_t** argv) {
             options.mask = read_image(argv[i + 1], cv::IMREAD_GRAYSCALE);
         else if (flag == L"--initial" && options.initial.empty())
             options.initial = read_image(argv[i + 1]);
+        else if (flag == L"--sigma-y" && !options.sigma_y)
+            options.sigma_y = parse_sigma(argv[i + 1]);
         else
             throw std::invalid_argument("Invalid or repeated compound motion option");
     }
     const auto result = portrait_selection::project_motion_defocus(observed, guide, options);
     return publish_run(argv[3], [&](const fs::path& directory) {
         const auto& roi = result.portrait_region;
-        Json report{{"schema", "compound-motion-v1"}, {"observed", "observed.png"},
+        Json report{{"schema", options.sigma_y ? "compound-motion-v2" : "compound-motion-v1"},
+                    {"observed", "observed.png"},
                     {"candidate", "candidate.png"}, {"portrait", "portrait.png"}, {"replay", "replay.png"},
                     {"guide", "guide.png"}, {"step_xy", {result.step.x, result.step.y}},
-                    {"exposure_samples", options.samples}, {"defocus_sigma", options.sigma},
+                    {"exposure_samples", options.samples},
+                    {options.sigma_y ? "defocus_sigma_xy" : "defocus_sigma",
+                     options.sigma_y ? Json::array({options.sigma, *options.sigma_y}) : Json(options.sigma)},
                     {"target_capture_error_gray", options.target_error}, {"iterations", options.iterations},
                     {"maximum_guide_error_gray", options.guide_limit}, {"guide_error_gray", result.guide_error},
                     {"measured_capture_error_gray", result.measured_error},
@@ -1923,7 +1931,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --weighted-two-tap-blind source.png output-directory maximum-shift maximum-models first-weight second-weight\n"
             "PortraitCandidates.exe --box-motion source.png output-directory dx dy exposure-samples [guide.png | --guide-observation clean.png] [--capture-error-gray maximum] [--guide-error-gray maximum [--guide-mask mask.png]]\n"
             "PortraitCandidates.exe --box-motion-blind source.png output-directory maximum-step maximum-samples maximum-checked maximum-candidates [--guide-observation clean.png] [--capture-error-gray maximum]\n"
-            "PortraitCandidates.exe --compound-motion source.png output-directory dx dy samples sigma-error target-gray guide.png guide-error-gray iterations [--guide-mask mask.png] [--initial candidate.png]\n"
+            "PortraitCandidates.exe --compound-motion source.png output-directory dx dy samples sigma-x target-gray guide.png guide-error-gray iterations [--sigma-y pixels] [--guide-mask mask.png] [--initial candidate.png]\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"

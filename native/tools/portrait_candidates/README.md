@@ -179,11 +179,12 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 ```powershell
 & $exe --compound-motion observation.png motion-defocus 0 1 5 4 25 clear-proposal.png 28 96 --guide-mask facial-regions.png --initial previous-candidate.png
+& $exe --compound-motion observation.png motion-defocus-xy 0 1 5 8 17 clear-proposal.png 28 88 --sigma-y 3 --guide-mask facial-regions.png
 ```
 
-在位移等权曝光前应用截断高斯失焦，示例的标准差为 4 个像素。其后依次为目标回放误差、清晰引导、引导改动上限和迭代次数。失焦尺度范围是 0 至 10，迭代次数是 1 至 1024。引导和可选的初始图使用匀速运动的清晰画布尺寸。可选二值遮罩只限制选中像素，省略时约束整个引导画布。
+在位移等权曝光前应用截断高斯失焦。位置参数指定横向标准差，随后依次为目标回放误差、清晰引导、引导改动上限和迭代次数。纵向标准差默认与横向相同，可用 `--sigma-y` 指定。两轴各接受 0 至 10 像素，0 表示该轴不做失焦。迭代次数是 1 至 1024。引导和可选的初始图使用匀速运动的清晰画布尺寸。可选二值遮罩只限制选中像素，省略时约束整个引导画布。
 
-保存用于复算的完整 `candidate.png`、裁去高斯扩展带的 `portrait.png` 和从完整画布回放的 `replay.png`。`within_target` 表示实际保存图达到了指定阈值。有限迭代未达到阈值时仍输出供核验，回执同时记录保守回放下界和实际误差。`portrait_region_xywh` 标出完整画布内的可见区域。[回放与下界](../../../docs/portrait-candidate-set.md#联合拖影和失焦的回放界限)
+保存用于复算的完整 `candidate.png`、裁去高斯扩展带的 `portrait.png` 和从完整画布回放的 `replay.png`。`within_target` 表示实际保存图达到了指定阈值。有限迭代未达到阈值时仍输出供核验，回执同时记录保守回放下界和实际误差。`portrait_region_xywh` 标出完整画布内的可见区域。显式指定 `--sigma-y` 时，回执用 `compound-motion-v2` 格式并在 `defocus_sigma_xy` 中按横纵顺序记录两个尺度。[回放与下界](../../../docs/portrait-candidate-set.md#联合拖影和失焦的回放界限)
 
 ### 融合同一时刻的带符号细节
 

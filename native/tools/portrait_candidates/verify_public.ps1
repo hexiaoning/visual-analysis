@@ -508,6 +508,16 @@ try {
         (Get-PixelReceipt (Join-Path $JointTrial $JointTrialReport.portrait)).Hash -cne (Get-PixelReceipt $BoxMotionGuide).Hash) {
         throw "The floating compound model must preserve a locked guide and report its measured replay error."
     }
+    $VerticalTrial = & $App --compound-motion $BoxMotionSource $TapRoot 1 0 3 0 0 $BoxMotionGuide 0 4 --sigma-y 2
+    if ($LASTEXITCODE -ne 0) { throw "Could not replay the one-row guide with vertical defocus." }
+    $VerticalReport = Get-Content -Raw -LiteralPath (Join-Path $VerticalTrial "exposure-cover.json") | ConvertFrom-Json
+    if ($VerticalReport.schema -cne "compound-motion-v2" -or
+        ($VerticalReport.defocus_sigma_xy -join ",") -cne "0,2" -or
+        ($VerticalReport.portrait_region_xywh -join ",") -cne "0,6,5,1" -or
+        !$VerticalReport.within_target -or $VerticalReport.measured_capture_error_gray -ne 0 -or
+        (Get-PixelReceipt (Join-Path $VerticalTrial $VerticalReport.portrait)).Hash -cne (Get-PixelReceipt $BoxMotionGuide).Hash) {
+        throw "Vertical defocus alone must preserve a constant vertical field and record both axes."
+    }
     Write-Output "box motion verified: exact guide, reverse equivalence, and overlapping window conflict"
 
     $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1

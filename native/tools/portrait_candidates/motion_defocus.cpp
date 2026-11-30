@@ -16,19 +16,22 @@ class Camera {
 public:
     Camera(cv::Size observed, const MotionDefocusOptions& options)
         : motion(observed, options.step, options.samples),
-          radius(static_cast<int>(std::ceil(3. * options.sigma))) {
-        if (motion.clear_size.width > std::numeric_limits<int>::max() - 2 * radius ||
-            motion.clear_size.height > std::numeric_limits<int>::max() - 2 * radius)
+          radius(static_cast<int>(std::ceil(3. * options.sigma)),
+                 static_cast<int>(std::ceil(3. * options.sigma_y.value_or(options.sigma)))) {
+        if (motion.clear_size.width > std::numeric_limits<int>::max() - 2 * radius.x ||
+            motion.clear_size.height > std::numeric_limits<int>::max() - 2 * radius.y)
             throw std::invalid_argument("Motion and defocus canvas is too large");
-        region = cv::Rect(cv::Point(radius, radius), motion.clear_size);
-        size = {motion.clear_size.width + 2 * radius, motion.clear_size.height + 2 * radius};
-        if (radius > 0)
-            kernel = cv::getGaussianKernel(2 * radius + 1, options.sigma, CV_32F);
+        region = cv::Rect(radius, motion.clear_size);
+        size = {motion.clear_size.width + 2 * radius.x, motion.clear_size.height + 2 * radius.y};
+        if (radius.x || radius.y) {
+            kernel_x = axis_kernel(radius.x, options.sigma);
+            kernel_y = axis_kernel(radius.y, options.sigma_y.value_or(options.sigma));
+        }
     }
 
     cv::Mat forward(const cv::Mat& x) const {
         const cv::Mat filtered = convolve(x);
-        auto region_on_sensor = motion.sensor + cv::Point(radius, radius);
+        auto region_on_sensor = motion.sensor + radius;
         cv::Mat prediction = cv::Mat::zeros(motion.sensor.size(), CV_32FC3);
         for (int i = 0; i < motion.samples; ++i, region_on_sensor += motion.step)
             prediction += filtered(region_on_sensor);
@@ -37,7 +40,7 @@ public:
     }
 
     cv::Mat adjoint(const cv::Mat& y) const {
-        auto region_on_sensor = motion.sensor + cv::Point(radius, radius);
+        auto region_on_sensor = motion.sensor + radius;
         cv::Mat accumulation = cv::Mat::zeros(size, CV_32FC3);
         for (int i = 0; i < motion.samples; ++i, region_on_sensor += motion.step)
             accumulation(region_on_sensor) += y;
@@ -46,21 +49,32 @@ public:
     }
 
     BoxMotionCanvas motion;
-    int radius;
+    cv::Point radius;
     cv::Rect region;
     cv::Size size;
 
 private:
+    static cv::Mat axis_kernel(int radius, double sigma) {
+        if (radius == 0)
+            return cv::Mat::ones(1, 1, CV_32F);
+        return cv::getGaussianKernel(2 * radius + 1, sigma, CV_32F);
+    }
+
     cv::Mat convolve(const cv::Mat& x) const {
-        if (kernel.empty())
+        if (kernel_x.empty())
             return x;
         cv::Mat out;
-        cv::sepFilter2D(x, out, -1, kernel, kernel, {-1, -1}, 0., cv::BORDER_CONSTANT);
+        cv::sepFilter2D(x, out, -1, kernel_x, kernel_y, {-1, -1}, 0., cv::BORDER_CONSTANT);
         return out;
     }
 
-    cv::Mat kernel;
+    cv::Mat kernel_x;
+    cv::Mat kernel_y;
 };
+
+bool valid_sigma(double sigma) {
+    return std::isfinite(sigma) && sigma >= 0. && sigma <= 10.;
+}
 
 void clamp_box(cv::Mat& image, const cv::Mat& lower, const cv::Mat& upper) {
     cv::max(image, lower, image);
@@ -98,7 +112,7 @@ double dual_bound(const cv::Mat& sensor_direction, const cv::Mat& adjoint, const
 MotionDefocusResult project_motion_defocus(const cv::Mat& observed, const cv::Mat& guide,
                                           const MotionDefocusOptions& options) {
     if (observed.type() != CV_8UC3 || guide.type() != CV_8UC3 ||
-        !std::isfinite(options.sigma) || options.sigma < 0. || options.sigma > 10. ||
+        !valid_sigma(options.sigma) || !valid_sigma(options.sigma_y.value_or(options.sigma)) ||
         options.target_error < 0 || options.target_error > 255 ||
         options.guide_limit < 0 || options.guide_limit > 255 ||
         options.iterations < 1 || options.iterations > 1024)
@@ -114,7 +128,7 @@ MotionDefocusResult project_motion_defocus(const cv::Mat& observed, const cv::Ma
             throw std::invalid_argument("A nonempty binary guide mask must match the clear motion canvas");
     }
     cv::Mat extended, target;
-    cv::copyMakeBorder(guide, extended, camera.radius, camera.radius, camera.radius, camera.radius,
+    cv::copyMakeBorder(guide, extended, camera.radius.y, camera.radius.y, camera.radius.x, camera.radius.x,
                        cv::BORDER_REFLECT_101);
     extended.convertTo(extended, CV_32F);
     observed.convertTo(target, CV_32F);

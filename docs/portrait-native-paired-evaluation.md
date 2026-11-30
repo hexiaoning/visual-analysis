@@ -7526,3 +7526,14 @@ Windows 原生工具把高斯失焦纳入匀速运动的回放算子，用同一
 第三张固定两张候选共用的垂直拖影，在四个试验尺度上比较目标误差和候选五官的差异。较严格的目标使五官距离降至 0.017–0.020，低于 0.055 门槛。采用目标 17 灰阶、88 次投影迭代时，试验中三种失焦尺度同时通过最大回放误差不超过 25 和双向五官差异检查。在这些尺度中按两张图的四处五官回放误差择优，取高斯尺度 4 像素。两张候选的峰值分别为 23 和 25 灰阶，五官均方根误差由 9.84 和 9.42 降为 7.15 和 6.82，候选间五官距离由 0.0633 升至 0.0671。以上误差按估计屏纹加回后的模拟图计算。原片未知，仍无法核实真实五官。另试两张引导共用同一修正的方法，没有同时达到回放和差异门槛。[候选与模拟回放](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/case-03-moderate-17-comparison.png>) · [候选筛选复核](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/case-03-moderate-17-proof.json>) · [共用修正比较](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/compound-shared-correction.json>)
 
 在本机以两种分辨率及三个失焦尺度比较同一滤波，单线程 OpenCV CPU 为 3.14–53.63 毫秒，Intel UHD 630 的 OpenCL 核含传输和回读为 7.84–110.57 毫秒。两者的最大数值差为 0.000123 灰阶。本次新增命令使用 CPU 滤波。[实测耗时和数值差](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/compound-filter-device.txt>)
+
+
+### 分开估计横向和纵向失焦
+
+联合拖影的 Windows 原生命令支持分别设置两轴的失焦尺度和扩展像素数。六组小图用独立双精度矩阵核对已知回放、锁定图的误差下界和第一步更新，包括横或纵单轴为零、双轴不同及相同尺度。第一步图像相差不超过一灰阶。另有公开回归验证单行图只加纵向失焦时逐像素保持。对 14 张输入实际保存的 38 组原生结果独立复算，回放像素全部相同，候选图和研究计算最大相差一灰阶。33 项仓库测试和 56 项子测试通过。[原生小图对照](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/axis-native-controls.json>) · [实图逐图核对](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/axis-native-batch.json>)
+
+对每张观测固定运动参数，两种引导共用失焦。用两组五官外围交错区域枚举横纵尺度各 0、1、2、3、4、6、8，比较两引导的四项回放误差。只有四项均下降至少 0.5% 才从同尺度切换为两轴独立。11 张配对屏拍中有 4 张切换。其 8 张候选的五官回放均方根误差都下降，中位值从 6.13 到 5.82 灰阶，4 张的峰值下降，中位值从 37 到 36.5。评分前冻结成图，11 张的两套初始五官引导都未过原片外观门槛，等尺度和分轴投影也都没有新增联合通过。这个复核适用于本次两套引导和固定的原片评测阈值。[仅用糊图选尺度](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/axis-frozen.json>) · [投影前后与原片逐项评分](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/axis-generation-vs-projection.json>)
+
+第三张用户样图按同一规则选横向 8、纵向 3 像素，两候选模拟回放峰值为 24、25 灰阶，五官均方根误差为 6.65、6.37。对照上轮共享等尺度的人工试验，峰值为 23、25，均方根误差为 7.15、6.82。本轮按固定的外围选择规则得到的等尺度另为 6 像素，两候选峰值均为 28。分轴候选间的五官距离为 0.0674，超过 0.055 并通过双向差异。两张图的眼周和面颊仍有伪影，实际五官无法用原片核实。前两张未达到切换阈值。[第三张对比图](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/third-case-comparison.png>) · [五官差异和配对复核](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/axis-paired-evaluation.json>)
+
+在本机以 512×512 人脸图和 1279×1706 屏拍附件比较同一分轴滤波。单线程 CPU 最短至最长的中位时间为 2.03–41.05 毫秒，Intel UHD 630 的 OpenCL 核含传输和回读为 5.56–80.66 毫秒，最大数值差低于 0.000092 灰阶。试验命令继续使用 CPU 滤波。[设备实测](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/axis-filter-device-full.txt>)

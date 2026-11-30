@@ -2,12 +2,15 @@
 
 #include <opencv2/core.hpp>
 
+#include <optional>
+
 namespace portrait_selection {
 
 struct MotionDefocusOptions {
     cv::Point step;
     int samples = 0;
     double sigma = 0.;
+    std::optional<double> sigma_y;
     int target_error = 0;
     int guide_limit = 0;
     int iterations = 0;
