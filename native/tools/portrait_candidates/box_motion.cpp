@@ -151,26 +151,68 @@ struct Interval {
     int high = 0;
 };
 
+template <typename Callback>
+bool visit_paths(const cv::Mat& observed, const Camera& camera, Callback visit) {
+    std::vector<cv::Point> points;
+    std::vector<int> readings;
+    const auto origin = camera.sensor.tl();
+    for (int y = camera.sensor.y; y < camera.sensor.br().y; ++y) {
+        for (int x = 0; x < observed.cols; ++x) {
+            const cv::Point start(x, y);
+            if (camera.sensor.contains(start - camera.step))
+                continue;
+            points.clear();
+            auto at = start;
+            for (; camera.sensor.contains(at); at += camera.step)
+                points.push_back(at);
+            readings.resize(points.size());
+            for (int i = 1; i < camera.samples; ++i, at += camera.step)
+                points.push_back(at);
+            for (int c = 0; c < 3; ++c) {
+                for (std::size_t i = 0; i < readings.size(); ++i)
+                    readings[i] = observed.at<cv::Vec3b>(points[i] - origin)[c];
+                if (!visit(points, c, readings))
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
 class PathSolver {
 public:
     explicit PathSolver(int width) : width_(width) {}
 
-    void reset(const std::vector<int>& readings, const std::vector<int>& guide) {
-        wanted_ = guide;
+    void set_readings(const std::vector<int>& readings, int replay_radius) {
         windows_.resize(readings.size());
         for (std::size_t i = 0; i < readings.size(); ++i) {
-            const int center = width_ * readings[i];
-            windows_[i] = {center - width_ / 2, center + (width_ - 1) / 2};
+            const int low = std::max(0, readings[i] - replay_radius);
+            const int high = std::min(255, readings[i] + replay_radius);
+            windows_[i] = {width_ * low - width_ / 2, width_ * high + (width_ - 1) / 2};
         }
-        pixels_.resize(wanted_.size());
-        guide_prefix_.resize(wanted_.size() + 1);
-        for (std::size_t i = 0; i < wanted_.size(); ++i)
-            guide_prefix_[i + 1] = guide_prefix_[i] + wanted_[i];
-        prefix_.resize(guide_prefix_.size());
+        const auto length = readings.size() + width_ - 1;
+        pixels_.resize(length);
+        prefix_.resize(length + 1);
         bounds_.resize(prefix_.size());
     }
 
-    int solve(std::vector<int>& result) {
+    void set_guide(const std::vector<int>& guide) {
+        wanted_ = guide;
+        guide_prefix_.resize(wanted_.size() + 1);
+        for (std::size_t i = 0; i < wanted_.size(); ++i)
+            guide_prefix_[i + 1] = guide_prefix_[i] + wanted_[i];
+    }
+
+    bool allows_replay() {
+        std::fill(pixels_.begin(), pixels_.end(), Interval{0, 255});
+        for (std::size_t i = 1; i < windows_.size(); ++i) {
+            if (windows_[i].low > windows_[i - 1].high + 255 || windows_[i - 1].low > windows_[i].high + 255)
+                return false;
+        }
+        return feasible();
+    }
+
+    int solve(std::vector<int>& result, bool refine_guide) {
         int unavoidable = 0;
         for (std::size_t i = 0; i < windows_.size(); ++i) {
             if (i > 0 && (windows_[i].low > windows_[i - 1].high + 255 ||
@@ -186,7 +228,7 @@ public:
         }
         int low = unavoidable - 1;
         int high = unavoidable;
-        while (!feasible(high)) {
+        while (!fits_guide(high)) {
             if (high == 255)
                 return -1;
             low = high;
@@ -194,18 +236,20 @@ public:
         }
         while (high > low + 1) {
             const int mid = (high + low) / 2;
-            if (feasible(mid))
+            if (fits_guide(mid))
                 high = mid;
             else
                 low = mid;
         }
-        if (!feasible(high))
+        if (!fits_guide(high))
             throw std::logic_error("The exact motion projection lost a feasible path");
         back_substitute();
         result.resize(wanted_.size());
         for (std::size_t i = 0; i < result.size(); ++i)
             result[i] = static_cast<int>(prefix_[i + 1] - prefix_[i]);
         balance_residues(result);
+        if (refine_guide)
+            refine_slack(result);
         return high;
     }
 
@@ -216,12 +260,17 @@ private:
         return bounds_[from][maximum_samples + to - from];
     }
 
-    bool feasible(int radius) {
+    bool fits_guide(int radius) {
+        for (std::size_t i = 0; i < wanted_.size(); ++i)
+            pixels_[i] = {std::max(0, wanted_[i] - radius), std::min(255, wanted_[i] + radius)};
+        return feasible();
+    }
+
+    bool feasible() {
         const auto width = static_cast<std::size_t>(width_);
         for (auto& row : bounds_)
             row.fill(infinity);
-        for (std::size_t i = 0; i < wanted_.size(); ++i) {
-            pixels_[i] = {std::max(0, wanted_[i] - radius), std::min(255, wanted_[i] + radius)};
+        for (std::size_t i = 0; i < pixels_.size(); ++i) {
             bound(i, i + 1) = pixels_[i].high;
             bound(i + 1, i) = -pixels_[i].low;
         }
@@ -322,6 +371,69 @@ private:
             solution[i] += groups[i % width].delta;
     }
 
+    void refine_slack(std::vector<int>& solution) const {
+        const auto width = static_cast<std::size_t>(width_);
+        std::vector<int> sums(windows_.size());
+        for (std::size_t i = 0; i < width; ++i)
+            sums[0] += solution[i];
+        for (std::size_t i = 1; i < sums.size(); ++i)
+            sums[i] = sums[i - 1] + solution[i + width - 1] - solution[i - 1];
+
+        // Move a single pixel, or transfer a value between adjacent pixels. The
+        // transfer leaves their shared windows unchanged. Every accepted move
+        // keeps the proved radii and does not increase squared distance to the guide.
+        for (int pass = 0; pass < 4; ++pass) {
+            bool changed = false;
+            for (std::size_t j = 0; j < solution.size(); ++j) {
+                const auto i = pass % 2 == 0 ? j : solution.size() - 1 - j;
+                const auto first = i + 1 > width ? i + 1 - width : 0;
+                const auto end = std::min(i + 1, sums.size());
+                const auto permitted = [&](std::size_t k) {
+                    return Interval{pixels_[k].low - solution[k], pixels_[k].high - solution[k]};
+                };
+                const auto constrain = [&](Interval& range, std::size_t window, int sign) {
+                    const int low = windows_[window].low - sums[window];
+                    const int high = windows_[window].high - sums[window];
+                    range.low = std::max(range.low, sign > 0 ? low : -high);
+                    range.high = std::min(range.high, sign > 0 ? high : -low);
+                };
+                auto range = permitted(i);
+                for (auto k = first; k < end; ++k)
+                    constrain(range, k, 1);
+                const int change = std::clamp(wanted_[i] - solution[i], range.low, range.high);
+                if (change != 0) {
+                    solution[i] += change;
+                    for (auto k = first; k < end; ++k)
+                        sums[k] += change;
+                    changed = true;
+                }
+                if (i + 1 == solution.size())
+                    continue;
+                const auto left = permitted(i), right = permitted(i + 1);
+                range = {std::max(left.low, -right.high), std::min(left.high, -right.low)};
+                const bool leaves_window = i + 1 >= width;
+                const bool enters_window = i + 1 < sums.size();
+                if (leaves_window)
+                    constrain(range, i + 1 - width, 1);
+                if (enters_window)
+                    constrain(range, i + 1, -1);
+                const int transfer = std::clamp((wanted_[i] - solution[i] - wanted_[i + 1] + solution[i + 1]) / 2,
+                                                 range.low, range.high);
+                if (transfer != 0) {
+                    solution[i] += transfer;
+                    solution[i + 1] -= transfer;
+                    if (leaves_window)
+                        sums[i + 1 - width] += transfer;
+                    if (enters_window)
+                        sums[i + 1] -= transfer;
+                    changed = true;
+                }
+            }
+            if (!changed)
+                break;
+        }
+    }
+
     int width_;
     std::vector<int> wanted_;
     std::vector<Interval> windows_;
@@ -331,51 +443,88 @@ private:
     std::vector<std::array<int, 2 * maximum_samples + 1>> bounds_;
 };
 
+int smallest_replay_radius(const cv::Mat& observed, const Camera& camera, int limit) {
+    const int width = camera.samples;
+    const cv::Size overlap(observed.cols - camera.step.x, observed.rows - std::abs(camera.step.y));
+    const cv::Rect first(cv::Point(0, std::max(0, -camera.step.y)), overlap);
+    const int jump = overlap.empty() ? 0 :
+        static_cast<int>(cv::norm(observed(first), observed(first + camera.step), cv::NORM_INF));
+    const int gap = std::max(0, width * jump - (255 + width - 1));
+    int radius = (gap + 2 * width - 1) / (2 * width);
+    if (radius > limit)
+        return -1;
+    PathSolver solver(width);
+    const bool admitted = visit_paths(observed, camera, [&](const auto&, int, const auto& readings) {
+        const auto fits = [&](int error) {
+            solver.set_readings(readings, error);
+            return solver.allows_replay();
+        };
+        if (fits(radius))
+            return true;
+        if (radius == limit || !fits(limit))
+            return false;
+        int low = radius, high = limit;
+        while (high > low + 1) {
+            const int mid = (high + low) / 2;
+            if (fits(mid))
+                high = mid;
+            else
+                low = mid;
+        }
+        radius = high;
+        return true;
+    });
+    return admitted ? radius : -1;
+}
+
 } // namespace
 
-BoxMotionResult reconstruct_box_motion(const cv::Mat& observed, cv::Point step, int samples, const cv::Mat& guide) {
+BoxMotionResult reconstruct_box_motion(const cv::Mat& observed, cv::Point step, int samples,
+                                       const BoxMotionOptions& options) {
     if (observed.type() != CV_8UC3)
         throw std::invalid_argument("Expected an RGB8 motion observation");
     const Camera camera(observed.size(), step, samples);
+    const auto& guide = options.guide;
+    const auto& guide_source = options.guide_observation;
     if (!guide.empty() && (guide.type() != CV_8UC3 || guide.size() != camera.clear_size))
         throw std::invalid_argument("The guide must be RGB8 and match the clear motion canvas");
-    bool use_opencl = false;
-    const auto preferred = guide.empty() ? spectral_guide(observed, camera, use_opencl) : guide;
-    BoxMotionResult result{camera.step, camera.clear_size, preferred.clone(), preferred, 0, use_opencl};
+    if (!guide_source.empty() && (guide_source.type() != CV_8UC3 || guide_source.size() != observed.size() ||
+                                 !guide.empty()))
+        throw std::invalid_argument("A guide observation must match the motion observation and cannot accompany a clear guide");
+    BoxMotionResult result;
+    result.step = camera.step;
+    result.clear_size = camera.clear_size;
+    if (options.capture_error_limit) {
+        const int limit = *options.capture_error_limit;
+        if (limit < 0 || limit > 255)
+            throw std::invalid_argument("Expected capture error within 0 to 255 gray levels");
+        result.replay_radius = smallest_replay_radius(observed, camera, limit);
+        if (result.replay_radius < 0)
+            return result;
+    }
+    result.guide = guide.empty() ? spectral_guide(guide_source.empty() ? observed : guide_source,
+                                                 camera, result.used_opencl) : guide;
+    result.image = result.guide.clone();
     PathSolver solver(samples);
-    std::vector<cv::Point> points;
-    std::vector<int> readings, wanted, values;
-    const auto origin = camera.sensor.tl();
-    for (int y = camera.sensor.y; y < camera.sensor.br().y; ++y) {
-        for (int x = 0; x < observed.cols; ++x) {
-            const cv::Point start(x, y);
-            if (camera.sensor.contains(start - camera.step))
-                continue;
-            points.clear();
-            auto at = start;
-            for (; camera.sensor.contains(at); at += camera.step)
-                points.push_back(at);
-            const auto count = points.size();
-            for (int i = 1; i < samples; ++i, at += camera.step)
-                points.push_back(at);
-            readings.resize(count);
-            wanted.resize(points.size());
-            for (int c = 0; c < 3; ++c) {
-                for (std::size_t i = 0; i < count; ++i)
-                    readings[i] = observed.at<cv::Vec3b>(points[i] - origin)[c];
-                for (std::size_t i = 0; i < points.size(); ++i)
-                    wanted[i] = preferred.at<cv::Vec3b>(points[i])[c];
-                solver.reset(readings, wanted);
-                const int radius = solver.solve(values);
-                if (radius < 0) {
-                    result.image.release();
-                    return result;
-                }
-                result.guide_radius = std::max(result.guide_radius, radius);
-                for (std::size_t i = 0; i < points.size(); ++i)
-                    result.image.at<cv::Vec3b>(points[i])[c] = static_cast<std::uint8_t>(values[i]);
-            }
-        }
+    std::vector<int> wanted, values;
+    const bool feasible = visit_paths(observed, camera, [&](const auto& points, int c, const auto& readings) {
+        wanted.resize(points.size());
+        for (std::size_t i = 0; i < points.size(); ++i)
+            wanted[i] = result.guide.at<cv::Vec3b>(points[i])[c];
+        solver.set_readings(readings, result.replay_radius);
+        solver.set_guide(wanted);
+        const int radius = solver.solve(values, result.replay_radius > 0);
+        if (radius < 0)
+            return false;
+        result.guide_radius = std::max(result.guide_radius, radius);
+        for (std::size_t i = 0; i < points.size(); ++i)
+            result.image.at<cv::Vec3b>(points[i])[c] = static_cast<std::uint8_t>(values[i]);
+        return true;
+    });
+    if (!feasible) {
+        if (options.capture_error_limit)
+            throw std::logic_error("The minimum capture error lost its feasible motion projection");
+        result.image.release();
     }
     return result;
 }

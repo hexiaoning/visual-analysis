@@ -486,16 +486,41 @@ fs::path weighted_two_tap(wchar_t** argv) {
     });
 }
 
+portrait_selection::BoxMotionOptions box_motion_options(int argc, wchar_t** argv, int next, bool allow_guide) {
+    portrait_selection::BoxMotionOptions options;
+    if (allow_guide && next < argc && !std::wstring_view(argv[next]).starts_with(L"--"))
+        options.guide = read_image(argv[next++]);
+    while (next + 1 < argc) {
+        const std::wstring_view flag(argv[next]);
+        if (flag == L"--capture-error-gray" && !options.capture_error_limit) {
+            options.capture_error_limit = exposure_argument(argv[next + 1], 255);
+        } else if (flag == L"--guide-observation" && options.guide_observation.empty() && options.guide.empty()) {
+            options.guide_observation = read_image(argv[next + 1]);
+        } else {
+            throw std::invalid_argument("Invalid or repeated box-motion option");
+        }
+        next += 2;
+    }
+    if (next != argc)
+        throw std::invalid_argument("Missing box-motion option value");
+    return options;
+}
+
 void write_box_motion_result(const fs::path& directory, const cv::Mat& observed,
                              const portrait_selection::BoxMotionResult& candidate, int samples,
+                             const portrait_selection::BoxMotionOptions& options,
                              const std::string& suffix, Json& report) {
     report["feasible"] = !candidate.image.empty();
-    if (candidate.image.empty())
+    if (candidate.image.empty()) {
+        if (options.capture_error_limit)
+            report["minimum_capture_error_lower_bound_gray"] = *options.capture_error_limit + 1;
         return;
+    }
     const auto reproduced = portrait_selection::replay_box_motion(candidate.image, observed.size(),
                                                                   candidate.step, samples);
-    if (cv::norm(reproduced, observed, cv::NORM_INF) != 0.)
-        throw std::logic_error("Box motion candidate did not replay the observation");
+    const int measured_error = static_cast<int>(cv::norm(reproduced, observed, cv::NORM_INF));
+    if (measured_error != candidate.replay_radius)
+        throw std::logic_error("Box motion candidate did not attain the certified replay error");
     const auto image_name = "candidate" + suffix + ".png";
     const auto guide_name = "guide" + suffix + ".png";
     write_image(directory / image_name, candidate.image);
@@ -503,40 +528,53 @@ void write_box_motion_result(const fs::path& directory, const cv::Mat& observed,
     report["candidate"] = image_name;
     report["guide"] = guide_name;
     report["minimum_guide_radius_gray"] = candidate.guide_radius;
-    report["guide_response_device"] = candidate.used_opencl ? "opencl-gpu" : "cpu";
+    report["guide_response_device"] = !options.guide.empty() ? "supplied" :
+        (candidate.used_opencl ? "opencl-gpu" : "cpu");
+    if (options.capture_error_limit) {
+        const auto replay_name = "replay" + suffix + ".png";
+        write_image(directory / replay_name, reproduced);
+        report["minimum_capture_error_gray"] = measured_error;
+        report["replay"] = replay_name;
+    }
 }
 
 fs::path box_motion(int argc, wchar_t** argv) {
     const auto observed = read_image(argv[2]);
     const cv::Point step(exposure_offset(argv[4]), exposure_offset(argv[5]));
     const auto samples = exposure_argument(argv[6], 16);
-    const auto guide = argc == 8 ? read_image(argv[7]) : cv::Mat{};
-    const auto candidate = portrait_selection::reconstruct_box_motion(observed, step, samples, guide);
+    const auto options = box_motion_options(argc, argv, 7, true);
+    const auto candidate = portrait_selection::reconstruct_box_motion(observed, step, samples, options);
     return publish_run(argv[3], [&](const fs::path& directory) {
         Json report{{"schema", "box-motion-v1"}, {"observed", "observed.png"},
                     {"step_xy", {candidate.step.x, candidate.step.y}}, {"exposure_samples", samples},
                     {"clear_size_xy", {candidate.clear_size.width, candidate.clear_size.height}}};
         write_image(directory / "observed.png", observed);
-        write_box_motion_result(directory, observed, candidate, samples, "", report);
-        if (!guide.empty() && !candidate.image.empty())
-            report["guide_response_device"] = "supplied";
+        if (options.capture_error_limit)
+            report["maximum_capture_error_gray"] = *options.capture_error_limit;
+        write_box_motion_result(directory, observed, candidate, samples, options, "", report);
         write_exposure_report(directory, report);
     });
 }
 
-fs::path box_motion_blind(wchar_t** argv) {
+fs::path box_motion_blind(int argc, wchar_t** argv) {
     const auto observed = read_image(argv[2]);
     const int max_step = exposure_argument(argv[4], 6);
     const int max_samples = exposure_argument(argv[5], 16);
     const auto max_checked = static_cast<std::size_t>(exposure_argument(argv[6], 64));
     const auto capacity = static_cast<std::size_t>(exposure_argument(argv[7], 64));
-    const auto ranked = portrait_selection::rank_box_motion(observed, max_step, max_samples);
+    const auto options = box_motion_options(argc, argv, 8, false);
+    if (!options.guide_observation.empty() && options.guide_observation.size() != observed.size())
+        throw std::invalid_argument("A guide observation must match the motion observation");
+    const auto ranked = portrait_selection::rank_box_motion(observed, max_step, max_samples,
+                                                             options.capture_error_limit.value_or(0));
     return publish_run(argv[3], [&](const fs::path& directory) {
         Json report{{"schema", "box-motion-blind-v1"}, {"observed", "observed.png"},
                     {"maximum_step", max_step}, {"maximum_exposure_samples", max_samples},
                     {"maximum_checked", max_checked}, {"maximum_candidates", capacity},
                     {"models", Json::array()}};
         write_image(directory / "observed.png", observed);
+        if (options.capture_error_limit)
+            report["maximum_capture_error_gray"] = *options.capture_error_limit;
         std::size_t emitted = 0;
         std::size_t checked = 0;
         for (const auto& model : ranked) {
@@ -545,8 +583,8 @@ fs::path box_motion_blind(wchar_t** argv) {
             if (checked < max_checked && emitted < capacity) {
                 ++checked;
                 const auto candidate = portrait_selection::reconstruct_box_motion(observed, model.step,
-                                                                                  model.samples);
-                write_box_motion_result(directory, observed, candidate, model.samples,
+                                                                                  model.samples, options);
+                write_box_motion_result(directory, observed, candidate, model.samples, options,
                                         "-" + std::to_string(emitted + 1), entry);
                 emitted += !candidate.image.empty();
             }
@@ -1813,8 +1851,8 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --two-tap-blind source.png output-directory maximum-shift maximum-models\n"
             "PortraitCandidates.exe --weighted-two-tap source.png output-directory dx dy first-weight second-weight\n"
             "PortraitCandidates.exe --weighted-two-tap-blind source.png output-directory maximum-shift maximum-models first-weight second-weight\n"
-            "PortraitCandidates.exe --box-motion source.png output-directory dx dy exposure-samples [guide.png]\n"
-            "PortraitCandidates.exe --box-motion-blind source.png output-directory maximum-step maximum-samples maximum-checked maximum-candidates\n"
+            "PortraitCandidates.exe --box-motion source.png output-directory dx dy exposure-samples [guide.png | --guide-observation clean.png] [--capture-error-gray maximum]\n"
+            "PortraitCandidates.exe --box-motion-blind source.png output-directory maximum-step maximum-samples maximum-checked maximum-candidates [--guide-observation clean.png] [--capture-error-gray maximum]\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
@@ -1892,10 +1930,10 @@ int wmain(int argc, wchar_t **argv) {
             return 0;
         }
         if (option == L"--box-motion" || option == L"--box-motion-blind") {
-            if (argc != 8 && (option != L"--box-motion" || argc != 7))
+            if (argc < (option == L"--box-motion" ? 7 : 8))
                 throw std::invalid_argument(usage);
             cv::setNumThreads(1);
-            print_output_path(option == L"--box-motion" ? box_motion(argc, argv) : box_motion_blind(argv));
+            print_output_path(option == L"--box-motion" ? box_motion(argc, argv) : box_motion_blind(argc, argv));
             return 0;
         }
         if (option == L"--two-tap-contrasts") {

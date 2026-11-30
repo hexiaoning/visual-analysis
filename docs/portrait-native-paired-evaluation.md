@@ -7493,3 +7493,15 @@ Windows C++ 用前缀和差分约束判断等权滑动窗口是否有相容原�
 12 张真屏拍中有 4 张能出图，共有 13 张相容候选，外观和清晰度联合通过为零。三张用户图的原始附件全部在相邻窗口约束阶段排除该网格内的模型。对齐后只有第三张进入精确搜索，余下 57 个参数均无解。进一步在原拍摄像素中分别裁取两眼、鼻、嘴和中心脸区。前两张各部位均无候选，第三张的四个部位分别能精确回放垂直一步、三次采样。整块中心脸区则检查了全部 24 个通过初筛的参数，均无解。四个部位的反卷积放大屏纹，目视没有得到清晰五官。[完整附件复核](<D:/Data/Build/visual-analysis-dev/portrait-box-motion-01/box-user-originals.json>) · [第三张的完整参数核对](<D:/Data/Build/visual-analysis-dev/portrait-box-motion-01/box-case-03-full-check.json>) · [原像素局部复核](<D:/Data/Build/visual-analysis-dev/portrait-box-motion-01/box-user-parts.json>) · [第三张局部对照](<D:/Data/Build/visual-analysis-dev/portrait-box-motion-01/box-case-03-parts.png>)
 
 在两幅 576×576 和一幅 1350×1800 的实际填充栅格上，构造反卷积频率响应的 CPU 耗时为 18.8–144.3 毫秒，Intel UHD 630 的实际 OpenCL 核含回读为 1.7–12.9 毫秒。因此大图默认尝试 OpenCL 构造频率响应，保留 CPU 回退。抽取三个不同运动控制和一张配对屏拍，用两设备实跑保存成图。引导图与精确候选的最大差均为 1 灰阶，两设备所有候选均逐像素回放。前缀差分消元仍由 CPU 完成。[频域设备比较](<D:/Data/Build/visual-analysis-dev/portrait-box-motion-01/spectral-device-by-size.txt>) · [CPU 回退及 PNG 核对](<D:/Data/Build/visual-analysis-dev/portrait-box-motion-01/box-device-parity.json>)
+
+### 先求最小拍摄回放误差
+
+对各亮度窗口放宽整数和的上下界，先求同一成像参数下的最小回放误差，再把引导投影到最小最大通道差。非零回放误差时，以单像素修改和相邻两点对向更新降低与引导图的平方差，保持两个最小半径。28 组独立枚举复核两个半径、保存并重新解码的回放和低于最小误差时的无解结果。观测 `[0,85,0]` 的三个等权窗口至少需要 28 灰阶，27 灰阶的上限被拒绝。三个有精确解的控制和一张无解样图复核原命令，旧默认回执一致，有解图和引导逐字节一致，显式零误差也保存相同像素。公开原生回归、33 项仓库测试和 56 项子测试通过。[独立枚举](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/capture-minimum-controls.json>) · [零误差兼容](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/strict-box-capture-compatibility.json>)
+
+在 30 张匀速运动控制上添加周期屏纹和随机噪声。按最多七个模型、三张输出、40 灰阶上限盲搜，真实参数仍出现在 22 张的输出中。保持原观测作回放目标，以同图已有的周期去纹结果生成第二组引导。292 张原始引导、去纹引导及整脸引导候选重新计算后，全部保持拍摄误差和引导半径，且降低了对引导图的平方误差。带屏纹控制中，按联合清晰度和外观评分，原始引导通过 1/30，去纹引导加局部更新通过 10/30，合并为 11/30，更新前两种路线合并是 4/30。12 张真实屏拍有 11 张输出候选，各支联合通过为零。[成图及两种距离](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/tolerance-refinement-verification.json>) · [清晰参考评分](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/tolerance-refined-appearance-report.json>)
+
+三张用户样图的对齐输入在本次输出配额中分别包含 21、11、1 灰阶的最小误差模型。在完整附件上各取另一组较短拖影搜索中的第一个可行模型，需要 56、61、24 灰阶。另以事先由同一张输入生成的 PCFlow 和 CodeFormer 人像为引导，在对齐输入的最小回放误差下重投影。三张图的两路投影之间五官带通距离约为 0.0011–0.0043，均未达 0.055 和双向差异门槛。第一张仍有屏纹，第二张眼周暗带仍在，第三张眼口依然模糊。[完整附件复算](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/minimum-replay-user-attachments.json>) · [三张样图输出](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/tolerance-refined-user-comparison.png>)
+
+另以单图周期去纹结果作为运动方程的观测，并把估计出的源图差值另行加回生成回放。在固定原来参数的各组中，回放误差中位分别从 8、10 和 11 降到 0，对应合成控制、配对屏拍和用户样图。合成控制清晰度与外观联合通过 7/30。真实屏拍通过 2/12，两张在此前亮度保留分支已有匹配。该诊断说明减弱屏纹能更好地满足假定的运动方程，三张用户图的易辨五官仍未恢复。[去纹分离及配对评分](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/precleaned-capture-appearance.json>) · [三张原图与候选](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/precleaned-observation-user-comparison.png>)
+
+用 Intel UHD 630 和 CPU 回退分别实测一个噪声控制、一张配对屏拍及两张用户图。两设备求得相同的最小回放误差，候选、引导与回放的最大通道差均不超过一灰阶。[设备逐图核对](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/tolerance-device-verification.json>)

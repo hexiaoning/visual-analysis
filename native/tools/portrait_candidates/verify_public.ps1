@@ -456,6 +456,17 @@ try {
         !$BoxBlindReport.all_ranked_models_checked -or $BoxBlindReport.models[0].feasible) {
         throw "Locally compatible jumps must still fail if the overlapping window sums conflict."
     }
+    $BoxBelow = & $App --box-motion $BoxMotionConflict $TapRoot 1 0 3 --capture-error-gray 27
+    if ($LASTEXITCODE -ne 0) { throw "Could not check the bounded three-window conflict." }
+    $BoxRelaxed = & $App --box-motion $BoxMotionConflict $TapRoot -1 0 3 --capture-error-gray 80 --guide-observation $BoxMotionSource
+    if ($LASTEXITCODE -ne 0) { throw "Could not solve the least capture error." }
+    $BoxBelowReport = Get-Content -Raw -LiteralPath (Join-Path $BoxBelow "exposure-cover.json") | ConvertFrom-Json
+    $BoxRelaxedReport = Get-Content -Raw -LiteralPath (Join-Path $BoxRelaxed "exposure-cover.json") | ConvertFrom-Json
+    if ($BoxBelowReport.feasible -or $BoxBelowReport.minimum_capture_error_lower_bound_gray -ne 28 -or
+        !$BoxRelaxedReport.feasible -or $BoxRelaxedReport.minimum_capture_error_gray -ne 28 -or
+        !(Test-Path -LiteralPath (Join-Path $BoxRelaxed $BoxRelaxedReport.replay))) {
+        throw "Overlapping windows require exactly 28 gray levels of capture error."
+    }
     Write-Output "box motion verified: exact guide, reverse equivalence, and overlapping window conflict"
 
     $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1

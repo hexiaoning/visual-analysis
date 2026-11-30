@@ -277,9 +277,10 @@ TwoTapSearch rank_two_tap_shifts(const cv::Mat& observed, int maximum_shift, Two
     return result;
 }
 
-std::vector<BoxMotionHypothesis> rank_box_motion(const cv::Mat& observed, int maximum_step, int maximum_samples) {
+std::vector<BoxMotionHypothesis> rank_box_motion(const cv::Mat& observed, int maximum_step, int maximum_samples,
+                                               int capture_error_limit) {
     if (observed.empty() || observed.type() != CV_8UC3 || maximum_step < 1 || maximum_step > 6 ||
-        maximum_samples < 3 || maximum_samples > 16)
+        maximum_samples < 3 || maximum_samples > 16 || capture_error_limit < 0 || capture_error_limit > 255)
         throw std::invalid_argument("Expected an RGB8 observation, step up to 6 and exposure length from 3 to 16");
     const auto cepstra = std::min(observed.cols, observed.rows) >= 72 ?
         make_cepstra(observed, 0, .65, .05, .05) : std::vector<cv::Mat>{};
@@ -294,7 +295,7 @@ std::vector<BoxMotionHypothesis> rank_box_motion(const cv::Mat& observed, int ma
             const int largest_jump = static_cast<int>(cv::norm(observed(first), observed(first + step), cv::NORM_INF));
             for (int samples = 3; samples <= maximum_samples; ++samples) {
                 if ((samples - 1) * x <= observed.cols && (samples - 1) * std::abs(y) <= observed.rows &&
-                    samples * largest_jump <= 255 + samples - 1)
+                    samples * largest_jump <= 255 + samples - 1 + 2 * samples * capture_error_limit)
                     hypotheses.push_back({step, samples, box_evidence(cepstra, step, samples)});
             }
         }
