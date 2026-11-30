@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <opencv2/core.hpp>
+#include <optional>
 #include <vector>
 
 namespace portrait_selection {
@@ -50,17 +51,35 @@ struct TwoTapContrastRange {
     std::int64_t cover_radius{};
 };
 
+struct TwoTapJointDirection {
+    std::array<int, 4> signs;
+    TwoTapContrastRange range;
+};
+
+struct TwoTapJointRadius {
+    std::int64_t lower_bound;
+    std::int64_t upper_bound;
+};
+
+struct TwoTapJointCover {
+    std::vector<TwoTapJointDirection> directions;
+    std::int64_t anchor_l1_radius{};
+    TwoTapJointRadius axis_bank{};
+    TwoTapJointRadius joint_bank{};
+};
+
 struct TwoTapContrastAudit {
     cv::Point shift;
     cv::Size clear_size;
     cv::Mat anchor;
     std::vector<TwoTapContrastRange> ranges;
+    std::optional<TwoTapJointCover> joint;
 };
 
 // Contrast is the difference of the equal-area sums of (29 B + 150 G + 77 R).
 // An empty anchor indicates that the declared exposure cannot produce the input.
 TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point shift,
                                            const std::vector<TwoTapContrast>& features, int maximum_deviation = 255,
-                                           int subdivisions_per_side = 1);
+                                           int subdivisions_per_side = 1, bool joint_cover = false);
 
 } // namespace portrait_selection

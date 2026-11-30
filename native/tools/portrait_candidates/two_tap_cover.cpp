@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <queue>
 #include <stdexcept>
 #include <utility>
 
@@ -339,6 +340,86 @@ cv::Mat interpolate_on_paths(const cv::Mat& parity, const cv::Mat& first, const 
     return result;
 }
 
+using Signature = std::array<std::int64_t, 4>;
+
+Signature signature(const cv::Mat& image, const std::vector<TwoTapContrast>& features) {
+    Signature result{};
+    for (std::size_t i = 0; i < features.size(); ++i)
+        result[i] = read_contrast(image, features[i]);
+    return result;
+}
+
+struct SignatureCell {
+    Signature low;
+    Signature high;
+    std::int64_t upper{};
+
+    bool operator<(const SignatureCell& other) const { return upper < other.upper; }
+};
+
+TwoTapJointRadius bound_joint_radius(SignatureCell domain, const std::vector<TwoTapJointDirection>& directions,
+                                     const std::vector<Signature>& choices, const std::vector<Signature>& witnesses) {
+    std::int64_t lower = 0;
+    for (const auto& witness : witnesses) {
+        std::int64_t nearest = std::numeric_limits<std::int64_t>::max();
+        for (const auto& candidate : choices) {
+            std::int64_t distance = 0;
+            for (std::size_t j = 0; j < witness.size(); ++j)
+                distance = std::max(distance, static_cast<std::int64_t>(std::abs(witness[j] - candidate[j])));
+            nearest = std::min(nearest, distance);
+        }
+        lower = std::max(lower, nearest);
+    }
+    std::priority_queue<SignatureCell> cells;
+    const auto add = [&](SignatureCell cell) {
+        for (const auto& direction : directions) {
+            std::int64_t low = 0, high = 0;
+            for (std::size_t j = 0; j < cell.low.size(); ++j) {
+                const int sign = direction.signs[j];
+                low += sign * (sign < 0 ? cell.high[j] : cell.low[j]);
+                high += sign * (sign < 0 ? cell.low[j] : cell.high[j]);
+            }
+            if (high < direction.range.minimum || low > direction.range.maximum)
+                return;
+        }
+        cell.upper = std::numeric_limits<std::int64_t>::max();
+        for (const auto& candidate : choices) {
+            std::int64_t farthest = 0;
+            for (std::size_t j = 0; j < candidate.size(); ++j)
+                farthest = std::max({farthest, cell.high[j] - candidate[j], candidate[j] - cell.low[j]});
+            cell.upper = std::min(cell.upper, farthest);
+            if (cell.upper <= lower)
+                return;
+        }
+        cells.push(std::move(cell));
+    };
+    add(domain);
+    constexpr int split_budget = 8192;
+    for (int i = 0; i < split_budget && !cells.empty(); ++i) {
+        auto cell = cells.top();
+        std::size_t axis = 0;
+        for (std::size_t j = 1; j < cell.low.size(); ++j) {
+            if (cell.high[j] - cell.low[j] > cell.high[axis] - cell.low[axis])
+                axis = j;
+        }
+        if (cell.low[axis] == cell.high[axis])
+            break; // This remaining cell may be in the outer bound only.
+        cells.pop();
+        auto right = cell;
+        const auto pivot = cell.low[axis] + (cell.high[axis] - cell.low[axis]) / 2;
+        cell.high[axis] = pivot;
+        right.low[axis] = pivot + 1;
+        add(cell);
+        add(right);
+    }
+    return {lower, cells.empty() ? lower : std::max(lower, cells.top().upper)};
+}
+
+void remove_duplicate_signatures(std::vector<Signature>& values) {
+    std::sort(values.begin(), values.end());
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+}
+
 } // namespace
 
 TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, unsigned maximum_count,
@@ -427,7 +508,7 @@ cv::Mat replay_two_tap(const cv::Mat& clear, cv::Size sensor, cv::Point shift) {
 
 TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point shift,
                                            const std::vector<TwoTapContrast>& features, int maximum_deviation,
-                                           int subdivisions_per_side) {
+                                           int subdivisions_per_side, bool joint_cover) {
     if (observed.type() != CV_8UC3 || features.empty() || maximum_deviation < 0 || maximum_deviation > 255)
         throw std::invalid_argument("Expected an RGB8 observation, a contrast list, and a deviation of 0–255");
     if (subdivisions_per_side < 1 || subdivisions_per_side > 16)
@@ -439,11 +520,16 @@ TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point s
             throw std::invalid_argument("A contrast rectangle must lie inside the clear raster");
         return static_cast<std::int64_t>(r.width) * r.height;
     };
+    if (joint_cover && (features.size() < 2 || features.size() > 4))
+        throw std::invalid_argument("Joint contrast coverage requires two to four contrasts");
+    const auto first_area = area(features.front().positive);
     for (const auto& feature : features) {
         if (area(feature.positive) != area(feature.negative))
             throw std::invalid_argument("The two contrast rectangles must have equal area");
+        if (joint_cover && area(feature.positive) != first_area)
+            throw std::invalid_argument("All rectangles must have equal area in joint contrast coverage");
     }
-    TwoTapContrastAudit result{camera.shift, camera.clear_size, {}, {}};
+    TwoTapContrastAudit result{camera.shift, camera.clear_size, {}, {}, std::nullopt};
     Box box{cv::Mat(camera.clear_size, CV_8UC3, cv::Scalar::all(0)),
             cv::Mat(camera.clear_size, CV_8UC3, cv::Scalar::all(255))};
     Split widest;
@@ -469,9 +555,8 @@ TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point s
     }
     std::vector<int> signs;
     std::vector<std::array<std::uint8_t, 256>> predecessor;
-    const auto parity = subdivisions_per_side > 1 ? path_parity(camera) : cv::Mat{};
-    result.ranges.reserve(features.size());
-    for (const auto& feature : features) {
+    const auto parity = subdivisions_per_side > 1 || joint_cover ? path_parity(camera) : cv::Mat{};
+    const auto optimize = [&](const std::vector<std::pair<const TwoTapContrast*, int>>& terms) {
         TwoTapContrastRange range;
         range.minimum_witness = result.anchor.clone();
         range.maximum_witness = result.anchor.clone();
@@ -479,7 +564,11 @@ TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point s
             signs.resize(chain.size());
             bool active = false;
             for (std::size_t i = 0; i < chain.size(); ++i) {
-                signs[i] = static_cast<int>(feature.positive.contains(chain[i])) - feature.negative.contains(chain[i]);
+                signs[i] = 0;
+                for (const auto& [feature, sign] : terms) {
+                    signs[i] += sign * (static_cast<int>(feature->positive.contains(chain[i])) -
+                                        feature->negative.contains(chain[i]));
+                }
                 active |= signs[i] != 0;
             }
             if (active) {
@@ -491,14 +580,20 @@ TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point s
                 }
             }
         });
-        range.anchor_value = read_contrast(result.anchor, feature);
-        range.minimum = read_contrast(range.minimum_witness, feature);
-        range.maximum = read_contrast(range.maximum_witness, feature);
+        const auto value = [&](const cv::Mat& image) {
+            std::int64_t total = 0;
+            for (const auto& [feature, sign] : terms)
+                total += sign * read_contrast(image, *feature);
+            return total;
+        };
+        range.anchor_value = value(result.anchor);
+        range.minimum = value(range.minimum_witness);
+        range.maximum = value(range.maximum_witness);
         std::vector values{range.minimum, range.anchor_value, range.maximum};
         for (const auto& witness : {range.minimum_witness, range.maximum_witness}) {
             for (int step = 1; step < subdivisions_per_side; ++step) {
                 auto image = interpolate_on_paths(parity, result.anchor, witness, step, subdivisions_per_side);
-                const auto current = read_contrast(image, feature);
+                const auto current = value(image);
                 if (std::find(values.begin(), values.end(), current) == values.end()) {
                     values.push_back(current);
                     range.samples.push_back({std::move(image), current});
@@ -508,8 +603,58 @@ TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point s
         std::sort(values.begin(), values.end());
         for (std::size_t j = 1; j < values.size(); ++j)
             range.cover_radius = std::max(range.cover_radius, (values[j] - values[j - 1]) / 2);
-        result.ranges.push_back(std::move(range));
+        return range;
+    };
+    result.ranges.reserve(features.size());
+    for (const auto& feature : features)
+        result.ranges.push_back(optimize({{&feature, 1}}));
+    if (!joint_cover)
+        return result;
+
+    auto& joint = result.joint.emplace();
+    for (unsigned subset = 0; subset < (1u << (features.size() - 1)); ++subset) {
+        std::array<int, 4> direction{1};
+        std::vector<std::pair<const TwoTapContrast*, int>> terms{{&features.front(), 1}};
+        for (std::size_t j = 1; j < features.size(); ++j) {
+            direction[j] = subset & (1u << (j - 1)) ? -1 : 1;
+            terms.emplace_back(&features[j], direction[j]);
+        }
+        auto range = optimize(terms);
+        joint.anchor_l1_radius = std::max({joint.anchor_l1_radius, range.maximum - range.anchor_value,
+                                           range.anchor_value - range.minimum});
+        joint.directions.push_back({direction, std::move(range)});
     }
+    const auto collect = [&](std::vector<Signature>& bank, const TwoTapContrastRange& range) {
+        bank.push_back(signature(range.minimum_witness, features));
+        bank.push_back(signature(range.maximum_witness, features));
+        for (const auto& sample : range.samples)
+            bank.push_back(signature(sample.image, features));
+    };
+    SignatureCell domain{};
+    auto axes = std::vector{signature(result.anchor, features)};
+    for (std::size_t j = 0; j < features.size(); ++j) {
+        domain.low[j] = result.ranges[j].minimum;
+        domain.high[j] = result.ranges[j].maximum;
+        collect(axes, result.ranges[j]);
+    }
+    remove_duplicate_signatures(axes);
+    auto combined = axes;
+    for (const auto& direction : joint.directions)
+        collect(combined, direction.range);
+    remove_duplicate_signatures(combined);
+    auto witnesses = combined;
+    for (std::size_t i = 1; i < joint.directions.size(); ++i) {
+        const auto& first = joint.directions[i - 1].range;
+        const auto& second = joint.directions[i].range;
+        for (const auto& a : {first.minimum_witness, first.maximum_witness}) {
+            for (const auto& b : {second.minimum_witness, second.maximum_witness})
+                witnesses.push_back(signature(interpolate_on_paths(parity, a, b, 1, 2), features));
+        }
+    }
+    remove_duplicate_signatures(witnesses);
+    joint.axis_bank = bound_joint_radius(domain, joint.directions, axes, witnesses);
+    joint.joint_bank = bound_joint_radius(domain, joint.directions, combined, witnesses);
+    joint.joint_bank.upper_bound = std::min(joint.joint_bank.upper_bound, joint.axis_bank.upper_bound);
     return result;
 }
 

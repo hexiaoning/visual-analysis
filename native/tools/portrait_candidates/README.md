@@ -131,6 +131,8 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 `max_deviation_gray` 默认为 255，表示在声明位移下的全部相容量化光栅。较小的设置将每个像素通道限制在去条纹代表附近。`subdivisions_per_side` 默认为 1，可设至 16。提高该值会从代表到两个极值之间加密取样，输出仍逐像素回放观测。用 `gray_normalizer` 除对比度整数，可得到两个矩形的平均亮度差。回执记录极值、使极值成立的图像，以及该项对比度至最近样本的最坏距离上界 `contrast_cover_radius_upper_bound`。[精确范围及取整依据](../../../docs/portrait-candidate-set.md#局部对比度范围和取样覆盖)
 
+当有两至四项且所有矩形面积相同时，可设置 `"joint_cover": true`。回执的 `joint.directions` 列出符号组合及其可精确回放的极值图。`joint.anchor_l1_radius` 是首图的最坏总差。`axis_bank_linf_radius` 和 `joint_bank_linf_radius` 分别给出只保留单项成图、加入联合成图时的最坏联合误差界，均按找同一张候选并取所有部位中的最大差计算。两组界都除以同一个 `gray_normalizer` 可换算成灰阶。[联合范围证明](../../../docs/portrait-candidate-set.md#多项局部对比度的联合覆盖)
+
 ### 从一张观测搜索两段位移
 
 ```powershell

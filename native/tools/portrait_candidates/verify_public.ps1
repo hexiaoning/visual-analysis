@@ -365,6 +365,20 @@ try {
     }
     Write-Output "two-tap contrasts verified with exact extrema and two intermediate values"
 
+    '{"joint_cover":true,"subdivisions_per_side":4,"contrasts":{"edge":{"positive":[0,0,1,1],"negative":[1,0,1,1]},"reverse":{"positive":[1,0,1,1],"negative":[0,0,1,1]}}}' |
+        Set-Content -Encoding Ascii -LiteralPath $ContrastManifest
+    $JointOutput = & $App --two-tap-contrasts $ContrastSource $TapRoot 1 0 $ContrastManifest
+    if ($LASTEXITCODE -ne 0) { throw "Could not cover the joint contrast domain." }
+    $JointCover = (Get-Content -Raw -LiteralPath (Join-Path $JointOutput "exposure-cover.json") |
+        ConvertFrom-Json).joint
+    if (($JointCover.contrast_order -join ',') -ne 'edge,reverse' -or $JointCover.anchor_l1_radius -ne 2048 -or
+        $JointCover.directions[0].minimum -ne 0 -or $JointCover.directions[0].maximum -ne 0 -or
+        $JointCover.directions[1].minimum -ne -2048 -or $JointCover.directions[1].maximum -ne 2048 -or
+        $JointCover.joint_bank_linf_radius.upper_bound -ne 256) {
+        throw "The joint cover must retain the dependence between opposite contrasts."
+    }
+    Write-Output "two-tap joint contrast bounds preserve opposing features"
+
     $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1
     if ($LASTEXITCODE -ne 0) { throw "Could not search the two-tap camera grid." }
     $BlindReport = Get-Content -Raw -LiteralPath (Join-Path $BlindOutput "exposure-cover.json") | ConvertFrom-Json

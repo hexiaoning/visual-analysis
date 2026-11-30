@@ -380,6 +380,7 @@ fs::path two_tap_contrasts(wchar_t** argv) {
     };
     const int deviation = number(job.contains("max_deviation_gray") ? job.at("max_deviation_gray") : Json(255), 255);
     const int subdivisions = number(job.contains("subdivisions_per_side") ? job.at("subdivisions_per_side") : Json(1), 16);
+    const bool joint_cover = job.value("joint_cover", false);
     const auto& catalog = job.at("contrasts");
     if (!catalog.is_object() || catalog.empty() || catalog.size() > 16)
         throw std::invalid_argument("Expected one to sixteen named contrasts");
@@ -387,7 +388,8 @@ fs::path two_tap_contrasts(wchar_t** argv) {
     for (const auto& value : catalog)
         features.push_back({rectangle(value.at("positive")), rectangle(value.at("negative"))});
     const auto start = std::chrono::steady_clock::now();
-    const auto audit = portrait_selection::audit_two_tap_contrasts(observed, shift, features, deviation, subdivisions);
+    const auto audit = portrait_selection::audit_two_tap_contrasts(observed, shift, features, deviation, subdivisions,
+                                                                   joint_cover);
     const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return publish_run(argv[3], [&](const fs::path& directory) {
         Json report{{"schema", "two-tap-contrasts-v1"}, {"observed", "observed.png"},
@@ -400,29 +402,52 @@ fs::path two_tap_contrasts(wchar_t** argv) {
         if (!audit.anchor.empty()) {
             write_two_tap_result(directory / "anchor.png", audit.anchor, observed, audit.shift);
             report["anchor"] = "anchor.png";
-            auto entry = catalog.begin();
-            for (std::size_t i = 0; i < audit.ranges.size(); ++i, ++entry) {
-                const auto& range = audit.ranges[i];
-                const auto lower = "contrast-" + std::to_string(i + 1) + "-min.png";
-                const auto upper = "contrast-" + std::to_string(i + 1) + "-max.png";
+            const auto emit = [&](const auto& range, const std::string& prefix, std::int64_t units) {
+                const auto lower = prefix + "-min.png";
+                const auto upper = prefix + "-max.png";
                 write_two_tap_result(directory / lower, range.minimum_witness, observed, audit.shift);
                 write_two_tap_result(directory / upper, range.maximum_witness, observed, audit.shift);
                 const auto span = range.maximum - range.minimum;
-                const auto& sample = features[i].positive;
-                const auto units = static_cast<std::int64_t>(sample.width) * sample.height * 256;
                 Json samples = Json::array();
                 for (std::size_t j = 0; j < range.samples.size(); ++j) {
-                    const auto name = "contrast-" + std::to_string(i + 1) + "-sample-" + std::to_string(j + 1) + ".png";
+                    const auto name = prefix + "-sample-" + std::to_string(j + 1) + ".png";
                     write_two_tap_result(directory / name, range.samples[j].image, observed, audit.shift);
                     samples.push_back({{"image", name}, {"value", range.samples[j].value}});
                 }
-                report["contrasts"][entry.key()] = {{"minimum", range.minimum}, {"maximum", range.maximum},
+                return Json{{"minimum", range.minimum}, {"maximum", range.maximum},
                     {"anchor_value", range.anchor_value}, {"gray_normalizer", units},
                     {"contrast_cover_radius_upper_bound", range.cover_radius}, {"samples", samples},
                     {"anchor_cover_radius", std::max(range.maximum - range.anchor_value,
                                                      range.anchor_value - range.minimum)},
                     {"single_cover_radius_lower_bound", (span + 1) / 2},
                     {"minimum_witness", lower}, {"maximum_witness", upper}};
+            };
+            const auto normalizer = [&](std::size_t i) {
+                const auto& rect = features[i].positive;
+                return static_cast<std::int64_t>(rect.width) * rect.height * 256;
+            };
+            auto entry = catalog.begin();
+            std::vector<std::string> names;
+            for (std::size_t i = 0; i < audit.ranges.size(); ++i, ++entry) {
+                names.push_back(entry.key());
+                report["contrasts"][entry.key()] =
+                    emit(audit.ranges[i], "contrast-" + std::to_string(i + 1), normalizer(i));
+            }
+            if (audit.joint) {
+                const auto bound = [](const auto& radius) {
+                    return Json{{"lower_bound", radius.lower_bound}, {"upper_bound", radius.upper_bound}};
+                };
+                const auto& joint = *audit.joint;
+                auto& result = report["joint"];
+                result = {{"contrast_order", names}, {"gray_normalizer", normalizer(0)},
+                    {"anchor_l1_radius", joint.anchor_l1_radius}, {"axis_bank_linf_radius", bound(joint.axis_bank)},
+                    {"joint_bank_linf_radius", bound(joint.joint_bank)}, {"directions", Json::array()}};
+                for (std::size_t i = 0; i < joint.directions.size(); ++i) {
+                    const auto& direction = joint.directions[i];
+                    auto saved = emit(direction.range, "joint-" + std::to_string(i + 1), normalizer(0));
+                    saved["signs"] = std::vector<int>(direction.signs.begin(), direction.signs.begin() + features.size());
+                    result["directions"].push_back(std::move(saved));
+                }
             }
         }
         write_exposure_report(directory, report);
