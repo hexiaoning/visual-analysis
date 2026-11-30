@@ -465,4 +465,114 @@ std::vector<ScreenContourEvidence> scoreScreenContours(const cv::Mat& guide, con
     return output;
 }
 
+namespace {
+
+// The ellipse has a 25-pixel halo for the successive Gaussians at 3.1 and 2.8.
+const cv::Rect boostCrop(27, 69, 453, 413);
+
+cv::Mat edgeDelta(const cv::Mat& proposed, const cv::Mat& cross, const cv::Mat& candidatePower,
+                  const cv::Mat& observedPower) {
+    cv::Mat scale, support, delta;
+    cv::multiply(candidatePower, observedPower, scale);
+    cv::max(scale, .10, scale);
+    cv::sqrt(scale, scale);
+    cv::divide(cross, scale, support);
+    cv::max(support, 0., support);
+    cv::min(support, 1., support);
+    cv::max(proposed, -9., delta);
+    cv::min(delta, 9., delta);
+    cv::multiply(delta, support, delta);
+    return delta;
+}
+
+cv::UMat edgeDelta(const cv::UMat& proposed, const cv::UMat& cross, const cv::UMat& candidatePower,
+                   const cv::UMat& observedPower) {
+    static const cv::ocl::ProgramSource source("portrait", "observed_edge_boost", R"CLC(
+        __kernel void observed_edge_boost(__global float* output, int os,
+            __global const float* proposed, int ps, __global const float* cross, int cs,
+            __global const float* candidate_power, int cps, __global const float* observed_power, int ops,
+            int width, int height) {
+            const int x = get_global_id(0), y = get_global_id(1);
+            if (x >= width || y >= height)
+                return;
+            const float scale = sqrt(fmax(.10f, candidate_power[y*cps+x] * observed_power[y*ops+x]));
+            const float support = clamp(cross[y*cs+x] / scale, 0.f, 1.f);
+            output[y*os+x] = clamp(proposed[y*ps+x], -9.f, 9.f) * support;
+        }
+    )CLC", "");
+    cv::ocl::Kernel kernel("observed_edge_boost", source);
+    cv::UMat result(proposed.size(), CV_32F);
+    const auto stride = [](const cv::UMat& mat) { return static_cast<int>(mat.step / sizeof(float)); };
+    using Arg = cv::ocl::KernelArg;
+    std::size_t range[]{static_cast<std::size_t>(result.cols), static_cast<std::size_t>(result.rows)};
+    if (kernel.empty() ||
+        !kernel.args(Arg::PtrWriteOnly(result), stride(result), Arg::PtrReadOnly(proposed), stride(proposed),
+                     Arg::PtrReadOnly(cross), stride(cross), Arg::PtrReadOnly(candidatePower), stride(candidatePower),
+                     Arg::PtrReadOnly(observedPower), stride(observedPower), result.cols, result.rows)
+               .run(2, range, nullptr, true)) {
+        CV_Error(cv::Error::StsError, "OpenCL observed edge boost failed");
+    }
+    return result;
+}
+
+template<class Raster>
+cv::Mat observedEdgeDelta(const cv::Mat& guide, const cv::Mat& candidate) {
+    const auto band = [](const cv::Mat& image) {
+        Raster plane;
+        luminance(image(boostCrop)).copyTo(plane);
+        Raster result;
+        cv::subtract(gaussian(plane, 1.42), gaussian(plane, 3.1), result);
+        return result;
+    };
+    const auto observed = band(guide), proposed = band(candidate);
+    Raster cross, candidatePower, observedPower;
+    cv::multiply(proposed, observed, cross);
+    cv::multiply(proposed, proposed, candidatePower);
+    cv::multiply(observed, observed, observedPower);
+    cv::Mat result;
+    edgeDelta(proposed, gaussian(cross, 2.8), gaussian(candidatePower, 2.8), gaussian(observedPower, 2.8)).copyTo(result);
+    return result;
+}
+
+}
+
+CoherentContourTransfer boostObservedPortraitEdges(const cv::Mat& guide, const cv::Mat& candidate,
+                                                    double strength, bool preferOpenCl) {
+    if (guide.type() != CV_8UC3 || guide.size() != cv::Size(cropSize, cropSize) ||
+        candidate.type() != guide.type() || candidate.size() != guide.size())
+        throw std::invalid_argument("Observed edge boost requires aligned 512 by 512 BGR images");
+    if (!std::isfinite(strength) || strength < 0. || strength > .72)
+        throw std::invalid_argument("Observed edge boost strength must be in [0, 0.72]");
+    cv::Mat result = candidate.clone();
+    if (strength == 0.)
+        return {std::move(result), false};
+
+    cv::Mat delta;
+    bool usedOpenCl = false;
+    if (preferOpenCl && cv::ocl::useOpenCL() && (cv::ocl::Device::getDefault().type() & cv::ocl::Device::TYPE_GPU)) {
+        try {
+            delta = observedEdgeDelta<cv::UMat>(guide, candidate);
+            usedOpenCl = true;
+        } catch (const cv::Exception&) {
+            delta.release();
+        }
+    }
+    if (delta.empty())
+        delta = observedEdgeDelta<cv::Mat>(guide, candidate);
+
+    for (int row = 0; row < delta.rows; ++row) {
+        const auto* effect = delta.ptr<float>(row);
+        auto* destination = result.ptr<cv::Vec3b>(row + boostCrop.y) + boostCrop.x;
+        const float dy = (row + boostCrop.y - 275.f) / 181.f;
+        for (int col = 0; col < delta.cols; ++col) {
+            const float dx = (col + boostCrop.x - 253.f) / 201.f;
+            const float weight = std::max(0.f, 1.f - dx*dx - dy*dy);
+            const float change = static_cast<float>(strength) * weight * effect[col];
+            for (int c = 0; c < 3; ++c)
+                destination[col][c] = cv::saturate_cast<unsigned char>(destination[col][c] + change);
+        }
+    }
+    return {std::move(result), usedOpenCl};
+}
+
 }

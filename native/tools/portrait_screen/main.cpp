@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include <opencv2/core/ocl.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
@@ -491,6 +492,23 @@ json runContourEvidence(const json& rows) {
     return results;
 }
 
+json runObservedEdgeBoost(const json& rows, const fs::path& output, bool preferOpenCl) {
+    json results = json::object();
+    for (const auto& [key, row] : rows.items()) {
+        validateSample(key);
+        const auto guide = load(row.at("guide")), candidate = load(row.at("candidate"));
+        const double strength = row.value("strength", .45);
+        const auto start = Clock::now();
+        const auto result = visual::screen::boostObservedPortraitEdges(guide, candidate, strength, preferOpenCl);
+        const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        const auto filename = key + "-boosted.png";
+        writeImage(output / filename, result.image);
+        results[key] = {{"image", filename}, {"strength", strength}, {"boostMs", ms},
+                        {"device", result.usedOpenCl ? cv::ocl::Device::getDefault().name() : "cpu"}};
+    }
+    return results;
+}
+
 void createOutput(const fs::path& output) {
     if (!output.parent_path().empty()) {
         fs::create_directories(output.parent_path());
@@ -512,11 +530,13 @@ int wmain(int argc, wchar_t** argv) {
         const bool projectContours = mode == L"--project-screen-contours";
         const bool boundDetail = mode == L"--project-capture-detail";
         const bool scoreContours = mode == L"--score-screen-contours";
-        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours || boundDetail || scoreContours;
+        const bool boostEdges = mode == L"--boost-observed-edges";
+        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours || boundDetail || scoreContours || boostEdges;
         if (argc != 3 && !namedMode) {
             throw std::invalid_argument(
                 "Usage: PortraitScreen.exe [--capture-tone-guard | --grid-fusion | --align-model-views | "
-                "--mix-generated-detail | --project-screen-contours | --project-capture-detail | --score-screen-contours] "
+                "--mix-generated-detail | --project-screen-contours | --project-capture-detail | --score-screen-contours | "
+                "--boost-observed-edges] "
                 "manifest.json output-directory");
         }
         const int firstPath = namedMode ? 2 : 1;
@@ -539,7 +559,7 @@ int wmain(int argc, wchar_t** argv) {
             createOutput(output);
             results = alignViews ? runModelViewAlignment(rows, output)
                                  : runGeneratedDetailMix(rows, output, method);
-        } else if (projectContours || boundDetail || scoreContours) {
+        } else if (projectContours || boundDetail || scoreContours || boostEdges) {
             const auto config = json::parse(manifest);
             const auto& rows = samples(config);
             createOutput(output);
@@ -547,6 +567,8 @@ int wmain(int argc, wchar_t** argv) {
                 results = runContourEvidence(rows);
             else if (boundDetail)
                 results = runDetailProjection(rows, output);
+            else if (boostEdges)
+                results = runObservedEdgeBoost(rows, output, config.value("preferOpenCl", true));
             else
                 results = runContourProjection(rows, output, config.value("writeProjectionSteps", false));
         } else if (tone) {

@@ -38,4 +38,7 @@ struct ScreenContourEvidence {
 
 std::vector<ScreenContourEvidence> scoreScreenContours(const cv::Mat& guide, const std::vector<cv::Mat>& candidates);
 
+CoherentContourTransfer boostObservedPortraitEdges(const cv::Mat& guide, const cv::Mat& candidate,
+                                                    double strength, bool preferOpenCl);
+
 }
