@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <vector>
@@ -46,6 +47,7 @@ Selection selectBase(const cv::Mat& alignedRaw, const cv::Mat& previous, const c
 struct CaptureReplayScore {
     double error{};
     double relativeDetail{};
+    std::array<std::optional<double>, 4> featureErrors{};
 };
 
 struct CaptureReplaySelection {

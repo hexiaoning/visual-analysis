@@ -226,7 +226,8 @@ json run(const json& rows, const fs::path& output, bool writeNarrow, bool writeF
     return audit;
 }
 
-json runCaptureReplay(const json& rows, const fs::path& output, bool guardCaptureDetail, bool balanceDetail) {
+json runCaptureReplay(const json& rows, const fs::path& output, bool guardCaptureDetail, bool balanceDetail,
+                      bool reportFeatureReplay) {
     json audit = json::object();
     for (const auto& [key, data] : rows.items()) {
         validateSample(key);
@@ -286,6 +287,13 @@ json runCaptureReplay(const json& rows, const fs::path& output, bool guardCaptur
         json scores = json::object();
         for (std::size_t i = 0; i < names.size(); ++i) {
             scores[names[i]] = {{"error", result.scores[i].error}, {"detailRatio", result.scores[i].relativeDetail}};
+            if (reportFeatureReplay) {
+                auto errors = json::array();
+                for (const auto error : result.scores[i].featureErrors) {
+                    errors.push_back(error ? json(*error) : json(nullptr));
+                }
+                scores[names[i]]["featureErrors"] = std::move(errors);
+            }
         }
         const auto selected = prior.size() == 2 ? prior : std::vector<std::string>{names[result.selected]};
         audit[key] = {{"selected", selected}, {"blur", result.blur}, {"scores", scores}};
@@ -492,11 +500,12 @@ int wmain(int argc, wchar_t** argv) {
             const auto replay = config.value("rankAtCaptureResolution", false);
             const auto guard = replay && config.value("guardCaptureDetail", false);
             const auto balance = config.value("balanceCaptureDetail", false);
+            const auto featureReport = replay && config.value("reportFeatureReplay", false);
             if (balance && !guard) {
                 throw std::invalid_argument("balanceCaptureDetail requires rankAtCaptureResolution and guardCaptureDetail");
             }
             createOutput(output);
-            results = replay ? runCaptureReplay(rows, output, guard, balance)
+            results = replay ? runCaptureReplay(rows, output, guard, balance, featureReport)
                              : run(rows, output, writeNarrow, writeFineCorrection, writeScaleCorrection);
         }
         const auto pending = output / L"results.pending.json";

@@ -148,28 +148,34 @@ double outerError(const cv::Mat& residual, const cv::Mat& mask) {
     return squared.size() % 2 ? *mid : (*std::max_element(squared.begin(), mid) + *mid) * .5;
 }
 
-double featureError(const cv::Mat& raw, const cv::Mat& rawBand, const cv::Mat& rendered,
-                    const std::array<cv::Mat, featureRegions.size()>& weights) {
+CaptureReplayScore measureFeatureErrors(const cv::Mat& raw, const cv::Mat& rawBand, const cv::Mat& rendered,
+                                        const std::array<cv::Mat, featureRegions.size()>& weights,
+                                        double relativeDetail) {
     const cv::Mat renderedBand = blur(rendered, .58) - blur(rendered, 2.4);
     const cv::Mat bandResidual = renderedBand - rawBand;
     const cv::Mat wideResidual = blur(rendered - raw, 2.6);
     const cv::Mat bandSquared = bandResidual.mul(bandResidual);
     const cv::Mat wideSquared = wideResidual.mul(wideResidual);
     const cv::Mat rawSquared = rawBand.mul(rawBand);
-    double score = 0.;
+    CaptureReplayScore score;
+    score.relativeDetail = relativeDetail;
     std::size_t count = 0;
-    for (const auto& weight : weights) {
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+        const auto& weight = weights[i];
         const double area = cv::sum(weight)[0];
         if (area >= 5.) {
-            score += cv::sum(weight.mul(bandSquared))[0] / std::max(cv::sum(weight.mul(rawSquared))[0], 1e-6)
+            const double error = cv::sum(weight.mul(bandSquared))[0] / std::max(cv::sum(weight.mul(rawSquared))[0], 1e-6)
                 + 3. * cv::sum(weight.mul(wideSquared))[0] / area;
+            score.featureErrors[i] = error;
+            score.error += error;
             ++count;
         }
     }
     if (count < 3) {
         throw std::invalid_argument("The source does not contain enough visible facial features");
     }
-    return score / static_cast<double>(count);
+    score.error /= static_cast<double>(count);
+    return score;
 }
 
 std::optional<double> measureChromaBand(const cv::Mat& bgr, const CaptureGrid& grid) {
@@ -489,8 +495,8 @@ CaptureReplaySelection rankAtCaptureResolution(const cv::Mat& nativeBgr, const c
     result.scores.reserve(alignedCandidates.size());
     for (const auto& candidate : alignedCandidates) {
         const auto corrected = replay(candidate);
-        result.scores.push_back({featureError(raw, band, corrected, grid.features),
-                                 std::sqrt(detailEnergy(candidate) / baseEnergy)});
+        result.scores.push_back(measureFeatureErrors(raw, band, corrected, grid.features,
+                                                     std::sqrt(detailEnergy(candidate) / baseEnergy)));
     }
     if (!hasCurrentPair) {
         const bool quietChroma = result.chromaBandRms.has_value() && *result.chromaBandRms < 2.;
