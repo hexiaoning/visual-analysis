@@ -92,6 +92,16 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 同设 `rankAtCaptureResolution`、`guardCaptureDetail` 和 `balanceCaptureDetail` 为 `true`，可给触发方形网格保护且原先只展示首图的样例尝试有限的细节修正。备选须比首图少至少 8% 的回放误差，细节幅度比须大于 1.40 且不超过 1.85。修正前后在可测的两相分量上残留屏纹都须在拍摄图的 30% 以内。先扣除同相屏纹，再有限衰减高频，眼、鼻、嘴的衰减较弱，目标细节比不高于 1.385。生成的备选按原回放规则参与比较。`detailBalanced` 记录每张新增候选及其文件名，候选图和最后的 `selected.png` 均写在样例目录。
 
+## 测试候选的有界细节修正
+
+```powershell
+& $exe --project-capture-detail D:\cases\detail-bound-manifest.json D:\cases\detail-bound-run
+```
+
+清单的 `rows` 将样例名映射到 `anchor` 和 `candidate`。两者是同一糊图派生的 512×512 底图和待检查候选。若候选的亮度带通幅度超过底图的 1.385 倍，命令尝试两条调整方向。`background` 减少脸区高频，对双眼、鼻和嘴减弱衰减，脸窗外保持原候选像素。`linear` 向底图混合。每条路线用带通能量的二次式估计交点，再以量化后的图片验证上限。
+
+`results.json` 记录原幅度比 `originalDetailRatio`、设备 `device`、用时 `projectionMs` 和生成图的 `image`、`strength`、`detailRatio`。已经在目标幅度内或给定方向无法达到上限时，该项为 `null`。生成图可用同一拍摄像素回放清单重新评分。[配对和回放评测](../../../docs/portrait-native-paired-evaluation.md#限制局部高频后复核拍摄回放)
+
 ## 检查已有首图是否整体偏暗
 
 `--capture-tone-guard` 用 512×512 原始对齐脸区检查已有首图的曝光。它将脸区分为两组交错图块，剔除过曝和过暗区域，要求每组的首图中位亮度至少低 21 档，再考虑替换。备选须在两组均明显减小低频亮度误差，同时保留首图眼、鼻、嘴的轮廓约束。工具还会比较同一首图经有界、局部明暗校正后的版本。

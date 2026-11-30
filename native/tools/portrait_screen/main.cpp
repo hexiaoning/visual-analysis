@@ -443,6 +443,28 @@ json runContourProjection(const json& rows, const fs::path& output, bool writePr
     return results;
 }
 
+json runDetailProjection(const json& rows, const fs::path& output) {
+    json results = json::object();
+    for (const auto& [key, row] : rows.items()) {
+        validateSample(key);
+        const auto anchor = load(row.at("anchor")), candidate = load(row.at("candidate"));
+        const auto start = Clock::now();
+        const auto result = visual::screen::projectCaptureDetail(anchor, candidate);
+        const double workMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        const auto record = [&](std::string_view kind, const std::optional<visual::screen::BoundedCaptureDetail>& variant) {
+            if (!variant)
+                return json(nullptr);
+            const auto filename = key + "-" + std::string(kind) + ".png";
+            writeImage(output / filename, variant->image);
+            return json{{"image", filename}, {"strength", variant->strength}, {"detailRatio", variant->relativeDetail}};
+        };
+        results[key] = {{"originalDetailRatio", result.originalRatio}, {"projectionMs", workMs},
+                        {"device", "cpu"},
+                        {"background", record("background", result.background)}, {"linear", record("linear", result.linear)}};
+    }
+    return results;
+}
+
 void createOutput(const fs::path& output) {
     if (!output.parent_path().empty()) {
         fs::create_directories(output.parent_path());
@@ -462,11 +484,12 @@ int wmain(int argc, wchar_t** argv) {
         const bool alignViews = mode == L"--align-model-views";
         const bool mixDetails = mode == L"--mix-generated-detail";
         const bool projectContours = mode == L"--project-screen-contours";
-        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours;
+        const bool boundDetail = mode == L"--project-capture-detail";
+        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours || boundDetail;
         if (argc != 3 && !namedMode) {
             throw std::invalid_argument(
                 "Usage: PortraitScreen.exe [--capture-tone-guard | --grid-fusion | --align-model-views | "
-                "--mix-generated-detail | --project-screen-contours] "
+                "--mix-generated-detail | --project-screen-contours | --project-capture-detail] "
                 "manifest.json output-directory");
         }
         const int firstPath = namedMode ? 2 : 1;
@@ -489,11 +512,12 @@ int wmain(int argc, wchar_t** argv) {
             createOutput(output);
             results = alignViews ? runModelViewAlignment(rows, output)
                                  : runGeneratedDetailMix(rows, output, method);
-        } else if (projectContours) {
+        } else if (projectContours || boundDetail) {
             const auto config = json::parse(manifest);
             const auto& rows = samples(config);
             createOutput(output);
-            results = runContourProjection(rows, output, config.value("writeProjectionSteps", false));
+            results = boundDetail ? runDetailProjection(rows, output)
+                                  : runContourProjection(rows, output, config.value("writeProjectionSteps", false));
         } else if (tone) {
             const auto config = nlohmann::ordered_json::parse(manifest);
             const auto& rows = samples(config);

@@ -42,11 +42,17 @@ cv::Mat floatLuma(const cv::Mat& bgr) {
     return gray;
 }
 
+cv::Mat detailBand(const cv::Mat& gray) {
+    return blur(gray, .65) - blur(gray, 2.2);
+}
+
+double meanProduct(const cv::Mat& a, const cv::Mat& b) {
+    return a.dot(b) / static_cast<double>(a.total());
+}
+
 double detailEnergy(const cv::Mat& bgr) {
-    const auto gray = floatLuma(bgr);
-    const cv::Mat detail = blur(gray, .65) - blur(gray, 2.2);
-    const cv::Mat face = detail(detailRegion);
-    return face.dot(face) / static_cast<double>(face.total());
+    const cv::Mat face = detailBand(floatLuma(bgr))(detailRegion);
+    return meanProduct(face, face);
 }
 
 cv::Rect captureBounds(cv::Size raster, const cv::Matx23d& nativeToAligned) {
@@ -387,7 +393,7 @@ cv::Mat subtractObservedPhase(const cv::Mat& candidate, const cv::Mat& high,
     return value;
 }
 
-cv::Mat detailProtection() {
+cv::Mat detailProtection(float width = 200.f, float height = 204.f, float feather = .25f) {
     cv::Mat mask(512, 512, CV_32F);
     for (int y = 0; y < mask.rows; ++y) {
         for (int x = 0; x < mask.cols; ++x) {
@@ -397,9 +403,9 @@ cv::Mat detailProtection() {
                 const auto dy = (static_cast<float>(y) - region[1]) / region[3];
                 protect = std::max(protect, std::exp(-.75f * (dx * dx + dy * dy)));
             }
-            const float dx = (x - 256.f) / 200.f;
-            const float dy = (y - 295.f) / 204.f;
-            const float taper = std::clamp((1.f - dx * dx - dy * dy) / .25f, 0.f, 1.f);
+            const float dx = (x - 256.f) / width;
+            const float dy = (y - 295.f) / height;
+            const float taper = std::clamp((1.f - dx * dx - dy * dy) / feather, 0.f, 1.f);
             mask.at<float>(y, x) = taper * (1.f - .83f * protect);
         }
     }
@@ -440,6 +446,63 @@ cv::Mat limitDetail(const cv::Mat& candidate, double baseEnergy) {
         }
     }
     return kept;
+}
+
+// The larger float Gaussian in detailBand has a 19-pixel kernel.
+constexpr int detailMargin = 9;
+const cv::Rect projectionSupport(detailRegion.x - detailMargin, detailRegion.y - detailMargin,
+                                 detailRegion.width + 2 * detailMargin, detailRegion.height + 2 * detailMargin);
+
+cv::Mat projectionDetailBand(const cv::Mat& luma) {
+    return detailBand(luma)(cv::Rect(detailMargin, detailMargin, detailRegion.width, detailRegion.height));
+}
+
+double projectionEnergy(const cv::Mat& support) {
+    const cv::Mat band = projectionDetailBand(floatLuma(support));
+    return meanProduct(band, band);
+}
+
+std::optional<BoundedCaptureDetail> projectDetailDirection(const cv::Mat& proposal, const cv::Mat& sourceBand,
+                                                          const cv::Mat& direction, double baseEnergy,
+                                                          double permitted, double startEnergy) {
+    const auto probeBase = proposal(projectionSupport);
+    const auto probeDirection = direction(projectionSupport);
+    cv::Mat gray;
+    cv::cvtColor(probeDirection, gray, cv::COLOR_BGR2GRAY);
+    const cv::Mat change = projectionDetailBand(gray);
+    const double curvature = meanProduct(change, change);
+    const double slope = meanProduct(sourceBand, change);
+    if (curvature <= 1.e-12 || slope <= 0.)
+        return std::nullopt;
+    const double optimum = std::min(slope / curvature, 1.);
+    const auto render = [&](const cv::Mat& base, const cv::Mat& delta, double strength) {
+        cv::Mat bytes;
+        const cv::Mat candidate = base - strength * delta;
+        candidate.convertTo(bytes, CV_8UC3, 255.);
+        return bytes;
+    };
+    auto verifiedSupport = render(probeBase, probeDirection, optimum);
+    double energy = projectionEnergy(verifiedSupport);
+    if (energy > permitted)
+        return std::nullopt;
+    const double gap = startEnergy - permitted;
+    const double firstIntersection = gap / (slope + std::sqrt(std::max(0., slope * slope - curvature * gap)));
+    double lower = 0., upper = optimum;
+    for (int i = 0; i <= 8; ++i) {
+        const double fraction = i == 0 ? std::clamp(firstIntersection, lower, upper) : (lower + upper) * .5;
+        auto probed = render(probeBase, probeDirection, fraction);
+        const auto value = projectionEnergy(probed);
+        if (value <= permitted) {
+            verifiedSupport = std::move(probed);
+            energy = value;
+            upper = fraction;
+        } else {
+            lower = fraction;
+        }
+    }
+    auto image = render(proposal, direction, upper);
+    verifiedSupport.copyTo(image(projectionSupport));
+    return BoundedCaptureDetail{std::move(image), std::sqrt(energy / baseEnergy), upper};
 }
 
 }
@@ -563,6 +626,33 @@ std::vector<CaptureDetailCandidate> balanceCaptureDetail(const cv::Mat& nativeBg
             result.push_back({i, std::move(bounded)});
         }
     }
+    return result;
+}
+
+CaptureDetailProjection projectCaptureDetail(const cv::Mat& anchor, const cv::Mat& candidate) {
+    for (const auto* image : {&anchor, &candidate}) {
+        if (image->type() != CV_8UC3 || image->size() != cv::Size(512, 512))
+            throw std::invalid_argument("Capture detail projection requires aligned 512 by 512 BGR images");
+    }
+    constexpr double targetRatio = 1.385;
+    const double baseEnergy = std::max(projectionEnergy(anchor(projectionSupport)), 1.e-8);
+    const cv::Mat sourceBand = projectionDetailBand(floatLuma(candidate(projectionSupport)));
+    const auto startEnergy = meanProduct(sourceBand, sourceBand);
+    CaptureDetailProjection result;
+    result.originalRatio = std::sqrt(startEnergy / baseEnergy);
+    const auto permitted = targetRatio * targetRatio * baseEnergy;
+    if (startEnergy <= permitted)
+        return result;
+    cv::Mat proposal, primary;
+    candidate.convertTo(proposal, CV_32F, 1. / 255.);
+    anchor.convertTo(primary, CV_32F, 1. / 255.);
+    static const auto protection = detailProtection(205.f, 208.f, .33f);
+    const auto gray = floatLuma(candidate);
+    const cv::Mat diffuse = protection.mul(gray - blur(gray, 1.75));
+    cv::Mat colorCorrection;
+    cv::cvtColor(diffuse, colorCorrection, cv::COLOR_GRAY2BGR);
+    result.background = projectDetailDirection(proposal, sourceBand, colorCorrection, baseEnergy, permitted, startEnergy);
+    result.linear = projectDetailDirection(proposal, sourceBand, proposal - primary, baseEnergy, permitted, startEnergy);
     return result;
 }
 

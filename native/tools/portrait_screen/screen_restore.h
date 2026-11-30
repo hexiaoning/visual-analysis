@@ -75,6 +75,20 @@ std::vector<CaptureDetailCandidate> balanceCaptureDetail(const cv::Mat& nativeBg
                                                         const std::vector<cv::Mat>& alignedCandidates,
                                                         const CaptureReplaySelection& replay);
 
+struct BoundedCaptureDetail {
+    cv::Mat image;
+    double relativeDetail{};
+    double strength{};
+};
+
+struct CaptureDetailProjection {
+    double originalRatio{};
+    std::optional<BoundedCaptureDetail> background;
+    std::optional<BoundedCaptureDetail> linear;
+};
+
+CaptureDetailProjection projectCaptureDetail(const cv::Mat& anchor, const cv::Mat& candidate);
+
 struct CaptureToneChoice {
     cv::Mat image;
     std::optional<std::size_t> alternative;
