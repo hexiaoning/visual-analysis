@@ -420,6 +420,44 @@ try {
     }
     Write-Output "weighted two-tap verified: exact replay, weight order, and reverse equivalence"
 
+    $BoxMotionSource = Join-Path $TapRoot "box-motion.png"
+    $BoxMotionConflict = Join-Path $TapRoot "box-motion-conflict.png"
+    $BoxMotionGuide = Join-Path $TapRoot "box-motion-guide.png"
+    $ObservedMotion = New-Object System.Drawing.Bitmap(3, 1)
+    $ClearMotion = New-Object System.Drawing.Bitmap(5, 1)
+    try {
+        for ($x = 0; $x -lt 3; $x++) {
+            $ObservedMotion.SetPixel($x, 0, [Drawing.Color]::FromArgb(0, 0, (85 * $x)))
+        }
+        $ObservedMotion.Save($BoxMotionSource, [Drawing.Imaging.ImageFormat]::Png)
+        $ObservedMotion.SetPixel(2, 0, [Drawing.Color]::Black)
+        $ObservedMotion.Save($BoxMotionConflict, [Drawing.Imaging.ImageFormat]::Png)
+        for ($x = 0; $x -lt 5; $x++) {
+            $value = if ($x -ge 3) { 255 } else { 0 }
+            $ClearMotion.SetPixel($x, 0, [Drawing.Color]::FromArgb(0, 0, $value))
+        }
+        $ClearMotion.Save($BoxMotionGuide, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $ObservedMotion.Dispose()
+        $ClearMotion.Dispose()
+    }
+    $BoxOutput = & $App --box-motion $BoxMotionSource $TapRoot -1 0 3 $BoxMotionGuide
+    if ($LASTEXITCODE -ne 0) { throw "Could not project the three-sample motion guide." }
+    $BoxReport = Get-Content -Raw -LiteralPath (Join-Path $BoxOutput "exposure-cover.json") | ConvertFrom-Json
+    if (!$BoxReport.feasible -or $BoxReport.minimum_guide_radius_gray -ne 0 -or
+        ($BoxReport.step_xy -join ',') -ne '1,0' -or
+        (Get-PixelReceipt (Join-Path $BoxOutput $BoxReport.candidate)).Hash -cne (Get-PixelReceipt $BoxMotionGuide).Hash) {
+        throw "The compatible guide must be preserved through reverse motion."
+    }
+    $ConflictingBox = & $App --box-motion-blind $BoxMotionConflict $TapRoot 1 3 4 4
+    if ($LASTEXITCODE -ne 0) { throw "Could not check the conflicting three-window sum." }
+    $BoxBlindReport = Get-Content -Raw -LiteralPath (Join-Path $ConflictingBox "exposure-cover.json") | ConvertFrom-Json
+    if ($BoxBlindReport.checked_count -ne 1 -or $BoxBlindReport.candidate_count -ne 0 -or
+        !$BoxBlindReport.all_ranked_models_checked -or $BoxBlindReport.models[0].feasible) {
+        throw "Locally compatible jumps must still fail if the overlapping window sums conflict."
+    }
+    Write-Output "box motion verified: exact guide, reverse equivalence, and overlapping window conflict"
+
     $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1
     if ($LASTEXITCODE -ne 0) { throw "Could not search the two-tap camera grid." }
     $BlindReport = Get-Content -Raw -LiteralPath (Join-Path $BlindOutput "exposure-cover.json") | ConvertFrom-Json

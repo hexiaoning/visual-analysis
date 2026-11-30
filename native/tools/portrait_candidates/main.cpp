@@ -1,5 +1,6 @@
 #include "portrait_selection.h"
 #include "appearance_cover.h"
+#include "box_motion.h"
 #include "band_motion.h"
 #include "discrete_exposure.h"
 #include "exposure_normalizer.h"
@@ -481,6 +482,79 @@ fs::path weighted_two_tap(wchar_t** argv) {
             report["guide"] = "guide.png";
             report["minimum_guide_radius_gray"] = candidate.guide_radius;
         }
+        write_exposure_report(directory, report);
+    });
+}
+
+void write_box_motion_result(const fs::path& directory, const cv::Mat& observed,
+                             const portrait_selection::BoxMotionResult& candidate, int samples,
+                             const std::string& suffix, Json& report) {
+    report["feasible"] = !candidate.image.empty();
+    if (candidate.image.empty())
+        return;
+    const auto reproduced = portrait_selection::replay_box_motion(candidate.image, observed.size(),
+                                                                  candidate.step, samples);
+    if (cv::norm(reproduced, observed, cv::NORM_INF) != 0.)
+        throw std::logic_error("Box motion candidate did not replay the observation");
+    const auto image_name = "candidate" + suffix + ".png";
+    const auto guide_name = "guide" + suffix + ".png";
+    write_image(directory / image_name, candidate.image);
+    write_image(directory / guide_name, candidate.guide);
+    report["candidate"] = image_name;
+    report["guide"] = guide_name;
+    report["minimum_guide_radius_gray"] = candidate.guide_radius;
+    report["guide_response_device"] = candidate.used_opencl ? "opencl-gpu" : "cpu";
+}
+
+fs::path box_motion(int argc, wchar_t** argv) {
+    const auto observed = read_image(argv[2]);
+    const cv::Point step(exposure_offset(argv[4]), exposure_offset(argv[5]));
+    const auto samples = exposure_argument(argv[6], 16);
+    const auto guide = argc == 8 ? read_image(argv[7]) : cv::Mat{};
+    const auto candidate = portrait_selection::reconstruct_box_motion(observed, step, samples, guide);
+    return publish_run(argv[3], [&](const fs::path& directory) {
+        Json report{{"schema", "box-motion-v1"}, {"observed", "observed.png"},
+                    {"step_xy", {candidate.step.x, candidate.step.y}}, {"exposure_samples", samples},
+                    {"clear_size_xy", {candidate.clear_size.width, candidate.clear_size.height}}};
+        write_image(directory / "observed.png", observed);
+        write_box_motion_result(directory, observed, candidate, samples, "", report);
+        if (!guide.empty() && !candidate.image.empty())
+            report["guide_response_device"] = "supplied";
+        write_exposure_report(directory, report);
+    });
+}
+
+fs::path box_motion_blind(wchar_t** argv) {
+    const auto observed = read_image(argv[2]);
+    const int max_step = exposure_argument(argv[4], 6);
+    const int max_samples = exposure_argument(argv[5], 16);
+    const auto max_checked = static_cast<std::size_t>(exposure_argument(argv[6], 64));
+    const auto capacity = static_cast<std::size_t>(exposure_argument(argv[7], 64));
+    const auto ranked = portrait_selection::rank_box_motion(observed, max_step, max_samples);
+    return publish_run(argv[3], [&](const fs::path& directory) {
+        Json report{{"schema", "box-motion-blind-v1"}, {"observed", "observed.png"},
+                    {"maximum_step", max_step}, {"maximum_exposure_samples", max_samples},
+                    {"maximum_checked", max_checked}, {"maximum_candidates", capacity},
+                    {"models", Json::array()}};
+        write_image(directory / "observed.png", observed);
+        std::size_t emitted = 0;
+        std::size_t checked = 0;
+        for (const auto& model : ranked) {
+            Json entry{{"step_xy", {model.step.x, model.step.y}}, {"exposure_samples", model.samples},
+                       {"spectral_evidence", model.spectral_evidence}};
+            if (checked < max_checked && emitted < capacity) {
+                ++checked;
+                const auto candidate = portrait_selection::reconstruct_box_motion(observed, model.step,
+                                                                                  model.samples);
+                write_box_motion_result(directory, observed, candidate, model.samples,
+                                        "-" + std::to_string(emitted + 1), entry);
+                emitted += !candidate.image.empty();
+            }
+            report["models"].push_back(std::move(entry));
+        }
+        report["checked_count"] = checked;
+        report["candidate_count"] = emitted;
+        report["all_ranked_models_checked"] = checked == ranked.size();
         write_exposure_report(directory, report);
     });
 }
@@ -1739,6 +1813,8 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --two-tap-blind source.png output-directory maximum-shift maximum-models\n"
             "PortraitCandidates.exe --weighted-two-tap source.png output-directory dx dy first-weight second-weight\n"
             "PortraitCandidates.exe --weighted-two-tap-blind source.png output-directory maximum-shift maximum-models first-weight second-weight\n"
+            "PortraitCandidates.exe --box-motion source.png output-directory dx dy exposure-samples [guide.png]\n"
+            "PortraitCandidates.exe --box-motion-blind source.png output-directory maximum-step maximum-samples maximum-checked maximum-candidates\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
@@ -1813,6 +1889,13 @@ int wmain(int argc, wchar_t **argv) {
                 throw std::invalid_argument(usage);
             cv::setNumThreads(1);
             print_output_path(option == L"--weighted-two-tap" ? weighted_two_tap(argv) : two_tap_blind(argv, true));
+            return 0;
+        }
+        if (option == L"--box-motion" || option == L"--box-motion-blind") {
+            if (argc != 8 && (option != L"--box-motion" || argc != 7))
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            print_output_path(option == L"--box-motion" ? box_motion(argc, argv) : box_motion_blind(argv));
             return 0;
         }
         if (option == L"--two-tap-contrasts") {

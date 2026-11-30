@@ -1,0 +1,32 @@
+#pragma once
+
+#include <opencv2/core.hpp>
+#include <vector>
+
+namespace portrait_selection {
+
+struct BoxMotionResult {
+    cv::Point step;
+    cv::Size clear_size;
+    cv::Mat image;
+    cv::Mat guide;
+    int guide_radius = 0;
+    bool used_opencl = false;
+};
+
+struct BoxMotionHypothesis {
+    cv::Point step;
+    int samples;
+    double spectral_evidence;
+};
+
+// Exclude models that contradict consecutive-window bounds, then rank by the
+// box kernel's spectral pattern. Remaining models still require exact solving.
+std::vector<BoxMotionHypothesis> rank_box_motion(const cv::Mat& observed, int maximum_step, int maximum_samples);
+
+// The guide, if supplied, spans the entire clear canvas and has type RGB8.
+BoxMotionResult reconstruct_box_motion(const cv::Mat& observed, cv::Point step, int samples,
+                                       const cv::Mat& guide = {});
+cv::Mat replay_box_motion(const cv::Mat& clear, cv::Size sensor, cv::Point step, int samples);
+
+} // namespace portrait_selection

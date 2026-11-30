@@ -150,6 +150,18 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 固定模式接收位移 `dx dy`。搜索模式接收绝对位移上限和候选上限，参数范围同等权搜索。两个命令的最后两个参数分别是原位置和位移位置的整数权重，各为 1 至 16。固定模式额外保存 `guide.png`，权重或位移无解时只保存观测和回执。搜索模式列出该组权重下所有精确相容位移，按倒谱分数保存配额内的候选。回执中的 `minimum_guide_radius_gray` 是该候选在精确回放前提下，距其反卷积参考图的最小最大通道差。`feasibility_ms` 记录搜索模式用于位移可行性筛查的时间。[公式和判断范围](../../../docs/portrait-candidate-set.md#两段曝光使用不同权重)
 
+### 连续匀速位移的精确回放
+
+```powershell
+& $exe --box-motion observation.png motion-fixed 1 -1 7
+& $exe --box-motion observation.png motion-proposal 1 -1 7 clear-proposal.png
+& $exe --box-motion-blind observation.png motion-search 3 14 12 4
+```
+
+固定模式接收整数步长和 2 至 16 次等权采样。两轴的总位移跨度分别不能超过观测的宽和高。可选引导图须覆盖比观测按两轴跨度扩大的 RGB8 栅格，坐标按规范化步长排列。找不到逐像素相容解时只输出观测和回执。有解时保存引导图及精确回放的候选，`minimum_guide_radius_gray` 记录对引导图的最小最大通道差。
+
+盲搜只需糊图。四项参数依次是单步位移上限、采样次数上限、最多精确检查的模型数和最多输出的候选数，范围分别为 1–6、3–16、0–64 和 0–64。先用相邻窗口能有的最大亮度变化排除部分模型，再按倒谱谐波排列，逐项检验至配额用完。未精确检查的模型没有 `feasible` 字段。输出候选预算为零时只列模型。各候选的 `guide_response_device` 记录反卷积响应的设备，较大的栅格优先用可用的 OpenCL GPU，前缀和求解及精确回放由 CPU 处理。[整数窗口的相容条件](../../../docs/portrait-candidate-set.md#连续匀速位移的整数窗口)
+
 ### 融合同一时刻的带符号细节
 
 `--fuse-regional-detail` 使用 512×512 的糊图、二值传感器遮罩、同一时刻的初始提案、均值区域提案和偏重最弱区域的提案，以及对侧时刻的初始底图。后三个模型提案与对侧底图都由同一张糊图派生。命令使用在实拍配对上拟合的固定系数，每个像素的三色通道共用有界亮度改变量。保留遮罩外的像素，并在面部区域边缘平滑减弱改变量。

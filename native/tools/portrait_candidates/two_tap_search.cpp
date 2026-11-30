@@ -1,4 +1,5 @@
 #include "two_tap_search.h"
+#include "box_motion.h"
 #include <opencv2/core/ocl.hpp>
 
 #include <algorithm>
@@ -138,11 +139,12 @@ double median(std::vector<double>& values) {
     return values.size() % 2 ? *middle : (*middle + *std::max_element(values.begin(), middle)) * .5;
 }
 
-std::vector<cv::Mat> make_cepstra(const cv::Mat& observed, int maximum_shift) {
+std::vector<cv::Mat> make_cepstra(const cv::Mat& observed, int maximum_shift, double fraction = .63,
+                                 double relative_floor = .08, double absolute_floor = .001) {
     const int edge = std::min(observed.cols, observed.rows);
     if (edge < 5)
         return {};
-    const int side = std::min(edge, std::max(2 * maximum_shift + 8, static_cast<int>(std::lround(.63 * edge))));
+    const int side = std::min(edge, std::max(2 * maximum_shift + 8, static_cast<int>(std::lround(fraction * edge))));
     cv::Mat floats, gray;
     observed.convertTo(floats, CV_32F);
     cv::transform(floats, gray, cv::Matx13f(.114f, .587f, .299f));
@@ -173,7 +175,7 @@ std::vector<cv::Mat> make_cepstra(const cv::Mat& observed, int maximum_shift) {
             auto* bins = spectrum.ptr<cv::Vec2d>();
             for (std::size_t i = 0; i < powers.size(); ++i)
                 powers[i] = bins[i].dot(bins[i]);
-            const double floor = .08 * median(powers) + .001;
+            const double floor = relative_floor * median(powers) + absolute_floor;
             for (std::size_t i = 0; i < powers.size(); ++i)
                 bins[i] = {std::log(bins[i].dot(bins[i]) + floor), 0.};
             cv::Mat cepstrum;
@@ -211,6 +213,33 @@ double displacement_evidence(const std::vector<cv::Mat>& cepstra, cv::Point d) {
     return .28 * median(scores[0]) + .62 * median(scores[1]) + .24 * median(scores[2]) + .26 * median(scores[3]);
 }
 
+double box_evidence(const std::vector<cv::Mat>& cepstra, cv::Point step, int samples) {
+    std::vector<double> scores;
+    for (const auto& view : cepstra) {
+        if (2 * samples * std::max(step.x, std::abs(step.y)) + 1 >= view.rows / 2)
+            continue;
+        const auto value = [&](cv::Point p) {
+            const auto wrap = [&](int v) { return v < 0 ? v + view.rows : v; };
+            return view.at<double>(wrap(p.y), wrap(p.x));
+        };
+        const auto contrast = [&](cv::Point p) {
+            double neighbors = 0.;
+            int count = 0;
+            for (const auto delta : {cv::Point{1, 0}, cv::Point{-1, 0}, cv::Point{0, 1}, cv::Point{0, -1}}) {
+                if (p + delta != cv::Point{}) {
+                    neighbors += value(p + delta);
+                    ++count;
+                }
+            }
+            return value(p) - .65 * neighbors / count;
+        };
+        scores.push_back(-contrast(samples * step) - .35 * contrast(2 * samples * step)
+                         + .175 * (contrast((samples - 1) * step) + contrast((samples + 1) * step))
+                         + .12 * contrast(step));
+    }
+    return scores.empty() ? -1. : median(scores);
+}
+
 } // namespace
 
 TwoTapSearch rank_two_tap_shifts(const cv::Mat& observed, int maximum_shift, TwoTapWeights weights) {
@@ -246,6 +275,35 @@ TwoTapSearch rank_two_tap_shifts(const cv::Mat& observed, int maximum_shift, Two
     };
     std::sort(matches.begin(), matches.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
     return result;
+}
+
+std::vector<BoxMotionHypothesis> rank_box_motion(const cv::Mat& observed, int maximum_step, int maximum_samples) {
+    if (observed.empty() || observed.type() != CV_8UC3 || maximum_step < 1 || maximum_step > 6 ||
+        maximum_samples < 3 || maximum_samples > 16)
+        throw std::invalid_argument("Expected an RGB8 observation, step up to 6 and exposure length from 3 to 16");
+    const auto cepstra = std::min(observed.cols, observed.rows) >= 72 ?
+        make_cepstra(observed, 0, .65, .05, .05) : std::vector<cv::Mat>{};
+    std::vector<BoxMotionHypothesis> hypotheses;
+    for (int x = 0; x <= maximum_step; ++x) {
+        for (int y = x == 0 ? 1 : -maximum_step; y <= maximum_step; ++y) {
+            const auto step = cv::Point(x, y);
+            const cv::Size overlap(observed.cols - x, observed.rows - std::abs(y));
+            if (overlap.empty())
+                continue;
+            const cv::Rect first(cv::Point(0, std::max(0, -y)), overlap);
+            const int largest_jump = static_cast<int>(cv::norm(observed(first), observed(first + step), cv::NORM_INF));
+            for (int samples = 3; samples <= maximum_samples; ++samples) {
+                if ((samples - 1) * x <= observed.cols && (samples - 1) * std::abs(y) <= observed.rows &&
+                    samples * largest_jump <= 255 + samples - 1)
+                    hypotheses.push_back({step, samples, box_evidence(cepstra, step, samples)});
+            }
+        }
+    }
+    const auto rank = [](const auto& h) {
+        return std::tuple{-h.spectral_evidence, h.samples, h.step.dot(h.step), h.step.x, h.step.y};
+    };
+    std::sort(hypotheses.begin(), hypotheses.end(), [&](const auto& a, const auto& b) { return rank(a) < rank(b); });
+    return hypotheses;
 }
 
 } // namespace portrait_selection
