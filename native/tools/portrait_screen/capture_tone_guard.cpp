@@ -5,7 +5,9 @@
 #include <cmath>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
+#include <opencv2/core/ocl.hpp>
 #include <opencv2/imgproc.hpp>
 
 namespace visual::screen {
@@ -216,6 +218,227 @@ CaptureToneChoice chooseCaptureTone(const cv::Mat& observed, const cv::Mat& befo
     }
     consider(tone(low, first, before, points), std::nullopt, true);
     return selected;
+}
+
+namespace {
+
+using VeilTerms = cv::Vec<double, 6>;
+using VeilFit = std::array<VeilTerms, 3>;
+constexpr int veilSize = 512;
+
+const cv::Mat& veilSupport() {
+    static const auto mask = [] {
+        cv::Mat out(veilSize, veilSize, CV_32F);
+        for (int y = 0; y < out.rows; ++y) {
+            const float dy = (y - 279.f) / 170.f;
+            auto* line = out.ptr<float>(y);
+            for (int x = 0; x < out.cols; ++x) {
+                const float dx = (x - 255.f) / 173.f;
+                line[x] = std::clamp((1.24f - std::sqrt(dx*dx + dy*dy)) / .24f, 0.f, 1.f);
+            }
+        }
+        return out;
+    }();
+    return mask;
+}
+
+VeilTerms veilTerms(double x, double y) {
+    return {1., x, y, x*y, x*x, y*y};
+}
+
+cv::Mat linearScreen(const cv::Mat& candidate) {
+    static const auto table = [] {
+        cv::Mat lut(1, 256, CV_32F);
+        for (int i = 0; i < 256; ++i) {
+            const float v = i / 255.f;
+            lut.at<float>(0, i) = v <= .04045f ? v / 12.92f : std::pow((v + .055f) / 1.055f, 2.4f);
+        }
+        return lut;
+    }();
+    cv::Mat linear;
+    cv::LUT(candidate, table, linear);
+    return linear;
+}
+
+struct DarkTile {
+    VeilTerms terms;
+    cv::Vec3f color;
+};
+
+std::vector<DarkTile> darkTiles(const cv::Mat& smooth, const cv::Mat& gray) {
+    std::vector<DarkTile> result;
+    constexpr int tile = 64;
+    const auto& mask = veilSupport();
+    for (int y = 0; y < veilSize; y += tile) {
+        for (int x = 0; x < veilSize; x += tile) {
+            std::vector<float> measured;
+            for (int row = y; row < y + tile; ++row) {
+                for (int col = x; col < x + tile; ++col) {
+                    if (mask.at<float>(row, col) < .16f)
+                        measured.push_back(gray.at<float>(row, col));
+                }
+            }
+            if (measured.size() < 148)
+                continue;
+            std::sort(measured.begin(), measured.end());
+            const auto cutoff = quantile(measured, .14);
+            std::array<std::vector<float>, 3> channels;
+            for (int row = y; row < y + tile; ++row) {
+                for (int col = x; col < x + tile; ++col) {
+                    if (mask.at<float>(row, col) >= .16f || gray.at<float>(row, col) > cutoff)
+                        continue;
+                    const auto bgr = smooth.at<cv::Vec3f>(row, col);
+                    for (int c = 0; c < 3; ++c)
+                        channels[c].push_back(bgr[c]);
+                }
+            }
+            DarkTile sample{veilTerms((x + 31.5) / 256. - 1., (y + 31.5) / 256. - 1.), {}};
+            for (int c = 0; c < 3; ++c) {
+                auto& values = channels[c];
+                std::sort(values.begin(), values.end());
+                sample.color[c] = static_cast<float>(quantile(values, .50));
+            }
+            result.push_back(sample);
+        }
+    }
+    return result;
+}
+
+VeilFit fitVeil(const std::vector<DarkTile>& tiles) {
+    VeilFit curve{};
+    constexpr std::array ridge{.15, 3., 3., 9., 9., 9.};
+    for (int c = 0; c < 3; ++c) {
+        std::vector<float> values;
+        for (const auto& tile : tiles)
+            values.push_back(tile.color[c]);
+        std::sort(values.begin(), values.end());
+        curve[c][0] = quantile(values, .30);
+        for (int step = 0; step < 6; ++step) {
+            auto system = cv::Matx<double, 6, 6>::zeros();
+            VeilTerms rhs{};
+            for (int i = 0; i < 6; ++i)
+                system(i, i) = ridge[i];
+            for (const auto& tile : tiles) {
+                const double error = tile.color[c] - tile.terms.dot(curve[c]);
+                const double scaled = error / .035;
+                const double weight = (error < 0. ? 1. : .24) / std::pow(1. + scaled*scaled, .42);
+                system += (tile.terms * tile.terms.t()) * weight;
+                rhs += tile.terms * (weight * tile.color[c]);
+            }
+            cv::solve(system, rhs, curve[c], cv::DECOMP_CHOLESKY);
+        }
+    }
+    return curve;
+}
+
+cv::Mat veilField(const cv::Mat& gray, const std::vector<DarkTile>& tiles) {
+    const auto curve = fitVeil(tiles);
+    float minimum = 1.f;
+    for (const auto& tile : tiles)
+        minimum = std::min({minimum, tile.color[0], tile.color[1], tile.color[2]});
+    const auto cap = blur(gray, 5.);
+    cv::Mat field(gray.size(), CV_32FC3);
+    for (int y = 0; y < field.rows; ++y) {
+        auto* out = field.ptr<cv::Vec3f>(y);
+        const auto* bound = cap.ptr<float>(y);
+        for (int x = 0; x < field.cols; ++x) {
+            const auto basis = veilTerms((x - 255.5) / 256., (y - 255.5) / 256.);
+            const float limit = std::min(.24f, minimum + bound[x]);
+            for (int c = 0; c < 3; ++c)
+                out[x][c] = std::clamp(static_cast<float>(basis.dot(curve[c])), 0.f, limit);
+        }
+    }
+    return field;
+}
+
+cv::Mat applyVeil(const cv::Mat& candidate, const cv::Mat& source, const cv::Mat& field, float strength) {
+    auto result = candidate.clone();
+    const auto& mask = veilSupport();
+    for (int y = 0; y < result.rows; ++y) {
+        auto* out = result.ptr<cv::Vec3b>(y);
+        const auto* rgb = source.ptr<cv::Vec3f>(y);
+        const auto* veil = field.ptr<cv::Vec3f>(y);
+        const auto* weight = mask.ptr<float>(y);
+        for (int x = 0; x < result.cols; ++x) {
+            if (weight[x] <= 0.f)
+                continue;
+            for (int c = 0; c < 3; ++c) {
+                const float level = strength * veil[x][c];
+                const float corrected = (rgb[x][c] - level) / (1.f - level);
+                const float value = std::clamp(rgb[x][c] + weight[x]*(corrected - rgb[x][c]), 0.f, 1.f);
+                const float encoded = value <= .0031308f ? 12.92f*value : 1.055f*std::pow(value, 1.f/2.4f) - .055f;
+                out[x][c] = cv::saturate_cast<unsigned char>(255.f*encoded);
+            }
+        }
+    }
+    return result;
+}
+
+cv::Mat applyVeilOpenCl(const cv::Mat& source, const cv::Mat& field, float strength) {
+    static const cv::ocl::ProgramSource program("portrait", "screen_veil", R"CLC(
+        __kernel void screen_veil(__global const float* source, __global const float* field,
+            __global const float* weight, __global uchar* output, int width, int height, float strength) {
+            const int x = get_global_id(0), y = get_global_id(1);
+            if (x >= width || y >= height)
+                return;
+            const int i = y*width + x;
+            const float3 v = vload3(i, source);
+            const float3 b = strength * vload3(i, field);
+            const float3 clean = clamp(v + weight[i] * ((v-b)/(1.f-b)-v), 0.f, 1.f);
+            const float3 rgb = select(1.055f*pow(clean, (float3)(1.f/2.4f))-.055f, 12.92f*clean,
+                                      clean <= .0031308f);
+            vstore3(convert_uchar3_sat_rte(255.f*rgb), i, output);
+        }
+    )CLC", "");
+    cv::ocl::Kernel kernel("screen_veil", program);
+    cv::UMat rgb, veil, support, target(source.size(), CV_8UC3);
+    source.copyTo(rgb);
+    field.copyTo(veil);
+    veilSupport().copyTo(support);
+    if (!rgb.isContinuous() || !veil.isContinuous() || !support.isContinuous() || !target.isContinuous())
+        return {};
+    using Arg = cv::ocl::KernelArg;
+    std::size_t range[]{static_cast<std::size_t>(source.cols), static_cast<std::size_t>(source.rows)};
+    if (kernel.empty() ||
+        !kernel.args(Arg::PtrReadOnly(rgb), Arg::PtrReadOnly(veil), Arg::PtrReadOnly(support), Arg::PtrWriteOnly(target),
+                     source.cols, source.rows, strength).run(2, range, nullptr, true)) {
+        return {};
+    }
+    cv::Mat out;
+    target.copyTo(out);
+    return out;
+}
+
+}
+
+ScreenVeilCorrection correctScreenVeil(const cv::Mat& candidate, double strength, bool neutral, bool preferOpenCl) {
+    if (candidate.type() != CV_8UC3 || candidate.size() != cv::Size(veilSize, veilSize))
+        throw std::invalid_argument("Screen veil correction requires aligned 512 by 512 BGR input");
+    if (!std::isfinite(strength) || strength < 0. || strength > 1.)
+        throw std::invalid_argument("Screen veil strength must be in [0, 1]");
+    if (strength == 0.)
+        return {candidate.clone(), {}, false};
+    const auto source = linearScreen(candidate);
+    const auto smooth = blur(source, 3.);
+    cv::Mat gray;
+    cv::cvtColor(smooth, gray, cv::COLOR_BGR2GRAY);
+    auto field = veilField(gray, darkTiles(smooth, gray));
+    if (neutral) {
+        cv::Mat mono;
+        cv::cvtColor(field, mono, cv::COLOR_BGR2GRAY);
+        cv::cvtColor(mono, field, cv::COLOR_GRAY2BGR);
+    }
+    const auto center = field.at<cv::Vec3f>(256, 256);
+    if (preferOpenCl && cv::ocl::useOpenCL() && (cv::ocl::Device::getDefault().type() & cv::ocl::Device::TYPE_GPU)) {
+        try {
+            auto gpu = applyVeilOpenCl(source, field, static_cast<float>(strength));
+            if (!gpu.empty())
+                return {std::move(gpu), center, true};
+        } catch (const cv::Exception&) {
+            // An incompatible OpenCL runtime can still use the full CPU correction.
+        }
+    }
+    return {applyVeil(candidate, source, field, static_cast<float>(strength)), center, false};
 }
 
 }

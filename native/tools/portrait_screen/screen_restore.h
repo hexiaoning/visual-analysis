@@ -98,4 +98,12 @@ struct CaptureToneChoice {
 CaptureToneChoice chooseCaptureTone(const cv::Mat& observed, const cv::Mat& before,
                                     const std::vector<cv::Mat>& alternatives, double minimumDeficit);
 
+struct ScreenVeilCorrection {
+    cv::Mat image;
+    cv::Vec3f center;
+    bool usedOpenCl{};
+};
+
+ScreenVeilCorrection correctScreenVeil(const cv::Mat& candidate, double strength, bool neutral, bool preferOpenCl);
+
 }

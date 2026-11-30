@@ -73,6 +73,16 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 每个样例可用 `partMask` 限定增强部位。画面左眼、右眼、鼻、嘴分别为 1、2、4、8，相加表示组合。例如 `6` 处理画面右眼及鼻。`0` 输出原候选，省略该字段使用整脸增强。工具以软窗过渡，回执会记录生成时使用的掩码。[局部候选评测](../../../docs/portrait-native-paired-evaluation.md#验证局部形状与细节候选)
 
+## 补偿屏摄反光造成的灰雾
+
+```powershell
+& $exe --correct-screen-veil D:\cases\veil-manifest.json D:\cases\veil-run
+```
+
+清单的 `rows` 将每个样例名映射到一张对齐的 512×512 BGR `candidate`，可选填 `strength` 和 `neutral`。命令用脸外暗部图块估计平滑的反光场，再在线性光域补偿脸区。强度默认 0.82，取值 0–1，零强度直接输出候选。默认 `neutral: true`，设为 `false` 时分别使用三个颜色通道的估计。每个样例保存 `<样例名>-veil.png`，回执记录补偿强度、脸区中心的线性 BGR 估计、耗时和设备。清单同级可设置 `"preferOpenCl": true` 启用兼容 GPU，失败时回退 CPU。
+
+将补偿图作为 `--boost-observed-edges` 的 `candidate`，保持同源 `guide`，历次原拍摄回放可以复用同一仿射坐标。[人像配对结果](../../../docs/portrait-native-paired-evaluation.md#核对人像范围并复测屏摄漏例)
+
 ## 按拍摄像素重排已有候选
 
 清单设置 `"rankAtCaptureResolution": true` 时，每个样例提供原生拍摄图、原生图到对齐脸区的仿射矩阵，以及该脸区的 512×512 候选。用 `previous` 给出目前展示的一个或两个候选名称。

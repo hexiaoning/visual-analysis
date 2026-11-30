@@ -517,6 +517,25 @@ json runObservedEdgeBoost(const json& rows, const fs::path& output, bool preferO
     return results;
 }
 
+json runScreenVeilCorrection(const json& rows, const fs::path& output, bool preferOpenCl) {
+    json results = json::object();
+    for (const auto& [key, row] : rows.items()) {
+        validateSample(key);
+        const auto image = load(row.at("candidate"));
+        const double strength = row.value("strength", .82);
+        const bool neutral = row.value("neutral", true);
+        const auto start = Clock::now();
+        const auto result = visual::screen::correctScreenVeil(image, strength, neutral, preferOpenCl);
+        const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        const auto filename = key + "-veil.png";
+        writeImage(output / filename, result.image);
+        results[key] = {{"image", filename}, {"strength", strength}, {"neutral", neutral}, {"correctionMs", ms},
+                        {"centerBgr", {result.center[0], result.center[1], result.center[2]}},
+                        {"device", result.usedOpenCl ? cv::ocl::Device::getDefault().name() : "cpu"}};
+    }
+    return results;
+}
+
 void createOutput(const fs::path& output) {
     if (!output.parent_path().empty()) {
         fs::create_directories(output.parent_path());
@@ -539,12 +558,14 @@ int wmain(int argc, wchar_t** argv) {
         const bool boundDetail = mode == L"--project-capture-detail";
         const bool scoreContours = mode == L"--score-screen-contours";
         const bool boostEdges = mode == L"--boost-observed-edges";
-        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours || boundDetail || scoreContours || boostEdges;
+        const bool correctVeil = mode == L"--correct-screen-veil";
+        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours || boundDetail ||
+            scoreContours || boostEdges || correctVeil;
         if (argc != 3 && !namedMode) {
             throw std::invalid_argument(
                 "Usage: PortraitScreen.exe [--capture-tone-guard | --grid-fusion | --align-model-views | "
                 "--mix-generated-detail | --project-screen-contours | --project-capture-detail | --score-screen-contours | "
-                "--boost-observed-edges] "
+                "--boost-observed-edges | --correct-screen-veil] "
                 "manifest.json output-directory");
         }
         const int firstPath = namedMode ? 2 : 1;
@@ -567,7 +588,7 @@ int wmain(int argc, wchar_t** argv) {
             createOutput(output);
             results = alignViews ? runModelViewAlignment(rows, output)
                                  : runGeneratedDetailMix(rows, output, method);
-        } else if (projectContours || boundDetail || scoreContours || boostEdges) {
+        } else if (projectContours || boundDetail || scoreContours || boostEdges || correctVeil) {
             const auto config = json::parse(manifest);
             const auto& rows = samples(config);
             createOutput(output);
@@ -577,6 +598,8 @@ int wmain(int argc, wchar_t** argv) {
                 results = runDetailProjection(rows, output);
             else if (boostEdges)
                 results = runObservedEdgeBoost(rows, output, config.value("preferOpenCl", true));
+            else if (correctVeil)
+                results = runScreenVeilCorrection(rows, output, config.value("preferOpenCl", false));
             else
                 results = runContourProjection(rows, output, config.value("writeProjectionSteps", false));
         } else if (tone) {
