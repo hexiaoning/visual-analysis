@@ -7537,3 +7537,16 @@ Windows 原生工具把高斯失焦纳入匀速运动的回放算子，用同一
 第三张用户样图按同一规则选横向 8、纵向 3 像素，两候选模拟回放峰值为 24、25 灰阶，五官均方根误差为 6.65、6.37。对照上轮共享等尺度的人工试验，峰值为 23、25，均方根误差为 7.15、6.82。本轮按固定的外围选择规则得到的等尺度另为 6 像素，两候选峰值均为 28。分轴候选间的五官距离为 0.0674，超过 0.055 并通过双向差异。两张图的眼周和面颊仍有伪影，实际五官无法用原片核实。前两张未达到切换阈值。[第三张对比图](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/third-case-comparison.png>) · [五官差异和配对复核](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/axis-paired-evaluation.json>)
 
 在本机以 512×512 人脸图和 1279×1706 屏拍附件比较同一分轴滤波。单线程 CPU 最短至最长的中位时间为 2.03–41.05 毫秒，Intel UHD 630 的 OpenCL 核含传输和回读为 5.56–80.66 毫秒，最大数值差低于 0.000092 灰阶。试验命令继续使用 CPU 滤波。[设备实测](<D:/Data/Build/visual-analysis-dev/portrait-axis-defocus-01/axis-filter-device-full.txt>)
+
+
+### 用配对屏拍学习整脸的有符号梯度
+
+用 52 对有数字原片的屏拍拟合横、纵亮度梯度。排除与 20 张档案留出图有相同档案人物编号、数字片编号或清晰文件散列的配对，共排除 32 条。对留出的 20 张档案和九张 TIP 配对复核清晰图的中心裁切感知散列，距训练图的最小汉明距离为 12/63，核验范围是近重复图像及已有档案编号。每个候选只从对应的单张糊图生成。原生工具通过同一份对齐输入生成亮度保留和宽带两套底图，训练及留出使用相同入口。[训练名单与排除项](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/training-inputs.json>) · [留出近重复核查](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/gradient-train-test-near-duplicates.json>)
+
+各用五档尺度计算原输入和底图的有符号差分，另外纳入通道间的干扰和局部边缘强度。用两档岭正则分别拟合清晰与轻度软化原片的梯度差。将预测的两轴差分求散度，用带正则的离散泊松方程合成同一幅亮度补偿。调整带有脸区软窗和 40 灰阶的上限，脸窗外逐像素保持。独立检验前向差分及其转置、三个已知形状和零输入，前三者的方程相对残差至多为 0.000010。用两套底图为 32 张输入冻结 256 张学习候选和 64 张相同改变量尺度的锐化对照，冻结后才读取留出原片评分。[研究实现](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/gradient_bank.py>) · [差分与投影核对](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/gradient-inverse-controls.json>) · [冻结候选](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/frozen-gradient-bank.json>)
+
+学习路线联合通过 10/20 张档案和 0/9 张 TIP。档案 `id5_0004` 的四种宽带梯度变体在九个半像素配准位置都通过，旧核查库未覆盖这一张。等幅锐化对照也通过此次固定配准，无法把新增匹配归因于学习梯度。冻结后把所有候选送入原生拍摄像素回放，档案首图出现四个新增匹配、五个丢失，从 10/20 降至 9/20。此轮 TIP 的回放起点是亮度保留图，起点和重选均为 0/9。这个回放试验使用的起点与历史宽带档评分不同。[逐图配对](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/gradient-held-grades.json>) · [新增档案与原片](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/paired-figure/archive--id5_0004.png>) · [盲选复核](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/gradient-replay-selection.json>)
+
+对仍未被此次研究候选、对照及历史库覆盖的八张图做分项诊断。将原片的亮度轮廓只换入双眼、鼻和嘴时通过 1/8，将整脸的中高频亮度轮廓换入时通过 6/8。单独换低频明暗和颜色通过 0/8，合用全脸真值通过 8/8。此对照直接用了原片像素，定位的是候选缺少的信号。三张用户样图的四路代表和旧图进行了原生双向五官比较，每张均无一对达到 0.055 的既有差异门槛。[难例的原片分项对照](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/gradient-reference-ablation.json>) · [用户三张对比](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/user-face-crop-comparison.png>) · [候选差异复核](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/gradient-user-shape.json>)
+
+单独在三张 512 像素实际样图上测试梯度积分，CPU 使用离散余弦变换，Intel UHD 630 使用显式 OpenCL 偶延拓和 FFT，包含数据传输。CPU 暖态中位为 5.56–5.99 毫秒，GPU 为 62.43–64.04 毫秒，最大数值差为 0.000092 灰阶。该比较只涵盖积分步骤。此轮保留为离线研究。33 项仓库测试和 56 项子测试通过。[设备核对](<D:/Data/Build/visual-analysis-dev/portrait-gradient-bank-01/gradient-device.txt>)
