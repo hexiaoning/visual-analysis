@@ -472,22 +472,30 @@ std::vector<Candidates> restorePortraits(
     return candidates;
 }
 
+std::optional<cv::Matx23d> largestPortraitAlignment(const cv::Mat& source,
+                                                       const std::filesystem::path& models, bool preferGpu) {
+    if (source.empty() || source.type() != CV_8UC3)
+        throw std::invalid_argument("Portrait alignment requires an 8-bit color image");
+    Inference detector(models / L"scrfd_10g_bnkps.onnx", preferGpu);
+    const auto faces = findFaces(detector, source, std::nullopt, true);
+    if (faces.empty())
+        return std::nullopt;
+    const auto largest = std::max_element(faces.begin(), faces.end(),
+        [](const auto& a, const auto& b) { return a.bounds.area() < b.bounds.area(); });
+    cv::Matx23d matrix;
+    largest->transform.convertTo(matrix, CV_64F);
+    return matrix;
+}
+
 PortraitMotionResult restorePortraitMotion(const cv::Mat& source, const std::filesystem::path& models,
                                            std::optional<cv::Matx23d> sourceToAligned, bool preferGpu) {
     if (source.empty() || source.type() != CV_8UC3) {
         throw std::invalid_argument("Portrait motion restoration requires an 8-bit color image.");
     }
     if (!sourceToAligned) {
-        Inference detector(models / L"scrfd_10g_bnkps.onnx", preferGpu);
-        const auto faces = findFaces(detector, source, std::nullopt, true);
-        if (faces.empty()) {
+        sourceToAligned = largestPortraitAlignment(source, models, preferGpu);
+        if (!sourceToAligned)
             throw std::runtime_error("No face detected for portrait motion restoration.");
-        }
-        const auto largest = std::max_element(faces.begin(), faces.end(),
-            [](const auto& a, const auto& b) { return a.bounds.area() < b.bounds.area(); });
-        cv::Matx23d matrix;
-        largest->transform.convertTo(matrix, CV_64F);
-        sourceToAligned = matrix;
     }
     const auto affine = *sourceToAligned;
     const double scale = std::hypot(affine(0, 0), affine(0, 1));

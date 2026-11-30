@@ -24,7 +24,7 @@ struct FineScreenCorrection {
     bool usedOpenCl{};
 };
 
-FineScreenCorrection retainLowFrequencies(const cv::Mat& alignedRaw, const cv::Mat& periodAverage);
+FineScreenCorrection retainLowFrequencies(const cv::Mat& alignedRaw, const cv::Mat& periodAverage, bool preferOpenCl = true);
 
 struct ScreenScaleCandidates {
     cv::Mat moderate;
@@ -32,7 +32,7 @@ struct ScreenScaleCandidates {
     bool usedOpenCl{};
 };
 
-ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& fineCorrection);
+ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& fineCorrection, bool preferOpenCl = true);
 
 struct Selection {
     bool usePhase{};

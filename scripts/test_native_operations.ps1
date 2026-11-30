@@ -62,6 +62,16 @@ try {
     $Scanned = Invoke-NativeOperation "face.scan" @{ source = $FaceImage }
     Require (@($Scanned.hits).Count -gt 0 -and $Scanned.hits[0].accepted) "Gallery identification returned no accepted match."
     $Checks.face_search = $true
+
+    $ScreenPortrait = Invoke-NativeOperation "portrait.screen" @{
+        input = $FaceImage; output = (Join-Path $OutputDirectory "screen-portrait")
+    }
+    $ScreenVariants = @($ScreenPortrait.variants)
+    Require ($ScreenVariants.Count -ge 1 -and $ScreenVariants[0].variant -eq "representative" -and
+        @($ScreenVariants | Where-Object { -not (Test-Path -LiteralPath $_.output -PathType Leaf) }).Count -eq 0) "Screen portrait did not save its aligned candidates."
+    Require (@($ScreenVariants | ForEach-Object { (Get-FileHash -LiteralPath $_.output -Algorithm SHA256).Hash } |
+        Select-Object -Unique).Count -eq $ScreenVariants.Count) "Screen portrait saved duplicate PNG candidates."
+    $Checks.screen_portrait = $true
     $TrackFixture = Join-Path $OutputDirectory "face-track.mkv"
     & $FFmpeg -v error -loop 1 -framerate 5 -i $FaceImage -frames:v 6 -c:v ffv1 $TrackFixture
     Require ($LASTEXITCODE -eq 0) "Could not generate the face track fixture."

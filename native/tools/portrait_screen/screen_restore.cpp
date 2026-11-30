@@ -510,14 +510,15 @@ std::optional<cv::Mat> fineOpenCl(const cv::Mat& raw, const cv::Mat& average) {
 
 } // namespace
 
-FineScreenCorrection retainLowFrequencies(const cv::Mat& raw, const cv::Mat& average) {
+FineScreenCorrection retainLowFrequencies(const cv::Mat& raw, const cv::Mat& average, bool preferOpenCl) {
     checkBgr(raw);
     checkBgr(average);
     if (raw.size() != average.size()) {
         throw std::invalid_argument("Fine screen correction requires crops on the same grid");
     }
-    if (auto accelerated = fineOpenCl(raw, average)) {
-        return {std::move(*accelerated), true};
+    if (preferOpenCl) {
+        if (auto accelerated = fineOpenCl(raw, average))
+            return {std::move(*accelerated), true};
     }
     cv::Mat difference, brightness, correction, corrected;
     cv::subtract(raw, average, difference, cv::noArray(), CV_32F);
@@ -614,13 +615,14 @@ std::optional<ScreenScaleCandidates> scalesOpenCl(const cv::Mat& base) {
 
 } // namespace
 
-ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& base) {
+ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& base, bool preferOpenCl) {
     checkBgr(base);
     if (base.size() != cv::Size(512, 512)) {
         throw std::invalid_argument("Luminance scale correction requires a 512 by 512 crop");
     }
-    if (auto accelerated = scalesOpenCl(base)) {
-        return std::move(*accelerated);
+    if (preferOpenCl) {
+        if (auto accelerated = scalesOpenCl(base))
+            return std::move(*accelerated);
     }
     cv::Mat brightness, floating;
     base.convertTo(floating, CV_32F);

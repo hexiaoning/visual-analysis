@@ -30,6 +30,9 @@ std::vector<Candidates> restorePortraits(
     std::optional<cv::Rect> region = std::nullopt,
     bool preferRecall = false);
 
+std::optional<cv::Matx23d> largestPortraitAlignment(const cv::Mat& source,
+                                                       const std::filesystem::path& models, bool preferGpu);
+
 struct PortraitMotionResult {
     cv::Mat pixels;
     cv::Matx23d sourceToAligned;

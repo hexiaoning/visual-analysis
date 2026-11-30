@@ -4,11 +4,14 @@
 #include "media_operations.h"
 #include "plate_video.h"
 #include "local_images.h"
+#include "../tools/portrait_screen/screen_restore.h"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <stdexcept>
 #include <thread>
+#include <windows.h>
 #include <opencv2/imgproc.hpp>
 
 namespace visual {
@@ -42,6 +45,14 @@ DetectionPreview::Frame DetectionPreview::current() {
 
 namespace {
 
+std::optional<cv::Matx23d> suppliedPortraitAlignment(const Json& request) {
+    const auto supplied = request.find("source_to_aligned");
+    if (supplied == request.end())
+        return std::nullopt;
+    const auto m = supplied->get<std::array<std::array<double, 3>, 2>>();
+    return cv::Matx23d(m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2]);
+}
+
 Json portraitMotion(const Json& request, const std::filesystem::path& models, const std::atomic<bool>& cancel) {
     const auto source = readImage(textPath(request.at("input").get<std::string>()));
     auto output = localPath(textPath(request.at("output").get<std::string>()));
@@ -50,12 +61,7 @@ Json portraitMotion(const Json& request, const std::filesystem::path& models, co
     }
     if (cancel) throw std::runtime_error("Portrait motion restoration canceled.");
     localPath(models / L"restormer-rsblur-256.onnx");
-    std::optional<cv::Matx23d> affine;
-    if (const auto supplied = request.find("source_to_aligned"); supplied != request.end()) {
-        const auto coefficients = supplied->get<std::array<std::array<double, 3>, 2>>();
-        affine = cv::Matx23d(coefficients[0][0], coefficients[0][1], coefficients[0][2],
-                             coefficients[1][0], coefficients[1][1], coefficients[1][2]);
-    }
+    const auto affine = suppliedPortraitAlignment(request);
     const auto begin = std::chrono::steady_clock::now();
     const auto result = restorePortraitMotion(source, models, affine, request.value("prefer_gpu", false));
     if (cancel) throw std::runtime_error("Portrait motion restoration canceled.");
@@ -69,6 +75,131 @@ Json portraitMotion(const Json& request, const std::filesystem::path& models, co
                 std::chrono::steady_clock::now() - begin).count()}};
 }
 
+void validateScreenTransform(const cv::Matx23d& affine, cv::Size source) {
+    const double scale = std::hypot(affine(0, 0), affine(0, 1));
+    if (!cv::checkRange(cv::Mat(affine)) || !(scale > 1.e-6) ||
+        std::abs(affine(0, 0) - affine(1, 1)) > 1.e-6*scale ||
+        std::abs(affine(0, 1) + affine(1, 0)) > 1.e-6*scale)
+        throw std::invalid_argument("Screen portrait alignment must be a finite similarity transform");
+    cv::Matx23d inverse;
+    cv::invertAffineTransform(affine, inverse);
+    const auto center = inverse * cv::Vec3d(256., 270., 1.);
+    if (!(center[0] >= 0 && center[0] < source.width && center[1] >= 0 && center[1] < source.height))
+        throw std::invalid_argument("Screen portrait alignment centers outside the source");
+}
+
+// Keep the original pixel grid while limiting phase averaging memory on large captures.
+cv::Rect screenViewport(cv::Size source, cv::Matx23d& affine) {
+    constexpr int maximumSide = 2048;
+    const cv::Rect full(cv::Point{}, source);
+    if (source.width <= maximumSide && source.height <= maximumSide)
+        return full;
+    cv::Matx23d inverse;
+    cv::invertAffineTransform(affine, inverse);
+    const auto center = inverse * cv::Vec3d(256., 256., 1.);
+    const int width = std::min(maximumSide, source.width), height = std::min(maximumSide, source.height);
+    const int x = static_cast<int>(std::clamp(center[0] - width/2., 0., double(source.width-width)));
+    const int y = static_cast<int>(std::clamp(center[1] - height/2., 0., double(source.height-height)));
+    const auto shift = affine * cv::Vec3d(x, y, 1.);
+    affine(0, 2) = shift[0];
+    affine(1, 2) = shift[1];
+    return {x, y, width, height};
+}
+
+Json portraitScreen(const Json& request, const std::filesystem::path& models, const std::atomic<bool>& cancel) {
+    const auto source = readImage(textPath(request.at("input").get<std::string>()));
+    const auto output = localPath(textPath(request.at("output").get<std::string>()));
+    if (std::filesystem::exists(output))
+        throw std::invalid_argument("Screen portrait output must be a new directory");
+    if (cancel)
+        throw std::runtime_error("Screen portrait restoration canceled");
+    const auto begin = std::chrono::steady_clock::now();
+    const bool preferGpu = request.value("prefer_gpu", false);
+    auto pose = suppliedPortraitAlignment(request);
+    if (!pose) {
+        localPath(models / L"scrfd_10g_bnkps.onnx");
+        pose = largestPortraitAlignment(source, models, preferGpu);
+        if (!pose)
+            throw std::runtime_error("No face detected for screen portrait restoration");
+    }
+    validateScreenTransform(*pose, source.size());
+    auto croppedPose = *pose;
+    const auto roi = screenViewport(source.size(), croppedPose);
+    const auto capture = source(roi).clone();
+    cv::Mat raw, phase;
+    cv::warpAffine(capture, raw, croppedPose, {512, 512}, cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+    const auto peaks = screen::detect(capture);
+    if (peaks.periods.empty())
+        phase = raw;
+    else
+        cv::warpAffine(screen::averagePeriods(capture, peaks), phase, croppedPose, raw.size(),
+                       cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+    const auto decision = screen::selectBase(raw, raw, phase, peaks, croppedPose);
+    const auto& previous = decision.usePhase ? phase : raw;
+    const auto fine = screen::retainLowFrequencies(raw, phase, preferGpu);
+    const auto scales = screen::emphasizeLuminanceScales(fine.image, preferGpu);
+    cv::Mat mild;
+    cv::addWeighted(fine.image, .75, scales.moderate, .25, 0., mild);
+
+    cv::Mat representative = previous;
+    Json replacement = nullptr;
+    std::string replayUnavailable;
+    try {
+        const auto refined = screen::refineVeilRepresentative(capture, croppedPose, fine.image, previous, false);
+        if (refined.restoredPart) {
+            representative = refined.image;
+            replacement = {{"protected_part", *refined.restoredPart}, {"tone", refined.tone},
+                           {"replay_ratio", refined.replayRatio}, {"detail_ratio", refined.detailRatio}};
+        }
+    } catch (const std::invalid_argument& error) {
+        replayUnavailable = error.what();
+    }
+    if (cancel)
+        throw std::runtime_error("Screen portrait restoration canceled");
+    const std::array variants{
+        std::pair{"representative", representative}, std::pair{"phase", phase}, std::pair{"fine", fine.image},
+        std::pair{"mild", mild}, std::pair{"moderate", scales.moderate}, std::pair{"broad", scales.broad},
+    };
+    const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto staging = output.parent_path() /
+        (L".visual-screen-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(tick));
+    if (!std::filesystem::create_directories(staging))
+        throw std::runtime_error("Could not reserve a screen portrait staging directory");
+    Json saved = Json::array();
+    std::vector<cv::Mat> written;
+    try {
+        for (const auto& [name, crop] : variants) {
+            if (std::any_of(written.begin(), written.end(), [&](const auto& other) {
+                return cv::norm(crop, other, cv::NORM_INF) == 0.;
+            })) continue;
+            const auto filename = std::string(name) + ".png";
+            writePng(staging / filename, crop);
+            written.push_back(crop);
+            saved.push_back({{"variant", name}, {"output", pathText(output / filename)}});
+        }
+        if (cancel)
+            throw std::runtime_error("Screen portrait restoration canceled");
+        if (!MoveFileExW(staging.c_str(), output.c_str(), MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("Could not publish a new screen portrait output directory");
+    } catch (...) {
+        std::error_code cleanup;
+        for (const auto& variant : variants)
+            std::filesystem::remove(staging / (std::string(variant.first) + ".png"), cleanup);
+        std::filesystem::remove(staging, cleanup);
+        throw;
+    }
+    const auto& m = *pose;
+    Json result{{"output", pathText(output)}, {"variants", std::move(saved)}, {"replacement", replacement},
+                {"screen_directions", peaks.periods.size()},
+                {"preparation_device", fine.usedOpenCl || scales.usedOpenCl ? "opencl-gpu" : "cpu"},
+                {"elapsed_ms", std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - begin).count()}, {"source_to_aligned",
+                  {{m(0,0), m(0,1), m(0,2)}, {m(1,0), m(1,1), m(1,2)}}}};
+    if (!replayUnavailable.empty())
+        result["replay_unavailable"] = replayUnavailable;
+    return result;
+}
+
 }
 
 Json runOperation(const std::string& action,const Json& request,const std::filesystem::path& models,
@@ -77,6 +208,7 @@ Json runOperation(const std::string& action,const Json& request,const std::files
     if(action=="vehicle.analyze") return analyzeVehicle(request,models,worker,cancel,preview);
     if(action=="plate.video") return plateVideo(request,cancel,preview);
     if(action=="portrait.motion") return portraitMotion(request,models,cancel);
+    if(action=="portrait.screen") return portraitScreen(request,models,cancel);
     if(action=="semantic.search" || action=="visual.search" || action=="objects.scan" || action=="face.scan" ||
        action=="hits.export") {
         return mediaOperation(action,request,models,cancel,preview,faceQueue);

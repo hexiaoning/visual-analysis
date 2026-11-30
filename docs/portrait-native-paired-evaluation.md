@@ -7631,3 +7631,11 @@ Windows C++ 的 `--correct-screen-veil` 在 64 像素图块上取脸外暗部颜
 按新反光复核、旧的同组清晰代表复核、逐部位 20% 回放改善的顺序，用各原生命令已保存的图冻结组合输出，再核对原片。在同一批档案图中，组合输出首图由 10/20 到 13/20，新增三份，原匹配全部保留。另 52 张由 15/52 到 17/52，新增两份，原匹配全部保留。TIP 六张仍未由该组首图规则选中配对匹配。三张用户图没有通过新的反光复核。组合是回查已有结果的评测，主应用沿用原有出图流程。[组合的逐图决定和配对](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/combined-display-graded.json>)
 
 新增 Windows 离线命令 `--refine-veil-representative`，从原拍摄网格到单张输出在同次调用中完成。81 组原生运行逐一复现修复与保留决定，未替换图逐像素保留。保存的 `00226` 通过九种半像素位置，嘴部与真实原片仍有亮度差异。将三次反光场拟合共享后，81 份 CPU 输出与首版二进制逐像素一致。24 份核显对照也复现各自的既有像素，CPU 与 GPU 之间最多一灰阶。23 次暖态配对的整条流程在 CPU 和 Intel UHD 630 上耗时中位分别为 205.50 和 218.78 毫秒，因此默认 CPU。禁用 OpenCL、错误尺寸、错误裁切坐标、拒绝覆盖和 32 条旧回放通过，33 项仓库测试及 56 项子测试通过。[命令说明](../native/tools/portrait_screen/README.md#复核同一外观的反光补偿候选) · [最终设备核对](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/shared-veil-verified.json>) · [实际成图对比](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/native-representative-comparison.png>)
+
+### 从应用入口由单张屏摄图生成候选
+
+Windows 应用的离线命令 `portrait.screen` 直接读取原始照片。程序在原拍摄像素上估计屏纹，从同一张图生成亮度保留、不同强度的细节候选及回放复核后的首图，以 512×512 PNG 保存。可用现有 SCRFD 自动定位，也可传入由该糊图确定的对齐矩阵。输出目录一次性发布，已有目录不覆盖。[应用命令](portrait-candidate-set.md#在-windows-应用中从单张屏摄图保存候选)
+
+以固定的糊图对齐复核程序实际写出的图片，20 张档案和 6 张 TIP 人像中分别有 18 张和 4 张至少一份候选通过清晰度与外观的联合门槛。首图分别通过 11 张和 0 张，档案 `00226` 的首图通过。清晰原片仅用于评分，共 4 张尚缺达标候选。29 个输入共保存 149 张候选，逐图与同为 CPU 的独立原生命令计算核对。同时测试了并发写入同一目录、保留已有目录，以及从 2304×2304 图的原拍摄像素局部计算后返回原图坐标。[实际成图配对分数](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/app-final-paired-grades.json>) · [像素核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/app-final-verified.json>) · [并发与大图核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/transaction-audit-result.json>)
+
+三张用户原始 JPEG 均自动找到人脸，分别保存 6、6、4 个处理版本。第一张的屏纹减轻，第二、三张的眼鼻细节仍不够清楚。三张均无清晰原片用于评分。这些版本的主要区别是去纹或细节强度。三张独立档案图各三次暖态测量中，应用命令含写盘的中位耗时为 CPU 828 毫秒，Intel UHD 630 的 GPU 路径 886 毫秒，默认使用 CPU。33 项仓库测试及 56 项子测试通过。[三张用户原图对比](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/full-screen-final/three-originals-screen-output.png>) · [应用与设备回执](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/three-user-originals-and-devices-final.json>)

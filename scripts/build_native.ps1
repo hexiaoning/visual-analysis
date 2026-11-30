@@ -17,6 +17,7 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 $Project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).ProviderPath
 $Sources = Join-Path $Project "native\src"
+$ScreenSources = Join-Path $Project "native\tools\portrait_screen"
 $Cl = Join-Path $MsvcDirectory "bin\Hostx64\x64\cl.exe"
 $OrtHeaders = Join-Path $OnnxRuntimeDirectory "build\native\include"
 $OrtNative = Join-Path $OnnxRuntimeDirectory "runtimes\win-x64\native"
@@ -61,6 +62,9 @@ $Arguments = @(
     (Join-Path $Sources "media_operations.cpp"), (Join-Path $Sources "plate_video.cpp"),
     (Join-Path $Sources "preview_native.cpp"), (Join-Path $Sources "workspace_theme.cpp"), (Join-Path $Sources "inference_backend.cpp"),
     (Join-Path $Sources "openvino_model.cpp"),
+    (Join-Path $ScreenSources "screen_restore.cpp"), (Join-Path $ScreenSources "screen_replay.cpp"),
+    (Join-Path $ScreenSources "screen_contours.cpp"), (Join-Path $ScreenSources "capture_tone_guard.cpp"),
+    (Join-Path $ScreenSources "veil_refinement.cpp"),
     "/link", "/subsystem:windows", "/incremental:no", "/libpath:$MsvcDirectory\lib\x64",
     "/libpath:$SdkLink\ucrt\x64", "/libpath:$SdkLink\um\x64",
     $OrtLibrary, $OpenCvLib[0].FullName, (Join-Path $OpenVinoDirectory "libs\openvino.lib"), "/libpath:$FFmpegDirectory\lib",

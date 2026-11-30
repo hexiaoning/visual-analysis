@@ -151,3 +151,22 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 声明两个短曝光时刻同坐标、各用整数权重 `p`，长曝光权重为 `q`。单个观测通道为 `round-half-up((p·(x₁+x₂)+q·l)/(2p+q))`。长曝光像素仍用相对观测的逐通道容差限制。按原来的整数区间计算，可将 `s=x₁+x₂` 的可行域限制在 `[0,510]` 的连续整数区间。两张图在每个颜色通道的合法取值恰好为满足该和值区间的所有 `(x₁,x₂)`。
 
 给定两个提案时，先将其和值夹进可行区间，再将总改变量尽可能均分给两个短曝光，同时满足各自 `[0,255]` 的范围。这给出联合像素平方改动的最小值。用更宽的和值区间计算每个传感器颜色通道能减少的平方改动，把有限误差额度分配给减少量最大的通道。共同回放足以验算指定的曝光假设，仍需另行比较候选的五官、清晰度和人眼外观。每张候选单独相容与两张共同相容是不同问题。[原生命令](../native/tools/portrait_candidates/README.md#核验两张短曝光候选的共同回放)
+
+## 在 Windows 应用中从单张屏摄图保存候选
+
+使用 `VisualAnalysis.exe` 的离线操作 `portrait.screen`。请求文件提供一张本机图和一个新的输出目录。
+
+```json
+{
+  "input": "D:/cases/screen-portrait.jpg",
+  "output": "D:/cases/screen-portrait-results"
+}
+```
+
+```powershell
+& .\VisualAnalysis.exe --native-operation portrait.screen --request D:\cases\screen-request.json --report D:\cases\screen-report.json
+```
+
+程序用已打包的 SCRFD 选取最大的人脸并对齐，也可用 `source_to_aligned` 提供同一原图到 512×512 脸区的两行仿射矩阵。后续只读该原图。程序在原拍摄网格上估计屏纹，生成亮度保留和三档细节候选，再用同源轮廓和原网格回放检查是否应修订首图。
+
+报告的 `variants` 列出实际写出的 PNG，首项 `representative` 是首图。像素完全相同的版本只写一次。其余文件是同源处理候选，可能对应同一种外观。`replacement` 记录是否触发首图修订。`replay_unavailable` 记录原拍摄人脸像素不足导致的回放限制。默认使用 CPU，设置 `prefer_gpu` 为 `true` 可尝试对齐检测和去纹处理的 GPU 路径。`preparation_device` 记录去纹及细节算子的实际设备。[原生配对复核](portrait-native-paired-evaluation.md#从应用入口由单张屏摄图生成候选)
