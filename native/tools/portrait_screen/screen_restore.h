@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -105,5 +106,25 @@ struct ScreenVeilCorrection {
 };
 
 ScreenVeilCorrection correctScreenVeil(const cv::Mat& candidate, double strength, bool neutral, bool preferOpenCl);
+
+struct VeilToneCandidate {
+    std::string_view name;
+    bool neutral{};
+    cv::Mat image;
+};
+
+std::array<VeilToneCandidate, 3> screenVeilVariants(const cv::Mat& candidate);
+
+struct VeilRepresentative {
+    cv::Mat image;
+    std::optional<std::size_t> restoredPart;
+    std::string_view tone;
+    double replayRatio{};
+    double detailRatio{};
+    bool usedOpenCl{};
+};
+
+VeilRepresentative refineVeilRepresentative(const cv::Mat& native, const cv::Matx23d& nativeToAligned,
+                                           const cv::Mat& guide, const cv::Mat& previous, bool preferOpenCl);
 
 }

@@ -7619,3 +7619,15 @@ Windows 原生命令通过 `partMask` 生成局部增强。480 张局部组合�
 52 张复测新增的三张各通过九种半像素平移。固定流程直接替换首图时在该组增十丢十二，因此生成的图应先与旧候选并存供评估。[三张新增的对齐复核](<D:/Data/Build/visual-analysis-dev/portrait-uncovered-screen-01/native-veil-transfer-offsets.json>)
 
 Windows C++ 的 `--correct-screen-veil` 在 64 像素图块上取脸外暗部颜色，在线性光域拟合反光场。三种强度与色彩设置加三个控制共 99 张，和独立算法相比的最大通道差为一灰阶，CPU 与 GPU 之间也在一灰阶以内。95 次暖态配对的 CPU 与 Intel UHD 630 OpenCL 总耗时中位为 46.04 和 43.08 毫秒，GPU 在 49 次更快，默认用 CPU，GPU 可显式启用。两个设备的整条管线对 `00226` 给出相同的九点配对判定。禁用 OpenCL、零强度、纯色、错误输入、拒绝覆盖和 32 条旧回放通过。33 项仓库测试及 56 项子测试通过。[原生命令](../native/tools/portrait_screen/README.md#补偿屏摄反光造成的灰雾) · [像素和设备回执](<D:/Data/Build/visual-analysis-dev/portrait-uncovered-screen-01/native-veil-verification.json>) · [原生九点配对](<D:/Data/Build/visual-analysis-dev/portrait-uncovered-screen-01/native-witness-evaluated.json>)
+
+### 复核反光补偿后同一外观的展示
+
+以 26 张屏摄人像、52 张开发配对和三张用户图冻结 81 组输入。四个新匹配与旧首图的带通距离均低于 0.012。现有双向五官差异与回放规则没有追加候选。原生的同组清晰代表替换在 52 张中增两张且无丢失，包含四个新增匹配中的一张；档案仍为 10/20。[现有两种原生选择的实跑回执](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/existing-native-selection-all.json>)
+
+在每个原网格回放中定位误差升高的五官，从旧首图恢复局部结构或同时恢复颜色。对原样例冻结 216 张保护变体。对 `00226` 分通道补偿的较强候选，保留嘴部高频结构使全区相对误差从 0.77 降到 0.69，嘴部误差由增加约 51% 收窄到约 7%，仍匹配原片。单用三处改善及总误差排序，在档案中增二丢三。更严格的单一路线保护放行 `00226`，仍会丢掉 `00106`。[修正前后原生误差](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/part-protection-decisions.json>) · [逐候选配对](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/part-protection-graded.json>) · [单路线替换复核](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/guarded-representative-graded.json>)
+
+将替换条件收紧为中性和分通道补偿均在同一部位修复后得到支持。其余三部位各至少降低 8% 回放误差，总误差至少降低 16%，且明显退步的部位须消除至少 65% 的新增误差。回放接近时保留细节较强者。规则冻结后，档案首图由 10/20 到 11/20，新增 `00226` 且保住已有匹配。52 张配对的额外两种反光假设在对齐网格上复测，这条规则替换两张，仍保留原有 15 份匹配。与旧清晰代表选择合用后仍为 17/52。TIP 六张及三张用户图保持原选。这一条件由档案回查提出，仍需要更多带原拍摄网格的留出评估。[色调假设及冻结选择](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/dual-assumption-policy.json>) · [配对和显示选择](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/dual-assumption-graded.json>)
+
+按新反光复核、旧的同组清晰代表复核、逐部位 20% 回放改善的顺序，用各原生命令已保存的图冻结组合输出，再核对原片。在同一批档案图中，组合输出首图由 10/20 到 13/20，新增三份，原匹配全部保留。另 52 张由 15/52 到 17/52，新增两份，原匹配全部保留。TIP 六张仍未由该组首图规则选中配对匹配。三张用户图没有通过新的反光复核。组合是回查已有结果的评测，主应用沿用原有出图流程。[组合的逐图决定和配对](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/combined-display-graded.json>)
+
+新增 Windows 离线命令 `--refine-veil-representative`，从原拍摄网格到单张输出在同次调用中完成。81 组原生运行逐一复现修复与保留决定，未替换图逐像素保留。保存的 `00226` 通过九种半像素位置，嘴部与真实原片仍有亮度差异。将三次反光场拟合共享后，81 份 CPU 输出与首版二进制逐像素一致。24 份核显对照也复现各自的既有像素，CPU 与 GPU 之间最多一灰阶。23 次暖态配对的整条流程在 CPU 和 Intel UHD 630 上耗时中位分别为 205.50 和 218.78 毫秒，因此默认 CPU。禁用 OpenCL、错误尺寸、错误裁切坐标、拒绝覆盖和 32 条旧回放通过，33 项仓库测试及 56 项子测试通过。[命令说明](../native/tools/portrait_screen/README.md#复核同一外观的反光补偿候选) · [最终设备核对](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/shared-veil-verified.json>) · [实际成图对比](<D:/Data/Build/visual-analysis-dev/portrait-veil-output-audit-01/native-representative-comparison.png>)

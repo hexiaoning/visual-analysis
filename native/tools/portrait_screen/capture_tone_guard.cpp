@@ -409,25 +409,37 @@ cv::Mat applyVeilOpenCl(const cv::Mat& source, const cv::Mat& field, float stren
     return out;
 }
 
+cv::Mat fitScreenVeil(const cv::Mat& source) {
+    const auto smooth = blur(source, 3.);
+    cv::Mat gray;
+    cv::cvtColor(smooth, gray, cv::COLOR_BGR2GRAY);
+    return veilField(gray, darkTiles(smooth, gray));
+}
+
+cv::Mat neutralField(const cv::Mat& field) {
+    cv::Mat gray, neutral;
+    cv::cvtColor(field, gray, cv::COLOR_BGR2GRAY);
+    cv::cvtColor(gray, neutral, cv::COLOR_GRAY2BGR);
+    return neutral;
+}
+
+void requireAlignedVeilCandidate(const cv::Mat& candidate) {
+    if (candidate.type() != CV_8UC3 || candidate.size() != cv::Size(veilSize, veilSize))
+        throw std::invalid_argument("Screen veil correction requires aligned 512 by 512 BGR input");
+}
+
 }
 
 ScreenVeilCorrection correctScreenVeil(const cv::Mat& candidate, double strength, bool neutral, bool preferOpenCl) {
-    if (candidate.type() != CV_8UC3 || candidate.size() != cv::Size(veilSize, veilSize))
-        throw std::invalid_argument("Screen veil correction requires aligned 512 by 512 BGR input");
+    requireAlignedVeilCandidate(candidate);
     if (!std::isfinite(strength) || strength < 0. || strength > 1.)
         throw std::invalid_argument("Screen veil strength must be in [0, 1]");
     if (strength == 0.)
         return {candidate.clone(), {}, false};
     const auto source = linearScreen(candidate);
-    const auto smooth = blur(source, 3.);
-    cv::Mat gray;
-    cv::cvtColor(smooth, gray, cv::COLOR_BGR2GRAY);
-    auto field = veilField(gray, darkTiles(smooth, gray));
-    if (neutral) {
-        cv::Mat mono;
-        cv::cvtColor(field, mono, cv::COLOR_BGR2GRAY);
-        cv::cvtColor(mono, field, cv::COLOR_GRAY2BGR);
-    }
+    auto field = fitScreenVeil(source);
+    if (neutral)
+        field = neutralField(field);
     const auto center = field.at<cv::Vec3f>(256, 256);
     if (preferOpenCl && cv::ocl::useOpenCL() && (cv::ocl::Device::getDefault().type() & cv::ocl::Device::TYPE_GPU)) {
         try {
@@ -439,6 +451,17 @@ ScreenVeilCorrection correctScreenVeil(const cv::Mat& candidate, double strength
         }
     }
     return {applyVeil(candidate, source, field, static_cast<float>(strength)), center, false};
+}
+
+std::array<VeilToneCandidate, 3> screenVeilVariants(const cv::Mat& candidate) {
+    requireAlignedVeilCandidate(candidate);
+    const auto source = linearScreen(candidate);
+    const auto field = fitScreenVeil(source);
+    return {{
+        {"mixed-low", false, applyVeil(candidate, source, field, .60f)},
+        {"mixed-high", false, applyVeil(candidate, source, field, .93f)},
+        {"neutral", true, applyVeil(candidate, source, neutralField(field), .82f)},
+    }};
 }
 
 }

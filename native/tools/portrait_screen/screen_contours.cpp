@@ -604,4 +604,35 @@ CoherentContourTransfer boostObservedPortraitEdges(const cv::Mat& guide, const c
     return {std::move(result), usedOpenCl};
 }
 
+cv::Mat retainScreenPartStructure(const cv::Mat& previous, const cv::Mat& candidate, std::size_t part) {
+    if (previous.type() != CV_8UC3 || previous.size() != cv::Size(cropSize, cropSize) ||
+        candidate.type() != previous.type() || candidate.size() != previous.size())
+        throw std::invalid_argument("Part structure retention requires aligned 512 by 512 BGR images");
+    const auto [x, y, rx, ry] = portraitPartGeometry.at(part);
+    const int width = static_cast<int>(std::ceil(1.25 * rx));
+    const int height = static_cast<int>(std::ceil(1.25 * ry));
+    const cv::Rect region(x-width, y-height, 2*width+1, 2*height+1);
+    // Keep a halo for the Gaussian before cropping the signed detail difference.
+    const cv::Rect padded(region.x-20, region.y-20, region.width+40, region.height+40);
+    cv::Mat old, next;
+    previous(padded).convertTo(old, CV_32F);
+    candidate(padded).convertTo(next, CV_32F);
+    const cv::Mat delta = old - next;
+    const cv::Mat detail = delta - blur(delta, 4.8);
+    auto result = candidate.clone();
+    for (int row = 0; row < region.height; ++row) {
+        const auto* change = detail.ptr<cv::Vec3f>(row + 20) + 20;
+        auto* output = result.ptr<cv::Vec3b>(row + region.y) + region.x;
+        const float dy = (row - height) / static_cast<float>(ry);
+        for (int col = 0; col < region.width; ++col) {
+            const float dx = (col - width) / static_cast<float>(rx);
+            const float smooth = std::clamp((1.25f - std::sqrt(dx*dx + dy*dy)) / .48f, 0.f, 1.f);
+            const float weight = .94f * smooth*smooth*(3.f - 2.f*smooth);
+            for (int c = 0; c < 3; ++c)
+                output[col][c] = cv::saturate_cast<unsigned char>(output[col][c] + weight*change[col][c]);
+        }
+    }
+    return result;
+}
+
 }

@@ -42,4 +42,6 @@ CoherentContourTransfer boostObservedPortraitEdges(const cv::Mat& guide, const c
                                                     double strength, bool preferOpenCl,
                                                     std::optional<unsigned> partMask = std::nullopt);
 
+cv::Mat retainScreenPartStructure(const cv::Mat& previous, const cv::Mat& candidate, std::size_t part);
+
 }

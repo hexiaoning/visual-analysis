@@ -83,6 +83,16 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 将补偿图作为 `--boost-observed-edges` 的 `candidate`，保持同源 `guide`，历次原拍摄回放可以复用同一仿射坐标。[人像配对结果](../../../docs/portrait-native-paired-evaluation.md#核对人像范围并复测屏摄漏例)
 
+## 复核同一外观的反光补偿候选
+
+```powershell
+& $exe --refine-veil-representative D:\cases\refine-veil.json D:\cases\refine-veil-run
+```
+
+清单的 `rows` 提供原拍摄图 `native`、原坐标到对齐脸区的 `nativeToAligned`、同源亮度引导图 `guide` 和现有首图 `previous`。引导图和首图均为 512×512，可为裁切的原拍摄图提供 `nativeCropOrigin`。
+
+命令共享一次反光场拟合，分别运行中性与两档分通道补偿，沿用同源引导进行两轮边缘增强。如果某个五官的原网格回放误差明显升高，就从原候选取回该处高频结构，再复测。只有中性和分通道路线在同一部位修复后都满足回放门槛，才输出更清晰的版本。每个样例写出一个 `<样例名>-representative.png`。回执的 `replacement` 为 `null` 时，输出保留原图像素。发生替换时记录补偿路线、修复部位及相对回放和细节分数。部位按画面左眼、右眼、鼻、嘴给出 0–3。此命令默认使用 CPU，同级设置 `"preferOpenCl": true` 可用兼容的 OpenCL GPU 做边缘增强。[原生出图与配对评测](../../../docs/portrait-native-paired-evaluation.md#复核反光补偿后同一外观的展示)
+
 ## 按拍摄像素重排已有候选
 
 清单设置 `"rankAtCaptureResolution": true` 时，每个样例提供原生拍摄图、原生图到对齐脸区的仿射矩阵，以及该脸区的 512×512 候选。用 `previous` 给出目前展示的一个或两个候选名称。
