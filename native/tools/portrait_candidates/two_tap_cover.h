@@ -1,5 +1,6 @@
 #pragma once
 
+#include "two_tap_weights.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +31,19 @@ struct TwoTapCover {
 TwoTapCover cover_two_tap(const cv::Mat& observed, cv::Point shift, int radius, unsigned maximum_count,
                          bool suppress_null_stripes = false);
 cv::Mat replay_two_tap(const cv::Mat& clear, cv::Size sensor, cv::Point shift);
+
+struct WeightedTwoTapResult {
+    cv::Point shift;
+    TwoTapWeights weights;
+    cv::Size clear_size;
+    cv::Mat image;
+    cv::Mat guide;
+    int guide_radius = 0;
+};
+
+// Reconstruct an exact replay at minimum maximum-channel distance from a deconvolved guide.
+WeightedTwoTapResult reconstruct_weighted_two_tap(const cv::Mat& observed, cv::Point shift, TwoTapWeights weights);
+cv::Mat replay_weighted_two_tap(const cv::Mat& clear, cv::Size sensor, cv::Point shift, TwoTapWeights weights);
 
 struct TwoTapContrast {
     cv::Rect positive;

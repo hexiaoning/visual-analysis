@@ -379,6 +379,47 @@ try {
     }
     Write-Output "two-tap joint contrast bounds preserve opposing features"
 
+    $WeightedSource = Join-Path $TapRoot "weighted-tap.png"
+    $WeightedBitmap = New-Object System.Drawing.Bitmap(2, 1)
+    try {
+        $WeightedBitmap.SetPixel(0, 0, [Drawing.Color]::Black)
+        $WeightedBitmap.SetPixel(1, 0, [Drawing.Color]::FromArgb(0, 0, 150))
+        $WeightedBitmap.Save($WeightedSource, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $WeightedBitmap.Dispose()
+    }
+    $WeightedOutput = & $App --weighted-two-tap $WeightedSource $TapRoot 1 0 1 2
+    if ($LASTEXITCODE -ne 0) { throw "Could not reconstruct the weighted exposure." }
+    $ReverseOutput = & $App --weighted-two-tap $WeightedSource $TapRoot -1 0 2 1
+    if ($LASTEXITCODE -ne 0) { throw "Could not reconstruct the reversed weighted exposure." }
+    $WrongWeights = & $App --weighted-two-tap $WeightedSource $TapRoot 1 0 2 1
+    if ($LASTEXITCODE -ne 0) { throw "Could not check the incompatible exposure weights." }
+    $WeightedReport = Get-Content -Raw -LiteralPath (Join-Path $WeightedOutput "exposure-cover.json") | ConvertFrom-Json
+    $WrongReport = Get-Content -Raw -LiteralPath (Join-Path $WrongWeights "exposure-cover.json") | ConvertFrom-Json
+    $WeightedCandidate = Join-Path $WeightedOutput "candidate.png"
+    $ReverseCandidate = Join-Path $ReverseOutput "candidate.png"
+    if (!$WeightedReport.feasible -or $WrongReport.feasible -or
+        ($WeightedReport.tap_weights -join ',') -ne '1,2' -or
+        (Get-PixelReceipt $WeightedCandidate).Hash -cne (Get-PixelReceipt $ReverseCandidate).Hash) {
+        throw "Weight order must determine feasibility and reverse with the offset."
+    }
+    $WeightedClear = New-Object System.Drawing.Bitmap($WeightedCandidate)
+    try {
+        if ($WeightedClear.Width -ne 3 -or $WeightedClear.Height -ne 1) {
+            throw "Expected three clear samples after the single-pixel shift."
+        }
+        $First = [int]$WeightedClear.GetPixel(0, 0).B
+        $Second = [int]$WeightedClear.GetPixel(1, 0).B
+        $Third = [int]$WeightedClear.GetPixel(2, 0).B
+        if ([Math]::Floor(($First + 2 * $Second + 1) / 3) -ne 0 -or
+            [Math]::Floor(($Second + 2 * $Third + 1) / 3) -ne 150) {
+            throw "The saved candidate must reproduce the weighted exposure exactly."
+        }
+    } finally {
+        $WeightedClear.Dispose()
+    }
+    Write-Output "weighted two-tap verified: exact replay, weight order, and reverse equivalence"
+
     $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1
     if ($LASTEXITCODE -ne 0) { throw "Could not search the two-tap camera grid." }
     $BlindReport = Get-Content -Raw -LiteralPath (Join-Path $BlindOutput "exposure-cover.json") | ConvertFrom-Json

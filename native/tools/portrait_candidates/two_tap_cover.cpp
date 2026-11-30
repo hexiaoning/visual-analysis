@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <numbers>
 #include <queue>
 #include <stdexcept>
 #include <utility>
@@ -203,6 +204,100 @@ cv::Mat null_filtered_guide(const cv::Mat& midpoint, cv::Point shift) {
     cv::Mat guide;
     cv::merge(channels, guide);
     return guide;
+}
+
+cv::Mat weighted_guide(const cv::Mat& observed, const Camera& camera, TwoTapWeights weights) {
+    const int border = std::max({24, camera.shift.x, std::abs(camera.shift.y)});
+    const int top = border + camera.sensor.y;
+    const int bottom = border + camera.clear_size.height - camera.sensor.br().y;
+    cv::Mat padded;
+    cv::copyMakeBorder(observed, padded, top, bottom, border, border + camera.shift.x, cv::BORDER_REFLECT_101);
+    cv::Mat response(padded.size(), CV_32FC2);
+    const double first = static_cast<double>(weights.first) / (weights.first + weights.second);
+    const double second = 1. - first;
+    for (int y = 0; y < response.rows; ++y) {
+        const double fy = static_cast<double>(y <= response.rows / 2 ? y : y - response.rows) / response.rows;
+        auto* line = response.ptr<cv::Vec2f>(y);
+        for (int x = 0; x < response.cols; ++x) {
+            const double fx = static_cast<double>(x <= response.cols / 2 ? x : x - response.cols) / response.cols;
+            const double phase = 2. * std::numbers::pi * (fx * camera.shift.x + fy * camera.shift.y);
+            const double real = first + second * std::cos(phase);
+            const double imaginary = second * std::sin(phase);
+            const double penalty = .035 * (1. + 2. * (fx * fx + fy * fy));
+            const double denominator = real * real + imaginary * imaginary + penalty;
+            line[x] = {static_cast<float>((real + penalty) / denominator),
+                       static_cast<float>(-imaginary / denominator)};
+        }
+    }
+    std::vector<cv::Mat> channels;
+    cv::split(padded, channels);
+    const cv::Rect crop(border, border, camera.clear_size.width, camera.clear_size.height);
+    for (auto& channel : channels) {
+        cv::Mat spectrum;
+        channel.convertTo(channel, CV_32F);
+        cv::dft(channel, spectrum, cv::DFT_COMPLEX_OUTPUT);
+        cv::mulSpectrums(spectrum, response, spectrum, 0);
+        cv::idft(spectrum, channel, cv::DFT_REAL_OUTPUT | cv::DFT_SCALE);
+        channel(crop).convertTo(channel, CV_8U);
+    }
+    cv::Mat result;
+    cv::merge(channels, result);
+    return result;
+}
+
+// Every value in a projected interval has an attainable predecessor. The
+// quantization bin is wide enough that neighboring predecessor intervals meet.
+int restore_weighted_path(const cv::Mat& observed, const Camera& camera, const cv::Mat& guide,
+                          TwoTapWeights weights, const std::vector<cv::Point>& chain, int channel,
+                          std::vector<Interval>& prefix, cv::Mat& output) {
+    prefix.resize(chain.size());
+    const auto measured = [&](std::size_t i) {
+        return observed.at<cv::Vec3b>(chain[i] - camera.sensor.tl())[channel];
+    };
+    const auto wanted = [&](std::size_t i) { return static_cast<int>(guide.at<cv::Vec3b>(chain[i])[channel]); };
+    const auto propagate = [&](int radius) {
+        Interval state = intersect({0, 255}, {wanted(0) - radius, wanted(0) + radius});
+        prefix.front() = state;
+        for (std::size_t i = 1; i < chain.size(); ++i) {
+            const auto next = tap_detail::neighbor(measured(i - 1), {state.low, state.high}, weights);
+            state = intersect({next.low, next.high}, {std::max(0, wanted(i) - radius), std::min(255, wanted(i) + radius)});
+            if (state.low > state.high)
+                return false;
+            prefix[i] = state;
+        }
+        return true;
+    };
+    int radius = 0;
+    if (!propagate(radius)) {
+        int high = 1;
+        while (high < 255 && !propagate(high)) {
+            radius = high;
+            high = std::min(255, high * 2);
+        }
+        if (high == 255 && !propagate(high))
+            return -1;
+        while (high - radius > 1) {
+            const int middle = (high + radius) / 2;
+            if (propagate(middle))
+                high = middle;
+            else
+                radius = middle;
+        }
+        radius = high;
+        if (!propagate(radius))
+            throw std::logic_error("The certified guide radius lost a feasible weighted path");
+    }
+    const auto reversed = TwoTapWeights{weights.second, weights.first};
+    int value = std::clamp(wanted(chain.size() - 1), prefix.back().low, prefix.back().high);
+    for (std::size_t i = chain.size(); i-- > 0;) {
+        output.at<cv::Vec3b>(chain[i])[channel] = static_cast<std::uint8_t>(value);
+        if (i != 0) {
+            const auto range = tap_detail::neighbor(measured(i - 1), {value, value}, reversed);
+            const auto allowable = intersect(prefix[i - 1], {range.low, range.high});
+            value = std::clamp(wanted(i - 1), allowable.low, allowable.high);
+        }
+    }
+    return radius;
 }
 
 // Alternating one offset along a path leaves each exact sensor sum fixed.
@@ -504,6 +599,58 @@ cv::Mat replay_two_tap(const cv::Mat& clear, cv::Size sensor, cv::Point shift) {
         }
     }
     return result;
+}
+
+WeightedTwoTapResult reconstruct_weighted_two_tap(const cv::Mat& observed, cv::Point shift, TwoTapWeights weights) {
+    if (observed.type() != CV_8UC3)
+        throw std::invalid_argument("Expected an RGB8 observation");
+    tap_detail::validate(weights);
+    const Camera camera(observed.size(), shift);
+    if (camera.shift != shift)
+        std::swap(weights.first, weights.second);
+    const auto guide = weighted_guide(observed, camera, weights);
+    WeightedTwoTapResult result{camera.shift, weights, camera.clear_size, guide.clone(), guide, 0};
+    std::vector<Interval> prefix;
+    bool feasible = true;
+    for_chains(camera, [&](const std::vector<cv::Point>& chain) {
+        if (!feasible || chain.size() == 1)
+            return;
+        for (int c = 0; c < 3; ++c) {
+            const int radius = restore_weighted_path(observed, camera, guide, weights, chain, c, prefix, result.image);
+            if (radius < 0) {
+                feasible = false;
+                return;
+            }
+            result.guide_radius = std::max(result.guide_radius, radius);
+        }
+    });
+    if (!feasible)
+        result.image.release();
+    return result;
+}
+
+cv::Mat replay_weighted_two_tap(const cv::Mat& clear, cv::Size sensor, cv::Point shift, TwoTapWeights weights) {
+    tap_detail::validate(weights);
+    if (weights.first == weights.second)
+        return replay_two_tap(clear, sensor, shift);
+    const Camera camera(sensor, shift);
+    if (clear.size() != camera.clear_size || clear.type() != CV_8UC3)
+        throw std::invalid_argument("Invalid weighted two-tap clear raster");
+    if (camera.shift != shift)
+        std::swap(weights.first, weights.second);
+    const int total = weights.first + weights.second;
+    cv::Mat output(sensor, CV_8UC3);
+    for (int y = 0; y < output.rows; ++y) {
+        auto* row = output.ptr<cv::Vec3b>(y);
+        const auto* first = clear.ptr<cv::Vec3b>(y + camera.sensor.y);
+        const auto* second = clear.ptr<cv::Vec3b>(y + camera.sensor.y + camera.shift.y) + camera.shift.x;
+        for (int x = 0; x < output.cols; ++x) {
+            for (int c = 0; c < 3; ++c)
+                row[x][c] = static_cast<std::uint8_t>((weights.first * first[x][c] +
+                                                      weights.second * second[x][c] + total / 2) / total);
+        }
+    }
+    return output;
 }
 
 TwoTapContrastAudit audit_two_tap_contrasts(const cv::Mat& observed, cv::Point shift,

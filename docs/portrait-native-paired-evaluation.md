@@ -7451,3 +7451,15 @@ Windows C++ 命令 `--project-screen-contours` 实跑 48 个组合，另测全�
 用清晰原片复查覆盖。真实位移虽进入前三，30 份中只有 9 份的像素整体落在其首图的 ±24 灰阶域。清晰原片的最近对比度距离中位仍为 1.36 灰阶。把候选预算压为五张后，在已有相容图上的误差中位没有下降，30 张中仅两张改善。外观与清晰度联合评分从旧首图组 18/30 到 19/30，额外过线来自单独口部方向，照片仍有明显条纹。联合方向未补到额外原片。第三张用户图的 16 张联合成图逐像素回放，均未过双尺度轮廓差异门槛。[实际原片和五图预算复核](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-joint-01/joint-known-camera-recheck.json>) · [配对评分](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-joint-01/joint-portrait-grades.json>) · [过线图的条纹对照](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-joint-01/joint-blind-gains.png>) · [用户图轮廓复核](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-joint-01/joint-user-geometry.json>)
 
 另用每个方向的三分之一和三分之二两档幅度。按源图联合误差界预先选出的八组，上轮均已有匹配，两档也均有过线候选。对 11 张旧漏例的 27 个可行位移，冻结 1,296 张可精确回放的两档候选，配对后仍无联合通过。研究版取整与八组原生输出的 384 张中间图逐像素一致。[源图选择的成图](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-joint-01/joint-interior-graded.json>) · [11 张漏例复核](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-joint-01/joint-miss-interior-graded.json>) · [原生中间图像素核对](<D:/Data/Build/visual-analysis-dev/portrait-two-tap-joint-01/joint-interpolation-native-crosscheck.json>)
+
+### 分别搜索两段曝光的相对权重
+
+原生工具按所给整数权重精确筛查位移。对可行位移做复数频域反卷积，再求能精确回放、距反卷积参考最近的 RGB8 候选。24 个小图用独立的 256 状态逐值枚举核对可行位移、复算结果和到参考图的最小距离。反转位移并互换权重所得相容图逐字节一致。公开回归另用两个像素核对权重次序对可行性的影响。[相容条件](portrait-candidate-set.md#两段曝光使用不同权重) · [独立枚举](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-small-proof.json>)
+
+用 30 张实拍清晰配对的原片，按九种整数位移和四组权重制作控制输入。用 RGB8 糊图单独搜索 684 个位移，等权组最多输出八张。不等权组分别用 1∶2、2∶1、2∶3、3∶2，每组最多两张。两种方法分别输出 139 和 168 张，所有 PNG 重新读取后均精确回放。按原片外观和四个部位带符号细节联合评分，等权组 0/30，不等权组 22/30。真实位移在对应权重组进入前二的也是 22/30。以真实权重和位移作为额外输入的诊断中，反卷积参考通过 18/30，精确投影后 30/30。该诊断说明指定权重和位移准确时的效果。[盲生成清单](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-generated.json>) · [冻结原片后的评分](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-appearance-grades.json>) · [受控对比图](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-weighted-controlled-gallery.png>)
+
+将控制输入的预算从八张增到十二张，等权组加入 46 张，不等权组按每组权重取前三个相容位移，加入 65 张。所有补图继续逐像素回放，等权组仍为 0/30，不等权组为 30/30。这 30 张观测由所搜索的模型制作。[配额增加后的对照](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-expanded-budget.json>)
+
+12 张配对屏拍中，10 张有不等权相容位移，共生成 64 张精确回放候选。按同一组冻结的原片检查，新增候选外观和清晰度联合通过为零。三张用户样图中只有第三张有精确相容位移，生成八张新候选；面部仍模糊，几组首图外观接近。屏拍成像仍需由更多模型或额外观测解释。[屏拍对比](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-screen-gallery.png>) · [用户样图对比](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-user-gallery.png>)
+
+对一个控制样本、一张配对屏拍和第一张用户图，分别用两组权重在 CPU 和 Intel UHD 630 上筛查。所有相容位移及排序分一致，控制样本和配对屏拍的首候选 PNG 也逐字节一致。计入该进程的设备准备与传输，六组 CPU 筛查中位为 3.8 至 704 毫秒，OpenCL 为 175 至 479 毫秒。那张配对屏拍的两次 GPU 筛查快于 CPU，第一张用户图在 CPU 上很早排除全部位移，只有约 4 毫秒。公开原生回归、33 项仓库测试和 56 项子测试通过。[设备记录](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-device-proof.json>) · [成图逐字节核对](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-device-image-parity.json>)

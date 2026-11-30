@@ -141,6 +141,15 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 最后两个参数是横纵位移的绝对值上限和最多输出的位移数，分别接受 1 至 64 和 0 至 64。配额为零时只列出位移。清单包含所检验的位移数量、所有精确相容的位移和倒谱排序分。每个入选位移输出一张去条纹原像，并记录单张代表的最优像素覆盖半径。`all_compatible_offsets_represented` 表示所有相容位移均有成图，`feasibility_device` 记录筛查所用设备。兼容的 OpenCL 核显或独显可加速大图筛查，小图和 OpenCL 不可用时使用 CPU。[搜索和证明边界](../../../docs/portrait-candidate-set.md#位移未知时的单图搜索)
 
+### 使用不同权重的两段曝光
+
+```powershell
+& $exe --weighted-two-tap observation.png weighted-fixed 4 -3 1 2
+& $exe --weighted-two-tap-blind observation.png weighted-search 18 2 1 2
+```
+
+固定模式接收位移 `dx dy`。搜索模式接收绝对位移上限和候选上限，参数范围同等权搜索。两个命令的最后两个参数分别是原位置和位移位置的整数权重，各为 1 至 16。固定模式额外保存 `guide.png`，权重或位移无解时只保存观测和回执。搜索模式列出该组权重下所有精确相容位移，按倒谱分数保存配额内的候选。回执中的 `minimum_guide_radius_gray` 是该候选在精确回放前提下，距其反卷积参考图的最小最大通道差。`feasibility_ms` 记录搜索模式用于位移可行性筛查的时间。[公式和判断范围](../../../docs/portrait-candidate-set.md#两段曝光使用不同权重)
+
 ### 融合同一时刻的带符号细节
 
 `--fuse-regional-detail` 使用 512×512 的糊图、二值传感器遮罩、同一时刻的初始提案、均值区域提案和偏重最弱区域的提案，以及对侧时刻的初始底图。后三个模型提案与对侧底图都由同一张糊图派生。命令使用在实拍配对上拟合的固定系数，每个像素的三色通道共用有界亮度改变量。保留遮罩外的像素，并在面部区域边缘平滑减弱改变量。
