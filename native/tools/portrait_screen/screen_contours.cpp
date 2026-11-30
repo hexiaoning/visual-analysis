@@ -4,8 +4,10 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
+#include <opencv2/core/ocl.hpp>
 #include <opencv2/imgproc.hpp>
 
 namespace visual::screen {
@@ -27,6 +29,109 @@ cv::Mat luminance(const cv::Mat& image) {
     cv::Mat floating, result;
     image.convertTo(floating, CV_32F);
     cv::cvtColor(floating, result, cv::COLOR_BGR2GRAY);
+    return result;
+}
+
+template<class Raster>
+Raster gaussian(const Raster& source, double sigma) {
+    Raster filtered;
+    cv::GaussianBlur(source, filtered, {}, sigma, sigma, cv::BORDER_REFLECT_101);
+    return filtered;
+}
+
+template<class Raster>
+std::array<Raster, 4> contourBands(const cv::Mat& image) {
+    constexpr std::array scales{.55, 1.35, 2.8, 5.5, 11.2};
+    Raster gray;
+    luminance(image).copyTo(gray);
+    auto finer = gaussian(gray, scales.front());
+    std::array<Raster, 4> bands;
+    for (std::size_t band = 0; band < bands.size(); ++band) {
+        auto coarser = gaussian(gray, scales[band + 1]);
+        cv::subtract(finer, coarser, bands[band]);
+        finer = std::move(coarser);
+    }
+    return bands;
+}
+
+template<class Raster>
+Raster localAmplitude(const Raster& band, double sigma) {
+    Raster squared;
+    cv::multiply(band, band, squared);
+    auto energy = gaussian(squared, sigma);
+    cv::max(energy, 1.e-5f, energy);
+    cv::sqrt(energy, energy);
+    return energy;
+}
+
+void accumulateBand(cv::Mat& correction, const cv::Mat& input, const cv::Mat& proposal,
+                    const cv::Mat& cross, const cv::Mat& support, float mix, float limit) {
+    for (int y = 0; y < correction.rows; ++y) {
+        auto* result = correction.ptr<float>(y);
+        const auto* a = input.ptr<float>(y);
+        const auto* b = proposal.ptr<float>(y);
+        const auto* c = cross.ptr<float>(y);
+        const auto* confidence = support.ptr<float>(y);
+        for (int x = 0; x < correction.cols; ++x) {
+            const float agreement = std::clamp(c[x] / (.75f + confidence[x]), 0.f, 1.f);
+            const float weight = mix * (.22f + .75f * agreement);
+            result[x] += std::clamp((b[x] - a[x]) * weight, -limit, limit);
+        }
+    }
+}
+
+void accumulateBand(cv::UMat& correction, const cv::UMat& input, const cv::UMat& proposal,
+                    const cv::UMat& cross, const cv::UMat& support, float mix, float limit) {
+    static const cv::ocl::ProgramSource program("portrait", "coherent_contours", R"CLC(
+        __kernel void accumulate(
+            __global float* result, int rp, __global const float* input, int ip,
+            __global const float* proposal, int pp, __global const float* cross, int cp,
+            __global const float* support, int sp, int w, int h, float mix, float limit) {
+            const int x = get_global_id(0), y = get_global_id(1);
+            if (x >= w || y >= h)
+                return;
+            const float agreement = clamp(cross[y*cp+x] / (.75f + support[y*sp+x]), 0.f, 1.f);
+            const float weight = mix * (.22f + .75f * agreement);
+            result[y*rp+x] += clamp((proposal[y*pp+x] - input[y*ip+x]) * weight, -limit, limit);
+        }
+    )CLC", "");
+    cv::ocl::Kernel kernel("accumulate", program);
+    const auto stride = [](const cv::UMat& x) { return static_cast<int>(x.step / sizeof(float)); };
+    using Arg = cv::ocl::KernelArg;
+    std::size_t range[]{static_cast<std::size_t>(correction.cols), static_cast<std::size_t>(correction.rows)};
+    if (kernel.empty() ||
+        !kernel.args(Arg::PtrReadWrite(correction), stride(correction), Arg::PtrReadOnly(input), stride(input),
+                     Arg::PtrReadOnly(proposal), stride(proposal), Arg::PtrReadOnly(cross), stride(cross),
+                     Arg::PtrReadOnly(support), stride(support), correction.cols, correction.rows, mix, limit)
+               .run(2, range, nullptr, false)) {
+        CV_Error(cv::Error::StsError, "OpenCL contour accumulation failed");
+    }
+}
+
+template<class Raster>
+cv::Mat coherentBandCorrection(const cv::Mat& anchor, const cv::Mat& observed, const cv::Mat& donor) {
+    const auto base = contourBands<Raster>(anchor), prior = contourBands<Raster>(donor);
+    const auto source = cv::norm(anchor, observed, cv::NORM_INF) == 0. ? base : contourBands<Raster>(observed);
+    Raster correction(anchor.size(), CV_32F);
+    correction.setTo(0.);
+    for (std::size_t band = 0; band < base.size(); ++band) {
+        auto baseAmplitude = localAmplitude(base[band], 11.), priorAmplitude = localAmplitude(prior[band], 11.);
+        cv::add(baseAmplitude, 1.8f, baseAmplitude);
+        cv::add(priorAmplitude, 1.35f, priorAmplitude);
+        Raster gain, target, cross, support;
+        cv::divide(baseAmplitude, priorAmplitude, gain);
+        cv::max(gain, .58f, gain);
+        cv::min(gain, 1.4f, gain);
+        cv::multiply(prior[band], gain, target);
+        cv::multiply(target, source[band], cross);
+        cross = gaussian(cross, 6.);
+        cv::multiply(localAmplitude(target, 6.), localAmplitude(source[band], 6.), support);
+        const auto mix = .57f + .09f * static_cast<float>(band);
+        const auto limit = 7.f + 2.f * static_cast<float>(band);
+        accumulateBand(correction, base[band], target, cross, support, mix, limit);
+    }
+    cv::Mat result;
+    correction.copyTo(result);
     return result;
 }
 
@@ -250,6 +355,40 @@ ScreenContourProjection projectScreenContours(const cv::Mat& observed, const cv:
         }
     }
     return result;
+}
+
+CoherentContourTransfer transferCoherentContours(const cv::Mat& anchor, const cv::Mat& observed, const cv::Mat& donor) {
+    for (const auto* image : {&anchor, &observed, &donor}) {
+        if (image->size() != cv::Size(cropSize, cropSize) || image->type() != CV_8UC3)
+            throw std::invalid_argument("Coherent contour transfer requires three aligned 512 by 512 BGR images");
+    }
+    if (cv::norm(anchor, donor, cv::NORM_INF) == 0.)
+        return {anchor.clone(), false};
+    cv::Mat correction;
+    if (cv::ocl::useOpenCL() && (cv::ocl::Device::getDefault().type() & cv::ocl::Device::TYPE_GPU)) {
+        try {
+            correction = coherentBandCorrection<cv::UMat>(anchor, observed, donor);
+        } catch (const cv::Exception&) {
+            correction.release();
+        }
+    }
+    const bool usedOpenCl = !correction.empty();
+    if (!usedOpenCl)
+        correction = coherentBandCorrection<cv::Mat>(anchor, observed, donor);
+    auto result = anchor.clone();
+    for (int y = 0; y < result.rows; ++y) {
+        auto* pixels = result.ptr<cv::Vec3b>(y);
+        const auto* detail = correction.ptr<float>(y);
+        const float dy = (y - 286.f) / 187.f;
+        for (int x = 0; x < result.cols; ++x) {
+            const float dx = (x - 253.f) / 177.f;
+            const float alpha = std::clamp((1.15f - std::sqrt(dx*dx + dy*dy)) / .31f, 0.f, 1.f);
+            const float addition = alpha * std::clamp(detail[x], -38.f, 38.f);
+            for (int c = 0; c < 3; ++c)
+                pixels[x][c] = cv::saturate_cast<unsigned char>(pixels[x][c] + addition);
+        }
+    }
+    return {std::move(result), usedOpenCl};
 }
 
 }

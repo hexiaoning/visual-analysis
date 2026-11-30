@@ -148,3 +148,5 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 每个样例保存 `mixed-<样例名>.png`，`results.json` 记录对应文件名。命令在 CPU 上执行，结果可追加到同一案例的拍摄像素回放清单进行评测。
 
 清单顶层可设置 `"method": "band-transfer"`。此时 `anchor` 为已有首图，`generated` 为已对齐的去纹细节供体。工具使用原生 OpenCV DFT，从供体回贴四个亮度带通并按固定比例增强细节。校正限制在椭圆脸区和归一化亮度 ±0.13 内，保留底图的低频外观。该模式生成一张候选供配对评测。省略 `method` 时沿用前述生成图融合。
+
+设置 `"method": "coherent-contours"` 时，从同一张糊图派生的底图和生成图分别填入 `anchor`、`generated`。可选的 `observed` 指定同坐标、保留原轮廓的亮度引导图，省略时用底图。四个亮度频带分别调整供体对比度，同方向的观测轮廓允许较大回贴量。色差沿用底图，局部改变量受限，脸窗外逐像素保持。每个样例的 `results.json` 项包含成图文件名 `image`、`device` 和 `transferMs`。兼容 OpenCL 的 GPU 执行带通校正累加，失败时回退到 CPU。该命令生成可与现有候选一起评测的图。[实拍配对复核](../../../docs/portrait-native-paired-evaluation.md#以同源生成图补充整脸轮廓)

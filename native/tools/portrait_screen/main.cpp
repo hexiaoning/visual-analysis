@@ -349,17 +349,26 @@ json runModelViewAlignment(const json& rows, const fs::path& output) {
     return results;
 }
 
-json runGeneratedDetailMix(const json& rows, const fs::path& output, bool transferBands) {
+json runGeneratedDetailMix(const json& rows, const fs::path& output, std::string_view method) {
     json results = json::object();
     for (const auto& [key, row] : rows.items()) {
         validateSample(key);
         const auto anchor = load(row.at("anchor"));
         const auto generated = load(row.at("generated"));
         const auto filename = "mixed-" + key + ".png";
-        const auto mixed = transferBands ? visual::screen::transferLuminanceBands(anchor, generated)
-                                         : visual::screen::mixGeneratedDetail(anchor, generated);
-        writeImage(output / filename, mixed);
-        results[key] = filename;
+        if (method == "coherent-contours") {
+            const auto observation = row.contains("observed") ? load(row.at("observed")) : anchor;
+            const auto began = Clock::now();
+            const auto mixed = visual::screen::transferCoherentContours(anchor, observation, generated);
+            const auto ms = std::chrono::duration<double, std::milli>(Clock::now() - began).count();
+            writeImage(output / filename, mixed.image);
+            results[key] = {{"image", filename}, {"device", mixed.usedOpenCl ? "opencl-gpu" : "cpu"}, {"transferMs", ms}};
+        } else {
+            const auto mixed = method == "band-transfer" ? visual::screen::transferLuminanceBands(anchor, generated)
+                                                         : visual::screen::mixGeneratedDetail(anchor, generated);
+            writeImage(output / filename, mixed);
+            results[key] = filename;
+        }
     }
     return results;
 }
@@ -474,12 +483,12 @@ int wmain(int argc, wchar_t** argv) {
             const auto config = json::parse(manifest);
             const auto& rows = samples(config);
             const auto method = mixDetails ? config.value("method", std::string("generated-detail")) : "";
-            if (mixDetails && method != "generated-detail" && method != "band-transfer") {
+            if (mixDetails && method != "generated-detail" && method != "band-transfer" && method != "coherent-contours") {
                 throw std::invalid_argument("Unknown detail mix method");
             }
             createOutput(output);
             results = alignViews ? runModelViewAlignment(rows, output)
-                                 : runGeneratedDetailMix(rows, output, method == "band-transfer");
+                                 : runGeneratedDetailMix(rows, output, method);
         } else if (projectContours) {
             const auto config = json::parse(manifest);
             const auto& rows = samples(config);

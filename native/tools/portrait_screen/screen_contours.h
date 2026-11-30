@@ -23,4 +23,11 @@ struct ScreenContourProjection {
 ScreenContourProjection projectScreenContours(const cv::Mat& observed, const cv::Mat& guide, const cv::Mat& donor,
                                               bool retainIntermediate = false);
 
+struct CoherentContourTransfer {
+    cv::Mat image;
+    bool usedOpenCl{};
+};
+
+CoherentContourTransfer transferCoherentContours(const cv::Mat& anchor, const cv::Mat& observed, const cv::Mat& donor);
+
 }
