@@ -71,6 +71,8 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 清单的 `rows` 将样例名映射到 `guide`、`candidate` 和可选的 `strength`。图像使用同坐标的 512×512 BGR 裁切。`guide` 是同一糊图派生的亮度保留图。`strength` 默认 0.45，范围为 0–0.72。命令按两张图在局部带通上的方向一致程度增强候选边缘，输出 `<样例名>-boosted.png`。脸区以外保留原像素。回执记录强度、耗时和设备。OpenCL GPU 优先，设置同级 `"preferOpenCl": false` 可显式使用 CPU。[配对验证](../../../docs/portrait-native-paired-evaluation.md#区分屏纹与清晰细节)
 
+每个样例可用 `partMask` 限定增强部位。画面左眼、右眼、鼻、嘴分别为 1、2、4、8，相加表示组合。例如 `6` 处理画面右眼及鼻。`0` 输出原候选，省略该字段使用整脸增强。工具以软窗过渡，回执会记录生成时使用的掩码。[局部候选评测](../../../docs/portrait-native-paired-evaluation.md#验证局部形状与细节候选)
+
 ## 按拍摄像素重排已有候选
 
 清单设置 `"rankAtCaptureResolution": true` 时，每个样例提供原生拍摄图、原生图到对齐脸区的仿射矩阵，以及该脸区的 512×512 候选。用 `previous` 给出目前展示的一个或两个候选名称。

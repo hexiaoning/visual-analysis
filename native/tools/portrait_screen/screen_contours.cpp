@@ -34,6 +34,9 @@ cv::Mat luminance(const cv::Mat& image) {
 
 // The halo includes the radius of the broadest float Gaussian at sigma 6.8.
 const cv::Rect evidenceCrop(127, 189, 259, 238);
+constexpr std::array<std::array<int, 4>, 4> portraitPartGeometry{{
+    {192, 240, 38, 24}, {320, 240, 38, 24}, {257, 310, 34, 35}, {256, 373, 51, 26},
+}};
 
 Bands evidenceBands(const cv::Mat& image) {
     if (image.type() != CV_8UC3 || image.size() != cv::Size(cropSize, cropSize))
@@ -50,12 +53,9 @@ struct EvidenceRegion {
 
 const std::array<EvidenceRegion, 4>& evidenceRegions() {
     static const auto result = [] {
-        constexpr std::array<std::array<int, 4>, 4> geometry{{
-            {192, 240, 38, 24}, {320, 240, 38, 24}, {257, 310, 34, 35}, {256, 373, 51, 26},
-        }};
         std::array<EvidenceRegion, 4> regions;
         for (std::size_t i = 0; i < regions.size(); ++i) {
-            const auto [x, y, rx, ry] = geometry[i];
+            const auto [x, y, rx, ry] = portraitPartGeometry[i];
             auto& item = regions[i];
             item.area = {x - rx - evidenceCrop.x, y - ry - evidenceCrop.y, 2*rx + 1, 2*ry + 1};
             item.weights.create(item.area.size(), CV_32F);
@@ -534,17 +534,41 @@ cv::Mat observedEdgeDelta(const cv::Mat& guide, const cv::Mat& candidate) {
     return result;
 }
 
+cv::Mat boostPartWeights(unsigned mask) {
+    cv::Mat weights = cv::Mat::zeros(boostCrop.size(), CV_32F);
+    for (std::size_t i = 0; i < portraitPartGeometry.size(); ++i) {
+        if ((mask & (1u << i)) == 0)
+            continue;
+        const auto [x, y, rx, ry] = portraitPartGeometry[i];
+        const int width = static_cast<int>(std::ceil(1.2 * rx));
+        const int height = static_cast<int>(std::ceil(1.22 * ry));
+        for (int row = y - height; row <= y + height; ++row) {
+            auto* line = weights.ptr<float>(row - boostCrop.y);
+            const float dy = ((row - y) / static_cast<float>(ry)) / 1.22f;
+            for (int col = x - width; col <= x + width; ++col) {
+                const float dx = ((col - x) / static_cast<float>(rx)) / 1.20f;
+                const float support = std::max(0.f, 1.f - dx*dx - dy*dy);
+                auto& total = line[col - boostCrop.x];
+                total = std::min(1.f, total + support*support*(3.f - 2.f*support));
+            }
+        }
+    }
+    return weights;
+}
+
 }
 
 CoherentContourTransfer boostObservedPortraitEdges(const cv::Mat& guide, const cv::Mat& candidate,
-                                                    double strength, bool preferOpenCl) {
+                                                    double strength, bool preferOpenCl, std::optional<unsigned> partMask) {
     if (guide.type() != CV_8UC3 || guide.size() != cv::Size(cropSize, cropSize) ||
         candidate.type() != guide.type() || candidate.size() != guide.size())
         throw std::invalid_argument("Observed edge boost requires aligned 512 by 512 BGR images");
     if (!std::isfinite(strength) || strength < 0. || strength > .72)
         throw std::invalid_argument("Observed edge boost strength must be in [0, 0.72]");
+    if (partMask && *partMask > 15)
+        throw std::invalid_argument("Observed edge boost part mask must be in [0, 15]");
     cv::Mat result = candidate.clone();
-    if (strength == 0.)
+    if (strength == 0. || partMask == 0)
         return {std::move(result), false};
 
     cv::Mat delta;
@@ -560,16 +584,21 @@ CoherentContourTransfer boostObservedPortraitEdges(const cv::Mat& guide, const c
     if (delta.empty())
         delta = observedEdgeDelta<cv::Mat>(guide, candidate);
 
+    const cv::Mat partWeights = partMask ? boostPartWeights(*partMask) : cv::Mat{};
     for (int row = 0; row < delta.rows; ++row) {
         const auto* effect = delta.ptr<float>(row);
+        const auto* local = partMask ? partWeights.ptr<float>(row) : nullptr;
         auto* destination = result.ptr<cv::Vec3b>(row + boostCrop.y) + boostCrop.x;
         const float dy = (row + boostCrop.y - 275.f) / 181.f;
         for (int col = 0; col < delta.cols; ++col) {
             const float dx = (col + boostCrop.x - 253.f) / 201.f;
             const float weight = std::max(0.f, 1.f - dx*dx - dy*dy);
             const float change = static_cast<float>(strength) * weight * effect[col];
-            for (int c = 0; c < 3; ++c)
-                destination[col][c] = cv::saturate_cast<unsigned char>(destination[col][c] + change);
+            for (int c = 0; c < 3; ++c) {
+                auto& original = destination[col][c];
+                const auto boosted = cv::saturate_cast<unsigned char>(original + change);
+                original = local ? cv::saturate_cast<unsigned char>(original + (boosted - original)*local[col]) : boosted;
+            }
         }
     }
     return {std::move(result), usedOpenCl};

@@ -498,13 +498,21 @@ json runObservedEdgeBoost(const json& rows, const fs::path& output, bool preferO
         validateSample(key);
         const auto guide = load(row.at("guide")), candidate = load(row.at("candidate"));
         const double strength = row.value("strength", .45);
+        std::optional<unsigned> mask;
+        if (const auto value = row.find("partMask"); value != row.end()) {
+            if (!value->is_number_integer() || *value < 0 || *value > 15)
+                throw std::invalid_argument("partMask must be an integer in [0, 15]");
+            mask = value->get<unsigned>();
+        }
         const auto start = Clock::now();
-        const auto result = visual::screen::boostObservedPortraitEdges(guide, candidate, strength, preferOpenCl);
+        const auto result = visual::screen::boostObservedPortraitEdges(guide, candidate, strength, preferOpenCl, mask);
         const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
         const auto filename = key + "-boosted.png";
         writeImage(output / filename, result.image);
         results[key] = {{"image", filename}, {"strength", strength}, {"boostMs", ms},
                         {"device", result.usedOpenCl ? cv::ocl::Device::getDefault().name() : "cpu"}};
+        if (mask)
+            results[key]["partMask"] = *mask;
     }
     return results;
 }
