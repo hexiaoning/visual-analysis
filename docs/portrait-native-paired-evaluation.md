@@ -7651,3 +7651,13 @@ Windows 应用的离线命令 `portrait.screen` 直接读取原始照片。程�
 在额外 52 张开发配对上固定参数重测，亮度保留与三档细节基线覆盖 17 张。新轮廓图通过 3 张，均已在基线覆盖内。这次额外复核没有观察到覆盖提升。[额外配对复核](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/development-graded.json>)
 
 新增 TIP 候选在清晰原片的九种半像素配准位置均通过，旧宽带档在这九种位置均未通过。图中眼缘更清楚，头发及皮肤纹理与原片仍有差别。同一输入交替运行七组 CPU 和 Intel UHD 630 OpenCL，去掉首组后的应用耗时中位为 806 和 1386 毫秒，新候选最大相差一灰阶。应用默认用 CPU。33 项仓库测试和 56 项子测试通过。[原片对比](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/matched-tip-comparison.png>) · [配准核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/matched-tip-offsets.json>) · [设备核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/native-device-comparison.json>)
+
+### 在逆失焦后只补眼周轮廓
+
+对主应用仍漏掉的三张配对，从同一张糊图依次比较了低频色带校正、压制拍摄网格频率的反卷积、局部反卷积和分部位轮廓增强。宽色带校正能在四张图上定位全部 12 个注入条纹，频率误差小于 0.00057 周期每像素。无模拟条纹时，直接扣除最强方向也会改动原片。真实 TIP 漏例的色带部分减弱，清晰度和外观仍未同时过线。GFPGAN 在原生运行时从细节底图和宽带底图直接生成，再试了混合及对齐后的轮廓转移，也未补上这张。[色带与逆失焦](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/graded.json>) · [原拍摄网格反卷积](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/lattice-graded.json>) · [模拟色带控制](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/wide-fringe-controls.json>) · [GFPGAN 评分](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/gfpgan-graded.json>)
+
+档案的两张漏例经过局部暗通道灰雾补偿和带正则的逆失焦，保住了外观，但其中一处眼周的细节幅度仍偏低。在这一底图上加中、宽两段亮度轮廓，用余弦窗限制在双眼附近，两张均通过。选择双眼增益 0.85 收入应用原生命令 `portrait.screen`，保存为 `veil-eyes.png`。参数是在这三张漏例上探索的，生成时只读单张糊图，参考图在候选冻结后用于评分。[分部位组合的逐图结果](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/composition-graded.json>)
+
+对实际应用入口的 29 个输入和 3 张用户原始 JPEG 复测。旧候选逐像素一致，新增候选相对独立实现最大差一灰阶。26 张配对的候选覆盖由 23/26 到 25/26，新增的两份档案分别在九种半像素原片偏移中的 8 和 9 个位置过线。另将固定流程用在 52 张已有亮度保留底图的开发样本，基线覆盖由 17/52 提高到 21/52。三张用户截图均生成新候选，第一张的眼周轮廓更清楚，第二、三张仍有黑带或重影。GFPGAN 试验图更清晰，但三张用户截图均没有清晰原片可验证五官细节。33 项仓库测试和 56 项子测试通过。[实际应用回执](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/native-verified.json>) · [配对和偏移复核](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/native-graded.json>) · [新增两张与原片](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/native-new-matches.png>) · [额外 52 张复测](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/development-graded.json>) · [三张用户图的实际出图](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/user-native-veil-eyes.png>) · [GFPGAN 试验对比](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/gfpgan-user-comparison.png>)
+
+在两张档案和第三张用户原始截图上交错复测整条命令。CPU 和启用 Intel UHD 630 OpenCL 的模式在三张图上的耗时中位分别约 910、1554 毫秒，新候选像素最大相差两灰阶。默认用 CPU，灰雾补偿、逆失焦和眼周增强也在 CPU 执行。[设备回执](<D:/Data/Build/visual-analysis-dev/portrait-spatial-inverse-01/native-device-comparison.json>)

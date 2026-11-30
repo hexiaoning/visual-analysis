@@ -657,6 +657,87 @@ ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& base, bool preferO
     return result;
 }
 
+namespace {
+
+cv::Mat veilAndDefocus(const cv::Mat& image) {
+    cv::Mat floating, y, spectrum;
+    image.convertTo(floating, CV_32F);
+    cv::cvtColor(floating, y, cv::COLOR_BGR2GRAY);
+    cv::dct(y, spectrum);
+    static const cv::Mat response = [] {
+        cv::Mat filter(512, 512, CV_32F);
+        for (int row = 0; row < filter.rows; ++row) {
+            for (int col = 0; col < filter.cols; ++col) {
+                constexpr float frequencyScale = 4.8f / 1024.f;
+                const float x = col * frequencyScale, z = row * frequencyScale;
+                const float squared = x*x + z*z;
+                const float blur = std::exp(static_cast<float>(-2. * pi * pi) * squared);
+                filter.at<float>(row, col) = blur / (blur*blur + .12f*squared/(.003f+squared));
+            }
+        }
+        return filter;
+    }();
+    cv::Mat recovered;
+    cv::idct(spectrum.mul(response), recovered);
+
+    cv::Mat light;
+    cv::pow(unit(image), 2.2, light);
+    std::vector<cv::Mat> channels;
+    cv::split(light, channels);
+    cv::Mat dark, eroded, veil;
+    cv::min(channels[0], channels[1], dark);
+    cv::min(dark, channels[2], dark);
+    const auto aperture = cv::getStructuringElement(cv::MORPH_ELLIPSE, {53, 53});
+    cv::erode(dark, eroded, aperture);
+    veil = gaussian(eroded, 22.);
+
+    cv::Mat result(image.size(), CV_8UC3);
+    for (int row = 0; row < result.rows; ++row) {
+        for (int col = 0; col < result.cols; ++col) {
+            const float x = (col - 254.f)/169.f, z = (row - 306.f)/169.f;
+            const float a = std::clamp((1.33f - std::hypot(x, z))/.33f, 0.f, 1.f);
+            const float flare = std::clamp(.58f * veil.at<float>(row, col), 0.f, .14f);
+            const float correction = a * std::clamp(recovered.at<float>(row, col) - y.at<float>(row, col), -34.f, 34.f);
+            const auto pixel = light.at<cv::Vec3f>(row, col);
+            auto& dst = result.at<cv::Vec3b>(row, col);
+            for (int c = 0; c < 3; ++c) {
+                const float adjusted = std::max(0.f, pixel[c] - flare)/(1.f-flare);
+                const auto encoded = cv::saturate_cast<unsigned char>(255.f * std::pow(adjusted, 1.f/2.2f));
+                dst[c] = cv::saturate_cast<unsigned char>(encoded + correction);
+            }
+        }
+    }
+    return result;
+}
+
+} // namespace
+
+cv::Mat veilEyesCandidate(const cv::Mat& image) {
+    checkBgr(image);
+    if (image.size() != cv::Size(512, 512))
+        throw std::invalid_argument("Veil and eye correction requires a 512 by 512 crop");
+    auto base = veilAndDefocus(image);
+    cv::Mat floating, y;
+    base.convertTo(floating, CV_32F);
+    cv::cvtColor(floating, y, cv::COLOR_BGR2GRAY);
+    const auto mid = gaussian(y, 3.4);
+    const cv::Mat correction = .85f * (1.35f * (gaussian(y, 1.2) - mid) + .95f * (mid - gaussian(y, 9.)));
+    // Two symmetric, raised-cosine windows taper to the underlying deconvolution.
+    for (int row = 185; row < 296; ++row) {
+        for (int col = 116; col < 397; ++col) {
+            const float eyeX = std::min(std::abs(col - 192.f), std::abs(col - 320.f)) / 38.f;
+            const float eyeY = (row - 240.f) / 24.f;
+            const float phase = std::clamp((1.66f - std::hypot(eyeX, eyeY))/.63f, 0.f, 1.f);
+            const float taper = .5f - .5f * std::cos(static_cast<float>(pi) * phase);
+            const float delta = taper * std::clamp(correction.at<float>(row, col), -29.f, 29.f);
+            auto& dst = base.at<cv::Vec3b>(row, col);
+            for (int c = 0; c < 3; ++c)
+                dst[c] = cv::saturate_cast<unsigned char>(dst[c] + delta);
+        }
+    }
+    return base;
+}
+
 cv::Mat subtractCoherentCarrier(const cv::Mat& image, const Peaks& peaks) {
     checkBgr(image);
     if (peaks.periods.empty()) {
