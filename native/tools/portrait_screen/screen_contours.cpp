@@ -32,6 +32,46 @@ cv::Mat luminance(const cv::Mat& image) {
     return result;
 }
 
+// The halo includes the radius of the broadest float Gaussian at sigma 6.8.
+const cv::Rect evidenceCrop(127, 189, 259, 238);
+
+Bands evidenceBands(const cv::Mat& image) {
+    if (image.type() != CV_8UC3 || image.size() != cv::Size(cropSize, cropSize))
+        throw std::invalid_argument("Contour evidence requires aligned 512 by 512 BGR images");
+    const auto plane = luminance(image(evidenceCrop));
+    const auto mid = blur(plane, 3.1);
+    return {blur(plane, 1.42) - mid, mid - blur(plane, 6.8)};
+}
+
+struct EvidenceRegion {
+    cv::Rect area;
+    cv::Mat weights;
+};
+
+const std::array<EvidenceRegion, 4>& evidenceRegions() {
+    static const auto result = [] {
+        constexpr std::array<std::array<int, 4>, 4> geometry{{
+            {192, 240, 38, 24}, {320, 240, 38, 24}, {257, 310, 34, 35}, {256, 373, 51, 26},
+        }};
+        std::array<EvidenceRegion, 4> regions;
+        for (std::size_t i = 0; i < regions.size(); ++i) {
+            const auto [x, y, rx, ry] = geometry[i];
+            auto& item = regions[i];
+            item.area = {x - rx - evidenceCrop.x, y - ry - evidenceCrop.y, 2*rx + 1, 2*ry + 1};
+            item.weights.create(item.area.size(), CV_32F);
+            for (int row = 0; row < item.area.height; ++row) {
+                for (int col = 0; col < item.area.width; ++col) {
+                    const float dx = static_cast<float>(col - rx) / rx;
+                    const float dy = static_cast<float>(row - ry) / ry;
+                    item.weights.at<float>(row, col) = std::max(0.f, 1.f - dx*dx - dy*dy);
+                }
+            }
+        }
+        return regions;
+    }();
+    return result;
+}
+
 template<class Raster>
 Raster gaussian(const Raster& source, double sigma) {
     Raster filtered;
@@ -389,6 +429,40 @@ CoherentContourTransfer transferCoherentContours(const cv::Mat& anchor, const cv
         }
     }
     return {std::move(result), usedOpenCl};
+}
+
+std::vector<ScreenContourEvidence> scoreScreenContours(const cv::Mat& guide, const std::vector<cv::Mat>& candidates) {
+    if (candidates.empty())
+        throw std::invalid_argument("Contour evidence requires at least one candidate");
+    const auto observed = evidenceBands(guide);
+    const auto& regions = evidenceRegions();
+    std::array<Bands, 4> weighted;
+    std::array<std::array<double, 2>, 4> observedEnergy;
+    for (std::size_t i = 0; i < regions.size(); ++i) {
+        for (std::size_t band = 0; band < observed.size(); ++band) {
+            const auto part = observed[band](regions[i].area);
+            weighted[i][band] = part.mul(regions[i].weights);
+            observedEnergy[i][band] = part.dot(weighted[i][band]);
+        }
+    }
+    std::vector<ScreenContourEvidence> output;
+    output.reserve(candidates.size());
+    for (const auto& candidate : candidates) {
+        const auto signal = evidenceBands(candidate);
+        ScreenContourEvidence evidence{};
+        for (std::size_t i = 0; i < regions.size(); ++i) {
+            for (std::size_t band = 0; band < signal.size(); ++band) {
+                const auto part = signal[band](regions[i].area);
+                const double energy = part.dot(part.mul(regions[i].weights));
+                const double denominator = std::sqrt(std::max(2.5, energy * observedEnergy[i][band]));
+                const auto correlation = std::clamp(part.dot(weighted[i][band]) / denominator, -1., 1.);
+                evidence.parts[i] += correlation / static_cast<double>(signal.size());
+            }
+        }
+        evidence.weakest = *std::min_element(evidence.parts.begin(), evidence.parts.end());
+        output.push_back(evidence);
+    }
+    return output;
 }
 
 }

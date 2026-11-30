@@ -465,6 +465,32 @@ json runDetailProjection(const json& rows, const fs::path& output) {
     return results;
 }
 
+json runContourEvidence(const json& rows) {
+    json results = json::object();
+    for (const auto& [key, row] : rows.items()) {
+        validateSample(key);
+        const auto& options = row.at("candidates");
+        if (!options.is_object() || options.empty())
+            throw std::invalid_argument("Expected a named set of contour candidates");
+        std::vector<std::string> names;
+        std::vector<cv::Mat> images;
+        for (const auto& [name, file] : options.items()) {
+            validateSample(name);
+            names.push_back(name);
+            images.push_back(load(file));
+        }
+        const auto guide = load(row.at("guide"));
+        const auto start = Clock::now();
+        const auto findings = visual::screen::scoreScreenContours(guide, images);
+        const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        json scores = json::object();
+        for (std::size_t i = 0; i < names.size(); ++i)
+            scores[names[i]] = {{"parts", findings[i].parts}, {"weakest", findings[i].weakest}};
+        results[key] = {{"scores", scores}, {"scoreMs", ms}};
+    }
+    return results;
+}
+
 void createOutput(const fs::path& output) {
     if (!output.parent_path().empty()) {
         fs::create_directories(output.parent_path());
@@ -485,11 +511,12 @@ int wmain(int argc, wchar_t** argv) {
         const bool mixDetails = mode == L"--mix-generated-detail";
         const bool projectContours = mode == L"--project-screen-contours";
         const bool boundDetail = mode == L"--project-capture-detail";
-        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours || boundDetail;
+        const bool scoreContours = mode == L"--score-screen-contours";
+        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours || boundDetail || scoreContours;
         if (argc != 3 && !namedMode) {
             throw std::invalid_argument(
                 "Usage: PortraitScreen.exe [--capture-tone-guard | --grid-fusion | --align-model-views | "
-                "--mix-generated-detail | --project-screen-contours | --project-capture-detail] "
+                "--mix-generated-detail | --project-screen-contours | --project-capture-detail | --score-screen-contours] "
                 "manifest.json output-directory");
         }
         const int firstPath = namedMode ? 2 : 1;
@@ -512,12 +539,16 @@ int wmain(int argc, wchar_t** argv) {
             createOutput(output);
             results = alignViews ? runModelViewAlignment(rows, output)
                                  : runGeneratedDetailMix(rows, output, method);
-        } else if (projectContours || boundDetail) {
+        } else if (projectContours || boundDetail || scoreContours) {
             const auto config = json::parse(manifest);
             const auto& rows = samples(config);
             createOutput(output);
-            results = boundDetail ? runDetailProjection(rows, output)
-                                  : runContourProjection(rows, output, config.value("writeProjectionSteps", false));
+            if (scoreContours)
+                results = runContourEvidence(rows);
+            else if (boundDetail)
+                results = runDetailProjection(rows, output);
+            else
+                results = runContourProjection(rows, output, config.value("writeProjectionSteps", false));
         } else if (tone) {
             const auto config = nlohmann::ordered_json::parse(manifest);
             const auto& rows = samples(config);

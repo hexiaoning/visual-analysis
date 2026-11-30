@@ -55,6 +55,14 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 在 `rows` 同级设置 `"writeProjectionSteps": true`，可在有两折拟合结果的样例目录中另存 `projected-step-1.png` 和 `projected-step-2.png`。末轮校正仍写入 `projected.png`。[轮次配对复核](../../../docs/portrait-native-paired-evaluation.md#比较单图回贴轮次和较低幅度)
 
+## 量化四处五官的边缘一致性
+
+```powershell
+& $exe --score-screen-contours D:\cases\contour-score-manifest.json D:\cases\contour-score-run
+```
+
+清单的 `rows` 将每个样例名映射到 `guide` 和 `candidates`。前者为同一糊图派生的亮度保留图，后者为候选名到图片路径的映射。所有输入使用同坐标的 512×512 BGR 裁切。命令分别计算 σ 为 1.42、3.1、6.8 像素的相邻高斯亮度差，比较两档带通的有符号相关。每张候选的 `parts` 按画面从左到右的双眼、鼻、嘴给出四个值，`weakest` 是其最小值。负值表示主要边缘方向不一致，低纹理部分的分数趋近零。`results.json` 保存分数和耗时，供候选筛选评测。[真原片及形变对照](../../../docs/portrait-native-paired-evaluation.md#复核回放门槛并校准局部轮廓)
+
 ## 按拍摄像素重排已有候选
 
 清单设置 `"rankAtCaptureResolution": true` 时，每个样例提供原生拍摄图、原生图到对齐脸区的仿射矩阵，以及该脸区的 512×512 候选。用 `previous` 给出目前展示的一个或两个候选名称。

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 #include <opencv2/core.hpp>
 
@@ -29,5 +30,12 @@ struct CoherentContourTransfer {
 };
 
 CoherentContourTransfer transferCoherentContours(const cv::Mat& anchor, const cv::Mat& observed, const cv::Mat& donor);
+
+struct ScreenContourEvidence {
+    std::array<double, 4> parts;
+    double weakest;
+};
+
+std::vector<ScreenContourEvidence> scoreScreenContours(const cv::Mat& guide, const std::vector<cv::Mat>& candidates);
 
 }
