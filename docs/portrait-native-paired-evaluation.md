@@ -7463,3 +7463,13 @@ Windows C++ 命令 `--project-screen-contours` 实跑 48 个组合，另测全�
 12 张配对屏拍中，10 张有不等权相容位移，共生成 64 张精确回放候选。按同一组冻结的原片检查，新增候选外观和清晰度联合通过为零。三张用户样图中只有第三张有精确相容位移，生成八张新候选；面部仍模糊，几组首图外观接近。屏拍成像仍需由更多模型或额外观测解释。[屏拍对比](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-screen-gallery.png>) · [用户样图对比](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-user-gallery.png>)
 
 对一个控制样本、一张配对屏拍和第一张用户图，分别用两组权重在 CPU 和 Intel UHD 630 上筛查。所有相容位移及排序分一致，控制样本和配对屏拍的首候选 PNG 也逐字节一致。计入该进程的设备准备与传输，六组 CPU 筛查中位为 3.8 至 704 毫秒，OpenCL 为 175 至 479 毫秒。那张配对屏拍的两次 GPU 筛查快于 CPU，第一张用户图在 CPU 上很早排除全部位移，只有约 4 毫秒。公开原生回归、33 项仓库测试和 56 项子测试通过。[设备记录](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-device-proof.json>) · [成图逐字节核对](<D:/Data/Build/visual-analysis-dev/portrait-weighted-two-tap-01/weighted-device-image-parity.json>)
+
+### 在原拍摄网格比较点采样和面积采样
+
+取同一糊图已有的去纹底图，分别以点采样和像素面积平均回放。面积路线对每个拍摄像素的方形足迹积分，并用已有仿射矩阵映射到 512 像素人脸坐标，涵盖 1、2、3 拍摄像素宽的足迹。两路都在脸区外围交错块拟合额外光学模糊、离散偏移和低阶色调面，在剩余外围和双眼、鼻、嘴上算两档有符号亮度带的误差。旁路使用清晰参考分别拟合，仅用于核查能否提高回放精度。[冻结输入和盲拟合回执](<D:/Data/Build/visual-analysis-dev/portrait-sensor-aperture-01/aperture-blind-replays.json>)
+
+三个用独立密集积分做成的旋转、缩小控制中，面积采样的留出误差均较低。20 张原拍摄档案中，面积采样用清晰原片拟合时有 3 张误差降低，误差相对改变量中位为 +0.63%；从糊图底图固定参数后有 4 张降低，中位为 +0.64%。两路线都能在 20 张中让原片的误差小于同一人像变形对照。另九张 TIP 已经过对齐插值，固定参数后面积采样使原片误差中位降低 6.79%，两路线都只在 8/9 张中给原片较低误差。该组的误差变化也可能来自对齐插值，不能据此认定面积模型更贴近真实传感器。[受控模拟及采样转置核对](<D:/Data/Build/visual-analysis-dev/portrait-sensor-aperture-01/aperture-controlled.json>) · [配对原片的实际回放](<D:/Data/Build/visual-analysis-dev/portrait-sensor-aperture-01/aperture-paired-check.json>)
+
+从相同去纹底图对两路分别做六步反投影，取第 2、4、6 步。只写入两组相间图块都支持的同号亮度修正，交界平滑过渡。32 张输入冻结 192 张候选，核对脸窗外逐像素保持后再读清晰原片。20 张档案的底图通过 10 张，与两路成图合用通过 11 张，新增的 `00009` 已被历史亮度保留路线覆盖。九张 TIP 均无联合通过。三张用户图在面积路线下的拟合回放损失分别由 0.777、0.568、0.188 降为 0.745、0.473、0.176。并排仍能看到前两张原有网纹、第二张眼周暗带和第三张眼口模糊。研究成图未进入应用。[冻结成图](<D:/Data/Build/visual-analysis-dev/portrait-sensor-aperture-01/aperture-frozen-candidates.json>) · [原片评分](<D:/Data/Build/visual-analysis-dev/portrait-sensor-aperture-01/aperture-candidate-grades.json>) · [用户三图对照](<D:/Data/Build/visual-analysis-dev/portrait-sensor-aperture-01/aperture-user-comparison.png>)
+
+修正三张用户样图过去的回放坐标。三张 PNG 都与完整附件对应裁切逐像素一致，此前回放误用了整图原点。其中两张因此被误报为没有足够的脸区像素，第一张则在偏移后的网格上被评分。C++ 回放清单现可接收 `nativeCropOrigin`，把整图仿射变换换算到裁切像素。三张实图都可回放，与直接填写裁切局部矩阵时的误差、选择和成图逐项一致。负数、分数、整数溢出和单坐标输入均被拒绝。修正后第二张的中等增强档回放误差比首图低约 4%，高频幅度为首图的 1.59 倍，仍超出该换图规则的 1.40 上限。原生工具构建及 33 项仓库测试、56 项子测试通过。[原生清单参数](../native/tools/portrait_screen/README.md#按拍摄像素重排已有候选) · [完整附件与裁切复核](<D:/Data/Build/visual-analysis-dev/portrait-sensor-aperture-01/native-crop-replay-verification.json>)

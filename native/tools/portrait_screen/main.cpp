@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -63,6 +64,31 @@ cv::Matx23d transform(const json& input) {
             affine(y, x) = input.at(y).at(x).get<double>();
         }
     }
+    if (!cv::checkRange(cv::Mat(affine))) {
+        throw std::invalid_argument("Invalid source-to-crop transform");
+    }
+    return affine;
+}
+
+cv::Matx23d captureTransform(const json& row) {
+    auto affine = transform(row.at("nativeToAligned"));
+    const auto origin = row.find("nativeCropOrigin");
+    if (origin == row.end()) {
+        return affine;
+    }
+    if (!origin->is_array() || origin->size() != 2 ||
+        !origin->at(0).is_number_integer() || !origin->at(1).is_number_integer()) {
+        throw std::invalid_argument("Expected two pixel coordinates in nativeCropOrigin");
+    }
+    const double x = origin->at(0).get<double>();
+    const double y = origin->at(1).get<double>();
+    const double bound = std::numeric_limits<int>::max();
+    if (x < 0. || y < 0. || x > bound || y > bound) {
+        throw std::invalid_argument("Invalid nativeCropOrigin coordinates");
+    }
+    const auto offset = affine * cv::Vec3d(x, y, 1.);
+    affine(0, 2) = offset[0];
+    affine(1, 2) = offset[1];
     if (!cv::checkRange(cv::Mat(affine))) {
         throw std::invalid_argument("Invalid source-to-crop transform");
     }
@@ -230,7 +256,7 @@ json runCaptureReplay(const json& rows, const fs::path& output, bool guardCaptur
             crops.push_back(load(candidates.at(name)));
         }
         const auto native = load(data.at("native"));
-        const auto affine = transform(data.at("nativeToAligned"));
+        const auto affine = captureTransform(data);
         auto result = visual::screen::rankAtCaptureResolution(native, affine, crops, prior.size() == 2,
                                                                guardCaptureDetail, contourAlternative);
         const auto out = output / key;

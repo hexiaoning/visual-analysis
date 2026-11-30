@@ -59,6 +59,8 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 
 清单设置 `"rankAtCaptureResolution": true` 时，每个样例提供原生拍摄图、原生图到对齐脸区的仿射矩阵，以及该脸区的 512×512 候选。用 `previous` 给出目前展示的一个或两个候选名称。
 
+如果 `native` 是从完整拍摄图裁出的原生像素，而 `nativeToAligned` 从完整拍摄图坐标映射到对齐脸区，请同时填入 `"nativeCropOrigin": [x, y]`。两项均为裁切左上角在完整拍摄图中的非负整数坐标。工具会先加上该偏移，再应用仿射矩阵。对完整拍摄图或已有裁切局部矩阵的清单，省略该字段。
+
 ```json
 {
   "rankAtCaptureResolution": true,
