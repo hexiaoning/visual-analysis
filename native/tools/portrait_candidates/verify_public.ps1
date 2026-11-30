@@ -496,6 +496,18 @@ try {
         (Get-PixelReceipt (Join-Path $LockPass $LockPassReport.guide_mask)).Hash -cne (Get-PixelReceipt $LockedMaskPath).Hash) {
         throw "Locking the three samples in the middle exposure requires exactly 85 gray levels."
     }
+    $JointTrial = & $App --compound-motion $BoxMotionSource $TapRoot 1 0 3 0 0 $BoxMotionGuide 0 4
+    if ($LASTEXITCODE -ne 0) { throw "Could not replay the exact guide under the compound model." }
+    $DefocusFailed = & $App --compound-motion $BoxMotionConflict $TapRoot 1 0 3 0 0 $BoxMotionGuide 0 4
+    if ($LASTEXITCODE -ne 0) { throw "Could not measure the locked compound model mismatch." }
+    $JointTrialReport = Get-Content -Raw -LiteralPath (Join-Path $JointTrial "exposure-cover.json") | ConvertFrom-Json
+    $DefocusReport = Get-Content -Raw -LiteralPath (Join-Path $DefocusFailed "exposure-cover.json") | ConvertFrom-Json
+    if (!$JointTrialReport.within_target -or $JointTrialReport.measured_capture_error_gray -ne 0 -or
+        $DefocusReport.within_target -or $DefocusReport.measured_capture_error_gray -ne 170 -or
+        $DefocusReport.capture_error_lower_bound_gray -lt 169 -or
+        (Get-PixelReceipt (Join-Path $JointTrial $JointTrialReport.portrait)).Hash -cne (Get-PixelReceipt $BoxMotionGuide).Hash) {
+        throw "The floating compound model must preserve a locked guide and report its measured replay error."
+    }
     Write-Output "box motion verified: exact guide, reverse equivalence, and overlapping window conflict"
 
     $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1

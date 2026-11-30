@@ -7515,3 +7515,14 @@ Windows C++ 在清晰引导的指定区域预先限制像素区间，再求该�
 在 11 张有候选的真实屏拍及三张用户图上，对原图和估计去纹图各做四档局部约束。另在去纹图上穷举两套模型在两眼、鼻、嘴的 16 种组合，并比较分别校正各部位低频色调。逐部位校色在 11 张屏拍中有 10 张降低最佳回放误差，两供体组合在 2 张降低。新成图在有原片的 12 张屏拍中没有补到额外匹配。三张用户图完全保留两套提案的五官时，在去纹模型下所需误差分别为 60/69、136/142 和 55/53 灰阶。[成图和配对评分](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/guide-frontier-appearance.json>) · [回放误差分布](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/guide-replay-error-tails.json>)
 
 第三张使用上述控制组的 25 灰阶作试验上限，反向求得 PCFlow 和 CodeFormer 分别至少需放宽 30 与 28 灰阶的五官改动。两张候选的模拟屏拍回放最大通道误差均为 25，带通距离为 0.0633，过 0.055 及双向关键点差异判断。两个模拟回放的五官通道 RMS 分别为 9.84 和 9.42 灰阶，眼部残差较高。另以脸部外围拟合额外的失焦，4 像素高斯尺度使五官 RMS 降到 8.08 和 7.57，回放峰差升到 46 和 41。两张输出仍不能核对真实五官，及格依据是同一假定成像下的像素误差和候选间差异。[第三张的两种候选与回放](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/third-case-limited-replay-pair.png>) · [误差和差异核对](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/third-case-limited-replay-verified.json>) · [各部位回放](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/third-case-replay-parts.json>)
+
+
+### 联合拖影与失焦时保留不同五官
+
+Windows 原生工具把高斯失焦纳入匀速运动的回放算子，用同一前向模型更新候选并计算保守误差下界。四个小图对照以独立双精度直接卷积和逐像素计算核对。公开原生回归另测锁定清晰图和误差下界。14 张输入各取两种引导，在选定失焦尺度和纯拖影下生成共 56 份输出。全部 PNG 的回放与独立逐像素重算一致，候选与对应研究计算最大相差一灰阶。33 项仓库测试和 56 项子测试通过。[四个小图核对](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/compound-native-controls.json>) · [逐图尺度及回放核对](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/compound-native-batch.json>)
+
+以五官外围交错分块的最大回放均方根误差选择失焦尺度，选择时只依赖模糊图。11 张有模型提案的配对屏拍共有 22 组比较，其中 17 组降低五官回放均方根误差，17 组降低峰值误差。中位值分别从 6.98 降到 5.91、从 61 降到 40 灰阶。在 12 张有原片的屏拍中没有补到新匹配。第一张用户图的五官回放均方根误差略降，第二张分别从 14.31 降到 10.95、从 15.12 降到 11.20 灰阶，第二张的峰值仍有 62 和 71 灰阶。[匹配与逐图评分](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/compound-paired-grade.json>)
+
+第三张固定两张候选共用的垂直拖影，在四个试验尺度上比较目标误差和候选五官的差异。较严格的目标使五官距离降至 0.017–0.020，低于 0.055 门槛。采用目标 17 灰阶、88 次投影迭代时，试验中三种失焦尺度同时通过最大回放误差不超过 25 和双向五官差异检查。在这些尺度中按两张图的四处五官回放误差择优，取高斯尺度 4 像素。两张候选的峰值分别为 23 和 25 灰阶，五官均方根误差由 9.84 和 9.42 降为 7.15 和 6.82，候选间五官距离由 0.0633 升至 0.0671。以上误差按估计屏纹加回后的模拟图计算。原片未知，仍无法核实真实五官。另试两张引导共用同一修正的方法，没有同时达到回放和差异门槛。[候选与模拟回放](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/case-03-moderate-17-comparison.png>) · [候选筛选复核](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/case-03-moderate-17-proof.json>) · [共用修正比较](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/compound-shared-correction.json>)
+
+在本机以两种分辨率及三个失焦尺度比较同一滤波，单线程 OpenCV CPU 为 3.14–53.63 毫秒，Intel UHD 630 的 OpenCL 核含传输和回读为 7.84–110.57 毫秒。两者的最大数值差为 0.000123 灰阶。本次新增命令使用 CPU 滤波。[实测耗时和数值差](<D:/Data/Build/visual-analysis-dev/portrait-compound-motion-01/compound-filter-device.txt>)

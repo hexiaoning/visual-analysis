@@ -175,6 +175,16 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 固定模式可对位置参数提供的清晰引导设置 `--guide-error-gray`。该值为 0 至 255。可选的 `--guide-mask` 采用同尺寸二值 PNG，255 的像素受限，0 的像素可自由调整。不给遮罩时约束引导图全部像素。省略回放上限时要求精确回放。回执中的 `guide_error_gray` 记录受限像素的最大通道差，`minimum_capture_error_gray` 记录在这组约束下能达到的最小回放误差。
 
+### 联合拖影和失焦
+
+```powershell
+& $exe --compound-motion observation.png motion-defocus 0 1 5 4 25 clear-proposal.png 28 96 --guide-mask facial-regions.png --initial previous-candidate.png
+```
+
+在位移等权曝光前应用截断高斯失焦，示例的标准差为 4 个像素。其后依次为目标回放误差、清晰引导、引导改动上限和迭代次数。失焦尺度范围是 0 至 10，迭代次数是 1 至 1024。引导和可选的初始图使用匀速运动的清晰画布尺寸。可选二值遮罩只限制选中像素，省略时约束整个引导画布。
+
+保存用于复算的完整 `candidate.png`、裁去高斯扩展带的 `portrait.png` 和从完整画布回放的 `replay.png`。`within_target` 表示实际保存图达到了指定阈值。有限迭代未达到阈值时仍输出供核验，回执同时记录保守回放下界和实际误差。`portrait_region_xywh` 标出完整画布内的可见区域。[回放与下界](../../../docs/portrait-candidate-set.md#联合拖影和失焦的回放界限)
+
 ### 融合同一时刻的带符号细节
 
 `--fuse-regional-detail` 使用 512×512 的糊图、二值传感器遮罩、同一时刻的初始提案、均值区域提案和偏重最弱区域的提案，以及对侧时刻的初始底图。后三个模型提案与对侧底图都由同一张糊图派生。命令使用在实拍配对上拟合的固定系数，每个像素的三色通道共用有界亮度改变量。保留遮罩外的像素，并在面部区域边缘平滑减弱改变量。

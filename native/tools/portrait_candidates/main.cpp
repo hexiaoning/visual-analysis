@@ -1,6 +1,7 @@
 #include "portrait_selection.h"
 #include "appearance_cover.h"
 #include "box_motion.h"
+#include "motion_defocus.h"
 #include "band_motion.h"
 #include "discrete_exposure.h"
 #include "exposure_normalizer.h"
@@ -611,6 +612,57 @@ fs::path box_motion_blind(int argc, wchar_t** argv) {
         report["checked_count"] = checked;
         report["candidate_count"] = emitted;
         report["all_ranked_models_checked"] = checked == ranked.size();
+        write_exposure_report(directory, report);
+    });
+}
+
+fs::path compound_motion(int argc, wchar_t** argv) {
+    const auto observed = read_image(argv[2]);
+    const auto guide = read_image(argv[9]);
+    portrait_selection::MotionDefocusOptions options;
+    options.step = {exposure_offset(argv[4]), exposure_offset(argv[5])};
+    options.samples = exposure_argument(argv[6], 16);
+    std::size_t used = 0;
+    const std::wstring sigma(argv[7]);
+    options.sigma = std::stod(sigma, &used);
+    if (used != sigma.size())
+        throw std::invalid_argument("Invalid defocus scale");
+    options.target_error = exposure_argument(argv[8], 255);
+    options.guide_limit = exposure_argument(argv[10], 255);
+    options.iterations = exposure_argument(argv[11], 1024);
+    if ((argc - 12) % 2 != 0)
+        throw std::invalid_argument("Missing compound motion option value");
+    for (int i = 12; i < argc; i += 2) {
+        const std::wstring_view flag(argv[i]);
+        if (flag == L"--guide-mask" && options.mask.empty())
+            options.mask = read_image(argv[i + 1], cv::IMREAD_GRAYSCALE);
+        else if (flag == L"--initial" && options.initial.empty())
+            options.initial = read_image(argv[i + 1]);
+        else
+            throw std::invalid_argument("Invalid or repeated compound motion option");
+    }
+    const auto result = portrait_selection::project_motion_defocus(observed, guide, options);
+    return publish_run(argv[3], [&](const fs::path& directory) {
+        const auto& roi = result.portrait_region;
+        Json report{{"schema", "compound-motion-v1"}, {"observed", "observed.png"},
+                    {"candidate", "candidate.png"}, {"portrait", "portrait.png"}, {"replay", "replay.png"},
+                    {"guide", "guide.png"}, {"step_xy", {result.step.x, result.step.y}},
+                    {"exposure_samples", options.samples}, {"defocus_sigma", options.sigma},
+                    {"target_capture_error_gray", options.target_error}, {"iterations", options.iterations},
+                    {"maximum_guide_error_gray", options.guide_limit}, {"guide_error_gray", result.guide_error},
+                    {"measured_capture_error_gray", result.measured_error},
+                    {"capture_error_lower_bound_gray", result.replay_lower_bound},
+                    {"within_target", result.measured_error <= options.target_error}, {"solver_device", "cpu"},
+                    {"portrait_region_xywh", {roi.x, roi.y, roi.width, roi.height}}};
+        write_image(directory / "observed.png", observed);
+        write_image(directory / "guide.png", guide);
+        write_image(directory / "candidate.png", result.canvas);
+        write_image(directory / "portrait.png", result.canvas(roi));
+        write_image(directory / "replay.png", result.replay);
+        if (!options.mask.empty()) {
+            write_image(directory / "guide-mask.png", options.mask);
+            report["guide_mask"] = "guide-mask.png";
+        }
         write_exposure_report(directory, report);
     });
 }
@@ -1871,6 +1923,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --weighted-two-tap-blind source.png output-directory maximum-shift maximum-models first-weight second-weight\n"
             "PortraitCandidates.exe --box-motion source.png output-directory dx dy exposure-samples [guide.png | --guide-observation clean.png] [--capture-error-gray maximum] [--guide-error-gray maximum [--guide-mask mask.png]]\n"
             "PortraitCandidates.exe --box-motion-blind source.png output-directory maximum-step maximum-samples maximum-checked maximum-candidates [--guide-observation clean.png] [--capture-error-gray maximum]\n"
+            "PortraitCandidates.exe --compound-motion source.png output-directory dx dy samples sigma-error target-gray guide.png guide-error-gray iterations [--guide-mask mask.png] [--initial candidate.png]\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
             "PortraitCandidates.exe --short-exposure-pair-project source.png output-directory each-short-weight long-weight companion-tolerance [--capture-error gray max-channels] first.png second.png [more-pairs ...]\n"
@@ -1952,6 +2005,13 @@ int wmain(int argc, wchar_t **argv) {
                 throw std::invalid_argument(usage);
             cv::setNumThreads(1);
             print_output_path(option == L"--box-motion" ? box_motion(argc, argv) : box_motion_blind(argc, argv));
+            return 0;
+        }
+        if (option == L"--compound-motion") {
+            if (argc < 12)
+                throw std::invalid_argument(usage);
+            cv::setNumThreads(1);
+            print_output_path(compound_motion(argc, argv));
             return 0;
         }
         if (option == L"--two-tap-contrasts") {

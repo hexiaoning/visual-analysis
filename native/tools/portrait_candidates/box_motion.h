@@ -6,6 +6,15 @@
 
 namespace portrait_selection {
 
+struct BoxMotionCanvas {
+    cv::Point step;
+    int samples;
+    cv::Rect sensor;
+    cv::Size clear_size;
+
+    BoxMotionCanvas(cv::Size size, cv::Point direction, int count);
+};
+
 struct BoxMotionResult {
     cv::Point step;
     cv::Size clear_size;

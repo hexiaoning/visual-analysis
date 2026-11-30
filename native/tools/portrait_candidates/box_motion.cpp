@@ -17,29 +17,26 @@ namespace {
 
 constexpr int maximum_samples = 16;
 
-struct Camera {
-    cv::Point step;
-    int samples;
-    cv::Rect sensor;
-    cv::Size clear_size;
+} // namespace
 
-    Camera(cv::Size size, cv::Point direction, int count) : samples(count) {
-        if (size.empty() || direction == cv::Point{} || samples < 2 || samples > maximum_samples)
-            throw std::invalid_argument("Expected a nonzero motion step and 2 to 16 exposure samples");
-        const auto dx = static_cast<std::int64_t>(direction.x) * (samples - 1);
-        const auto dy = static_cast<std::int64_t>(direction.y) * (samples - 1);
-        const auto width = std::abs(dx), height = std::abs(dy);
-        if (width > size.width || height > size.height ||
-            size.width + width > std::numeric_limits<int>::max() ||
-            size.height + height > std::numeric_limits<int>::max())
-            throw std::invalid_argument("Motion span exceeds the sensor dimensions");
-        step = direction.x < 0 || (direction.x == 0 && direction.y < 0) ? -direction : direction;
-        sensor = cv::Rect(0, step.y < 0 ? static_cast<int>(height) : 0, size.width, size.height);
-        clear_size = {size.width + static_cast<int>(width), size.height + static_cast<int>(height)};
-    }
-};
+BoxMotionCanvas::BoxMotionCanvas(cv::Size size, cv::Point direction, int count) : samples(count) {
+    if (size.empty() || direction == cv::Point{} || samples < 2 || samples > maximum_samples)
+        throw std::invalid_argument("Expected a nonzero motion step and 2 to 16 exposure samples");
+    const auto dx = static_cast<std::int64_t>(direction.x) * (samples - 1);
+    const auto dy = static_cast<std::int64_t>(direction.y) * (samples - 1);
+    const auto width = std::abs(dx), height = std::abs(dy);
+    if (width > size.width || height > size.height ||
+        size.width + width > std::numeric_limits<int>::max() ||
+        size.height + height > std::numeric_limits<int>::max())
+        throw std::invalid_argument("Motion span exceeds the sensor dimensions");
+    step = direction.x < 0 || (direction.x == 0 && direction.y < 0) ? -direction : direction;
+    sensor = cv::Rect(0, step.y < 0 ? static_cast<int>(height) : 0, size.width, size.height);
+    clear_size = {size.width + static_cast<int>(width), size.height + static_cast<int>(height)};
+}
 
-cv::Mat inverse_response_opencl(cv::Size size, const Camera& camera) {
+namespace {
+
+cv::Mat inverse_response_opencl(cv::Size size, const BoxMotionCanvas& camera) {
     try {
         const auto area = static_cast<std::int64_t>(size.width) * size.height;
         if (area < 16384 || area > std::numeric_limits<int>::max() || !cv::ocl::useOpenCL() ||
@@ -83,7 +80,7 @@ cv::Mat inverse_response_opencl(cv::Size size, const Camera& camera) {
     }
 }
 
-cv::Mat inverse_response_cpu(cv::Size size, const Camera& camera) {
+cv::Mat inverse_response_cpu(cv::Size size, const BoxMotionCanvas& camera) {
     const int width = size.width, height = size.height;
     cv::Mat inverse(size, CV_32FC2);
     for (int y = 0; y < height; ++y) {
@@ -108,7 +105,7 @@ cv::Mat inverse_response_cpu(cv::Size size, const Camera& camera) {
     return inverse;
 }
 
-cv::Mat spectral_guide(const cv::Mat& observed, const Camera& camera, bool& used_opencl) {
+cv::Mat spectral_guide(const cv::Mat& observed, const BoxMotionCanvas& camera, bool& used_opencl) {
     const int across = camera.clear_size.width - observed.cols;
     const int down = camera.clear_size.height - observed.rows;
     const int border = std::max({20, across, down});
@@ -169,7 +166,7 @@ void set_path_limits(std::vector<Interval>& limits, const std::vector<cv::Point>
 }
 
 template <typename Callback>
-bool visit_paths(const cv::Mat& observed, const Camera& camera, Callback visit) {
+bool visit_paths(const cv::Mat& observed, const BoxMotionCanvas& camera, Callback visit) {
     std::vector<cv::Point> points;
     std::vector<int> readings;
     const auto origin = camera.sensor.tl();
@@ -468,7 +465,7 @@ private:
     std::vector<std::array<int, 2 * maximum_samples + 1>> bounds_;
 };
 
-int smallest_replay_radius(const cv::Mat& observed, const Camera& camera, const BoxMotionOptions& options) {
+int smallest_replay_radius(const cv::Mat& observed, const BoxMotionCanvas& camera, const BoxMotionOptions& options) {
     const int limit = options.capture_error_limit.value_or(0);
     const int width = camera.samples;
     const cv::Size overlap(observed.cols - camera.step.x, observed.rows - std::abs(camera.step.y));
@@ -511,7 +508,7 @@ BoxMotionResult reconstruct_box_motion(const cv::Mat& observed, cv::Point step, 
                                        const BoxMotionOptions& options) {
     if (observed.type() != CV_8UC3)
         throw std::invalid_argument("Expected an RGB8 motion observation");
-    const Camera camera(observed.size(), step, samples);
+    const BoxMotionCanvas camera(observed.size(), step, samples);
     const auto& guide = options.guide;
     const auto& guide_source = options.guide_observation;
     if (!guide.empty() && (guide.type() != CV_8UC3 || guide.size() != camera.clear_size))
@@ -572,7 +569,7 @@ BoxMotionResult reconstruct_box_motion(const cv::Mat& observed, cv::Point step, 
 }
 
 cv::Mat replay_box_motion(const cv::Mat& clear, cv::Size sensor, cv::Point step, int samples) {
-    const Camera camera(sensor, step, samples);
+    const BoxMotionCanvas camera(sensor, step, samples);
     if (clear.size() != camera.clear_size || clear.type() != CV_8UC3)
         throw std::invalid_argument("Invalid clear motion raster");
     cv::Mat output(sensor, CV_8UC3);
