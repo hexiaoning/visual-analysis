@@ -169,6 +169,12 @@ $first = & $exe --short-exposure-cover .\source.png .\outputs 1 31 5 7 4 --senso
 
 `--capture-error-gray` 接受 0 至 255，限制回放与观测间的最大通道差。每个入选模型先求最小回放误差，再按这个最小误差投影到引导图附近。可行候选的 `minimum_capture_error_gray` 及 `replay` 字段分别记录最小误差和回放 PNG。在上限内无解的已检查模型记录 `minimum_capture_error_lower_bound_gray`。盲搜仍沿倒谱顺序使用配额，最小误差针对各自的成像参数。可选的 `--guide-observation` 从同尺寸去纹图构造反卷积引导，回放仍对原输入计算。提供清晰尺寸的 `guide.png` 时使用位置参数。
 
+```powershell
+& $exe --box-motion observation.png motion-with-guide 1 -1 7 clear-proposal.png --capture-error-gray 25 --guide-error-gray 30 --guide-mask facial-regions.png
+```
+
+固定模式可对位置参数提供的清晰引导设置 `--guide-error-gray`。该值为 0 至 255。可选的 `--guide-mask` 采用同尺寸二值 PNG，255 的像素受限，0 的像素可自由调整。不给遮罩时约束引导图全部像素。省略回放上限时要求精确回放。回执中的 `guide_error_gray` 记录受限像素的最大通道差，`minimum_capture_error_gray` 记录在这组约束下能达到的最小回放误差。
+
 ### 融合同一时刻的带符号细节
 
 `--fuse-regional-detail` 使用 512×512 的糊图、二值传感器遮罩、同一时刻的初始提案、均值区域提案和偏重最弱区域的提案，以及对侧时刻的初始底图。后三个模型提案与对侧底图都由同一张糊图派生。命令使用在实拍配对上拟合的固定系数，每个像素的三色通道共用有界亮度改变量。保留遮罩外的像素，并在面部区域边缘平滑减弱改变量。

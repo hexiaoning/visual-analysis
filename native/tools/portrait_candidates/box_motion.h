@@ -20,6 +20,8 @@ struct BoxMotionOptions {
     cv::Mat guide;
     cv::Mat guide_observation;
     std::optional<int> capture_error_limit;
+    std::optional<int> guide_error_limit;
+    cv::Mat guide_mask;
 };
 
 struct BoxMotionHypothesis {

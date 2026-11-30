@@ -7505,3 +7505,13 @@ Windows C++ 用前缀和差分约束判断等权滑动窗口是否有相容原�
 另以单图周期去纹结果作为运动方程的观测，并把估计出的源图差值另行加回生成回放。在固定原来参数的各组中，回放误差中位分别从 8、10 和 11 降到 0，对应合成控制、配对屏拍和用户样图。合成控制清晰度与外观联合通过 7/30。真实屏拍通过 2/12，两张在此前亮度保留分支已有匹配。该诊断说明减弱屏纹能更好地满足假定的运动方程，三张用户图的易辨五官仍未恢复。[去纹分离及配对评分](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/precleaned-capture-appearance.json>) · [三张原图与候选](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/precleaned-observation-user-comparison.png>)
 
 用 Intel UHD 630 和 CPU 回退分别实测一个噪声控制、一张配对屏拍及两张用户图。两设备求得相同的最小回放误差，候选、引导与回放的最大通道差均不超过一灰阶。[设备逐图核对](<D:/Data/Build/visual-analysis-dev/portrait-box-tolerance-01/tolerance-device-verification.json>)
+
+### 在保留五官时求最小回放误差
+
+Windows C++ 在清晰引导的指定区域预先限制像素区间，再求该约束下的最小回放误差。24 组独立枚举核对两个最小半径，公开原生回归复核一个必须放宽到 85 灰阶的局部锁定样本。遮罩无有效区域、非二值或尺寸不符均被拒绝。两张实图的原命令回执和三种输出图仍逐字节一致。33 项仓库测试、56 项子测试及原生回归通过。[整数核对](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/guide-constraint-small-controls.json>) · [遮罩及旧入口核对](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/guide-mask-compatibility.json>)
+
+15 张带模拟屏纹的受控图片固定真实运动参数和清晰原片的四个五官区域，所需回放误差为 23–25 灰阶，中位 24。将清晰参考的右眼局部变形后，同一条件下所需误差为 35–195，中位 77。这两个分布仅用于对照本次合成数据。[有原片的校准](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/known-camera-guide-calibration.json>)
+
+在 11 张有候选的真实屏拍及三张用户图上，对原图和估计去纹图各做四档局部约束。另在去纹图上穷举两套模型在两眼、鼻、嘴的 16 种组合，并比较分别校正各部位低频色调。逐部位校色在 11 张屏拍中有 10 张降低最佳回放误差，两供体组合在 2 张降低。新成图在有原片的 12 张屏拍中没有补到额外匹配。三张用户图完全保留两套提案的五官时，在去纹模型下所需误差分别为 60/69、136/142 和 55/53 灰阶。[成图和配对评分](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/guide-frontier-appearance.json>) · [回放误差分布](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/guide-replay-error-tails.json>)
+
+第三张使用上述控制组的 25 灰阶作试验上限，反向求得 PCFlow 和 CodeFormer 分别至少需放宽 30 与 28 灰阶的五官改动。两张候选的模拟屏拍回放最大通道误差均为 25，带通距离为 0.0633，过 0.055 及双向关键点差异判断。两个模拟回放的五官通道 RMS 分别为 9.84 和 9.42 灰阶，眼部残差较高。另以脸部外围拟合额外的失焦，4 像素高斯尺度使五官 RMS 降到 8.08 和 7.57，回放峰差升到 46 和 41。两张输出仍不能核对真实五官，及格依据是同一假定成像下的像素误差和候选间差异。[第三张的两种候选与回放](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/third-case-limited-replay-pair.png>) · [误差和差异核对](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/third-case-limited-replay-verified.json>) · [各部位回放](<D:/Data/Build/visual-analysis-dev/portrait-box-guide-frontier-01/third-case-replay-parts.json>)

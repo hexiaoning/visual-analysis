@@ -151,6 +151,23 @@ struct Interval {
     int high = 0;
 };
 
+void set_path_limits(std::vector<Interval>& limits, const std::vector<cv::Point>& points, int channel,
+                     const BoxMotionOptions& options) {
+    if (!options.guide_error_limit)
+        return;
+    limits.resize(points.size());
+    const int radius = *options.guide_error_limit;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const auto p = points[i];
+        if (!options.guide_mask.empty() && options.guide_mask.at<std::uint8_t>(p) == 0) {
+            limits[i] = {0, 255};
+        } else {
+            const int wanted = options.guide.at<cv::Vec3b>(p)[channel];
+            limits[i] = {std::max(0, wanted - radius), std::min(255, wanted + radius)};
+        }
+    }
+}
+
 template <typename Callback>
 bool visit_paths(const cv::Mat& observed, const Camera& camera, Callback visit) {
     std::vector<cv::Point> points;
@@ -203,8 +220,11 @@ public:
             guide_prefix_[i + 1] = guide_prefix_[i] + wanted_[i];
     }
 
-    bool allows_replay() {
-        std::fill(pixels_.begin(), pixels_.end(), Interval{0, 255});
+    bool allows_replay(const std::vector<Interval>& limits) {
+        if (limits.empty())
+            std::fill(pixels_.begin(), pixels_.end(), Interval{0, 255});
+        else
+            std::copy(limits.begin(), limits.end(), pixels_.begin());
         for (std::size_t i = 1; i < windows_.size(); ++i) {
             if (windows_[i].low > windows_[i - 1].high + 255 || windows_[i - 1].low > windows_[i].high + 255)
                 return false;
@@ -212,7 +232,7 @@ public:
         return feasible();
     }
 
-    int solve(std::vector<int>& result, bool refine_guide) {
+    int solve(std::vector<int>& result, bool refine_guide, const std::vector<Interval>& limits) {
         int unavoidable = 0;
         for (std::size_t i = 0; i < windows_.size(); ++i) {
             if (i > 0 && (windows_[i].low > windows_[i - 1].high + 255 ||
@@ -228,7 +248,7 @@ public:
         }
         int low = unavoidable - 1;
         int high = unavoidable;
-        while (!fits_guide(high)) {
+        while (!fits_guide(high, limits)) {
             if (high == 255)
                 return -1;
             low = high;
@@ -236,12 +256,12 @@ public:
         }
         while (high > low + 1) {
             const int mid = (high + low) / 2;
-            if (fits_guide(mid))
+            if (fits_guide(mid, limits))
                 high = mid;
             else
                 low = mid;
         }
-        if (!fits_guide(high))
+        if (!fits_guide(high, limits))
             throw std::logic_error("The exact motion projection lost a feasible path");
         back_substitute();
         result.resize(wanted_.size());
@@ -260,9 +280,14 @@ private:
         return bounds_[from][maximum_samples + to - from];
     }
 
-    bool fits_guide(int radius) {
-        for (std::size_t i = 0; i < wanted_.size(); ++i)
+    bool fits_guide(int radius, const std::vector<Interval>& limits) {
+        for (std::size_t i = 0; i < wanted_.size(); ++i) {
             pixels_[i] = {std::max(0, wanted_[i] - radius), std::min(255, wanted_[i] + radius)};
+            if (!limits.empty()) {
+                pixels_[i].low = std::max(pixels_[i].low, limits[i].low);
+                pixels_[i].high = std::min(pixels_[i].high, limits[i].high);
+            }
+        }
         return feasible();
     }
 
@@ -443,7 +468,8 @@ private:
     std::vector<std::array<int, 2 * maximum_samples + 1>> bounds_;
 };
 
-int smallest_replay_radius(const cv::Mat& observed, const Camera& camera, int limit) {
+int smallest_replay_radius(const cv::Mat& observed, const Camera& camera, const BoxMotionOptions& options) {
+    const int limit = options.capture_error_limit.value_or(0);
     const int width = camera.samples;
     const cv::Size overlap(observed.cols - camera.step.x, observed.rows - std::abs(camera.step.y));
     const cv::Rect first(cv::Point(0, std::max(0, -camera.step.y)), overlap);
@@ -454,10 +480,12 @@ int smallest_replay_radius(const cv::Mat& observed, const Camera& camera, int li
     if (radius > limit)
         return -1;
     PathSolver solver(width);
-    const bool admitted = visit_paths(observed, camera, [&](const auto&, int, const auto& readings) {
+    std::vector<Interval> limits;
+    const bool admitted = visit_paths(observed, camera, [&](const auto& points, int c, const auto& readings) {
+        set_path_limits(limits, points, c, options);
         const auto fits = [&](int error) {
             solver.set_readings(readings, error);
-            return solver.allows_replay();
+            return solver.allows_replay(limits);
         };
         if (fits(radius))
             return true;
@@ -491,14 +519,26 @@ BoxMotionResult reconstruct_box_motion(const cv::Mat& observed, cv::Point step, 
     if (!guide_source.empty() && (guide_source.type() != CV_8UC3 || guide_source.size() != observed.size() ||
                                  !guide.empty()))
         throw std::invalid_argument("A guide observation must match the motion observation and cannot accompany a clear guide");
+    if (options.guide_error_limit && (guide.empty() || *options.guide_error_limit < 0 ||
+                                      *options.guide_error_limit > 255))
+        throw std::invalid_argument("A guide error from 0 to 255 requires a clear guide");
+    if (!options.guide_mask.empty()) {
+        const auto& mask = options.guide_mask;
+        if (!options.guide_error_limit || mask.type() != CV_8UC1 || mask.size() != camera.clear_size)
+            throw std::invalid_argument("A guide mask must match the clear guide and have a guide error limit");
+        cv::Mat invalid = (mask != 0) & (mask != 255);
+        if (cv::countNonZero(invalid) || !cv::countNonZero(mask))
+            throw std::invalid_argument("A guide mask must be binary with at least one selected pixel");
+    }
     BoxMotionResult result;
     result.step = camera.step;
     result.clear_size = camera.clear_size;
-    if (options.capture_error_limit) {
-        const int limit = *options.capture_error_limit;
-        if (limit < 0 || limit > 255)
-            throw std::invalid_argument("Expected capture error within 0 to 255 gray levels");
-        result.replay_radius = smallest_replay_radius(observed, camera, limit);
+    const int limit = options.capture_error_limit.value_or(0);
+    if (limit < 0 || limit > 255)
+        throw std::invalid_argument("Expected capture error within 0 to 255 gray levels");
+    const bool certify = options.capture_error_limit || options.guide_error_limit;
+    if (certify) {
+        result.replay_radius = smallest_replay_radius(observed, camera, options);
         if (result.replay_radius < 0)
             return result;
     }
@@ -507,13 +547,15 @@ BoxMotionResult reconstruct_box_motion(const cv::Mat& observed, cv::Point step, 
     result.image = result.guide.clone();
     PathSolver solver(samples);
     std::vector<int> wanted, values;
+    std::vector<Interval> limits;
     const bool feasible = visit_paths(observed, camera, [&](const auto& points, int c, const auto& readings) {
         wanted.resize(points.size());
         for (std::size_t i = 0; i < points.size(); ++i)
             wanted[i] = result.guide.at<cv::Vec3b>(points[i])[c];
         solver.set_readings(readings, result.replay_radius);
         solver.set_guide(wanted);
-        const int radius = solver.solve(values, result.replay_radius > 0);
+        set_path_limits(limits, points, c, options);
+        const int radius = solver.solve(values, result.replay_radius > 0, limits);
         if (radius < 0)
             return false;
         result.guide_radius = std::max(result.guide_radius, radius);
@@ -522,7 +564,7 @@ BoxMotionResult reconstruct_box_motion(const cv::Mat& observed, cv::Point step, 
         return true;
     });
     if (!feasible) {
-        if (options.capture_error_limit)
+        if (certify)
             throw std::logic_error("The minimum capture error lost its feasible motion projection");
         result.image.release();
     }

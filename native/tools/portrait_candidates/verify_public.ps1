@@ -467,6 +467,35 @@ try {
         !(Test-Path -LiteralPath (Join-Path $BoxRelaxed $BoxRelaxedReport.replay))) {
         throw "Overlapping windows require exactly 28 gray levels of capture error."
     }
+    $LockedGuidePath = Join-Path $TapRoot "box-locked-guide.png"
+    $LockedMaskPath = Join-Path $TapRoot "box-locked-mask.png"
+    $Locked = New-Object System.Drawing.Bitmap(5, 1)
+    try {
+        for ($x = 0; $x -lt 5; $x++) {
+            $Locked.SetPixel($x, 0, [Drawing.Color]::Black)
+        }
+        $Locked.Save($LockedGuidePath, [Drawing.Imaging.ImageFormat]::Png)
+        for ($x = 1; $x -le 3; $x++) {
+            $Locked.SetPixel($x, 0, [Drawing.Color]::White)
+        }
+        $Locked.Save($LockedMaskPath, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $Locked.Dispose()
+    }
+    $LockArgs = @("--box-motion", $BoxMotionConflict, $TapRoot, 1, 0, 3, $LockedGuidePath,
+                  "--guide-mask", $LockedMaskPath, "--guide-error-gray", 0, "--capture-error-gray")
+    $LockFail = & $App @LockArgs 84
+    if ($LASTEXITCODE -ne 0) { throw "Could not check the masked guide infeasibility." }
+    $LockPass = & $App @LockArgs 100
+    if ($LASTEXITCODE -ne 0) { throw "Could not project the masked guide." }
+    $LockFailReport = Get-Content -Raw -LiteralPath (Join-Path $LockFail "exposure-cover.json") | ConvertFrom-Json
+    $LockPassReport = Get-Content -Raw -LiteralPath (Join-Path $LockPass "exposure-cover.json") | ConvertFrom-Json
+    if ($LockFailReport.feasible -or $LockFailReport.minimum_capture_error_lower_bound_gray -ne 85 -or
+        !$LockPassReport.feasible -or $LockPassReport.minimum_capture_error_gray -ne 85 -or
+        $LockPassReport.guide_error_gray -ne 0 -or
+        (Get-PixelReceipt (Join-Path $LockPass $LockPassReport.guide_mask)).Hash -cne (Get-PixelReceipt $LockedMaskPath).Hash) {
+        throw "Locking the three samples in the middle exposure requires exactly 85 gray levels."
+    }
     Write-Output "box motion verified: exact guide, reverse equivalence, and overlapping window conflict"
 
     $BlindOutput = & $App --two-tap-blind $TapConflict $TapRoot 1 1

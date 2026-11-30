@@ -496,6 +496,10 @@ portrait_selection::BoxMotionOptions box_motion_options(int argc, wchar_t** argv
             options.capture_error_limit = exposure_argument(argv[next + 1], 255);
         } else if (flag == L"--guide-observation" && options.guide_observation.empty() && options.guide.empty()) {
             options.guide_observation = read_image(argv[next + 1]);
+        } else if (allow_guide && flag == L"--guide-error-gray" && !options.guide_error_limit) {
+            options.guide_error_limit = exposure_argument(argv[next + 1], 255);
+        } else if (allow_guide && flag == L"--guide-mask" && options.guide_mask.empty()) {
+            options.guide_mask = read_image(argv[next + 1], cv::IMREAD_GRAYSCALE);
         } else {
             throw std::invalid_argument("Invalid or repeated box-motion option");
         }
@@ -511,9 +515,10 @@ void write_box_motion_result(const fs::path& directory, const cv::Mat& observed,
                              const portrait_selection::BoxMotionOptions& options,
                              const std::string& suffix, Json& report) {
     report["feasible"] = !candidate.image.empty();
+    const bool certify = options.capture_error_limit || options.guide_error_limit;
     if (candidate.image.empty()) {
-        if (options.capture_error_limit)
-            report["minimum_capture_error_lower_bound_gray"] = *options.capture_error_limit + 1;
+        if (certify)
+            report["minimum_capture_error_lower_bound_gray"] = options.capture_error_limit.value_or(0) + 1;
         return;
     }
     const auto reproduced = portrait_selection::replay_box_motion(candidate.image, observed.size(),
@@ -530,7 +535,14 @@ void write_box_motion_result(const fs::path& directory, const cv::Mat& observed,
     report["minimum_guide_radius_gray"] = candidate.guide_radius;
     report["guide_response_device"] = !options.guide.empty() ? "supplied" :
         (candidate.used_opencl ? "opencl-gpu" : "cpu");
-    if (options.capture_error_limit) {
+    if (options.guide_error_limit) {
+        const int error = static_cast<int>(
+            cv::norm(candidate.image, candidate.guide, cv::NORM_INF, options.guide_mask));
+        if (error > *options.guide_error_limit)
+            throw std::logic_error("Box motion candidate exceeds its guide limit");
+        report["guide_error_gray"] = error;
+    }
+    if (certify) {
         const auto replay_name = "replay" + suffix + ".png";
         write_image(directory / replay_name, reproduced);
         report["minimum_capture_error_gray"] = measured_error;
@@ -549,8 +561,14 @@ fs::path box_motion(int argc, wchar_t** argv) {
                     {"step_xy", {candidate.step.x, candidate.step.y}}, {"exposure_samples", samples},
                     {"clear_size_xy", {candidate.clear_size.width, candidate.clear_size.height}}};
         write_image(directory / "observed.png", observed);
-        if (options.capture_error_limit)
-            report["maximum_capture_error_gray"] = *options.capture_error_limit;
+        if (options.capture_error_limit || options.guide_error_limit)
+            report["maximum_capture_error_gray"] = options.capture_error_limit.value_or(0);
+        if (options.guide_error_limit)
+            report["maximum_guide_error_gray"] = *options.guide_error_limit;
+        if (!options.guide_mask.empty()) {
+            write_image(directory / "guide-mask.png", options.guide_mask);
+            report["guide_mask"] = "guide-mask.png";
+        }
         write_box_motion_result(directory, observed, candidate, samples, options, "", report);
         write_exposure_report(directory, report);
     });
@@ -1851,7 +1869,7 @@ int wmain(int argc, wchar_t **argv) {
             "PortraitCandidates.exe --two-tap-blind source.png output-directory maximum-shift maximum-models\n"
             "PortraitCandidates.exe --weighted-two-tap source.png output-directory dx dy first-weight second-weight\n"
             "PortraitCandidates.exe --weighted-two-tap-blind source.png output-directory maximum-shift maximum-models first-weight second-weight\n"
-            "PortraitCandidates.exe --box-motion source.png output-directory dx dy exposure-samples [guide.png | --guide-observation clean.png] [--capture-error-gray maximum]\n"
+            "PortraitCandidates.exe --box-motion source.png output-directory dx dy exposure-samples [guide.png | --guide-observation clean.png] [--capture-error-gray maximum] [--guide-error-gray maximum [--guide-mask mask.png]]\n"
             "PortraitCandidates.exe --box-motion-blind source.png output-directory maximum-step maximum-samples maximum-checked maximum-candidates [--guide-observation clean.png] [--capture-error-gray maximum]\n"
             "PortraitCandidates.exe --short-exposure-project source.png output-directory short-weight long-weight companion-tolerance [--capture-error gray max-channels] [--short-offset dx dy | --translation-radius pixels] [--sensor-mask mask.png] [--paired-display landmarks.onnx paired.json [--joint-display]] proposal.png [more.png ...]\n"
             "PortraitCandidates.exe --short-exposure-shared-project source.png mask.png output-directory each-short-weight long-weight companion-tolerance capture-tolerance max-channels [--retain-separation percent | --preserve-block-means side] base1 base2 base3 base4 proposal1 proposal2 proposal3 proposal4\n"
