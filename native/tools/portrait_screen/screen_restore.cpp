@@ -549,7 +549,8 @@ std::optional<ScreenScaleCandidates> scalesOpenCl(const cv::Mat& base) {
         }
         __kernel void finish(__global const uchar* base, int bp, __global const float* gray, int gp,
                              __global const float4* partial, int pp, __global const float4* taps,
-                             __global uchar* moderate, int mp, __global uchar* broad, int wp) {
+                             __global uchar* moderate, int mp, __global uchar* broad, int wp,
+                             __global uchar* contours, int cp) {
             const int x = get_global_id(0), y = get_global_id(1);
             const float2 face = (float2)(x-254.f, y-306.f)/169.f;
             const float alpha = clamp((1.33f-length(face))/.33f, 0.f, 1.f);
@@ -562,8 +563,10 @@ std::optional<ScreenScaleCandidates> scalesOpenCl(const cv::Mat& base) {
             const float fine = gray[y*gp+x]-filtered.x;
             const float m = alpha * clamp(1.25f*mid+.32f*contour, -30.f, 30.f);
             const float w = alpha * clamp(.55f*fine+1.85f*mid+.65f*contour, -30.f, 30.f);
+            const float c = alpha * clamp(1.65f*mid+1.25f*contour, -30.f, 30.f);
             vstore3(convert_uchar3_sat_rte(bgr+m), 0, moderate+y*mp+3*x);
             vstore3(convert_uchar3_sat_rte(bgr+w), 0, broad+y*wp+3*x);
+            vstore3(convert_uchar3_sat_rte(bgr+c), 0, contours+y*cp+3*x);
         }
     )CLC", "");
     static const cv::Mat taps = [] {
@@ -585,7 +588,7 @@ std::optional<ScreenScaleCandidates> scalesOpenCl(const cv::Mat& base) {
         }
         cv::UMat bytes, weights;
         cv::UMat gray(base.size(), CV_32F), partial(base.size(), CV_32FC4);
-        cv::UMat moderate(base.size(), CV_8UC3), broad(base.size(), CV_8UC3);
+        cv::UMat moderate(base.size(), CV_8UC3), broad(base.size(), CV_8UC3), contours(base.size(), CV_8UC3);
         base.copyTo(bytes);
         taps.copyTo(weights);
         const auto componentStride = [](const cv::UMat& image) {
@@ -597,7 +600,8 @@ std::optional<ScreenScaleCandidates> scalesOpenCl(const cv::Mat& base) {
                   Arg::PtrReadOnly(weights));
         finish.args(Arg::PtrReadOnly(bytes), componentStride(bytes), Arg::PtrReadOnly(gray), componentStride(gray),
                     Arg::PtrReadOnly(partial), componentStride(partial) / 4, Arg::PtrReadOnly(weights),
-                    Arg::PtrWriteOnly(moderate), componentStride(moderate), Arg::PtrWriteOnly(broad), componentStride(broad));
+                    Arg::PtrWriteOnly(moderate), componentStride(moderate), Arg::PtrWriteOnly(broad), componentStride(broad),
+                    Arg::PtrWriteOnly(contours), componentStride(contours));
         std::size_t grid[]{512, 512};
         if (!luminance.run(2, grid, nullptr, false) || !rows.run(2, grid, nullptr, false) ||
             !finish.run(2, grid, nullptr, true)) {
@@ -606,6 +610,7 @@ std::optional<ScreenScaleCandidates> scalesOpenCl(const cv::Mat& base) {
         ScreenScaleCandidates candidates;
         moderate.copyTo(candidates.moderate);
         broad.copyTo(candidates.broad);
+        contours.copyTo(candidates.contours);
         candidates.usedOpenCl = true;
         return candidates;
     } catch (const cv::Exception&) {
@@ -630,7 +635,7 @@ ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& base, bool preferO
     const cv::Mat shortScale = gaussian(brightness, 1.2);
     const cv::Mat middleScale = gaussian(brightness, 3.4);
     const cv::Mat longScale = gaussian(brightness, 9.);
-    ScreenScaleCandidates result{base.clone(), base.clone(), false};
+    ScreenScaleCandidates result{base.clone(), base.clone(), base.clone(), false};
     for (int y = 0; y < base.rows; ++y) {
         for (int x = 0; x < base.cols; ++x) {
             const float u = (x - 254.f) / 169.f, v = (y - 306.f) / 169.f;
@@ -640,10 +645,12 @@ ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& base, bool preferO
             const float contour = middleScale.at<float>(y, x) - longScale.at<float>(y, x);
             const float m = alpha * std::clamp(1.25f * mid + .32f * contour, -30.f, 30.f);
             const float w = alpha * std::clamp(.55f * fine + 1.85f * mid + .65f * contour, -30.f, 30.f);
+            const float shape = alpha * std::clamp(1.65f * mid + 1.25f * contour, -30.f, 30.f);
             const auto pixel = base.at<cv::Vec3b>(y, x);
             for (int c = 0; c < 3; ++c) {
                 result.moderate.at<cv::Vec3b>(y, x)[c] = cv::saturate_cast<unsigned char>(pixel[c] + m);
                 result.broad.at<cv::Vec3b>(y, x)[c] = cv::saturate_cast<unsigned char>(pixel[c] + w);
+                result.contours.at<cv::Vec3b>(y, x)[c] = cv::saturate_cast<unsigned char>(pixel[c] + shape);
             }
         }
     }

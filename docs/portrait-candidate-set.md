@@ -167,6 +167,6 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 & .\VisualAnalysis.exe --native-operation portrait.screen --request D:\cases\screen-request.json --report D:\cases\screen-report.json
 ```
 
-程序用已打包的 SCRFD 选取最大的人脸并对齐，也可用 `source_to_aligned` 提供同一原图到 512×512 脸区的两行仿射矩阵。后续只读该原图。程序在原拍摄网格上估计屏纹，生成亮度保留和三档细节候选，再用同源轮廓和原网格回放检查是否应修订首图。
+程序用已打包的 SCRFD 选取最大的人脸并对齐，也可用 `source_to_aligned` 提供同一原图到 512×512 脸区的两行仿射矩阵。后续只读该原图。程序在原拍摄网格上估计屏纹，生成亮度保留和三档细节候选，再用同源轮廓和原网格回放检查是否应修订首图。额外的 `contours` 候选提升中等和较宽的亮度轮廓，避免额外放大最高频段的屏纹。
 
 报告的 `variants` 列出实际写出的 PNG，首项 `representative` 是首图。像素完全相同的版本只写一次。其余文件是同源处理候选，可能对应同一种外观。`replacement` 记录是否触发首图修订。`replay_unavailable` 记录原拍摄人脸像素不足导致的回放限制。默认使用 CPU，设置 `prefer_gpu` 为 `true` 可尝试对齐检测和去纹处理的 GPU 路径。`preparation_device` 记录去纹及细节算子的实际设备。[原生配对复核](portrait-native-paired-evaluation.md#从应用入口由单张屏摄图生成候选)

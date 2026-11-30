@@ -159,6 +159,7 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
     const std::array variants{
         std::pair{"representative", representative}, std::pair{"phase", phase}, std::pair{"fine", fine.image},
         std::pair{"mild", mild}, std::pair{"moderate", scales.moderate}, std::pair{"broad", scales.broad},
+        std::pair{"contours", scales.contours},
     };
     const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto staging = output.parent_path() /

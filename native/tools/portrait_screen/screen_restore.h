@@ -29,6 +29,7 @@ FineScreenCorrection retainLowFrequencies(const cv::Mat& alignedRaw, const cv::M
 struct ScreenScaleCandidates {
     cv::Mat moderate;
     cv::Mat broad;
+    cv::Mat contours;
     bool usedOpenCl{};
 };
 

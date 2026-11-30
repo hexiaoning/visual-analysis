@@ -7639,3 +7639,15 @@ Windows 应用的离线命令 `portrait.screen` 直接读取原始照片。程�
 以固定的糊图对齐复核程序实际写出的图片，20 张档案和 6 张 TIP 人像中分别有 18 张和 4 张至少一份候选通过清晰度与外观的联合门槛。首图分别通过 11 张和 0 张，档案 `00226` 的首图通过。清晰原片仅用于评分，共 4 张尚缺达标候选。29 个输入共保存 149 张候选，逐图与同为 CPU 的独立原生命令计算核对。同时测试了并发写入同一目录、保留已有目录，以及从 2304×2304 图的原拍摄像素局部计算后返回原图坐标。[实际成图配对分数](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/app-final-paired-grades.json>) · [像素核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/app-final-verified.json>) · [并发与大图核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/transaction-audit-result.json>)
 
 三张用户原始 JPEG 均自动找到人脸，分别保存 6、6、4 个处理版本。第一张的屏纹减轻，第二、三张的眼鼻细节仍不够清楚。三张均无清晰原片用于评分。这些版本的主要区别是去纹或细节强度。三张独立档案图各三次暖态测量中，应用命令含写盘的中位耗时为 CPU 828 毫秒，Intel UHD 630 的 GPU 路径 886 毫秒，默认使用 CPU。33 项仓库测试及 56 项子测试通过。[三张用户原图对比](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/full-screen-final/three-originals-screen-output.png>) · [应用与设备回执](<D:/Data/Build/visual-analysis-dev/portrait-direct-screen-01/three-user-originals-and-devices-final.json>)
+
+### 分开增强有中频支持的人像轮廓
+
+以 Windows 应用先前漏掉的四张配对人像为探索组。只从各自一张糊图生成并冻结 108 张图，再用清晰原片评分。比较了现有强弱档插值、独立频带增益和横纵不同的模糊逆向近似。TIP 的 `image_test_part001_00005995` 在两个更重视中宽尺度轮廓的方案中通过外观和清晰度门槛。另做了通道替换与色度去纹，以及在同一原生底图上分别运行 CodeFormer、PCFlow 再混合轮廓。模型和通道实验都未覆盖余下三张。CodeFormer 仅在同一张 TIP 上补出匹配，PCFlow 在这四张上没有新增。[频带探索](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/graded-misses.json>) · [通道复核](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/graded-channel.json>) · [CodeFormer](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/graded-codeformer.json>) · [PCFlow](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/graded-pcflow.json>)
+
+应用离线命令 `portrait.screen` 新增 `contours`。以原有 1.2、3.4、9 像素的亮度高斯滤波，分别对相邻中、宽频带增加 1.65、1.25 倍，保留脸区软窗与 30 灰阶上限。29 个输入共保存 178 张 PNG，其中 29 张为新候选。旧候选逐像素一致，新候选与独立计算最多相差一灰阶。以实际保存的 PNG 评分，档案仍为 18/20，TIP 从 4/6 到 5/6，合计由 22/26 提升到 23/26。首图仍为 11/26。新增一例的细节比为 0.943，外观分距门槛有 0.103。该例参与方案探索。[原生出图核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/native-saved.json>) · [逐图配对评分](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/graded-native-contours.json>)
+
+三张用户原始屏摄图保存 7、7、5 个处理版本。第一张的眼缘和嘴缘更明显，第二张保留暗部黑带，第三张保留斜向拖影。试验模型的直接输出也有残余网纹或重影。三张缺少数字原片，无法核对新增细节是否符合真实外观。[实际出图](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/three-originals-contours.png>) · [模型试验对比](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/three-originals-model-comparison.png>)
+
+在额外 52 张开发配对上固定参数重测，亮度保留与三档细节基线覆盖 17 张。新轮廓图通过 3 张，均已在基线覆盖内。这次额外复核没有观察到覆盖提升。[额外配对复核](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/development-graded.json>)
+
+新增 TIP 候选在清晰原片的九种半像素配准位置均通过，旧宽带档在这九种位置均未通过。图中眼缘更清楚，头发及皮肤纹理与原片仍有差别。同一输入交替运行七组 CPU 和 Intel UHD 630 OpenCL，去掉首组后的应用耗时中位为 806 和 1386 毫秒，新候选最大相差一灰阶。应用默认用 CPU。33 项仓库测试和 56 项子测试通过。[原片对比](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/matched-tip-comparison.png>) · [配准核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/matched-tip-offsets.json>) · [设备核对](<D:/Data/Build/visual-analysis-dev/portrait-direct-hypotheses-01/native-device-comparison.json>)
