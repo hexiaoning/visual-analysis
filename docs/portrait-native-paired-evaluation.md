@@ -8406,3 +8406,15 @@ Windows 11 的三个代表输入，CPU 端到端热运行中位数分别为 0.67
 逐像素回放复核了另外 140 个合并和限幅过渡结果。68 张盲选提案的 42,053 条可比较跨界边缘中，按方块独立偏移保持 845 条，不限幅合并保持 37,505 条，限幅并做过渡保持 16,827 条。色彩和亮度梯度改动转移到了边缘外侧。亮度梯度改动的中位数从混合回放 2.49 到独立保护 8.11、不限幅合并 16.56、限幅过渡 7.73 灰阶。两个接近参考的供体中，不限幅结果有可见的眼、嘴周围色斑，限幅过渡减弱了其中一部分。照片中一份旧联合命中由限幅版保留，不限幅路线当轮未通过。历史覆盖仍为照片 2/7、合成 3/8、共同观测 0/2。[跨界保持和独立评分](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/boundary-audit.json>) · [参考辅助诊断对比](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/boundary-diagnostic.png>) · [共同观测对比](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/boundary-shared.png>)
 
 Windows 11 单独运行三个代表输入，限幅过渡的 CPU 热运行中位为 1.233、1.844、1.249 秒。GPU 执行边缘提取及高斯过渡、CPU 保留整数求解时为 1.398、1.855、1.321 秒。两设备的保护区和输出逐像素一致，且全部完整回放。集显执行记录含颜色转换及平滑内核，主批次采用 CPU。全部新增数据和临时文件在 F 盘。[设备与保护掩膜对比](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/edge-devices.json>)
+
+### 在合法量化区间内平滑校正场的曲率
+
+对同一未校正提案，把校正量的像素误差、通道差、一阶差和二阶差一起纳入求解。靠近眼唇区域且与提案现有亮度边缘重合的一阶差得到更高权重。以先前精确成图的低通校正量为参考，保留已经拟合的大尺度明暗和颜色。每次浮点更新后，逐块投影到像素上下限和合法整数和值的连续区间。收尾取最近合法整数和值，按每个像素的取整余量分配进位。对 2,048 行随机及极端值用独立双精度二分核对浮点投影，最大通道偏差小于 0.000046 灰阶。156 项仓库测试及 535 项子测试通过。[区间投影数值复核](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/interval-proof.json>) · [求解及成图](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/render_curvature.py>)
+
+用不在正评组的八张清晰生成图模拟已知平滑照明偏差，清晰图的固定曝光生成观测。初始混合回放的平均照明及边缘综合误差为 4.579 灰阶。最好的零校正参考配置为 5.052，八张中两张改善。改以初始混合回放的大尺度校正为参考后，标准差为 6 像素的高斯低通配置为 4.312，八张均改善。参数在真实照片和合成留出组的成图和评分前冻结。主组比较同一套参数下固定初始整数和值和使用完整量化区间的两条路线。[无低通参考的校准](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-calibration.json>) · [保留大尺度校正的校准](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/anchored-calibration.json>)
+
+使用相同的 68 张盲选提案和两张参考辅助提案，140 张结果均通过独立逐像素回放复核，并以积分图重算每个通道的和值。68 张盲选提案的完整区间路线都用到了原和值之外的可行空间。每图发生变化的通道和值中位数为 768，各图变化最大的方块均值进一步取中位数为 1.50 灰阶。自动规则以对提案本身的颜色和梯度改动选出完整区间 66 张，固定和值 2 张。[成图清单](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-frozen.json>) · [独立回放与选择](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-audit.json>)
+
+全图校正曲率 RMS 中位数由初始混合回放的 2.96 降到固定和值的 1.63 和完整区间的 1.61 灰阶。五官附近的梯度改动中位数由 2.49 降到 1.95 和 1.92 灰阶。相对未校正提案的最大单眼点位改动中位数由 1.64 到 1.51 像素。参考辅助诊断 new-2657 的外观分保持在 0.644，较差一侧眼部平均误差由 4.68 到 4.43 像素，仍未通过联合门槛。七张照片中的一项旧匹配保持，历史覆盖仍为照片 2/7、合成 3/8、共同观测 0/2。[有原片的诊断图](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-diagnostic.png>) · [共同观测对照](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-shared.png>)
+
+单独复算三份代表图，CPU 端到端热运行的中位数为 1.892、2.062、1.880 秒。用 Intel UHD 630 计算曲率滤波并由 CPU 完成其余步骤时为 3.411、3.127、2.813 秒。三份成图在两设备逐像素相同并完整回放，集显缓存含实际用到的二维滤波内核。主批次采用 CPU。全部新增数据、样图和临时文件均在 F 盘。[CPU 与 OpenCL 对照](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-devices.json>)
