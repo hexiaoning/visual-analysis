@@ -7988,3 +7988,20 @@ Windows 11 上在同样三个样式输入执行完整 512 像素生成。OpenVIN
 
 
 另用每份糊图的第一张成像候选和第一张整脸形状候选做同起点对照。将局部亮度校正从加法改为平滑地向黑或白混合，相同局部系数下保持像素明暗顺序，再用整数投影满足观测。18 张替代图均能按原增益精确回放。原校正使 Glint 余弦的配对中位数较未校正提高 0.069，替代方法在原校正上再提高 0.018。校正前、加法校正后和替代校正后，18 张都未达到联合门槛。校正前已可见脸型或五官偏差，校正后部分图出现重影。扩大种子库与改变校正均未补齐缺失的人像外观。[校正方式对比](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/monotone-comparison.png>) · [三种成图的配对评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/projection-audit.json>) · [数据校验清单](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/artifact-sha256.json>)
+
+
+### 在完整生成器中调整五官结构
+
+从已有 192 张合成人像的缩略图提取眼、鼻、嘴和下颌关键点，先按双眼位置归一化，再测六个形态量。在 144 个训练种子的样式上拟合 24 个主分量至各形态量的岭回归，另以 48 个种子检验，相关系数为 0.409 至 0.602。对验证组的四个种子实际改变样式、生成 512 像素人像并重新测量。优先保留回归验证排名前三、完整编辑方向稳定的嘴宽、鼻宽和眼睛开合度。三个方向只改前八个样式位置，四个验证种子的正负干预效果方向均一致。[形态预测验证](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/geometry-fit.json>) · [完整生成的编辑幅度](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/calibration.json>) · [正负编辑对照](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/geometry-controls.png>)
+
+每份糊图使用此前成像误差最低的相机起点及此前整脸形状路线的第一起点。各方向正负各试一次，由同一取景下的观测网格均值求中心差分。按量化区间误差拟合一个有界联合步长，完整渲染并测量 55% 和 100% 两种幅度。逐张搜索小范围的取景参数并重新拟合曝光，保留起点、最优单向编辑、联合编辑及形状备用候选。所有决策在读取原照之前冻结。[逐样例的搜索轨迹和输出](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/renders.json>)
+
+
+九组每组保存八张候选，共 72 张，重新解码后均能逐像素回放。两类起点的联合步长在九组均降低了一次取景搜索后的成像误差。保留候选的最佳误差相对各自起点的改善按组取中位数，原完整成图起点降低 0.71 灰阶，较宽图库起点降低 2.92 灰阶。与此前完整成图搜索的最佳候选比较，本轮九组中有六组测得更低的目标。
+
+七张真实人像均未新增 Glint 及五官位置联合门槛的命中，累计保持 2/7。两个合成对照有一组命中，编辑前已有一张达到同一门槛。三个样式方向的两两余弦绝对值为 0.70 至 0.82，在编辑控制图可见嘴、鼻和眼的变化伴随明显的年龄感及脸型变化。方法能调整外观，也仍会受到起点长相和方向重合限制。73 项仓库测试和 485 项子测试通过。[真实人像对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/latent-photos.png>) · [两组合成对照](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/latent-synthetics.png>) · [评分与样式方向重合度](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/audit.json>)
+
+
+把同一取景搜索在原样式上连续执行两次作为对照。两类起点各九组的编辑候选均比只调取景的对照得到更低的成像误差。另从两个未用于确定编辑方向的验证种子，用已知联合步长生成原图和 32 像素观测。在给定对应起点的条件下，方法将误差由 22.80、22.42 降到 4.57、8.98 灰阶，已知正确状态的误差均为零。估计系数与正确系数的距离也分别由 1.16 降到 0.48、由 1.23 降到 0.34。这个控制只测已知正确外观位于给定方向附近时的拟合能力。[只调取景的对照](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/pose-control.json>) · [已知编辑的对照](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/local-recovery.json>)
+
+Windows 11 上同样三份编辑样式的完整 512 像素生成，CPU 和 Intel UHD 630 热运行中位数为 1.216 和 0.889 秒。GPU 的三个分段均有实际执行的卷积记录。两设备的输出最大差为 1 灰阶。搜索阶段实际用了 GPU，九组共 241.73 秒，另有 37.12 秒启动时间。[设备计时](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/device-benchmark.json>) · [搜索设备回执](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/render-device.json>) · [文件校验](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/artifact-sha256.json>)

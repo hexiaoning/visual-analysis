@@ -122,6 +122,40 @@ def fit_forward_exposure(observation, means, weights, *, min_gain=.15, max_gain=
     return gains, errors
 
 
+def linearized_style_step(observation, means, changes, weights, gain, *, radius=1.25):
+    """Fit a bounded combination of image-mean changes to the quantizer bins.
+
+    Each row of `changes` describes the mean raster's change for a unit edit.
+    The returned steps are a local proposal for the full renderer to verify.
+    """
+    raw, base, weights = _matching_inputs(observation, np.asarray(means)[None], weights)
+    changes = np.asarray(changes, dtype=np.float64)
+    if (changes.ndim != 4 or changes.shape[1:] != raw.shape or not len(changes)
+            or not np.isfinite(changes).all() or not np.isfinite(gain) or gain <= 0
+            or not np.isfinite(radius) or radius <= 0):
+        raise ValueError("Expected finite directional changes and positive gain and radius")
+
+    count = len(changes)
+    matrix = changes.reshape(count, -1).T * gain
+    start = base.ravel().astype(np.float64) * gain
+    levels = raw.ravel().astype(np.float64)
+    low = np.where(levels == 0, -np.inf, levels-.5)
+    high = np.where(levels == 255, np.inf, levels+.5)
+    mass = np.repeat(weights.ravel().astype(np.float64), 3)
+    mass /= mass.sum()
+    weighted = matrix.T * mass
+    gram = weighted @ matrix
+    damping = max(.001, .04*np.trace(gram)/count)
+    step_size = 1. / (np.linalg.eigvalsh(gram)[-1] + damping)
+    step = np.zeros(count, np.float64)
+    for _ in range(48):
+        predicted = start + matrix @ step
+        residual = predicted - np.clip(predicted, low, high)
+        gradient = weighted @ residual + damping * step
+        step = np.clip(step - step_size * gradient, -radius, radius)
+    return step
+
+
 def edge_mismatch(observation, means, gains, weights):
     """Compare signed brightness edges after simulating each exposure and clipping."""
     raw, means, weights = _matching_inputs(observation, means, weights)

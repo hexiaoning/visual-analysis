@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_geometry_retrieval import (
-    block_means, edge_mismatch, fit_exposure, fit_forward_exposure,
+    block_means, edge_mismatch, fit_exposure, fit_forward_exposure, linearized_style_step,
     ordinal_edge_mismatch, select_regional_hypotheses,
 )
 from portrait_preimage import BlockMeanCamera
@@ -90,3 +90,19 @@ def test_regional_hypotheses_keep_different_seeds_for_each_route():
         'sensor': [0, 1, 2, 3], 'whole': [4, 5, 6, 7],
         'eyes': [13], 'nose': [12], 'mouth': [11],
     }
+
+
+def test_linearized_style_step_combines_edits_within_the_radius():
+    means = np.array([[[100., 100., 100.]]])
+    raw = np.array([[[105, 95, 100]]], np.uint8)
+    changes = (np.eye(3)[:2] * 5).reshape(2, 1, 1, 3)
+    step = linearized_style_step(raw, means, changes, np.ones((1, 1)), 1., radius=.75)
+    np.testing.assert_allclose(step, [.75, -.75])
+
+
+def test_linearized_style_step_keeps_already_compatible_saturated_pixels():
+    means = np.array([[[200., 50., 25.]]])
+    raw = np.array([[[255, 100, 50]]], np.uint8)
+    changes = np.eye(3).reshape(3, 1, 1, 3)
+    step = linearized_style_step(raw, means, changes, np.ones((1, 1)), 2.)
+    np.testing.assert_array_equal(step, np.zeros(3))
