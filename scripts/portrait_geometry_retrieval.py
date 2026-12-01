@@ -156,6 +156,34 @@ def linearized_style_step(observation, means, changes, weights, gain, *, radius=
     return step
 
 
+def decoupled_style_directions(directions, response, *, ridge=.035):
+    """Compose edits that concentrate the measured response on one feature.
+
+    Columns of `response` are the standardized changes from each unit edit.
+    Rows enumerate the same features as the original directions.
+    """
+    directions = np.asarray(directions, dtype=np.float64)
+    response = np.asarray(response, dtype=np.float64)
+    if (directions.ndim != 2 or not all(directions.shape)
+            or response.shape != (len(directions), len(directions))
+            or not np.isfinite(directions).all() or not np.isfinite(response).all()
+            or not np.isfinite(ridge) or ridge <= 0):
+        raise ValueError("Expected finite directions, square measured responses and positive damping")
+
+    energy = np.square(directions).sum(axis=1)
+    if np.any(energy <= 0):
+        raise ValueError("Expected nonzero style directions")
+    count = len(directions)
+    damping = ridge*max(1e-6, np.square(response).sum()/count)
+    penalty = np.eye(count) + directions@directions.T/energy.mean()
+    coefficients = np.linalg.solve(response.T@response+damping*penalty, response.T).T
+    combined = coefficients@directions
+    norm = np.linalg.norm(combined, axis=1)
+    ratio = np.divide(np.sqrt(energy), norm, out=np.ones(count), where=norm>0)
+    ceiling = 3./np.maximum(1e-12, np.abs(coefficients).max(axis=1))
+    return combined*np.minimum(ratio, ceiling)[:, None]
+
+
 def edge_mismatch(observation, means, gains, weights):
     """Compare signed brightness edges after simulating each exposure and clipping."""
     raw, means, weights = _matching_inputs(observation, means, weights)

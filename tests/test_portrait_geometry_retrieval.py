@@ -8,7 +8,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_geometry_retrieval import (
-    block_means, edge_mismatch, fit_exposure, fit_forward_exposure, linearized_style_step,
+    block_means, decoupled_style_directions, edge_mismatch, fit_exposure, fit_forward_exposure,
+    linearized_style_step,
     ordinal_edge_mismatch, select_regional_hypotheses,
 )
 from portrait_preimage import BlockMeanCamera
@@ -106,3 +107,19 @@ def test_linearized_style_step_keeps_already_compatible_saturated_pixels():
     changes = np.eye(3).reshape(3, 1, 1, 3)
     step = linearized_style_step(raw, means, changes, np.ones((1, 1)), 2.)
     np.testing.assert_array_equal(step, np.zeros(3))
+
+
+def test_decoupled_style_directions_fit_measured_cross_effects():
+    directions = np.eye(3)
+    response = np.array([[1., .65, .55], [.6, 1., .55], [.55, .6, 1.]])
+    composed = decoupled_style_directions(directions, response)
+    actual = response @ composed.T
+    unwanted = actual - np.diag(np.diag(actual))
+    assert np.linalg.norm(unwanted) < .4*np.linalg.norm(response - np.eye(3))
+    assert (np.diag(actual) > 0).all()
+    np.testing.assert_allclose(np.linalg.norm(composed, axis=1), np.ones(3))
+
+
+def test_decoupled_style_directions_return_zero_for_flat_response():
+    made = decoupled_style_directions(np.eye(2), np.zeros((2, 2)))
+    np.testing.assert_array_equal(made, np.zeros((2, 2)))

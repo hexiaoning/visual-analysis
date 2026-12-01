@@ -8005,3 +8005,20 @@ Windows 11 上在同样三个样式输入执行完整 512 像素生成。OpenVIN
 把同一取景搜索在原样式上连续执行两次作为对照。两类起点各九组的编辑候选均比只调取景的对照得到更低的成像误差。另从两个未用于确定编辑方向的验证种子，用已知联合步长生成原图和 32 像素观测。在给定对应起点的条件下，方法将误差由 22.80、22.42 降到 4.57、8.98 灰阶，已知正确状态的误差均为零。估计系数与正确系数的距离也分别由 1.16 降到 0.48、由 1.23 降到 0.34。这个控制只测已知正确外观位于给定方向附近时的拟合能力。[只调取景的对照](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/pose-control.json>) · [已知编辑的对照](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/local-recovery.json>)
 
 Windows 11 上同样三份编辑样式的完整 512 像素生成，CPU 和 Intel UHD 630 热运行中位数为 1.216 和 0.889 秒。GPU 的三个分段均有实际执行的卷积记录。两设备的输出最大差为 1 灰阶。搜索阶段实际用了 GPU，九组共 241.73 秒，另有 37.12 秒启动时间。[设备计时](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/device-benchmark.json>) · [搜索设备回执](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/render-device.json>) · [文件校验](<F:/Data/Build/visual-analysis-dev/portrait-latent-edit-24/artifact-sha256.json>)
+
+
+### 减少五官编辑之间的连带变化
+
+在四个合成种子上用完整生成器对六个基础方向逐一做正负干预。每次测量眼睛开合、嘴部开合与宽度、鼻宽、下颌宽和下巴长度，以训练组标准差为单位。取四个响应矩阵的逐元素中位数，拟合以目标特征为主、其余特征响应接近零的组合。正则项抑制过大的样式位移及组合系数，以相同样式范数比较组合和原方向。
+
+另在四个独立种子上实际生成并测量嘴宽、鼻宽和眼睛开合的组合。六项中的非目标变化范数除以该目标的绝对变化量，三项的比值中位数分别从 1.84 降至 1.53、1.54 降至 0.69、1.84 降至 1.42。四个种子上所有目标响应均为正。三项的平均目标变化同时分别从 0.70 降至 0.57、0.95 降至 0.62、0.82 降至 0.66。验证图仍可见表情、眼镜等变化，六项测量只说明被记录的几何量之间的连带变化。[测得的矩阵和验证统计](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/calibration.json>) · [同幅度编辑对照](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/coupling-examples.png>)
+
+用通过独立验证的三个方向替换上轮三个原方向，沿用每份糊图的两类起点、视野搜索、取整区间求解及保留规则。用之前的起点误差核对本轮的输入和复现过程。候选文件及其回放记录冻结之后再读取清晰原照。[完整搜索轨迹](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/renders.json>)
+
+
+九组共保存 72 张候选，解码后均精确回放。两类起点的底图与上轮逐像素一致。九组中六组的最低成像误差较上轮低，其中真实人像四组、合成对照两组。七张真实人像仍无新增外观命中，历史累计 2/7。两张合成对照仍覆盖其中一张。用六项标准化几何量的候选极差向量衡量变化范围，九组的极差范数比率中位数，在两类起点上分别为 0.65 和 1.04。组合编辑降低了连带变化，也缩小了第一类起点的候选几何跨度。成图仍有五官偏差和重影。75 项仓库测试和 485 项子测试通过。[真实人像对比](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/combined-photos.png>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/combined-synthetics.png>) · [完整评分](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/audit.json>)
+
+
+另制作两份 16×16 模糊观测，每份各有两张按同一曝光逐像素精确回放的清晰参考。第一组两张参考的嘴部点位差为 7.89 像素，超过 5 像素门槛。第二组两参考在现有联合门槛内。搜索阶段排除产生参考的种子，只按每份糊图选择一个起点，再从同一起点用原方向和组合方向各生成四张候选。两种方法在每组均没有覆盖任何一张参考。第一组可见张嘴程度的差异，候选的脸型和表情仍有偏差。[同一糊图的两张清晰参考与候选](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/same-blur-comparison.png>) · [冻结清单与逐图回放](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/shared-observation.json>) · [独立评分](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/shared-observation-audit.json>)
+
+Windows 11 上在三个相同样式输入中，CPU 与 Intel UHD Graphics 630 的单张 512 像素生成热运行中位数为 0.847 和 0.827 秒，本次样例差距约 0.02 秒。GPU 的三个编译分段均执行实际卷积，输出最大相差 1 灰阶。九组搜索实际使用 GPU，耗时 174.05 秒，另有 17.98 秒启动时间。[同图设备对照](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/device-benchmark.json>) · [实际搜索设备记录](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/render-device.json>) · [文件校验清单](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/artifact-sha256.json>)
