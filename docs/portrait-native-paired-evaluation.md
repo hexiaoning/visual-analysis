@@ -7721,3 +7721,15 @@ Windows 11 上完成原生构建及 33 项仓库测试、56 项子测试。参�
 再用照片图库确定三档开合度的第 10、50、90 百分位。用单调的分段几何映射改变同图底图的眼睑和内唇边界，保留区外像素，再做整数投影。四组共保存 99 张不同 PNG，读回后全部精确回放。带通区分门槛和相似度及关键点联合门槛均为 0/20。候选减少了异源眼部纹理，但单靠形变仍缺参考中真实的眼睑、牙齿和阴影形态。[同图形变逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/self-warp-audit.json>) · [同图形变与清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/self-warp-comparison.png>)
 
 在本机 Windows 11 上以九份同输入张量测 HR-noSA，CPU 热推理中位为 540 毫秒，Intel UHD 630 的 OpenVINO GPU 为 283 毫秒。GPU 回执有 415 项实际执行记录，坐标最大差为 0.00554 像素。模型初始化分别为 0.98 秒和 11.87 秒。批量标注可摊销 GPU 初始化，普通单输入生成仅需两次点位推理，实验采用 CPU。[设备和坐标回执](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/landmark-devices.json>)
+
+### 从方块观测学习分档的局部亮度细节
+
+沿用前一轮的 320 张几何标注照片。按照片编号分出 263 张拟合、57 张验证，排除用于成图评测的编号。对每张照片模拟 16×16 和 32×32 观测。按眼睑和内唇三档开合度，将对齐的低分辨率局部亮度映射到 64×40 的有正负号的亮度细节。每档使用岭回归及训练残差的前三个主方向。验证阶段提供已知局部位置和开合档位，比较同档平均纹理。32×32 观测的嘴部均方根误差从 21.06 降到 17.56 灰阶，16×16 时从 21.06 降到 20.98。验证成绩衡量固定部位的预测误差。[分组和验证成绩](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/fit-receipt.json>)
+
+盲生成用同一张观测得到的底图定位眼嘴，分别生成各档位条件均值和随主方向变化的版本，再精确投影回原观测。四组受控输入、四张额外留出照片以及一组 2×2 低增益输入共保存 477 张 PNG。重新解码核对，全部精确回放。四组受控参考的带通区分门槛仍为 0/20。较宽的相似度和关键点联合门槛只命中原生对照已覆盖的 1 张，原生对照共命中 4 张。最佳候选的带通误差中位数从原生首图的 0.04347 到 0.03466，细节幅度中位数由参考的 1.09 到 0.78，成图眼口可见变软。四张额外照片的最高带通相关性中位数从双三次插值的 0.127 到 0.163，最近候选误差从 0.04898 到 0.05173。[冻结成图清单](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/generated.json>) · [受控成图对比](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/learned-frequency-controlled.png>) · [额外照片对比](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/learned-frequency-archive.png>)
+
+2×2 组按原有相似度和眼部联合门槛评估，结果仍为 0/2，两张参考的最高 Glint 为 0.142 和 0.210。另用四组受控参考提供准确位置及开合档位，分别拟合 0、3、12、24 个主方向的最佳纹理系数。带通误差中位数为 0.03642、0.03572、0.03451、0.03297。四路均未通过区分门槛。直接使用参考的真实纹理填入相同眼、嘴窗口，中位误差为 0.02127，仍为 0/20。该诊断使用清晰参考，只测当前表示和回贴范围能保留多少细节。[逐张盲评分](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/audit.json>) · [纹理容量诊断](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/basis-capacity.json>)
+
+在画面原坐标计算同一份参考亮度差，固定 σ=16、底图和回放投影，仅改变回贴区域。沿用眼口原窗口时通过 0/20，加入鼻部后仍为 0/20。向周围扩大眼口及鼻部窗口后达到 16/20，覆盖面中部时为 18/20。四种回贴的 80 份诊断成图均精确回放。这个受控对照显示，狭窄窗口限制了当前指标下可表示的外观。扩大区域的收益来自参考中真实的纹理和结构，仍须从糊图生成这类变化。[固定纹理的区域对照](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/detail-support.json>) · [各区域实际成图](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/detail-support-comparison.png>)
+
+两份实际 32×32 观测的嘴部描述做 36 组 CPU 与 GPU 线性推理比较。热推理中位数分别为 0.077 和 0.461 毫秒。运行记录确认矩阵乘法在 Intel UHD 630 执行，亮度预测最大差为 0.000038 灰阶。实验使用 CPU。34 项仓库测试和 59 项子测试通过。[设备复核](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/device-check.json>)
