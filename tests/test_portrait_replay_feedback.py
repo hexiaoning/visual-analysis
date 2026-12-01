@@ -34,3 +34,9 @@ class PortraitReplayFeedbackTests(unittest.TestCase):
         frobenius = np.sqrt((v**2+h**2).sum(axis=2)).max()
         self.assertLessEqual(frobenius, .54001)
         np.testing.assert_array_equal(field[masks[0]==0], 0.)
+
+    def test_cubic_opencl_request_cannot_silently_fall_back_to_cpu(self):
+        image = np.zeros((3, 3), np.uint8)
+        field = np.zeros((3, 3, 2), np.float32)
+        with self.assertRaisesRegex(ValueError, "linear interpolation"):
+            remap_compensation(image, field, opencl=True)

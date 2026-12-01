@@ -47,7 +47,7 @@ def compensation_field(shape, observed, desired, masks, *, strength, translation
     return delta
 
 
-def remap_compensation(image, field, *, opencl=False):
+def remap_compensation(image, field, *, interpolation=cv2.INTER_CUBIC, opencl=False):
     """Resample an image with an inverse compensation field."""
     raster = np.asarray(image)
     move = np.asarray(field, dtype=np.float32)
@@ -57,10 +57,12 @@ def remap_compensation(image, field, *, opencl=False):
     y, x = np.mgrid[:raster.shape[0], :raster.shape[1]].astype(np.float32)
     arrays = [raster, x+move[..., 0], y+move[..., 1]]
     if opencl:
+        if interpolation != cv2.INTER_LINEAR:
+            raise ValueError("OpenCL compensation requires linear interpolation")
         if not cv2.ocl.useOpenCL():
             raise RuntimeError("OpenCL resampling is unavailable")
         arrays = [cv2.UMat(item) for item in arrays]
-    output = cv2.remap(*arrays, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    output = cv2.remap(*arrays, interpolation, borderMode=cv2.BORDER_REPLICATE)
     return output.get() if opencl else output
 
 

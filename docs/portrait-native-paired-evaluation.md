@@ -8418,3 +8418,13 @@ Windows 11 单独运行三个代表输入，限幅过渡的 CPU 热运行中位�
 全图校正曲率 RMS 中位数由初始混合回放的 2.96 降到固定和值的 1.63 和完整区间的 1.61 灰阶。五官附近的梯度改动中位数由 2.49 降到 1.95 和 1.92 灰阶。相对未校正提案的最大单眼点位改动中位数由 1.64 到 1.51 像素。参考辅助诊断 new-2657 的外观分保持在 0.644，较差一侧眼部平均误差由 4.68 到 4.43 像素，仍未通过联合门槛。七张照片中的一项旧匹配保持，历史覆盖仍为照片 2/7、合成 3/8、共同观测 0/2。[有原片的诊断图](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-diagnostic.png>) · [共同观测对照](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-shared.png>)
 
 单独复算三份代表图，CPU 端到端热运行的中位数为 1.892、2.062、1.880 秒。用 Intel UHD 630 计算曲率滤波并由 CPU 完成其余步骤时为 3.411、3.127、2.813 秒。三份成图在两设备逐像素相同并完整回放，集显缓存含实际用到的二维滤波内核。主批次采用 CPU。全部新增数据、样图和临时文件均在 F 盘。[CPU 与 OpenCL 对照](<F:/Data/Build/visual-analysis-dev/portrait-curved-replay-55/curvature-devices.json>)
+
+### 根据精确回放实测的五官位移做局部补偿
+
+在相同的 512 像素坐标系上，分别提取未校正提案与已有精确回放图的点位。在眼、鼻及嘴附近估计局部平移、旋转和缩放，限制位移场的变化率。比较对整张精确回放图应用位移与只对原提案应用位移、沿用固定坐标上的颜色校正两种路线。每次重采样后重新求解整数相机约束，再测量五官点位。八张有清晰原片的独立照明校准图中，两条路线均选择 0.55 的补偿强度。各有三张降低了对原片的点位误差，平均误差从 0.120 像素分别增加到 0.146 和 0.144。159 项仓库测试及 535 项子测试通过。[校准数据与独立回执](<F:/Data/Build/visual-analysis-dev/portrait-replay-feedback-56/feedback-calibration.json>) · [实验脚本](<F:/Data/Build/visual-analysis-dev/portrait-replay-feedback-56/run_feedback.py>)
+
+用固定的参数处理 16 张糊图、68 张盲选提案和两张借助原片选出的诊断提案。独立实现逐像素复算了 70 张基线与 140 张新候选，全部完整回放。根据与未校正提案的五官距离及色差筛选，68 张盲选提案中有 46 张采用其中一种补偿。相对未校正提案，五官加权位移的中位数由 1.81 到 1.37 像素，较大一侧眼部点位 RMS 位移的中位数由 1.71 到 1.32 像素。[冻结成图](<F:/Data/Build/visual-analysis-dev/portrait-replay-feedback-56/feedback-frozen.json>) · [独立回放及逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-replay-feedback-56/feedback-audit.json>)
+
+照片组保留一份已有联合命中，外观余弦由 0.643 到 0.657。历史覆盖为照片 2/7、合成 3/8，共同观测为 0/2，本轮没有新增原片匹配。共同观测的两张参考在基线候选中的最高外观余弦为 0.333、0.310，合并两条补偿路线的候选后，对两张参考分别最高为 0.315、0.285。参考辅助诊断 new-2657 的选中结果最差眼部平均误差由 4.43 到 4.41 像素，外观余弦由 0.644 到 0.623。两份诊断原片均未通过联合门槛。对照图中的眼周和肤色仍有可见偏差。[共同观测对比](<F:/Data/Build/visual-analysis-dev/portrait-replay-feedback-56/feedback-shared.png>) · [有原片的诊断对比](<F:/Data/Build/visual-analysis-dev/portrait-replay-feedback-56/feedback-diagnostic.png>)
+
+Windows 11 上用三份代表图、两种补偿路线单独对测线性插值与同一整数回放。CPU 热运行中位数为 0.124 至 0.558 秒，Intel UHD 630 为 0.155 至 0.551 秒，六组中 CPU 较快五组。同为线性插值时，两设备成图的最大差异为两个灰阶，均完整回放。集显新目录记录实际重采样内核。实验主批次使用 CPU 三次插值，以保持已复核的成图。点位模型的独立回执记录 213 个在集显执行的卷积。新增数据、对照图和临时文件均位于 F 盘。[CPU 和 GPU 对测及内核凭据](<F:/Data/Build/visual-analysis-dev/portrait-replay-feedback-56/feedback-devices.json>)
