@@ -8278,3 +8278,15 @@ Windows 11 的集显完成 1,416 次糊图关键点提取，包含完整校准�
 在共同观测的全部 25 张，以及其余各输入固定名次的 44 张成图上，用同一保护区和曝光做 48 步平滑。相对硬保护版，69 张里的 68 张降低了同一眼周窗口的梯度突变，跨图中位数从 4.795 降至 3.984 灰阶。与原回放相比，原回放中位数为 2.199，只有 8 张优于原回放。所有平滑成图通过独立整数回放和保护区核对。按眼周梯度盲选仍保留八份合成中的三份命中，照片组及双参考组没有新增。并排裁剪可见平滑减轻了部分接缝，眼周颜色暗带仍在。新增实验数据均在 F 盘。[眼区裁剪对比](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/guarded-eye-comparison.jpg>) · [完整对照](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/smoothed-shared.png>) · [平滑前后逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/smoothed-audit.json>)
 
 关键点复核记录 Intel UHD 630 实际执行 213 个卷积。另以三张相同候选测试 CPU 与集显 OpenCL 浮点迭代，各自保留相同的 CPU 整数量化收尾。无其他评估进程时，两张 16 像素观测的 CPU 与 OpenCL 依次为 2.284 对 2.143 秒和 1.604 对 1.616 秒，32 像素观测为 1.851 对 1.342 秒。实际运行缓存包含算术、掩膜复制、卷积和缩放内核。两设备逐图通过回放和保护区核对，最大通道差为 2 灰阶。整批评分用 CPU 平滑成图。[设备对照](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/guard-device-isolated.json>)
+
+### 用全局曝光和逐通道色彩减少局部回放改动
+
+沿用 16 份输入的 160 个清晰提案和取景。将量化区间反推到清晰图的方块均值，以投影前均值到这些区间的距离最小化必要校正量。0 和 255 用单侧边界。整图共享增益与整数黑电平时，在原增益的 1.25 倍范围内搜索，黑电平从 −16 至 16。逐通道路线围绕共享拟合将增益再限制在 1.16 倍范围，黑电平允许偏离八灰阶。逐个枚举黑电平，按反增益单变量凸代价二分，并轻度惩罚偏离起点。每个观测码均要求可由该相机产生。使用同一平滑及精确整数求解器生成相容图。自动选择先在交错分成两半的传感器方块上交换拟合及复核，再检查眼周梯度误差。候选和选择先冻结，清晰参考随后仅用于评分。123 项仓库测试及 535 项子测试通过。[生成与选择程序](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/render_affine.py>)
+
+独立用积分图和有理数对 480 个候选位置逐张验算，各版本均在自己的全局相机参数下逐像素复现相应糊图。自动分支选出逐通道 98 个、共享 30 个、原曝光 32 个。对共同观测的 25 张提案，固定曝光、只重拟合曝光、共享曝光及黑电平、逐通道这四路的眼周梯度误差中位数依次为 3.579、3.454、2.767、2.496 灰阶。固定与逐通道的全图 RGB 改动均方根中位数为 58.349 对 47.513，眼周蓝红差的改动为 50.723 对 44.013 灰阶。图上仍可看到眼周暗带。数值求解另与 72 组每偏移 1,801 点网格比较，最大代价差 0.000128，所有观测码均可达。[眼区裁剪](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/affine-eye-comparison.jpg>) · [单项拆分](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/affine-ablation.json>) · [数值抽查](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/affine-numerical-check.json>)
+
+在按单一真实增益制备的原评估中，两条仿射分支的 320 张图均依赖新拟合的相机参数。逐张换回各自提案原先的固定增益及零偏移时，均无法复现同一观测。改用逐通道路线后，共用糊图两份参考的最高相似度从 0.318、0.370 降至 0.237、0.337，仍为 0/2。七份天然照片的模拟模糊无新增，历史累计 2/7。八份合成参考中固定、共享、逐通道与自动分支分别命中 3、2、3、3 张，仍为此前三张。较小的必要像素改动在这批数据中未提高原像覆盖。[照片成图](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/affine-photo.png>) · [共用糊图的参考对照](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/affine-shared.png>) · [各路线外观和回放报告](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/affine-audit.json>)
+
+另从其中两张天然照片和两张合成参考制备带不同通道增益和黑电平的新糊图。只用新糊图和冻结生成模型从头各生成九个清晰提案，各路线 108 个候选位置逐张精确复现各自的观测。固定、共享、逐通道及自动四路都只命中同一张合成参考，均为 1/4。另一张合成参考的最高相似度由 0.372 升到 0.414，两张天然照片均无命中。全部新增数据保存在 F 盘。[带色偏的四组对照](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/unknown-colour-controls.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/control-audit.json>)
+
+Windows 11 三份代表性提案以相同相机参数比较 CPU 及 Intel UHD 630 OpenCL 的浮点平滑，均由同一个 CPU 整数步骤收尾。三组热运行中位数的 CPU 范围为 0.202 至 0.533 秒，OpenCL 为 1.564 至 3.650 秒。缓存记录实际使用算术、最值及缩放内核。两设备逐张回放一致，生成图最大通道差为一灰阶。整批采用 CPU 投影，留出关键点复核仍记录集显实际执行 213 个卷积。[独立设备计时](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/affine-device-isolated.json>)
