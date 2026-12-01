@@ -8356,3 +8356,15 @@ Windows 11 上复算单部位和双部位两个代表起点。测量包含特征
 共用糊图的第一张参考在完整新候选池中的最高外观分由前轮 0.236 提高到 0.366，筛选后的最高为 0.309。第二张参考在前轮为 0.449，完整新候选池为 0.412，筛选后为 0.267。两份参考都未达到外观和五官的联合门槛。较高分的新成图有完整镜框，但与原像的脸宽、口部和镜片形状仍有可见差异，回放后也还有眼周色带。七张照片、八张合成参考均无新增联合命中，历史覆盖仍为 2/7、3/8。[两张清晰原像的对照](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/optics-shared.png>) · [筛选规则的覆盖评分](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/optics-shortlist-audit.json>)
 
 Windows 11 热运行的三张代表图，语义解析中位用时为 CPU 0.217 秒、Intel UHD 630 0.482 秒，采用 CPU。完整生成器三段实际在集显执行 20、11、11 个卷积，点位模型记录 213 个集显卷积。新增数据、候选及临时文件保存在 F 盘。[CPU 和 GPU 解析对比](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/parser-device.json>)
+
+### 让检索候选覆盖不同的可见区域
+
+在 16 份已冻结的单张糊图上，同时搜索经过旧筛查的 2,976 张 CelebA 照片及已登记的 4,667 张 FFHQ 照片。此前七张真实照片参考的编号从 CelebA 图库排除。只根据糊图预测位置建立头部、眼周、鼻颊、口颌及背景权重。全脸和强调可见区域的两种有限取景分别对整个图库评估，匹配量为观测量化区间的误差和以未饱和区域为主的有符号边缘差。把每区误差换为库内名次，再组合八种区域权重。糊图支持眼镜的证据较强时，提高弱化眼周权重的场景比重，仍给其他场景保留候选。常规和可见区域路线在每个图库各保留五张，使用同样的整数相机回放。[全库排序及区域定义](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/rank_visibility.py>) · [冻结排序记录](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/ranks-frozen.json>)
+
+首轮发现，前几张达到全部场景的最大覆盖值后，剩余名额会按图库编号打破并列，有 72 个候选在任何场景都排不到前 128。修正后在并列时优先取至少一个场景排名较高的候选，仍并列才用默认场景的名次。对同一份区域误差重新核对，完整排序矩阵未变，最后 160 个可见区域候选在各自最合适的场景里都进入前四。通过 141 项仓库测试及 535 项子测试。[修正名单和原排序凭据](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/rerank-frozen.json>) · [成图及复用记录](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/rerender-frozen.json>)
+
+修正后复核 320 个候选位置，共 264 张不同的回放图。255 个位置的未校正图、最终图和曝光完全等于上一份已复核结果，其余 65 个位置独立重算整数回放，全部逐像素一致。七张照片在全脸和可见区域路线分别命中 0/7 和 1/7。命中的 held-1213 已在历史候选覆盖，按区域取到的供体从全脸第 10 名进入一个区域的第 1 名。回放后的外观余弦为 0.630，较差眼点平均误差为 2.80 像素，嘴部误差为 2.69 像素。八张合成参考与同一糊图的两张参考均无新增命中。累计覆盖仍为照片 2/7、合成 3/8、共同观测 0/2。[最终逐图评估](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/revised-audit.json>) · [照片对照](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/revised-photo.png>) · [共同观测对照](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/revised-shared.png>)
+
+另用评分阶段的已知清晰参考检查未选中的供体。CelebA 库中，held-1493 及 new-2657 的最佳清晰供体余弦分别为 0.754 和 0.890，在可见区域分支分别由全脸第 1,256 和 253 名前移至第 951 和 42 名，仍未进入取样名额。共同观测的两份参考在 CelebA 全库中的最佳供体余弦为 0.348 和 0.346。FFHQ 同项诊断用了已有外观向量的 729 张，检索和回放排序使用全部 4,667 张。清晰参考诊断在候选冻结后执行。[供体完整诊断及两条排序](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/revised-audit.json>)
+
+对真实检索数据的 256 张批次复算区域量化误差。OpenVINO CPU 与 Intel UHD 630 的热运行中位数，16×16 分别为 2.99、2.26 毫秒，32×32 为 5.58、11.76 毫秒。执行报告含集显的量化上下界及矩阵乘内核，与 NumPy 对照的最大偏差小于 0.00004 灰阶。主批次使用 CPU 排序。新增数据及临时文件保存在 F 盘。[CPU 和集显回执](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/regional-device.json>)
