@@ -8268,3 +8268,13 @@ Windows 11 的集显完成 1,416 次糊图关键点提取，包含完整校准�
 新路线在八张合成清晰参考中仍命中此前的三张。相较上轮多形状路线，其中两张参考最高过线的外观余弦由 0.603、0.596 升至 0.670、0.651。七张照片的模拟模糊无新增，历史并集 2/7。共同观测两张参考仍为 0/2。混合路线用投影前的相机误差和投影后的候选间外观相似度排序，在九张预算时少命中一张合成参考，第十张补回这个命中。全量仍没有照片或共同观测的新命中。照片输入上，新路线组内外观余弦的跨组中位数为 0.478，上轮多形状路线为 0.338，表明新候选通常更集中。[照片成图](<F:/Data/Build/visual-analysis-dev/portrait-residual-cover-43/posterior-photo.png>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-residual-cover-43/posterior-control.png>) · [主评估](<F:/Data/Build/visual-analysis-dev/portrait-residual-cover-43/posterior-audit.json>)
 
 对共同观测另从 144 个近邻样本中按残差间距离选出 16 个更分散的全幅偏移。25 张最终图全部独立通过精确回放。额外 16 张的组内外观余弦中位数为 0.237，原九张为 0.552。第一份清晰参考的最高外观分由 0.171 到 0.318。保留原九张后，第二份最高仍为 0.370。两份联合门槛均未命中。成图前后并排可见第四、第六张扩展候选在投影前未戴眼镜，投影后眼周出现类似墨镜的暗带，额外候选也可见轮廓叠影。全部新增实验数据保存在 F 盘。[同一糊图的 25 个候选](<F:/Data/Build/visual-analysis-dev/portrait-residual-cover-43/shared-expanded.jpg>) · [回放投影前后](<F:/Data/Build/visual-analysis-dev/portrait-residual-cover-43/shared-wide-projection.jpg>) · [扩展复核](<F:/Data/Build/visual-analysis-dev/portrait-residual-cover-43/wide-shared-audit.json>)
+
+### 保留眼部对比时满足精确回放
+
+以投影前提案自己的关键点生成眼区。给每个保护区的所有像素及三个通道加同一个整数，区内所有像素差及通道差逐个保持。对每个传感器方块，固定区和值加上未锁定像素允许的和值必须与已知量化区间相交。再与固定区不裁剪的上下界求交，即为共同偏移的完整可行整数区间。若双眼落在不相交的方块集合内，可分别偏移，否则用共同偏移。取最大的可行眼区，在其区间内用像素修补平方代价的下界选偏移，随后调整未锁定区域并逐像素核对量化回放。42 组小样本穷举核对可行区间，包含正负增益。在平滑梯度迭代中，固定区沿用已验证的初值。120 项仓库测试及 535 项子测试通过。[实验生成程序](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/generate_guards.py>)
+
+从 16 份模糊输入的冻结清晰提案取 160 个位置，增益与先前成图相同。固定像素可行 152 个，共同偏移可行 157 个，其中 63 个可保住更大眼区或原先无法固定。全部 157 张逐个重新解码，核对回放、掩膜及共同偏移。按覆盖两眼及边界的统一窗口计算，亮度校正量的空间梯度均方根中位数由 1.897 升至 4.400 灰阶，只有 1 张改善。照片组无新增联合命中，历史并集 2/7。八张合成仍命中此前三张，共同观测仍为 0/2。[冻结选择及量化复查](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/eye-guard-selection.json>) · [外观评分](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/eye-guard-audit.json>)
+
+在共同观测的全部 25 张，以及其余各输入固定名次的 44 张成图上，用同一保护区和曝光做 48 步平滑。相对硬保护版，69 张里的 68 张降低了同一眼周窗口的梯度突变，跨图中位数从 4.795 降至 3.984 灰阶。与原回放相比，原回放中位数为 2.199，只有 8 张优于原回放。所有平滑成图通过独立整数回放和保护区核对。按眼周梯度盲选仍保留八份合成中的三份命中，照片组及双参考组没有新增。并排裁剪可见平滑减轻了部分接缝，眼周颜色暗带仍在。新增实验数据均在 F 盘。[眼区裁剪对比](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/guarded-eye-comparison.jpg>) · [完整对照](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/smoothed-shared.png>) · [平滑前后逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/smoothed-audit.json>)
+
+关键点复核记录 Intel UHD 630 实际执行 213 个卷积。另以三张相同候选测试 CPU 与集显 OpenCL 浮点迭代，各自保留相同的 CPU 整数量化收尾。无其他评估进程时，两张 16 像素观测的 CPU 与 OpenCL 依次为 2.284 对 2.143 秒和 1.604 对 1.616 秒，32 像素观测为 1.851 对 1.342 秒。实际运行缓存包含算术、掩膜复制、卷积和缩放内核。两设备逐图通过回放和保护区核对，最大通道差为 2 灰阶。整批评分用 CPU 平滑成图。[设备对照](<F:/Data/Build/visual-analysis-dev/portrait-eye-contrast-44/guard-device-isolated.json>)
