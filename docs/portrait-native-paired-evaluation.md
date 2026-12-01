@@ -8368,3 +8368,17 @@ Windows 11 热运行的三张代表图，语义解析中位用时为 CPU 0.217 �
 另用评分阶段的已知清晰参考检查未选中的供体。CelebA 库中，held-1493 及 new-2657 的最佳清晰供体余弦分别为 0.754 和 0.890，在可见区域分支分别由全脸第 1,256 和 253 名前移至第 951 和 42 名，仍未进入取样名额。共同观测的两份参考在 CelebA 全库中的最佳供体余弦为 0.348 和 0.346。FFHQ 同项诊断用了已有外观向量的 729 张，检索和回放排序使用全部 4,667 张。清晰参考诊断在候选冻结后执行。[供体完整诊断及两条排序](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/revised-audit.json>)
 
 对真实检索数据的 256 张批次复算区域量化误差。OpenVINO CPU 与 Intel UHD 630 的热运行中位数，16×16 分别为 2.99、2.26 毫秒，32×32 为 5.58、11.76 毫秒。执行报告含集显的量化上下界及矩阵乘内核，与 NumPy 对照的最大偏差小于 0.00004 灰阶。主批次使用 CPU 排序。新增数据及临时文件保存在 F 盘。[CPU 和集显回执](<F:/Data/Build/visual-analysis-dev/portrait-visibility-retrieval-51/regional-device.json>)
+
+### 校准追加候选的检索深度
+
+从原片与模拟糊图配对训练，不改变原先的照片编号划分。650 张训练图按供体在六个观测排名中的最好相对名次、以及是否至少有两路进前 3.2%，分格统计原片与清晰供体的外观余弦过 0.55 的频率。每格用总体频率平滑。250 张校准图分别为 16×16 和 32×32 选择搜索深度和外观核，450 张另外留出。在 1,626 张校准供体中，留出原片用清晰参考选择时也只有 110 张能找到达到 0.55 的供体。最初从一张首图开始多样化，在两种分辨率和三个预算上都降低了留出命中数。补测固定保留六张以后，16×16 在 24 张预算的多样化和继续原排序分别命中 14、13 张，32×32 分别为 16、22 张。第二次检验沿用同一留出集。外观余弦仅作为配对指标。[首轮校准及分格计数](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/depth-calibration.json>) · [保留前六张的复核](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/depth-extension.json>)
+
+完整成图对照中，保留之前按区域选出的五张，并取新的常规排名中最靠前的不同供体作为第六张。两种路线各再补至 24 张。常规路线沿原排名添加。多样化路线在允许深度内，按已校准的样本频率为图库中的可能外观赋权，新增候选尽量覆盖现有候选没有覆盖的外观。两条路线的前六张及其顺序都一致。FFHQ 只对由糊图预选的支持池补入外观向量，深度仍按搜索的全部 4,667 张计算。清晰参考在名单冻结后只用于评分。144 项仓库测试及 535 项子测试通过。[图库预选与补录入口](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/enrollment-plan.json>) · [成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/render_depth.py>)
+
+对 held-1493 和 new-2657 另做参考辅助诊断，直接取上轮评分发现的高相似供体。原供体余弦为 0.754 和 0.890。第二份供体的区域配准提案在回放前通过外观及五官门槛，外观余弦为 0.870，眼部平均点位误差最大 1.24 像素。普通回放后对应为 0.596 和 4.44 像素，联合门槛未通过。只以糊图预测点位做局部对齐时，回放后的外观余弦达到 0.660，眼部最大误差仍为 4.96 像素。第一份供体的三个回放版本最高为 0.658，也未过线。[两份高相似供体及精确回放](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/unselected-donors.png>) · [逐图分数](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/unselected-diagnosis.json>)
+
+以相机方块的可用和值区间，求同时保护双眼和嘴部三个区域的整数亮度偏移。在每区共同偏移的条件下，区域内各通道及位置间的差值保持。75 组小例与完整三变量穷举的可行性和最小绝对偏移一致。第一份参考的已选供体在五档范围都不可行。第二份仅最小一档可行，双眼和嘴部共 3,199 个像素原值保持，成图逐像素回放一致，外观余弦为 0.480。上述参考辅助诊断不计作自动覆盖。[三个区域的连续保护测试](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/guarded-diagnostic-audit.json>)
+
+完整成图比较涵盖 16 份输入、两个图库和两种追加规则，共 1,536 个候选位置。实际新渲染 866 张，按输入、图库、图文件及曝光去重后，复核 1,026 个图像与曝光组合，均逐像素回放。按每库 24 张，两条路线在七份照片中均命中同一份已有覆盖的原像。八份合成参考及共用糊图的两份参考均无新增匹配，历史覆盖保持照片 2/7、合成 3/8、共同观测 0/2。多样化追加图与前六张的清晰供体外观距离中位数为 0.836，常规追加为 0.839。额外图中在所有观察角度均排到 40 名以外的，多样化有一张、常规为零。当前配置很少真正走到较深名次。[候选清单及哈希](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/depth-renders.json>) · [完整评分与距离](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/depth-audit.json>) · [共同观测对照](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/depth-shared.png>)
+
+外部图库的已有外观索引从 729 张加到 1,414 张。共同糊图的第二份清晰参考在新候选中的最高外观分为 0.470，但保留有明显的眼周色带。已登记的 1,414 张 FFHQ 清晰供体对两份参考的最高余弦分别为 0.276 和 0.331。外观向量推理四张同批代表图热运行中位数为 ORT CPU 0.395 秒、OpenVINO CPU 0.506 秒、Intel UHD 630 0.194 秒，因此补录运行使用集显。回执记录 103 个实际执行卷积，与 CPU 参考的余弦偏差小于 0.000001。新增数据、实验和临时文件均在 F 盘。[新增外观索引回执](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/embedding-enrollment.json>) · [CPU 与 GPU 对照](<F:/Data/Build/visual-analysis-dev/portrait-rank-depth-52/embedding-device.json>)
