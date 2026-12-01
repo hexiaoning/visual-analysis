@@ -8094,3 +8094,15 @@ Windows 11 上把两尺寸的学习器导出为 OpenVINO 固定形状投影。�
 目视发现部分图出现更清楚的方块边缘。核对 168 对，主设置的成图在观测方块边界上的像素梯度均方根均增加，配对增量中位数为 1.257 灰阶。观察到现象后，仅按各输入的方块边界增量选出七张最明显的例子，试验先用平滑颜色场吸收末次残差，再精确补足整数和值。七张均能精确回放，且校正量在方块边界上的梯度均方根均比直接整数方式低，仍高于原局部回放。此试验说明末次补偿在增加部分可见接缝，仍需进一步抑制方块边缘。[七张方块对照图](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/grid-repair.png>) · [直接与平滑补偿的量化对照](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/grid-repair.json>)
 
 Windows 11 上以同一精确初值运行完整的 36 步主设置及整数收尾。16×16 观测上 NumPy 和 OpenCV CPU、OpenVINO CPU、Intel UHD Graphics 630 GPU 的热运行中位数为 1.749、1.652、1.228 秒，32×32 上为 1.903、1.407、1.301 秒。GPU 的实际执行设备为 `GPU.0`，回执含卷积及池化操作。GPU 图解码后逐像素回放，与 NumPy 路径最大差为 1 灰阶。整数收尾由 CPU 执行。83 项仓库测试和 485 项子测试通过。[设备计时及回放证据](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/gradient-devices.json>) · [240 个文件的校验清单](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/artifact-sha256.json>)
+
+### 独立清晰图库的同预算对照
+
+沿用七张有清晰原照的留出输入、整数量化块均值相机和既有外观与五官联合门槛。原有 CelebA 图库含 2,977 张已登记照片。本轮另用 FFHQ 的 256×256 公开镜像首个分片，读取全部 4,667 张。新增数据、环境依赖、候选和报告保存在 F 盘。FFHQ 的采集和对齐方式由发布方说明。[NVIDIA 的 FFHQ 说明](https://github.com/NVlabs/ffhq-dataset) · [实验所用分片来源](https://huggingface.co/datasets/luethan2025/FFHQ-256x256) · [分片哈希和入库记录](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/bank.json>)
+
+只以低清输入对齐图库。先在 16×16 网格筛相似变换，再按输入原网格上的相机曝光误差调整排序。每张输入考察各图库前 128 个供体，按照 1–12、13–32、33–64、65–128 名分段，每段选六个外观代表。七张输入的 FFHQ 入围项去重后共有 729 张，计算 Glint 特征供选样使用。FFHQ 提案放大到 512×512，全局变换取中性位置与低清图细化估计的中点，接着按曝光假设求解精确回放。两图库采用相同的 24 张预算和成图策略。另预先规定每段分别取两图库的第一、三、五个代表，组成 12 加 12 的等预算混合对照。[按输入保存的入围名单](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/prefit.json>) · [实验脚本](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/gallery_trial.py>)
+
+候选封存后再载入清晰原照，核对七组各 48 张成图的文件哈希、供体排名和整数回放。全部 336 张均逐像素返回各自的低清输入。用正向和镜像的 16×16 块均值在新增图库中筛近重复照，七张原照的最小平均绝对差为 25.237 灰阶，筛查门槛为 6。以每张输入 24 张为限，旧图库命中 1/7，新增图库命中 0/7，混合对照命中 1/7，命中均为历史已有覆盖的原照。累计仍为 2/7。[七组并排图](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/gallery-comparison.png>) · [逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/audit.json>) · [344 个文件的校验清单](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/artifact-sha256.json>)
+
+旧库中与第一组原照最相近的供体 Glint 余弦为 0.754，按模糊输入排序为第 266，超出前 128 名。第四组最相近的供体为 0.890，排第 101，入围后未被该段的六个外观代表选中。新增图库的 729 个特征中，没有清晰供体达到这七张原照的 0.55 余弦门槛。上述供体外观分数是在候选封存后计算。对比图可见几组在精确回放后仍出现阴影重叠和轮廓重影。第七组旧库最高外观分为 0.564，最差眼部误差为 5.41 像素，超过 4 像素门槛。[冻结成图记录](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/renders.json>) · [留出评分数据](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/audit.json>)
+
+Windows 11 同批入库照片的 OpenVINO CPU 和 Intel UHD Graphics 630 GPU 特征推理中位数为 0.258、0.487 秒，采用 CPU。评估关键点时 CPU 与 GPU 中位数为 0.917、0.299 秒，采用实际执行卷积的 `GPU.0`，最大点位差 0.000702 像素。83 项仓库测试和 485 项子测试通过。[入库设备回执](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/embedding-device.json>) · [评分设备回执](<F:/Data/Build/visual-analysis-dev/portrait-cross-gallery-30/audit-devices.json>)
