@@ -8490,3 +8490,13 @@ Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 
 另对六份未命中的清晰参考，分别取上一轮在本地图集找到的最高外观余弦供体，以清晰参考的关键点控制四个局部轮廓或全脸 98 点，另测全脸点位加平滑回放。四种设置共 24 张成图均精确回放，联合门槛命中为 0/6。全脸点位使 fresh-2753 的余弦从对照的 0.347 升为 0.468，后者也是此次配准诊断的最高分。对照图仍可见镜框缺失、胡须多出、头部角度和发型差异。仅调整这些供体的轮廓不足以覆盖已知参考。[参考点位诊断评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/reference-geometry/reference-geometry-audit.json>) · [参考点位诊断对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/reference-geometry/reference-geometry-comparison.png>)
 
 三个历史自动命中的候选和各自的清晰原片均再复算了精确回放。四栏对照图显示糊图、候选、候选回放和清晰原片，仍可见眼形、肤色或发丝差异。人眼外观一致尚未经独立评审。Windows 11 上点位模型实际在 Intel 集显执行 213 个卷积，外观评分在 CPU 运行。168 项仓库测试及 535 项子测试通过。新增数据、成图与临时文件均在 F 盘。[历史自动命中对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/review/historical-comparison.png>) · [原片与成图回放回执](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/review/historical-visual-review.json>)
+
+### 按真实镜框检索候选并保留镜片像素
+
+沿用此前由独立合成配对校准的低清眼镜提示，六张固定复测输入中只有 held-2139 和 shared-145097 超过校准负例第 95 百分位。对 14,001 张真实照片的缩略图计算同类线索，再和糊图的眼周、眼周外及全图配准名次合用。挑选到清晰阶段后，用语义解析和关键点检查双镜片及鼻桥。样本入选只依赖糊图、固定模型和图库。保留常规检索作为同等来源数量的对照。[缩略图线索与检查清单](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-scout.json>)
+
+对每个含镜框支持的方块，求全部要求保护的像素能原值保留时的精确增益区间。下界可取，上界不可取。在原始曝光的 5/6 至 6/5 倍内，沿所有区间端点扫描，选择能保护最多镜框像素的统一曝光。投影只锁定选中曝光下确实可行的方块内支持，清晰结果仍满足整图的整数回放。72 组小相机中，用独立程序枚举可达整数和值和所有量化变化点，核对 195,154 个曝光样本，所得最大保护数全部一致。171 项仓库测试及 535 项子测试通过。[独立穷举记录](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-gain-exhaustive.json>)
+
+清晰阶段检查 137 个不同的供体，78 个通过双镜片及鼻桥检测。两个输入各取八个此前未用过的深色眼镜供体和八个常规检索对照。两组均做无锁定的平滑精确回放，眼镜组另做固定曝光及最大镜框保护曝光两种锁定回放。64 张成图均从重新加载的 PNG 独立复算，逐像素与各自糊图一致。16 个眼镜提案中有 14 个能原值保留更多镜框像素，合计从 73,288 增至 90,781。两例新增最多的分别多保留 2,049 和 2,312 个像素。原值保留范围和该区域相对提案的通道均方差均有改善，局部色带仍可见。[清晰供体筛选](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-selection.json>) · [同一供体的保护对照](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-support-comparison.png>)
+
+对共用糊图，眼镜检索组不锁定回放时的最高外观余弦分别为 0.334 和 0.442，同等供体数量的常规组分别为 0.244 和 0.327。held-2139 上常规组为 0.282，眼镜组不锁定回放为 0.206。三份参考在各组均无外观与五官联合命中。历史自动覆盖仍为留出照片 3/7、共用糊图 0/2。对照可见脸型、表情、镜面反光和发型仍有差异。点位模型在 Windows 11 上实际在集显执行 213 个卷积，语义解析和外观评分使用 CPU。本轮是离线研究复测。新增数据、成图及临时文件均在 F 盘。[逐图评分与回放回执](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-audit.json>) · [盲测与清晰原片对照](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-comparison.png>)

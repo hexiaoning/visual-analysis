@@ -1,5 +1,7 @@
 """Warp and fit a coherent tinted layer under a quantized observation."""
 
+from fractions import Fraction
+
 import cv2
 import numpy as np
 
@@ -65,3 +67,70 @@ def fit_optical_tint(observation, fixed, opacity, weights, gain, *, neutral=16.)
     residual = values - np.clip(values, low, high)
     error = np.sqrt(np.sum(mass * residual**2, axis=(1, 2, 3)) / (3. * weight.sum()))
     return tint, error
+
+def maximize_lens_support(camera, observation, proposal, lens_mask, *, ratio=Fraction(6, 5)):
+    """Choose an exposure that permits the most unchanged lens pixels.
+
+    Each camera block either keeps its full requested support or is unlocked.
+    The chosen rational gain maximizes that count for the bounded gain range,
+    and the returned mask may be passed directly to the camera projection.
+    """
+    scale = camera.scale
+    observed = np.asarray(observation)
+    image = np.asarray(proposal)
+    mask = np.asarray(lens_mask)
+    if not isinstance(ratio, (int, Fraction)) or ratio < 1:
+        raise ValueError("Expected an exact gain ratio of at least one")
+    if (mask.dtype != np.bool_ or mask.shape != image.shape[:2]
+            or not 0 < camera.gain < scale**2):
+        raise ValueError("Expected a matching boolean lens mask and a positive low gain")
+
+    full = camera.protected_low_gain_interval(observed, image, np.zeros_like(mask))
+    if full is None or not full[0] <= camera.gain < full[1]:
+        raise ValueError("The initial exposure must permit exact replay without lens protection")
+    left = max(full[0], camera.gain / ratio)
+    right = min(full[1], camera.gain * ratio)
+
+    height, width = observed.shape[:2]
+    support = mask.reshape(height, scale, width, scale).sum(axis=(1, 3))
+    limits = []
+    events = {left: 0, right: 0, camera.gain: 0}
+    for y, x in np.argwhere(support):
+        block = np.s_[y*scale:(y+1)*scale, x*scale:(x+1)*scale]
+        allowed = camera.protected_low_gain_interval(observed[y:y+1, x:x+1], image[block], mask[block])
+        if allowed is None:
+            continue
+        lo, hi = allowed
+        start = max(left, lo)
+        if start > right or start >= hi:
+            continue
+        weight = int(support[y, x])
+        events[start] = events.get(start, 0) + weight
+        if hi <= right:
+            events[hi] = events.get(hi, 0) - weight
+        limits.append((start, hi, block))
+
+    # At an endpoint, expired intervals are already excluded and intervals
+    # starting there are included. A midpoint represents the preceding cell.
+    chosen = camera.gain
+    best = (-1, 0)
+    total = 0
+    previous = left
+    for edge, change in sorted(events.items()):
+        if previous < edge:
+            middle = (previous + edge) / 2
+            key = (total, -abs(middle - camera.gain))
+            if key > best:
+                best, chosen = key, middle
+        total += change
+        if edge < full[1]:
+            key = (total, -abs(edge - camera.gain))
+            if key > best:
+                best, chosen = key, edge
+        previous = edge
+
+    preserve = np.zeros_like(mask)
+    for begin, end, block in limits:
+        if begin <= chosen < end:
+            preserve[block] = mask[block]
+    return chosen, preserve
