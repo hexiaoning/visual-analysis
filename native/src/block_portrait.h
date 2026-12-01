@@ -22,6 +22,7 @@ struct BlockPortraitBank {
     PortraitVariants retained;
     size_t generated{};
     double measuredRadius{};
+    size_t incompatibleFace{};
 };
 
 cv::Mat blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camera);
@@ -29,6 +30,6 @@ PortraitVariants inferBlockPortraitAnchors(const cv::Mat& guide, const std::file
                                           bool includePcflow, bool preferGpu, const std::atomic<bool>& cancel);
 BlockPortraitBank buildBlockPortraitBank(const cv::Mat& observation, BlockPortraitCamera camera,
                                          const PortraitVariants& anchors, double radius,
-                                         const std::atomic<bool>& cancel);
+                                         const std::atomic<bool>& cancel, bool preserveInnerFace = false);
 
 }

@@ -91,6 +91,37 @@ class BlockMeanCameraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no RGB8 preimage"):
             camera.project(impossible, impossible)
 
+    def test_protected_projection_minimizes_changes_only_to_unprotected_pixels(self):
+        camera = BlockMeanCamera(2, 4)
+        source = np.array([[[1, 2, 3], [5, 0, 1]], [[2, 5, 0], [0, 1, 5]]], np.uint8)
+        observation = np.array([[[4, 3, 5]]], np.uint8)
+        mask = np.array([[True, False], [False, False]])
+        result = camera.project(observation, source, preserve=mask)
+        np.testing.assert_array_equal(source[mask], result[mask])
+        self.assertTrue(camera.contains(observation, result))
+        options = np.array(list(itertools.product(range(6), repeat=3)), dtype=np.int64)
+        for channel in range(3):
+            valid = options[options.sum(axis=1) + source[0, 0, channel] == observation[0, 0, channel]]
+            previous = source[~mask, channel].astype(np.int64)
+            expected = np.square(valid - previous).sum(axis=1).min()
+            self.assertEqual(np.square(result[~mask, channel] - previous).sum(), expected)
+        with self.assertRaisesRegex(ValueError, "protected pixels"):
+            camera.project(observation, source, preserve=np.ones(mask.shape, bool))
+        with self.assertRaisesRegex(ValueError, "boolean image"):
+            camera.project(observation, source, preserve=mask.astype(np.uint8))
+
+    def test_protected_projection_with_multiple_blocks_and_negative_gain(self):
+        rng = np.random.default_rng(99)
+        camera = BlockMeanCamera(3, Fraction(-4, 3), 250)
+        raw = rng.integers(0, 256, (6, 12, 3), dtype=np.uint8)
+        fixed = rng.random(raw.shape[:2]) < .6
+        proposal = rng.integers(0, 256, raw.shape, dtype=np.uint8)
+        proposal[fixed] = raw[fixed]
+        observation = camera.forward(raw)
+        result = camera.project(observation, proposal, preserve=fixed)
+        np.testing.assert_array_equal(raw[fixed], result[fixed])
+        self.assertTrue(camera.contains(observation, result))
+
     def test_invalid_dimensions_types_and_overflow(self):
         for args in [(0,), (True,), (10**15,), (1, .7), (1, 1, .5)]:
             with self.subTest(args=args), self.assertRaises(ValueError):

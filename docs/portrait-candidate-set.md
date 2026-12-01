@@ -41,6 +41,8 @@ python scripts/explore_portrait_preimage.py output/sensor-preimage/set.json boun
 
 打开 `sensor-preimage` 下的人像 PNG 可查看优先生成的可行解。除模型输出外，程序还对眼距、嘴宽取不同组合，再将每幅图投影到可行集合。投影逐块选择满足总和区间、且相对提案的像素平方改动最小的结果，并重新模拟相机核对每个观测像素。
 
+在 Python 评测中可用 `BlockMeanCamera.project(observation, proposal, preserve=mask)` 冻结布尔掩膜为真的整个像素。程序把这些像素的和值计入每个颜色通道，只从其余像素分配改变量。当保护像素和值及其余像素的总容量无法满足观测时，调用返回错误。
+
 枚举器的默认设置会遍历每个相容光栅恰好一次。`--discard-bits b` 将每个通道每个像素划入宽度为 `2^b` 的区间，每个有解的组合取一张相容代表。穷尽后，对于任一相容原图，至少有一幅代表在所有通道、所有像素上的误差都不超过 `2^b − 1`。页清单中的 `all_feasible_cells_written` 说明这次是否真的走完。取一个前缀只保证已输出图像通过回放。`bound` 给出按指定逐通道最大误差覆盖全体相容光栅所需数量的数学下界。
 
 真实拍摄可能包含运动模糊、重采样偏移和 JPEG 压缩。这里的逐像素保证只对声明的成像模型成立。数学集合也容许带纹理噪声的图像，人像外观仍需单独评估。
@@ -198,3 +200,5 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 模型目录须已有 `gfpgan-v1.4-fp32.onnx`。启用 `include_pcflow` 时还需要 `pcflow-bfr-fp32.onnx`。程序在本机推理，从模型先验生成五官变化，用整数块和值将每张候选投影到相容集合，再复核每个观测像素。默认使用 CPU。设置 `prefer_gpu` 为 `true` 可尝试 GPU 模型推理，整数投影仍在 CPU 执行。
 
 报告中的 `variants` 是保存的代表候选。`measured_bank_radius` 是内部有限图组里任一候选到最近保存候选的最大距离。该距离取两眼、鼻、嘴四区归一化亮度响应距离的最大值。`appearance_radius` 可以在 `[0,2]` 内调整归并的粒度。`exact_replay_verified` 表示所有保存候选在所声明的成像参数下逐像素回放一致。`original_appearance_coverage` 的 `unverified` 表示未知原像外观仍待验证。该模式以已知的方块模型为前提。任意截图、运动模糊和屏摄图需先确定各自的成像模型。[多原像复核](portrait-native-paired-evaluation.md#同一方块平均观测的多原像应用复核)
+
+设置 `preserve_inner_face` 为 `true` 时，回放投影只调整面部中央椭圆外的像素。椭圆在 512 网格上的中心为 `(256,286)`，横、纵半轴分别为 148 和 158 像素。每张候选锁定自身生成的脸部细节，保留跨候选的五官变化。`incompatible_face_candidates` 记录锁定后无法回放的提案数。所有提案无法同时满足这两个约束时，命令返回错误，输出目录不会生成。该选项默认关闭。[面部保护评测](portrait-native-paired-evaluation.md#保护脸部像素的精确投影)

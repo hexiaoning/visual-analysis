@@ -7759,3 +7759,13 @@ Windows 11 上完成原生构建及 33 项仓库测试、56 项子测试。参�
 原生应用保存 10 张，检索路线保存 32 张。五张原照与 42 张候选均通过评审工具对实际文件的逐像素回放，人工判断均待完成。已有相似度及双眼门槛下，两路均为 0/5。一一分配也为零。每张原照的最高 Glint 在两路分别落在 0.032–0.181 和 0.148–0.307。[成图与五张原照](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/large-collision.png>) · [逐例评分](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/collision-audit.json>) · [人工评审表](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/collision-human-review.json>)
 
 将每张原照的关键点通过固定相似变换映到同一坐标。定义距离为各部位的点位均方根距离除以对应容差后取最大值。下颌、鼻、双眼和嘴的容差分别为 7、5、4、4、5 像素。五张中有四张两两距离的最小值约为 3.70。按三角不等式，没有任何一个候选的固定坐标点位能够同时与这四张中的任意两张距离不超过 1。因此若满足这套形状门槛，至少需要四个不同候选。该下界适用于声明的形状度量。[逐对距离及分配回执](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/collision-distinct.json>)
+
+### 保护脸部像素的精确投影
+
+若把若干像素锁定，每个方块和颜色通道的可实现和值是从锁定像素和值到该和值加 `255 × 可改像素数` 的完整整数区间。这个区间与相机反推的和值区间相交时，仍可把误差逐级分给可改像素。否则记录提案不可行。Python 端增加掩膜参数，并对整数最小平方改动、通道分配、负增益及不可行保护跑回归。36 项仓库测试和 59 项子测试通过。[命令和参数](portrait-candidate-set.md#在-windows-应用中生成方块平均观测的相容候选)
+
+从已有带关键点的 320 张图库照片排除两个低增益测试组的参考编号和额外留出编号。用五官及下颌凸包生成锁定区。在两张低增益观测下，保护指定区域且能严格回放的图库照片有 217 张和 315 张。四组正常增益的受控输入均无图库照片可以在保持完整锁定区时严格回放。按剩余像素所需改变量及候选外观差异，各选 64 张做普通投影和保护投影。256 张输出文件都重新解码并逐像素回放，两个保护组的锁定区都逐像素等于原图库提案。两个普通投影组该区域平均绝对改动的中位数分别为 23.52 和 9.03 灰阶，保护组均为零。以 8、16、32 或 64 张候选为预算，两路对两张原照组、五张原照组的相似度及双眼联合门槛均无命中，区外仍可见颜色过渡。[冻结提案与可行性](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/generated.json>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/audit.json>) · [保护前后成图](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/preserved-comparison.png>)
+
+Windows 原生 `portrait.block` 的 `preserve_inner_face` 选项用标准网格内的固定椭圆保护每张生成提案。开启时，两组低增益输入各有 54 张提案通过内置掩膜和回放检查，归并后分别保存 14 张和 10 张。对保存图用独立整数模型再次回放。关闭时，复测 32×32 输入的 19 张图与原版哈希逐一相同。对整格黑白相间的可行观测，开启保护后当前生成提案全部不相容，命令返回错误并且未创建输出目录。[Windows 11 应用回执](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/native.json>)
+
+原生保存图对两组七张原照的相似度及双眼联合门槛仍为 0/7。五原像组以单个 GFPGAN 底图的同一请求分别运行 CPU 和 GPU，含模型初始化及保存耗时约 5.04 秒和 64.03 秒。GPU 回执确认模型实际使用显卡，两边各保存一张相容图，最大差为 1 灰阶。[原生外观评分](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/native-look-audit.json>) · [原生图对比](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/native-protected-comparison.png>) · [设备复测](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/native-devices.json>)

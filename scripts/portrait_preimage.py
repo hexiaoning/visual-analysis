@@ -109,8 +109,8 @@ class BlockMeanCamera:
         sharp = np.asarray(sharp)
         return sharp.shape == shape and sharp.dtype == np.uint8 and np.array_equal(self.forward(sharp), obs)
 
-    def project(self, observation, proposal):
-        """Minimize the sum of squared RGB8 pixel changes among all exact preimages."""
+    def project(self, observation, proposal, *, preserve=None):
+        """Find the closest exact preimage, holding pixels marked True fixed."""
         obs = _rgb8(observation)
         proposal = _rgb8(proposal)
         if proposal.shape != (obs.shape[0] * self.scale, obs.shape[1] * self.scale, 3):
@@ -119,6 +119,18 @@ class BlockMeanCamera:
         if np.any(lower > upper):
             raise ValueError("Observation has no RGB8 preimage under this camera")
         rows = self.blocks(proposal).copy()
+        blocked = None
+        if preserve is not None:
+            preserve = np.asarray(preserve)
+            if preserve.shape != proposal.shape[:2] or preserve.dtype != np.bool_:
+                raise ValueError("Preserve mask must be a boolean image matching the proposal")
+            h, w = obs.shape[:2]
+            s = self.scale
+            blocked = preserve.reshape(h, s, w, s).transpose(0, 2, 1, 3).reshape(h*w, s*s)
+            fixed = np.sum(rows.reshape(h*w, 3, s*s), where=blocked[:, None, :], axis=2, dtype=np.int64)
+            ceiling = fixed + (s*s-blocked.sum(axis=1, dtype=np.int64))[:, None]*255
+            if np.any((lower.reshape(-1, 3) > ceiling) | (upper.reshape(-1, 3) < fixed)):
+                raise ValueError("Observation cannot be reproduced with the protected pixels")
         sums = rows.sum(axis=1, dtype=np.int64)
         targets = np.clip(sums, lower.ravel(), upper.ravel())
         changed = np.flatnonzero(sums != targets)
@@ -131,6 +143,8 @@ class BlockMeanCamera:
             delta = targets[ids] - sums[ids]
             direction = np.where(delta > 0, 1, -1).astype(np.int16)[:, None]
             capacities = np.where(direction > 0, 255 - values, values)
+            if blocked is not None:
+                capacities[blocked[ids // 3]] = 0
             budget = np.abs(delta)
             level = np.zeros((len(ids), 1), dtype=np.int16)
             for step in (128, 64, 32, 16, 8, 4, 2, 1):

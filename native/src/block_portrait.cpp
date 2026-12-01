@@ -40,15 +40,20 @@ std::array<SumRange, 256> sumRanges(int count, BlockPortraitCamera camera) {
     return result;
 }
 
-void exactBlockChannel(cv::Mat& block, int channel, SumRange range) {
+void exactBlockChannel(cv::Mat& block, int channel, SumRange range, const cv::Mat& locked) {
     int sum = 0;
+    int movable = 0;
     std::array<int, 256> histogram{};
     for (int y = 0; y < block.rows; ++y) {
         const auto* row = block.ptr<cv::Vec3b>(y);
+        const auto* fixed = locked.empty() ? nullptr : locked.ptr<uchar>(y);
         for (int x = 0; x < block.cols; ++x) {
             const int sample = row[x][channel];
             sum += sample;
-            ++histogram[sample];
+            if (!fixed || !fixed[x]) {
+                ++histogram[sample];
+                ++movable;
+            }
         }
     }
     const int change = std::clamp(sum, range.low, range.high) - sum;
@@ -56,7 +61,6 @@ void exactBlockChannel(cv::Mat& block, int channel, SumRange range) {
         return;
     const int direction = change > 0 ? 1 : -1;
     int remaining = std::abs(change);
-    int movable = static_cast<int>(block.total());
     int level = 0;
     // At each level, all pixels still able to move have the same marginal cost.
     for (; level < 255; ++level) {
@@ -67,7 +71,10 @@ void exactBlockChannel(cv::Mat& block, int channel, SumRange range) {
     }
     for (int y = 0; y < block.rows; ++y) {
         auto* row = block.ptr<cv::Vec3b>(y);
+        const auto* fixed = locked.empty() ? nullptr : locked.ptr<uchar>(y);
         for (int x = 0; x < block.cols; ++x) {
+            if (fixed && fixed[x])
+                continue;
             auto& sample = row[x][channel];
             const int capacity = direction > 0 ? 255-sample : sample;
             int amount = std::min(capacity, level);
@@ -97,10 +104,56 @@ bool compatible(const cv::Mat& image, const cv::Mat& observed, int step,
     return true;
 }
 
+struct FaceProtection {
+    cv::Mat locked, influence, blockInfluence;
+};
+
+FaceProtection protectFace(cv::Size measuredSize) {
+    FaceProtection face;
+    face.locked = cv::Mat::zeros(side, side, CV_8U);
+    cv::ellipse(face.locked, {256, 286}, {148, 158}, 0., 0., 360., 255, cv::FILLED);
+    cv::Mat outside;
+    cv::bitwise_not(face.locked, outside);
+    cv::Mat distance, taper, coarse;
+    cv::distanceTransform(outside, distance, cv::DIST_L2, 5);
+    distance *= 1.f / 29.f;
+    cv::min(distance, 1., taper);
+    cv::resize(taper, coarse, measuredSize, 0., 0., cv::INTER_AREA);
+    cv::max(coarse, .08, coarse);
+    cv::cvtColor(taper, face.influence, cv::COLOR_GRAY2BGR);
+    cv::cvtColor(coarse, face.blockInfluence, cv::COLOR_GRAY2BGR);
+    return face;
+}
+
+bool feasibleWithProtection(const cv::Mat& proposal, const cv::Mat& observed, int step,
+                            const std::array<SumRange, 256>& ranges, const cv::Mat& locked) {
+    for (int y = 0; y < observed.rows; ++y) {
+        for (int x = 0; x < observed.cols; ++x) {
+            const cv::Rect area(x*step, y*step, step, step);
+            const auto mask = locked(area);
+            const int fixedCount = cv::countNonZero(mask);
+            if (!fixedCount)
+                continue;
+            const auto means = cv::mean(proposal(area), mask);
+            const int capacity = (step*step-fixedCount)*255;
+            const auto levels = observed.at<cv::Vec3b>(y, x);
+            for (int c = 0; c < 3; ++c) {
+                const int fixed = cvRound(means[c]*fixedCount);
+                const auto range = ranges[levels[c]];
+                if (range.low > fixed+capacity || range.high < fixed)
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
 cv::Mat project(const cv::Mat& proposal, const cv::Mat& observed, int step,
-                const std::array<SumRange, 256>& ranges) {
+                const std::array<SumRange, 256>& ranges, const FaceProtection& face) {
     if (compatible(proposal, observed, step, ranges))
         return proposal;
+    if (!face.locked.empty() && !feasibleWithProtection(proposal, observed, step, ranges, face.locked))
+        return {};
     const double divisor = step*step;
     cv::Mat lower(observed.size(), CV_32FC3), upper(observed.size(), CV_32FC3);
     for (int y = 0; y < observed.rows; ++y) {
@@ -125,8 +178,12 @@ cv::Mat project(const cv::Mat& proposal, const cv::Mat& observed, int step,
         cv::subtract(limited, measured, residual);
         if (cv::norm(residual, cv::NORM_INF) <= .025)
             break;
+        if (!face.locked.empty())
+            cv::divide(residual, face.blockInfluence, residual, .65);
         coarse += residual;
         cv::resize(coarse, smooth, proposal.size(), 0., 0., cv::INTER_LINEAR);
+        if (!face.locked.empty())
+            cv::multiply(smooth, face.influence, smooth);
         cv::add(original, smooth, corrected);
         cv::max(corrected, 0., corrected);
         cv::min(corrected, 255., corrected);
@@ -140,10 +197,12 @@ cv::Mat project(const cv::Mat& proposal, const cv::Mat& observed, int step,
     }
     for (int y = 0; y < observed.rows; ++y) {
         for (int x = 0; x < observed.cols; ++x) {
-            cv::Mat block = image(cv::Rect(x*step, y*step, step, step));
+            const cv::Rect area(x*step, y*step, step, step);
+            cv::Mat block = image(area);
+            const cv::Mat locked = face.locked.empty() ? cv::Mat{} : face.locked(area);
             const auto level = observed.at<cv::Vec3b>(y, x);
             for (int c = 0; c < 3; ++c)
-                exactBlockChannel(block, c, ranges[level[c]]);
+                exactBlockChannel(block, c, ranges[level[c]], locked);
         }
     }
     return image;
@@ -193,9 +252,11 @@ cv::Mat blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camer
 
 BlockPortraitBank buildBlockPortraitBank(const cv::Mat& observation, BlockPortraitCamera camera,
                                          const PortraitVariants& anchors, double radius,
-                                         const std::atomic<bool>& cancel) {
+                                         const std::atomic<bool>& cancel, bool preserveInnerFace) {
     const int step = blockSide(observation, camera);
     const auto ranges = sumRanges(step*step, camera);
+    const auto face = preserveInnerFace ? protectFace(observation.size()) : FaceProtection{};
+    BlockPortraitBank result;
     std::vector<cv::Mat> photos;
     std::vector<std::string> names;
     for (const auto& [name, input] : anchors) {
@@ -205,9 +266,15 @@ BlockPortraitBank buildBlockPortraitBank(const cv::Mat& observation, BlockPortra
                     if (cancel)
                         throw std::runtime_error("Block portrait restoration canceled");
                     const auto source = eye == 0 && nose == 0 && mouth == 0 ? input : changeFeatures(input, eye, nose, mouth);
-                    auto output = project(source, observation, step, ranges);
+                    auto output = project(source, observation, step, ranges, face);
+                    if (output.empty()) {
+                        ++result.incompatibleFace;
+                        continue;
+                    }
                     if (!compatible(output, observation, step, ranges))
                         throw std::logic_error("Block portrait failed exact camera replay");
+                    if (!face.locked.empty() && cv::norm(output, source, cv::NORM_INF, face.locked) != 0.)
+                        throw std::logic_error("Block portrait changed protected pixels");
                     photos.push_back(std::move(output));
                     names.push_back(name + "-" + std::to_string(eye+1) + std::to_string(nose+1) +
                                     std::to_string(mouth+1));
@@ -215,9 +282,10 @@ BlockPortraitBank buildBlockPortraitBank(const cv::Mat& observation, BlockPortra
             }
         }
     }
-    const auto cover = portrait_selection::cover_appearances(photos, radius);
-    BlockPortraitBank result;
     result.generated = photos.size();
+    if (photos.empty())
+        return result;
+    const auto cover = portrait_selection::cover_appearances(photos, radius);
     result.measuredRadius = *std::max_element(cover.distances.begin(), cover.distances.end());
     for (const auto index : cover.representatives)
         result.retained.emplace_back(names[index], photos[index]);

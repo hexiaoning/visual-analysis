@@ -109,13 +109,17 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
         (includePcflow && !std::filesystem::is_regular_file(localPath(models / L"pcflow-bfr-fp32.onnx"))))
         throw std::invalid_argument("Block portrait requires the requested local GFPGAN or PCFlow weights");
     const auto anchors = inferBlockPortraitAnchors(guide, models, includePcflow, request.value("prefer_gpu", false), cancel);
-    const auto candidates = buildBlockPortraitBank(source, camera, anchors, radius, cancel);
+    const bool preserveInnerFace = request.value("preserve_inner_face", false);
+    const auto candidates = buildBlockPortraitBank(source, camera, anchors, radius, cancel, preserveInnerFace);
+    if (candidates.retained.empty())
+        throw std::runtime_error("No generated portrait is compatible with the observation and protected face pixels");
     return {{"output", pathText(output)}, {"variants", writePortraitVariants(output, candidates.retained, cancel)},
             {"generated", candidates.generated}, {"measured_bank_radius", candidates.measuredRadius},
             {"requested_bank_radius", radius}, {"block_side", 512/source.rows},
             {"camera", {{"kind", "block-mean-rgb8-v1"}, {"gain_numerator", camera.gainNumerator},
                          {"gain_denominator", camera.gainDenominator}, {"offset", camera.offset}}},
             {"exact_replay_verified", true}, {"original_appearance_coverage", "unverified"},
+            {"preserve_inner_face", preserveInnerFace}, {"incompatible_face_candidates", candidates.incompatibleFace},
             {"elapsed_ms", std::chrono::duration<double, std::milli>(
                  std::chrono::steady_clock::now() - begin).count()}};
 }
