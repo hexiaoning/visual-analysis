@@ -8452,3 +8452,17 @@ Windows 11 上用三份代表图、两种补偿路线单独对测线性插值与
 对共同观测选择固定的两个起点和两种双部位变化，保持原供体、配准和观测不变。比较原整数修补、固定部分部位核心的平滑，以及只固定区域外且在部位内平滑三种做法。12 张图全部逐像素回放。传感器块边界的校正差 RMS 取四图中位数，分别为 29.91、9.95、2.38 灰阶。仅固定区域外的结果显著减轻块状接缝，眼周仍有叠影和外观偏差，两份清晰参考仍未命中。[平滑复核](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/smooth-pair/smooth-pairs-audit.json>) · [相同局部提案的平滑对照](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/smooth-pair/smooth-pairs-shared.png>)
 
 Windows 11 上复算三份真实的 625 状态整数比较。CPU 自适应路线热运行中位数为 0.661 至 0.743 毫秒，纯剪枝路线为 2.195 至 2.891 毫秒。OpenVINO CPU 为 0.877 至 1.382 毫秒，Intel UHD 630 为 1.842 至 2.320 毫秒。两设备和两种 CPU 算法的合法状态及次序完全一致。集显回执记录实际 Gather 和整数比较节点。小规模改用 CPU 批量和值运算，较大规模维持剪枝。输入、全部新增数据和临时文件都位于 F 盘。[设备对照和整数输出核对](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/joint/combination-devices.json>)
+
+### 从单张糊图估计可联动变化的五官方向
+
+在每个起点的眼、鼻、嘴三组像素位移上做正负有限差分。先对完整输出按原方块平均与裁剪计算传感器响应，再按原输入的饱和情况和脸区权重缩放。去除可由重新拟合曝光解释的分量后，对六个位移参数的加权矩阵做特征分解。从四条最弱联动方向各取正负一张。对照从同一矩阵选四条最弱的独立坐标方向，同样取正负，每个部位的最大像素位移上限相同。更新后的提案都重新拟合曝光并做整数精确回放。测试覆盖斜率顺序、不可见通道、可由曝光消除的联动变化及不合法权重。166 项仓库测试和 535 项子测试通过。
+
+七张照片使用旧局部配准试验全部 39 个盲选整脸来源。两份清晰图共用糊图的一组另使用冻结外部图库的前三个不同来源。34 张有旧成图可直接比对的基线均逐像素重建，曝光相同。八组按同一方案生成 714 张成图，全部通过独立逐像素回放。42 个起点的配对中位数相比原配准，八个变体的投影前拟合误差绝对变化为联动 0.0174、独立 0.0199 灰阶。清晰参考在成图清单冻结后用于评分。[冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/pose-variants-frozen.json>) · [逐图复核](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/pose-variants-audit.json>)
+
+七份照片中，原配准、独立方向、联动方向分别达到外观与五官联合门槛的有 1、2、2 张。两种新方向都让此前局部配准未通过的 `new-2657` 在该路线恢复匹配。同一 197 号供体的原配准外观余弦为 0.796、嘴部误差为 5.04 像素。独立方向为 0.790、4.98 像素，联动方向为 0.788、4.91 像素。两张各自最大单眼误差为 3.80 和 3.70 像素。历史边缘检索已覆盖这个输入，累计覆盖为 2/7。共同观测的两份清晰参考仍为 0/2，联动方向最高外观余弦为 0.159 和 0.221。[配对照片对照](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/pose-variants-photo.png>) · [旧供体的核对](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/archived-source-diagnostic.json>) · [首次覆盖的历史边缘评分](<F:/Data/Build/visual-analysis-dev/portrait-observation-retrieval-16/edge-audit.json>)
+
+在本轮 85 张 `new-2657` 候选中，仅按模糊回放前的拟合误差排序，首个通过项是第 73 张。保持相同候选全集，在每个供体内按同一误差排序并轮流选取，首个通过项到第 25 张。这个排序是在诊断后追加比较，覆盖数字来自同一批冻结成图。该供体在历史边缘检索的入选清单排第一，在后续 2,976 张图库的整帧拟合中排第 253。[两个完整候选顺序及保留率](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/pose-ranking-audit.json>)
+
+对 `new-2657` 三个刚达到门槛的候选，复用此前独立校准的平滑校正参数，固定各自曝光。三张成图都精确回放并维持联合匹配，最高外观余弦为 0.798。五官附近由校正产生的亮度梯度改动中位数从 0.909 到 0.794 灰阶。背景和发际线仍有重影。该诊断以已评分的候选作起点，未计入盲测覆盖。[平滑对比](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/smooth-diagnostic/smooth-pose-comparison.png>) · [平滑评分和回放](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/smooth-diagnostic/smooth-pose-audit.json>)
+
+在 Windows 11 对三个冻结的真实导数矩阵独立测量。加权基准备完成后，NumPy CPU 的矩阵生成及分解中位数为 0.031 至 0.058 毫秒，OpenVINO CPU 0.363 至 0.439 毫秒，Intel UHD 630 为 0.808 至 1.010 毫秒。集显回执显示实际执行矩阵乘实现，方向余弦绝对值在三份数据上均大于 0.999999，斜率最大偏差小于 0.000001 灰阶每像素。实验保留 NumPy CPU 路径。新增数据和临时文件均在 F 盘。[设备对照](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/pose-variants-devices.json>)
