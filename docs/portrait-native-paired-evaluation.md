@@ -8480,3 +8480,13 @@ Windows 11 上复算三份真实的 625 状态整数比较。CPU 自适应路线
 在这张合格图上复用已校准的平滑回放，固定曝光并保持精确回放。外观余弦 0.623，最大单眼误差 3.45 像素，嘴部误差 3.88 像素。另只调整其眼角连线垂直方向的眼睑位置，四张保持逐像素回放，三张保持联合匹配。测得清晰参考左右眼的开口面积与眼宽平方比分别为 0.122 和 0.142，锚图为 0.186 和 0.182，收窄幅度较大的版本为 0.146 和 0.139，外观余弦为 0.637。发丝、眼妆及色调仍有差异。这两项质量诊断以已匹配的同一候选为起点。[平滑对照](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/passing-smooth-diagnostic/passing-comparison.png>) · [眼睑开合对照](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/aperture-diagnostic/aperture-comparison.png>) · [眼睑评分](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/aperture-diagnostic/aperture-audit.json>)
 
 Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 和 Intel UHD Graphics 630 的热运行中位数分别为 1.601 和 0.318 秒。输出坐标最大差 0.000611 像素，集显实际执行 213 个卷积，成图使用集显关键点推理。两套盲测共独立复算 1,536 张候选。新增数据和临时文件均在 F 盘。[设备复核](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/deep-devices.json>)
+
+### 验证轮廓与眼区变体能否找回其余留出人像
+
+固定四张先前未命中的留出照片、一张对应两份清晰参考的共用糊图，以及一张已命中的正对照。四张留出图从先前低清配准排序取第 1、2、3、16、48、96、160、192 位，共用糊图取全图低清排序前八位，再为每张图追加至多八个独立图库来源。仅用糊图预测位置和拟合曝光，候选冻结后读取清晰参考。79 个图像来源每个生成七张，包括不调整五官轮廓的对照、五种轮廓及眼区变体，以及一张通过分区相似变换保留 70% 供体局部轮廓的变体。五种轮廓及眼区变体作为一组报告，使用的成图名额是其余两组的五倍。[固定输入与来源清单](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/transfer-plan.json>) · [冻结的成图和曝光](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/transfer-frozen.json>)
+
+553 张成图经独立回放均逐像素一致。正对照五张轮廓图的哈希与曝光均与先前实验一致，保留一个联合门槛命中。其余六份参考在三组中均无联合命中。轮廓及眼区组在六份参考上均提高了较对照组的最高外观余弦，最高分仍只在 0.243 至 0.397 之间，门槛为 0.55。七张留出照片的累计自动门槛覆盖保持 3/7。共用糊图的两份参考仍为 0/2。[逐候选评分和回放](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/transfer-audit.json>) · [盲测成图对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/transfer-comparison.png>)
+
+另对六份未命中的清晰参考，分别取上一轮在本地图集找到的最高外观余弦供体，以清晰参考的关键点控制四个局部轮廓或全脸 98 点，另测全脸点位加平滑回放。四种设置共 24 张成图均精确回放，联合门槛命中为 0/6。全脸点位使 fresh-2753 的余弦从对照的 0.347 升为 0.468，后者也是此次配准诊断的最高分。对照图仍可见镜框缺失、胡须多出、头部角度和发型差异。仅调整这些供体的轮廓不足以覆盖已知参考。[参考点位诊断评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/reference-geometry/reference-geometry-audit.json>) · [参考点位诊断对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/reference-geometry/reference-geometry-comparison.png>)
+
+三个历史自动命中的候选和各自的清晰原片均再复算了精确回放。四栏对照图显示糊图、候选、候选回放和清晰原片，仍可见眼形、肤色或发丝差异。人眼外观一致尚未经独立评审。Windows 11 上点位模型实际在 Intel 集显执行 213 个卷积，外观评分在 CPU 运行。168 项仓库测试及 535 项子测试通过。新增数据、成图与临时文件均在 F 盘。[历史自动命中对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/review/historical-comparison.png>) · [原片与成图回放回执](<F:/Data/Build/visual-analysis-dev/portrait-contour-transfer-61/review/historical-visual-review.json>)
