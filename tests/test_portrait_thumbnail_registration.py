@@ -1,0 +1,70 @@
+from pathlib import Path
+import sys
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from portrait_thumbnail_registration import (
+    coarse_gallery_registration,
+    local_translation,
+    refine_similarity,
+    shape_descriptors,
+    similarity_affine,
+    warp_local,
+    warp_thumbnails,
+)
+
+
+def _pattern():
+    y, x = np.mgrid[:16, :16].astype(np.float32)
+    return (28 + 140*np.exp(-((x-5)**2+(y-6)**2)/8)
+            + 90*np.exp(-((x-10)**2+(y-10)**2)/4) + 2*y)
+
+
+def test_similarity_uses_same_pixel_center_in_both_raster_sizes():
+    transform = (1.25, -1., 8., 1.12)
+    low = similarity_affine(16, transform)
+    full = similarity_affine(512, transform)
+    sample = np.array([6., 10.])
+    full_sample = (sample+.5)*32-.5
+    np.testing.assert_allclose((full[:, :2]@full_sample+full[:, 2]+.5)/32-.5,
+                               low[:, :2]@sample+low[:, 2])
+
+
+def test_thumbnail_registration_recovers_shift_despite_tone_change():
+    target = _pattern()
+    bank = np.stack((target[:, ::-1], target, target[::-1]))
+    transform = (1.5, -1.5, 0., 1.)
+    observed = warp_thumbnails(bank[1:2], transform)[0]*.63 + 23
+    weights = np.ones_like(target)
+    result, registration = coarse_gallery_registration(observed, bank, weights)
+    assert np.argmax(result) == 1
+    np.testing.assert_allclose(registration[1], transform)
+    moved, score = refine_similarity(observed, target, weights, registration[1])
+    assert score >= result[1] - 1e-6
+    assert abs(moved[0]-transform[0]) < .4 and abs(moved[1]-transform[1]) < .4
+
+
+def test_warp_near_opencv_and_flat_descriptor_is_finite():
+    source = _pattern()
+    affine = (1.1, -1.4, 8.2, .94)
+    output = warp_thumbnails(source[None], affine)[0]
+    direct = cv2.warpAffine(source, similarity_affine(16, affine), (16, 16),
+                            flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    np.testing.assert_allclose(output, direct, atol=3.)
+    np.testing.assert_array_equal(shape_descriptors(np.zeros_like(source)[None], np.ones_like(source)), 0.)
+
+
+def test_local_shift_tracks_an_observed_patch_and_keeps_uncovered_pixels():
+    source = _pattern()
+    mask = np.zeros_like(source)
+    mask[1:13, 2:12] = 1.
+    moved = warp_thumbnails(source[None], (1., 0., 0., 1.))[0]
+    inferred, improvement = local_translation(moved,source,mask)
+    assert improvement > .025
+    np.testing.assert_allclose(inferred, [1., 0.], atol=.26)
+    output = warp_local(source, mask[None], [[1., 0.]])
+    np.testing.assert_array_equal(output[mask==0], source[mask==0])
+    assert not np.array_equal(output[mask>0], source[mask>0])

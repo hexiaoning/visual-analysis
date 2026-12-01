@@ -7905,3 +7905,17 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 两张通过样例分别有 6 和 17 个自动过线的候选。逐对比较各自的 15 和 136 个组合，最远一对的相互 Glint 余弦分别为 0.653 和 0.424。第一对的鼻周和嘴部有可见变化，第二对的眼形和嘴部有可见变化，两对仍有局部拼接瑕疵。这个外观度量用于验证候选之间有差异。[两对候选与原照](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/passing-pairs.png>) · [对内和对原照分数](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/passing-pairs.json>)
 
 在 728 张预先计算过纹理的图库子集上，用清晰原照逐区域选带通亮度余弦最高的供体。四条路线为三个单区替换及一次三区合用，共 28 张，仍保持相同块和值。合用为 0/7，单区替换只保住已有的 `held-1213`。本次候选供体或局部相似度排序仍有不足。有原照纹理的诊断说明相同的块和值与区域限制可以容纳更接近原照的外观。[图库诊断](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/reference-gallery.json>) · [诊断对比](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/reference-gallery.png>)
+
+### 图库提案的观测网格配准
+
+在 2,977 张图库缩略图上测试 81 组相似变换。粗检索比较 16×16 的去均值亮度和有符号梯度，降低观测剪平区域的权重。再按 16×16 或 32×32 实际观测细化平移、旋转和缩放。四张已知配准控制由图库里的清晰照片预先做变换和曝光，再分别搜索图库。各源照片由第 185、4、2,002、1 名到第 1 名。估计平移误差介于 0 和 0.15 个观测像素之间，旋转误差最多 2°。三个变形控制需要旋转、缩放或平移，第 4 张为不变形控制。[输入、参数与全库名次](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/known-transform.json>)
+
+七张留出原照均从图库编号中排除。同一批备选分别保存不配准、半幅和全幅三张，曝光在变形后按各自清晰提案估计，再做平滑投影和整数校正。七张合计 228 个 PNG，评分程序按整数分子分母独立复算，全部逐像素回放。[固定的供体、变换、曝光及图像哈希](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/renders.json>)
+
+在 Windows 11 实际测试 128 张图一组的形状描述计算。16×16 的 OpenVINO CPU 与 Intel UHD Graphics 630 热运行中位数分别为 1.13 和 2.33 毫秒，32×32 分别为 3.77 和 6.14 毫秒。GPU 回执记录 `GPU.0` 及 23 个实际执行的节点。与 NumPy 对比，描述向量的最大绝对差小于 0.00000024。用于候选的全库搜索仍走 NumPy CPU。[设备执行记录](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/devices.json>)
+
+在相同的 76 个供体上，全幅配准比未变形的投影前回放误差有 58 个下降，中位变化为下降 1.33 灰阶。对留出原照的最大侧眼点误差变化中位为增加 0.48 像素。保留不配准成图时命中 2/7，半幅和全幅分别为 1/7，均未新增。此前选中 `new-2657` 的 197 号供体，Glint 余弦从 0.733 到 0.800，最大侧眼点误差从 3.18 到 5.39 像素。用清晰原照单独选出七张高相似度供体做事后诊断。`held-1493` 的 1444 号供体仍排第 166，变形的版本也没有同时满足外观和五官位置门槛。[76 对逐项指标](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/audit.json>) · [全局配准对比](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/registration-comparison.png>) · [原照选供体诊断](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/reference-registration.json>)
+
+七张观测再按各自生成底图的眼、鼻、嘴区域估计小位移，平滑合成位移场，约束局部梯度。保存 68 张精确回放图，仍只有既有 `held-1213` 命中，其最高相似度为 0.738。`new-2657` 的局部路线有版本把原先全幅配准的最大侧眼点误差从 5.39 降到 3.79 像素，整体外观分数为 0.796，嘴部误差 5.04 像素，略超 5 像素门槛。个别候选仍有明显肤色、阴影和背景重影。[局部位移和成图](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/local-renders.json>) · [局部配对评分](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/local-audit.json>)
+
+目视发现某供体的叠印字进入了人像。对 75 张不同供体扫描本机中文 OCR，原角度和正负二十度均未对该叠印给出文字结果。再按颜色和形态查找重复、饱和、内部颜色均匀的小区域，在这批供体以 16 个区域为复查线。2048 号照片有 26 个区域，目视确认是叠字。筛掉该供体的三张全局和两张局部成图，296 张回放成功的候选剩 291 张，冻结覆盖仍是 2/7。该色彩筛查只在这批图库上验证。62 项仓库测试和 485 项子测试通过。[候选筛查与覆盖](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/quality-screened.json>) · [筛查后的局部对比](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/screened-local-comparison.png>)
