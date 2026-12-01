@@ -206,3 +206,19 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 报告中的 `variants` 是保存的代表候选。`measured_bank_radius` 是内部有限图组里任一候选到最近保存候选的最大距离。该距离取两眼、鼻、嘴四区归一化亮度响应距离的最大值。`appearance_radius` 可以在 `[0,2]` 内调整归并的粒度。`exact_replay_verified` 表示所有保存候选在所声明的成像参数下逐像素回放一致。`original_appearance_coverage` 的 `unverified` 表示未知原像外观仍待验证。该模式以已知的方块模型为前提。任意截图、运动模糊和屏摄图需先确定各自的成像模型。[多原像复核](portrait-native-paired-evaluation.md#同一方块平均观测的多原像应用复核)
 
 设置 `preserve_inner_face` 为 `true` 时，回放投影只调整面部中央椭圆外的像素。椭圆在 512 网格上的中心为 `(256,286)`，横、纵半轴分别为 148 和 158 像素。每张候选锁定自身生成的脸部细节，保留跨候选的五官变化。`incompatible_face_candidates` 记录锁定后无法回放的提案数。所有提案无法同时满足这两个约束时，命令返回错误，输出目录不会生成。该选项默认关闭。[面部保护评测](portrait-native-paired-evaluation.md#保护脸部像素的精确投影)
+
+### 输入曝光未知时生成候选
+
+在相同入口使用 `infer_gain`。请求可只含一张本地输入及输出目录。
+
+```json
+{
+  "input": "D:/cases/aligned-32.png",
+  "output": "D:/cases/auto-exposure-results",
+  "infer_gain": true
+}
+```
+
+省略两个显式增益字段。偏移默认为 0，已知时可填写 `offset`。程序除增益 1 外，按观测的平均亮度提出对应五种清晰图平均亮度的增益，再去掉重复和无法产生该观测的设置。每个设置生成一组候选，在各自成像规则下做整数投影。每份模型在同一请求内加载一次。
+
+`gain_hypotheses` 记录各设置生成和面部不可相容的提案数量。`variants` 中每条记录的 `camera` 是该 PNG 的回放规则。相同像素只保存一次。`measured_bank_radius` 是各曝光内分别归并时的最大半径。增益点集来自有限的亮度假设，原像外观覆盖仍待验证。[自动曝光对照](portrait-native-paired-evaluation.md#原生应用搜索未知增益)

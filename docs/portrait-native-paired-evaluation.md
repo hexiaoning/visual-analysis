@@ -7779,3 +7779,19 @@ Windows 原生 `portrait.block` 的 `preserve_inner_face` 选项用标准网格�
 排除两组已知参考的编号后，两原像组没有剩余相容提案，五原像组有 57 张。将这 57 张按自身增益逐张复核后绑定到同一个观察组的人眼评审表。相似度与双眼联合自动门槛仍为 0/5，五张原照的最高 Glint 中最大值为 0.537。人工判断待完成。40 项仓库测试和 79 项子测试通过。[留出外观评分](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/audit.json>) · [逐图曝光评审表](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/human-review.json>)
 
 对排除参考编号后的 57 张图库提案求最小点集，仍得到 20 个可用分子及分母表示的增益。用研究运行器把这 20 组设置全部交给 Windows 原生 `portrait.block`，每次只读同一张观测及本地权重。合计保存 41 张不同的实际 PNG，逐图曝光回放通过，外观联合门槛仍为 0/5。候选搜索期间没有把参考照片交给应用。[原生运行与逐例评分](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/native-all.json>) · [原生结果与留出原照](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/native-all-gain-comparison.png>)
+
+### 原生应用搜索未知增益
+
+在 `portrait.block` 接入 `infer_gain`。它只读输入，沿用已声明或默认的偏移。按观测平均亮度提出清晰图平均亮度分别为 48、96、144、192、224 灰阶的增益，加上增益 1，再按最高观测码的可达性和每个观测码的整数可行区间筛选。多个增益共用一次模型加载。每张输出记录对应相机参数，并按该参数独立逐像素回放。[命令和参数](portrait-candidate-set.md#输入曝光未知时生成候选)
+
+用两组已有 2×2 输入及四张额外留出照片测试。四张照片先按 `1/2`、`4/3`、`2/5`、`11/8` 的增益制成 16×16 或 32×32 输入。生成时，自动请求只提供观测，增益 1 与给定实际增益的运行作为对照。自动取样的外观效果与它能否准确找到真实增益分别核对。[实际调用及成图清单](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/runs.json>)
+
+Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张候选，合计 91 张。每例筛出的增益为 4 至 5 个，每张图按输出记录的增益通过独立回放。i3-8100 上每例用时 39.3 至 87.1 秒。[逐图参数和计时](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/runs.json>)
+
+给定相同的增益数量预算，分别在这两组的有限存档原照上求最优点集。自动模式的四个点覆盖了 0/2 张原样照片，最优值为 2/2。自动模式的五个点覆盖了 3/62，最优值为 33/62。排除五张留出原照后才选择五个点，可覆盖剩下 57 张的 29 张。对五张留出原照仍为 0/5。这些数字衡量所选增益下档案原照的逐像素回放可行性。[曝光预算上界及留出复核](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/budget.json>)
+
+两个极暗组的 7 张留出原照在自动、固定增益 1 及已知真实增益三种运行中均为 0/7。16×16 和 32×32 组的四张原照，自动增益为 2/4，两个固定增益对照各为 1/4。自动门槛要求 Glint 余弦相似度至少 0.55、双眼各自的关键点误差不超过 4 像素，两个较大输入尺寸另要求嘴部不超过 5 像素。记录的离散自动增益下，11 张留出原照均无法原样精确回放。两组人工外观评审仍待填写。[自动外观评分](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/audit.json>) · [选取最小频带误差的候选对照图](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/comparison.png>) · [人工评审样例](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/human-review.json>)
+
+对应的回归检查中，启用自动曝光时提供固定增益、提供无可行解的偏移均得到明确错误。原固定增益和 GFPGAN 与 PCFlow 联用的控制组保留原来的 19 张图，PNG 的 SHA-256 逐一相同。40 项仓库测试和 79 项子测试通过。[原生回归检查](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/controls.json>)
+
+在同一个五增益的极暗输入上，i3-8100 用时 42.0 秒。Intel UHD Graphics 630 单独复测用时 45.2 秒。ORT 运行记录包含 5 次 DirectML 模型节点调用。两条路径各保存 15 张同名候选。GPU 候选均通过精确回放，与各自的 CPU 输出相比，任一像素通道的最大差值为 1 灰阶。与外观评分并发的初次 GPU 运行耗时 129.2 秒。[独立设备复测](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/device-recheck.json>)

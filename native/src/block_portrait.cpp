@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 #include <stdexcept>
 
 #include <opencv2/imgproc.hpp>
@@ -248,6 +249,44 @@ cv::Mat blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camer
     observation.convertTo(exposed, CV_8U, inverseGain, -camera.offset*inverseGain);
     cv::resize(exposed, guide, {side, side}, 0., 0., cv::INTER_CUBIC);
     return guide;
+}
+
+std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observation, int offset) {
+    const int step = blockSide(observation, {1, 1, offset});
+    std::array<bool, 256> present{};
+    int highest = 0;
+    for (int y = 0; y < observation.rows; ++y) {
+        for (int x = 0; x < observation.cols; ++x) {
+            for (const auto level : observation.at<cv::Vec3b>(y, x).val) {
+                present[level] = true;
+                highest = std::max(highest, static_cast<int>(level));
+            }
+        }
+    }
+    const auto mean = cv::mean(observation);
+    const double acrossChannels = (mean[0]+mean[1]+mean[2])/3. - offset;
+    constexpr int resolution = 32768;
+    const int required = highest == 0 ? 1 : std::max(1, ((2*(highest-offset)-1)*resolution + 509) / 510);
+    std::vector<BlockPortraitCamera> proposals;
+    const auto add = [&](int numerator, int denominator) {
+        const int divisor = std::gcd(numerator, denominator);
+        const BlockPortraitCamera next{numerator/divisor, denominator/divisor, offset};
+        if (std::any_of(proposals.begin(), proposals.end(), [&](const auto& earlier) {
+            return earlier.gainNumerator == next.gainNumerator && earlier.gainDenominator == next.gainDenominator;
+        })) return;
+        const auto ranges = sumRanges(step*step, next);
+        for (int y = 0; y < 256; ++y) {
+            if (present[y] && ranges[y].low > ranges[y].high)
+                return;
+        }
+        proposals.push_back(next);
+    };
+    add(1, 1);
+    for (int brightness : {48, 96, 144, 192, 224})
+        add(std::max(required, cvRound(acrossChannels*resolution/brightness)), resolution);
+    if (proposals.empty())
+        throw std::invalid_argument("No feasible block camera among the exposure hypotheses");
+    return proposals;
 }
 
 BlockPortraitBank buildBlockPortraitBank(const cv::Mat& observation, BlockPortraitCamera camera,

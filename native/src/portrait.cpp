@@ -546,9 +546,7 @@ std::optional<cv::Matx23d> centeredScreenFace(Inference& detector, const cv::Mat
     return best ? std::optional{best->alignment} : std::nullopt;
 }
 
-cv::Mat screenModelImage(const std::filesystem::path& path, const cv::Mat& input, bool portraitRange,
-                         bool preferGpu) {
-    Inference model(path, preferGpu);
+cv::Mat screenModelImage(Inference& model, const cv::Mat& input, bool portraitRange) {
     const double gain = portraitRange ? 1./127.5 : 1./255.;
     const auto mean = cv::Scalar::all(portraitRange ? 127.5 : 0.);
     const auto result = model.run(cv::dnn::blobFromImage(input, gain, input.size(), mean, true));
@@ -574,6 +572,12 @@ cv::Mat screenModelImage(const std::filesystem::path& path, const cv::Mat& input
     return decoded;
 }
 
+cv::Mat screenModelImage(const std::filesystem::path& path, const cv::Mat& input, bool portraitRange,
+                         bool preferGpu) {
+    Inference model(path, preferGpu);
+    return screenModelImage(model, input, portraitRange);
+}
+
 } // namespace
 
 std::optional<cv::Matx23d> centeredScreenAlignment(const cv::Mat& image, const std::filesystem::path& models) {
@@ -590,6 +594,26 @@ PortraitVariants inferBlockPortraitAnchors(const cv::Mat& guide, const std::file
     if (includePcflow)
         result.emplace_back("pcflow", screenModelImage(models / L"pcflow-bfr-fp32.onnx", guide, true, preferGpu));
     return result;
+}
+
+std::vector<PortraitVariants> inferBlockPortraitAnchorSets(const std::vector<cv::Mat>& guides,
+                                                           const std::filesystem::path& models, bool includePcflow,
+                                                           bool preferGpu, const std::atomic<bool>& cancel) {
+    std::vector<PortraitVariants> results(guides.size());
+    const auto run = [&](const char* name, const wchar_t* modelFile) {
+        if (cancel)
+            throw std::runtime_error("Block portrait restoration canceled");
+        Inference model(models / modelFile, preferGpu);
+        for (size_t i = 0; i < guides.size(); ++i) {
+            if (cancel)
+                throw std::runtime_error("Block portrait restoration canceled");
+            results[i].emplace_back(name, screenModelImage(model, guides[i], true));
+        }
+    };
+    run("gfpgan", L"gfpgan-v1.4-fp32.onnx");
+    if (includePcflow)
+        run("pcflow", L"pcflow-bfr-fp32.onnx");
+    return results;
 }
 
 std::optional<ScreenPortraitResult> restoreMoirePortrait(

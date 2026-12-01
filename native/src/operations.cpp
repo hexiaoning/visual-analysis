@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <stdexcept>
 #include <thread>
 #include <windows.h>
@@ -81,6 +82,11 @@ Json writePortraitVariants(const std::filesystem::path& output, const Variants& 
     return saved;
 }
 
+Json describeBlockCamera(BlockPortraitCamera camera) {
+    return {{"kind", "block-mean-rgb8-v1"}, {"gain_numerator", camera.gainNumerator},
+            {"gain_denominator", camera.gainDenominator}, {"offset", camera.offset}};
+}
+
 Json portraitBlock(const Json& request, const std::filesystem::path& models, const std::atomic<bool>& cancel) {
     const auto source = readImage(textPath(request.at("input").get<std::string>()));
     const auto output = localPath(textPath(request.at("output").get<std::string>()));
@@ -88,6 +94,9 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
         throw std::invalid_argument("Block portrait output must be a new directory");
     if (cancel)
         throw std::runtime_error("Block portrait restoration canceled");
+    const bool inferGain = request.value("infer_gain", false);
+    if (inferGain && (request.contains("gain_numerator") || request.contains("gain_denominator")))
+        throw std::invalid_argument("Inferred block portrait gain cannot be combined with an explicit gain");
     const auto cameraParameter = [&](const char* key, int fallback, int minimum, int maximum) {
         const auto entry = request.find(key);
         if (entry == request.end())
@@ -103,25 +112,61 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
     if (!std::isfinite(radius) || radius < 0. || radius > 2.)
         throw std::invalid_argument("Invalid appearance radius for block portrait");
     const auto begin = std::chrono::steady_clock::now();
-    const auto guide = blockPortraitGuide(source, camera);
+    const auto profiles = inferGain ? proposeBlockPortraitGains(source, camera.offset)
+                                    : std::vector<BlockPortraitCamera>{camera};
+    std::vector<cv::Mat> guides;
+    for (const auto profile : profiles)
+        guides.push_back(blockPortraitGuide(source, profile));
     const bool includePcflow = request.value("include_pcflow", false);
     if (!std::filesystem::is_regular_file(localPath(models / L"gfpgan-v1.4-fp32.onnx")) ||
         (includePcflow && !std::filesystem::is_regular_file(localPath(models / L"pcflow-bfr-fp32.onnx"))))
         throw std::invalid_argument("Block portrait requires the requested local GFPGAN or PCFlow weights");
-    const auto anchors = inferBlockPortraitAnchors(guide, models, includePcflow, request.value("prefer_gpu", false), cancel);
     const bool preserveInnerFace = request.value("preserve_inner_face", false);
-    const auto candidates = buildBlockPortraitBank(source, camera, anchors, radius, cancel, preserveInnerFace);
-    if (candidates.retained.empty())
+    const bool preferGpu = request.value("prefer_gpu", false);
+    const auto anchors = inferGain ? inferBlockPortraitAnchorSets(guides, models, includePcflow, preferGpu, cancel)
+                                   : std::vector<PortraitVariants>{inferBlockPortraitAnchors(guides.front(), models, includePcflow, preferGpu, cancel)};
+    PortraitVariants retained;
+    std::map<std::string, BlockPortraitCamera> replayCameras;
+    Json exposures = Json::array();
+    size_t generated = 0, incompatibleFace = 0;
+    double bankRadius = 0.;
+    for (size_t i = 0; i < profiles.size(); ++i) {
+        const auto profile = profiles[i];
+        auto bank = buildBlockPortraitBank(source, profile, anchors[i], radius, cancel, preserveInnerFace);
+        generated += bank.generated;
+        incompatibleFace += bank.incompatibleFace;
+        bankRadius = std::max(bankRadius, bank.measuredRadius);
+        if (inferGain) {
+            exposures.push_back({{"camera", describeBlockCamera(profile)}, {"generated", bank.generated},
+                                 {"incompatible_face_candidates", bank.incompatibleFace}});
+            const auto prefix = "gain-" + std::to_string(profile.gainNumerator) + "-" + std::to_string(profile.gainDenominator) + "-";
+            for (auto& variant : bank.retained) {
+                variant.first = prefix + variant.first;
+                replayCameras.emplace(variant.first, profile);
+            }
+        }
+        for (auto& variant : bank.retained)
+            retained.push_back(std::move(variant));
+    }
+    if (retained.empty())
         throw std::runtime_error("No generated portrait is compatible with the observation and protected face pixels");
-    return {{"output", pathText(output)}, {"variants", writePortraitVariants(output, candidates.retained, cancel)},
-            {"generated", candidates.generated}, {"measured_bank_radius", candidates.measuredRadius},
-            {"requested_bank_radius", radius}, {"block_side", 512/source.rows},
-            {"camera", {{"kind", "block-mean-rgb8-v1"}, {"gain_numerator", camera.gainNumerator},
-                         {"gain_denominator", camera.gainDenominator}, {"offset", camera.offset}}},
-            {"exact_replay_verified", true}, {"original_appearance_coverage", "unverified"},
-            {"preserve_inner_face", preserveInnerFace}, {"incompatible_face_candidates", candidates.incompatibleFace},
-            {"elapsed_ms", std::chrono::duration<double, std::milli>(
-                 std::chrono::steady_clock::now() - begin).count()}};
+    auto variants = writePortraitVariants(output, retained, cancel);
+    if (inferGain) {
+        for (auto& variant : variants)
+            variant["camera"] = describeBlockCamera(replayCameras.at(variant.at("variant").get<std::string>()));
+    }
+    Json result{{"output", pathText(output)}, {"variants", std::move(variants)},
+                {"generated", generated}, {"measured_bank_radius", bankRadius},
+                {"requested_bank_radius", radius}, {"block_side", 512/source.rows},
+                {"exact_replay_verified", true}, {"original_appearance_coverage", "unverified"},
+                {"preserve_inner_face", preserveInnerFace}, {"incompatible_face_candidates", incompatibleFace},
+                {"elapsed_ms", std::chrono::duration<double, std::milli>(
+                     std::chrono::steady_clock::now() - begin).count()}};
+    if (inferGain)
+        result["gain_hypotheses"] = std::move(exposures);
+    else
+        result["camera"] = describeBlockCamera(camera);
+    return result;
 }
 
 std::optional<cv::Matx23d> suppliedPortraitAlignment(const Json& request) {

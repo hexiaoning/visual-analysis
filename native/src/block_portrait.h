@@ -26,8 +26,12 @@ struct BlockPortraitBank {
 };
 
 cv::Mat blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camera);
+std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observation, int offset);
 PortraitVariants inferBlockPortraitAnchors(const cv::Mat& guide, const std::filesystem::path& models,
                                           bool includePcflow, bool preferGpu, const std::atomic<bool>& cancel);
+std::vector<PortraitVariants> inferBlockPortraitAnchorSets(const std::vector<cv::Mat>& guides,
+                                                           const std::filesystem::path& models, bool includePcflow,
+                                                           bool preferGpu, const std::atomic<bool>& cancel);
 BlockPortraitBank buildBlockPortraitBank(const cv::Mat& observation, BlockPortraitCamera camera,
                                          const PortraitVariants& anchors, double radius,
                                          const std::atomic<bool>& cancel, bool preserveInnerFace = false);
