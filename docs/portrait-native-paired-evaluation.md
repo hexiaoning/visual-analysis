@@ -7697,3 +7697,15 @@ Windows 应用的离线命令 `portrait.screen` 直接读取原始照片。程�
 Windows 11 上完成原生构建及 33 项仓库测试、56 项子测试。参数验证后重建，抽查第一组的 19 张候选哈希与初测一致。旧 `portrait.screen` 命令在同一输入上保存的 6 张 PNG 也与上一版逐一相同。输入超出相机可表示范围或增益、偏移、半径非法时，测试请求均未写出候选目录。[无效输入回执](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/controls.json>) · [重建回归](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/regression.json>)
 
 同一组 32×32 观测在本机 Windows 11 和 Intel UHD 630 上冷启动，含模型加载和存图的 CPU 耗时为 26.2 秒，显式启用 GPU 为 176.0 秒。运行记录确认两个模型都执行了 GPU 路径。19 张候选名称相同，最大像素差为 1 灰阶，两组均通过整数回放。该设备的结果支持保留 CPU 默认值。[设备回执](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/device.json>)
+
+### 区分生成遗漏和归并遗漏
+
+用同一应用把 `appearance_radius` 设为零。五组各保存 54 张不同 PNG，270 张全部通过独立整数回放。四组受控参考的最近候选误差中位数由 0.04130 到 0.04110，仍有 20 张未进各自的区分半径。在这批受控输入上，现有生成范围是主要瓶颈。[无归并的实际输出](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/unmerged.json>) · [归并前后评分](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/native-merge-audit.json>)
+
+诊断试验逐张用清晰参考替换原生首图的局部带通亮度，再做同样的整数投影和评分。原参考只在这项诊断和评分阶段读取。用 σ=2、4、8、16、32 像素分离细节时，20 张参考分别有 0、6、16、18、18 张通过。σ=16 时中位误差为 0.00436，所有诊断图仍精确回放。这表明该回放约束能保留正确的五官细节，后续需要从单张观测估计足够宽的有符号亮度变化。[细节干预回执](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/atlas-band-audit.json>)
+
+以 768 张对齐照片和分别模拟到 16×16、32×32 的观测为配对集。先排除两张极低增益参考和 12 张额外测试照片。照片编号独立，人员身份分组未核实。对每个输入，按可见亮度轮廓找 24 张近邻，按距离给权重，估计眼、鼻、嘴有符号亮度细节的均值与共同变化的前两个主成分。每张观测分别用均值和两个主成分的正负变化生成五张图。两组共 80 张实存候选通过独立回放。受控组仍为 0/20。最接近候选的误差中位数 0.03193，细节幅度仅为对应参考的 0.51，最高带通相关性的中位数为 0.091，低于无归并原生库的 0.231。均值抑制纹理能降低平方误差，覆盖仍缺正确位置和方向的清晰细节。[学习结果和逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/band-audit.json>) · [学习候选与用原片干预的对比](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/band-diagnostic.png>)
+
+为避免平均抹掉五官，另在同一个图库中保留各照片自己的细节。用低分辨率亮度与局部带通描述检索，比较最邻近的 16 张与兼顾观测差距和外观差异的 16 张。全图提案从低分辨率估计有限形变；另一路把变形后的亮度细节回贴到同图底图。17 份输入共写出 800 张 PNG，重新解码后全部精确回放。受控组的全图近邻、全图多样化和细节回贴均为 0/20。细节回贴的误差中位数为 0.03557，幅度为参考的 0.77，最高相关性的中位数为 0.171。在 12 张独立编号的单原像组，双三次插值、细节回贴和局部配对学习的最高相关性中位数分别为 0.143、0.193、0.259。该组局部配对学习的细节幅度为 0.37。每份观测只有一张已知参考，该组只统计误差、相关性和幅度。[盲生成清单](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/atlas-generated.json>) · [受控参考对比](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/controlled-atlas.png>) · [单原像照片对比](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/independent-atlas.png>)
+
+2×2 低增益组中，32 张图库路线候选与 54 张无归并原生候选对两张公开参考均未过相似度和眼部联合门槛。按参考图分别取最高 Glint，两条图库路线的合并最高分为 0.153 和 0.227，无归并原生库为 0.149 和 0.143。最相近的图库图仍有明显不同的发型、眼形和光照。当前实验进展是定位生成缺口，并验证较宽细节区间可通过精确回放。两类盲生成试验尚未产生通过受控区分门槛的候选。已运行 33 项仓库测试及 56 项子测试。[极低增益外观评分](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/atlas-audit.json>) · [与公开参考的对比](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/natural-atlas.png>)
