@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from portrait_preimage import BlockMeanCamera
+from portrait_preimage import BlockMeanCamera, minimum_gain_cover
 
 
 class BlockMeanCameraTest(unittest.TestCase):
@@ -37,6 +37,49 @@ class BlockMeanCameraTest(unittest.TestCase):
         sharp = np.ones((1, 1, 3), dtype=np.uint8)
         self.assertTrue((below.forward(sharp) == 0).all())
         self.assertTrue((above.forward(sharp) == 1).all())
+
+    def test_positive_gain_interval_rounding_clipping_and_zero_sum(self):
+        photo = np.ones((1, 1, 3), dtype=np.uint8)
+        camera = BlockMeanCamera(1)
+        self.assertEqual(camera.positive_gain_interval(photo, photo), (Fraction(1, 2), Fraction(3, 2)))
+        self.assertEqual(camera.positive_gain_interval(0*photo, photo), (Fraction(0), Fraction(1, 2)))
+        self.assertEqual(camera.positive_gain_interval(255*photo, photo), (Fraction(509, 2), None))
+        self.assertIsNone(camera.positive_gain_interval(photo, 0*photo))
+        shifted = BlockMeanCamera(1, offset=12)
+        self.assertEqual(shifted.positive_gain_interval(12*photo, 0*photo), (Fraction(0), None))
+        self.assertIsNone(shifted.positive_gain_interval(11*photo, photo))
+
+    def test_gain_interval_matches_forward_including_exact_endpoints(self):
+        rng = np.random.default_rng(788)
+        denominator = 10**30
+        photo = rng.integers(0, 256, (6, 8, 3), dtype=np.uint8)
+        photo[:2, :2] = 0
+        for offset in (-52, 0, 43, 225, 310):
+            for included in (Fraction(1, 19), Fraction(4, 7), Fraction(7, 2), Fraction(19)):
+                with self.subTest(offset=offset, gain=included):
+                    camera = BlockMeanCamera(2, included, offset)
+                    observation = camera.forward(photo)
+                    limit = camera.positive_gain_interval(observation, photo)
+                    self.assertIsNotNone(limit)
+                    low, high = limit
+                    edge = Fraction(1, denominator)
+                    tried = [included, edge, low-edge, low, low+edge, 3*included]
+                    if high is not None:
+                        tried.extend([high-edge, high, high+edge])
+                    for gain in (g for g in tried if g > 0):
+                        expected = gain >= low and (high is None or gain < high)
+                        self.assertEqual(expected, BlockMeanCamera(2, gain, offset).contains(observation, photo))
+
+    def test_minimum_gain_cover_keeps_half_open_intervals_distinct(self):
+        intervals = [(0, 2), (1, 4), (2, 3), (3, 5), (4, None), (7, None)]
+        gains = minimum_gain_cover(intervals)
+        self.assertEqual(len(gains), 4)
+        self.assertTrue(all(any(g>0 and g>=lo and (hi is None or g<hi) for g in gains)
+                            for lo,hi in intervals))
+        self.assertEqual(minimum_gain_cover([(0, None), (4, None)]), [Fraction(5)])
+        self.assertEqual(minimum_gain_cover([]), [])
+        with self.assertRaisesRegex(ValueError, "nonempty"):
+            minimum_gain_cover([(1, 1)])
 
     def test_layout_membership_and_idempotence(self):
         rng = np.random.default_rng(431)

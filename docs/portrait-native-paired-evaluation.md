@@ -7769,3 +7769,13 @@ Windows 11 上完成原生构建及 33 项仓库测试、56 项子测试。参�
 Windows 原生 `portrait.block` 的 `preserve_inner_face` 选项用标准网格内的固定椭圆保护每张生成提案。开启时，两组低增益输入各有 54 张提案通过内置掩膜和回放检查，归并后分别保存 14 张和 10 张。对保存图用独立整数模型再次回放。关闭时，复测 32×32 输入的 19 张图与原版哈希逐一相同。对整格黑白相间的可行观测，开启保护后当前生成提案全部不相容，命令返回错误并且未创建输出目录。[Windows 11 应用回执](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/native.json>)
 
 原生保存图对两组七张原照的相似度及双眼联合门槛仍为 0/7。五原像组以单个 GFPGAN 底图的同一请求分别运行 CPU 和 GPU，含模型初始化及保存耗时约 5.04 秒和 64.03 秒。GPU 回执确认模型实际使用显卡，两边各保存一张相容图，最大差为 1 灰阶。[原生外观评分](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/native-look-audit.json>) · [原生图对比](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/native-protected-comparison.png>) · [设备复测](<F:/Data/Build/visual-analysis-dev/portrait-protected-preimage-07/native-devices.json>)
+
+### 同一低增益观测下的未知增益
+
+给定清晰提案、方块边长及固定偏移，用每个方块通道的整数和值反推正增益区间。中间观测码的边界按半入法取下闭上开的区间，0 和 255 分别应用暗端和亮端饱和。零和值的通道直接核对偏移。按观测码合并最小及最大非零和值后，最终区间端点仍用有理数精确计算。四张独立照片的正常曝光控制包含 16×16、32×32 观测和四种未写到搜索输入的增益，全部包含在计算区间内。对任一有限提案集，反复选择最小上端点之前可覆盖最多剩余区间的增益，取得最小增益点集。[精确区间和最小点集](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/cover.json>)
+
+重新扫描 3000 张存档照片，固定偏移为 0。两原像组在增益 `1/64` 和允许任意正增益时均为两张。五原像组从固定增益的五张增加到 62 张可以原样回放的照片。找到 20 张的可用增益区间两两不相交。最小点集也恰有 20 个增益，逐张独立回放验证了对全部 62 张存档照片的覆盖。此下界和覆盖均针对这批照片的原样像素及声明的成像模型。[无像素修改的照片和区间](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/gallery.json>) · [需要不同增益的原照实例](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/disjoint-gain-witnesses.png>)
+
+排除两组已知参考的编号后，两原像组没有剩余相容提案，五原像组有 57 张。将这 57 张按自身增益逐张复核后绑定到同一个观察组的人眼评审表。相似度与双眼联合自动门槛仍为 0/5，五张原照的最高 Glint 中最大值为 0.537。人工判断待完成。40 项仓库测试和 79 项子测试通过。[留出外观评分](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/audit.json>) · [逐图曝光评审表](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/human-review.json>)
+
+对排除参考编号后的 57 张图库提案求最小点集，仍得到 20 个可用分子及分母表示的增益。用研究运行器把这 20 组设置全部交给 Windows 原生 `portrait.block`，每次只读同一张观测及本地权重。合计保存 41 张不同的实际 PNG，逐图曝光回放通过，外观联合门槛仍为 0/5。候选搜索期间没有把参考照片交给应用。[原生运行与逐例评分](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/native-all.json>) · [原生结果与留出原照](<F:/Data/Build/visual-analysis-dev/portrait-gain-interval-08/native-all-gain-comparison.png>)

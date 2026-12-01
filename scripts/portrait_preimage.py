@@ -23,6 +23,29 @@ def _rgb8(image):
     return image
 
 
+def minimum_gain_cover(intervals):
+    """Cover positive, half-open gain intervals with the fewest rational gains."""
+    remaining = []
+    for low, high in intervals:
+        if not isinstance(low, Rational) or (high is not None and not isinstance(high, Rational)):
+            raise ValueError("Expected exact rational gain bounds")
+        if low < 0 or (high is not None and high <= low):
+            raise ValueError("Expected a nonempty positive gain interval")
+        remaining.append((Fraction(low), Fraction(high) if high is not None else None))
+    gains = []
+    while remaining:
+        right = min((high for _, high in remaining if high is not None), default=None)
+        if right is None:
+            gains.append(max(low for low, _ in remaining) + 1)
+            break
+        # Every remaining upper endpoint is at least right. A gain just before
+        # right covers every interval starting strictly before it at once.
+        left = max(low for low, _ in remaining if low < right)
+        gains.append((left + right) / 2)
+        remaining = [(low, high) for low, high in remaining if low >= right]
+    return gains
+
+
 @dataclass(frozen=True)
 class BlockMeanCamera:
     """Round gain * channel mean + offset half-up, then clip to [0, 255]."""
@@ -108,6 +131,40 @@ class BlockMeanCamera:
         shape = (obs.shape[0] * self.scale, obs.shape[1] * self.scale, 3)
         sharp = np.asarray(sharp)
         return sharp.shape == shape and sharp.dtype == np.uint8 and np.array_equal(self.forward(sharp), obs)
+
+    def positive_gain_interval(self, observation, sharp):
+        """Return all positive gains able to produce observation from the unchanged sharp image.
+
+        The block scale and offset come from this camera. The lower bound is inclusive
+        unless it is zero, and the upper bound is exclusive. An upper bound of None
+        means unbounded. A None result means no positive gain is compatible.
+        """
+        obs = _rgb8(observation)
+        sharp = _rgb8(sharp)
+        if sharp.shape != (obs.shape[0] * self.scale, obs.shape[1] * self.scale, 3):
+            raise ValueError("Sharp dimensions do not match observation and scale")
+        sums = self.blocks(sharp).sum(axis=1, dtype=np.int64)
+        digit = obs.ravel()
+        positive = sums > 0
+        if np.any(digit[~positive] != min(255, max(0, self.offset))):
+            return None
+        n = self.scale ** 2
+        lowest = np.full(256, 255*n + 1, dtype=np.int64)
+        highest = np.zeros(256, dtype=np.int64)
+        np.minimum.at(lowest, digit[positive], sums[positive])
+        np.maximum.at(highest, digit[positive], sums[positive])
+
+        lo, hi = Fraction(0), None
+        for y in range(256):
+            if highest[y] == 0:
+                continue
+            center = 2*(y-self.offset)
+            if y > 0 and center > 1:
+                lo = max(lo, Fraction((center-1)*n, 2*int(lowest[y])))
+            if y < 255:
+                cut = Fraction((center+1)*n, 2*int(highest[y]))
+                hi = cut if hi is None else min(hi, cut)
+        return None if hi is not None and lo >= hi else (lo, hi)
 
     def project(self, observation, proposal, *, preserve=None):
         """Find the closest exact preimage, holding pixels marked True fixed."""

@@ -24,6 +24,8 @@ python scripts/restore_portrait_set.py photo.jpg candidates-extended --models D:
 
 对方块平均测试，同样使用 `--require-replay`。清单的 `observation` 填写原生低分辨率 PNG，`replay` 填写 `{"kind": "block-mean-rgb8-v1", "scale": 16}`，其中 `scale` 为方块边长。可填写与 `portrait.block` 一致的 `gain_numerator`、`gain_denominator`、`offset`，默认分别为 1、1、0。脚本回放每一张参考及候选，要求解码后的观测逐通道一致。评审表同时绑定成像规则和图像文件。回放通过后，外观覆盖仍由评审表逐对记录。
 
+同一观测若有不同曝光的参考或候选，可在 `replay.exposures.references` 或 `replay.exposures.candidates` 下按图像编号填写 `gain_numerator`、`gain_denominator` 和 `offset`。未填写的字段沿用该组设置。逐图曝光参数也绑定到评审表的哈希。
+
 ## 已知方块平均成像时的严格覆盖
 
 若输入像素由清晰图的不重叠方块取均值得到，可以给出全部相容 RGB8 图像的隐式表示，并从任意相容人像开始逐张枚举。以下例子的原生输入为对齐的 64 × 64 人脸，方块边长为 8，清晰图尺寸为 512 × 512。普通照片可省略 `--aligned`，程序会把人脸候选映回整幅图后再做一致性检查。
@@ -42,6 +44,8 @@ python scripts/explore_portrait_preimage.py output/sensor-preimage/set.json boun
 打开 `sensor-preimage` 下的人像 PNG 可查看优先生成的可行解。除模型输出外，程序还对眼距、嘴宽取不同组合，再将每幅图投影到可行集合。投影逐块选择满足总和区间、且相对提案的像素平方改动最小的结果，并重新模拟相机核对每个观测像素。
 
 在 Python 评测中可用 `BlockMeanCamera.project(observation, proposal, preserve=mask)` 冻结布尔掩膜为真的整个像素。程序把这些像素的和值计入每个颜色通道，只从其余像素分配改变量。当保护像素和值及其余像素的总容量无法满足观测时，调用返回错误。
+
+方块边长与偏移已知、增益未知时，可用 `positive_gain_interval(observation, sharp)` 求清晰图原样回放的全部正增益。每个颜色通道受到取整和饱和产生的有理数区间约束。返回的是所有区间的交集，正下界可取，上界不可取。`minimum_gain_cover` 可从多个非空区间求能逐一回放的最小增益点集。该保证适用于列出的提案和声明的成像模型。[不同增益的原照验证](portrait-native-paired-evaluation.md#同一低增益观测下的未知增益)
 
 枚举器的默认设置会遍历每个相容光栅恰好一次。`--discard-bits b` 将每个通道每个像素划入宽度为 `2^b` 的区间，每个有解的组合取一张相容代表。穷尽后，对于任一相容原图，至少有一幅代表在所有通道、所有像素上的误差都不超过 `2^b − 1`。页清单中的 `all_feasible_cells_written` 说明这次是否真的走完。取一个前缀只保证已输出图像通过回放。`bound` 给出按指定逐通道最大误差覆盖全体相容光栅所需数量的数学下界。
 

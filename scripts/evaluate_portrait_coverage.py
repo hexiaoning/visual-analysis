@@ -18,6 +18,8 @@ the frozen motion kernel. For block-average fixtures, use a native PNG and
 {"kind": "block-mean-rgb8-v1", "scale": 16}. Both references and candidates
 must match every decoded observation pixel under that recipe. The optional
 integer gain_numerator, gain_denominator, and offset default to 1, 1, and 0.
+The optional exposures map can override those three settings per reference or
+candidate, under the keys "references" and "candidates" respectively.
 """
 import argparse
 from fractions import Fraction
@@ -91,22 +93,29 @@ def verify_motion_replay(recipe, root, references, observed):
 
 def verify_block_replay(recipe, references, candidates, observed):
     required = {"kind", "scale"}
-    allowed = required | {"gain_numerator", "gain_denominator", "offset"}
+    exposure_fields = {"gain_numerator", "gain_denominator", "offset"}
+    allowed = required | exposure_fields | {"exposures"}
     if not required <= recipe.keys() <= allowed:
         raise ValueError("Block replay requires kind and scale and allows rational gain and integer offset")
     import cv2
     import numpy as np
     from portrait_preimage import BlockMeanCamera
 
-    numerator = recipe.get("gain_numerator", 1)
-    denominator = recipe.get("gain_denominator", 1)
-    offset = recipe.get("offset", 0)
-    for name, value, minimum, maximum in (("gain_numerator", numerator, 1, 1000000),
-                                          ("gain_denominator", denominator, 1, 1000000),
-                                          ("offset", offset, -255, 255)):
-        if type(value) is not int or not minimum <= value <= maximum:
-            raise ValueError(f"Invalid block replay {name}")
-    camera = BlockMeanCamera(recipe["scale"], Fraction(numerator, denominator), offset)
+    def camera_from(settings):
+        numerator = settings.get("gain_numerator", 1)
+        denominator = settings.get("gain_denominator", 1)
+        offset = settings.get("offset", 0)
+        for name, value, minimum, maximum in (("gain_numerator", numerator, 1, 1000000),
+                                              ("gain_denominator", denominator, 1, 1000000),
+                                              ("offset", offset, -255, 255)):
+            if type(value) is not int or not minimum <= value <= maximum:
+                raise ValueError(f"Invalid block replay {name}")
+        return BlockMeanCamera(recipe["scale"], Fraction(numerator, denominator), offset)
+
+    camera = camera_from(recipe)
+    exposure_overrides = recipe.get("exposures", {})
+    if not isinstance(exposure_overrides, dict) or set(exposure_overrides) - {"references", "candidates"}:
+        raise ValueError("Block replay exposures must refer to references or candidates")
 
     def decode(pixels, label):
         image = cv2.imdecode(np.frombuffer(pixels, np.uint8), cv2.IMREAD_UNCHANGED)
@@ -116,10 +125,19 @@ def verify_block_replay(recipe, references, candidates, observed):
 
     observation = decode(observed, "observation")
     for role, files in (("reference", references), ("candidate", candidates)):
+        overrides = exposure_overrides.get(role + "s", {})
+        if not isinstance(overrides, dict) or set(overrides) - files.keys():
+            raise ValueError(f"Block replay exposures contain an unknown {role} ID")
         seen = set()
         for key, path in files.items():
+            image_camera = camera
+            if key in overrides:
+                exposure = overrides[key]
+                if not isinstance(exposure, dict) or exposure.keys() - exposure_fields:
+                    raise ValueError(f"{role} {key}: invalid block replay exposure")
+                image_camera = camera_from({**recipe, **exposure})
             sharp = decode(path.read_bytes(), f"{role} {key}")
-            if not camera.contains(observation, sharp):
+            if not image_camera.contains(observation, sharp):
                 raise ValueError(f"{role} {key}: block replay differs from the observation pixels")
             if role == "reference":
                 digest = fingerprint(sharp.tobytes())

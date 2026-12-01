@@ -153,6 +153,35 @@ class PortraitCoverageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "candidate b: block replay differs"):
             evaluate(self.data, self.root, require_replay=True)
 
+    def test_block_replay_binds_different_exposures_for_the_same_observation(self):
+        try:
+            import cv2
+            import numpy as np
+        except ImportError:
+            self.skipTest("Block replay requires numpy and OpenCV")
+
+        self.group["observation"] = "native.png"
+        for name, level in (("native.png", 20), ("r.png", 40), ("s.png", 80), ("a.png", 100), ("b.png", 20)):
+            side = 1 if name == "native.png" else 2
+            self.assertTrue(cv2.imwrite(str(self.root / name), np.full((side, side, 3), level, np.uint8)))
+        recipe = {"kind": "block-mean-rgb8-v1", "scale": 2, "gain_denominator": 2,
+                  "exposures": {"references": {"s": {"gain_denominator": 4}},
+                                "candidates": {"a": {"gain_numerator": 19, "gain_denominator": 100, "offset": 1},
+                                               "b": {"gain_denominator": 1}}}}
+        self.group["replay"] = recipe
+        sheet = evaluate(self.data, self.root, require_replay=True, make_sheet=True)
+        report = evaluate(sheet, self.root, require_replay=True)["groups"]["test"]
+        self.assertEqual(report["block_replay"], "verified_from_all_references_and_candidates")
+        sheet["groups"]["test"]["replay"] = {**recipe, "exposures": {}}
+        with self.assertRaisesRegex(ValueError, "files or IDs changed"):
+            evaluate(sheet, self.root, require_replay=True)
+        self.group["replay"] = {**recipe, "exposures": {**recipe["exposures"], "candidates": {"unknown": {"offset": 4}}}}
+        with self.assertRaisesRegex(ValueError, "unknown candidate ID"):
+            evaluate(self.data, self.root, require_replay=True)
+        self.group["replay"] = {**recipe, "exposures": {"references": {"s": {"scale": 4}}}}
+        with self.assertRaisesRegex(ValueError, "invalid block replay exposure"):
+            evaluate(self.data, self.root, require_replay=True)
+
 
 if __name__ == "__main__":
     unittest.main()
