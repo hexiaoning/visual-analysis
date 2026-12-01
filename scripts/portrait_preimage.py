@@ -408,9 +408,12 @@ class BlockMeanCamera:
         rounded = np.clip(np.floor(corrected + .5), 0, 255).astype(np.uint8)
         return self.project(obs, rounded)
 
-    def project_gradient(self, observation, proposal, *, initial=None,
+    def project_gradient(self, observation, proposal, *, initial=None, preserve=None,
                          smoothness=24., replay_weight=96., iterations=36, smooth_repair=False):
-        """Refine a preimage with gradient regularization and optional smooth replay repair."""
+        """Refine a preimage and keep initial pixels inside any preserve mask.
+
+        With no initial image, the proposal supplies the protected values.
+        """
         import cv2
 
         obs = _rgb8(observation)
@@ -427,9 +430,14 @@ class BlockMeanCamera:
             raise ValueError("Expected smoothing and replay weights in the float32 safe range and positive iterations")
         if initial is not None and not self.contains(obs, initial):
             raise ValueError("Initial image must already reproduce the observation")
-        if self.contains(obs, proposal):
+        if preserve is not None:
+            preserve = np.asarray(preserve)
+            if preserve.shape != proposal.shape[:2] or preserve.dtype != np.bool_:
+                raise ValueError("Preserve mask must be a boolean image matching the proposal")
+        if self.contains(obs, proposal) and (initial is None or preserve is None
+                                              or np.array_equal(proposal[preserve], np.asarray(initial)[preserve])):
             return proposal.copy()
-        seed = self.project_smooth(obs, proposal) if initial is None else _rgb8(initial)
+        seed = self.project_smooth(obs, proposal, preserve=preserve) if initial is None else _rgb8(initial)
 
         original = proposal.astype(np.float32)
         lower, upper = self.bounds(obs)
@@ -447,11 +455,14 @@ class BlockMeanCamera:
             edges = cv2.filter2D(extrapolated, -1, laplace, borderType=cv2.BORDER_REPLICATE)
             gradient = extrapolated + smoothness*edges + replay_weight*repeated
             refined = np.clip(original+extrapolated-step*gradient, 0., 255.) - original
+            if preserve is not None:
+                refined[preserve] = seed_delta[preserve]
             extrapolated = refined + (i/(i+3.))*(refined-previous)
             previous = refined
 
         corrected = np.floor(original + previous + .5).astype(np.uint8)
-        result = self.project_smooth(obs, corrected) if smooth_repair else self.project(obs, corrected)
+        repair = self.project_smooth if smooth_repair else self.project
+        result = repair(obs, corrected, preserve=preserve)
 
         def energy(delta):
             dx = np.diff(delta, axis=1)
