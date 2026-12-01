@@ -8550,3 +8550,18 @@ Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 
 在六组固定糊图上，用同一批图库分别按纯结构、典型相关、外观向量加结构排序。每路等量取三个本地、三个外部来源，同一供体方向用同一套取景及曝光拟合。首批外部尚无高分辨率外观索引，外观向量一路在该库使用典型相关。候选封存后才读取参考，独立解码回放均逐像素一致。六份漏例无联合命中。第二张共用观测参考从纯结构的 0.336 到典型相关的 0.421，fresh-2999 的外观路线由 0.330 到 0.375。累计自动覆盖仍为留出照片 3/7、共用糊图 0/2。[固定糊图盲选清单](<F:/Data/Build/visual-analysis-dev/portrait-paired-retrieval-67/learned-plan.json>) · [成图及清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-paired-retrieval-67/learned-gallery-comparison.png>)
 
 外部图库另用清晰缩略图学习外观向量，和糊图外观向量回归配对。训练库中每个供体的近似向量都由未见该照片的折生成，再据此选定结构分数与近似外观的权重。32×32 模拟糊图的八张名额从 7/360 到 11/360，留出的存档模糊仍为 10/360。把选定模型直接用在 18,668 张外部图库上，并与此前同一批图上各取三张比较。此前三路共生成 70 张，本轮替换外部检索后另生成 16 张，两批 86 张文件散列互异，所有新增成图均经独立程序逐像素回放。外部近似向量法在六份漏例参考中提高了三份的最高外观余弦，均未达到联合门槛。对比图仍可见脸型、鼻嘴与清晰参考的差别。新增数据、模型、成图及临时文件均在 F 盘。[交叉拟合的外部向量验证](<F:/Data/Build/visual-analysis-dev/portrait-paired-retrieval-67/external-appearance-validation.json>) · [同一外部图库的成图对照](<F:/Data/Build/visual-analysis-dev/portrait-paired-retrieval-67/external-prediction-comparison.png>) · [逐图审核](<F:/Data/Build/visual-analysis-dev/portrait-paired-retrieval-67/external-audit.json>)
+
+### 把配对检索实际成图扩到每份观测 192 张
+
+对五份漏例与一份流程对照固定深度清单。每份观测交替取 96 个本地来源和 96 个外部来源。外部每两个清晰缩略图外观回归名额配一个典型相关名额，同一图库里的原方向与镜像留分数较高的一个。各路参数沿用已冻结的配对检索，选图只读糊图和可用图库。候选按同一规则做取景、曝光及精确投影。每组保存后校验文件散列，再以独立计算回放该组所有成图。清晰参考只用于评分，成图程序不读取评分回执。固定比较前 16、48、96、192 张。[冻结选图及来源](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/depth-plan.json>)
+
+以旧测试的八张候选核对 CPU 与 Intel 集显。集显与旧外观评分器的最大余弦差小于 0.000001，单图耗时中位数为 0.122 秒，执行 103 个卷积。在同时成图的机器上，CPU 的逐张和四张批次折算到单图分别为 0.418 和 0.472 秒。本轮取集显核对。凡接近或超过最低外观门槛的候选再以旧模型复算。[外观推理及批处理复核](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/appearance-device.json>)
+
+同一外观模型独立复核本地全部旧排序。与 fresh-2753 清晰参考最相近的本地供体由旧全图第 2,495 位升到学习排序第 18 位。共用糊图的第二个参考也从旧全图第 762 位升到第 18 位。流程对照历史命中的供体仍排本地第 430 位，超过此次本地额度。该项是已知参考的排序诊断。186 项仓库测试和 542 项子测试通过。[既有供体的学习排序位置](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/deep-local-availability.json>)
+
+六组共保存 1,152 张，文件散列互异，全部逐像素回放。扩大到 192 张后，六份漏例参考的最高外观余弦中位数从首 16 张的 0.358 提到 0.405，其中四份提高。held-2139 的最高分在第 105 位，为 0.425。共用糊图的第二份在第 47 位得到 0.480，第一份到第 174 位得到 0.324。全批漏例最高分来自 fresh-2999 的第 13 位，为 0.489。没有新的联合命中，累计自动覆盖保持照片 3/7、共用糊图 0/2。[各深度的成图对照](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/depth-comparison.png>) · [逐图审核](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/depth-audit.json>)
+
+另选 held-2139 和 fresh-2999 在上述盲测中最高分的成图，分别用清晰参考的局部五官点位与全脸点位做有界形变，并在原曝光下平滑到精确回放集合。四个成图均逐像素回放。held-2139 最高余弦由 0.425 到 0.519，未通过联合门槛。fresh-2999 的两条路线分别得到 0.561 和 0.595，均通过自动联合门槛。其全脸点位平均误差由 8.77 到 5.25 像素。上述诊断使用了原片点位，且参考用于选起点。结果不计入盲测覆盖。肤色及发型仍与清晰参考有可见差别。[使用原片点位的诊断对照](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/pose-diagnostic/comparison.png>) · [诊断数据](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/pose-diagnostic/audit.json>)
+
+
+为检验点位诊断能否迁移到单图盲测，对五份漏例保留深检索的前 16 张作为共同起点，每张生成两种全脸 98 点变形。第一种取配对训练模型从糊图预测的点位。第二种取起点候选点位的逐坐标中位数，按 78% 与 22% 的权重混入第一种点位。两组目标和起点在评分前冻结，并复用原曝光。新增 160 张的散列互异，均通过独立逐像素回放，无新增联合命中。held-2139 在同一前 16 张预算下由 0.355 提高到共识点位的 0.407，仍低于未经变形的深检索最佳 0.425。fresh-2999 的两个点位分支分别得到 0.440 和 0.438，均低于未调整的 0.489。它的共识点位把较差一侧眼部误差从 7.29 降到 2.81 像素，嘴部误差则从 5.74 增至 8.04 像素。对照图仍可见轮廓和表情差别。累计自动覆盖保持照片 3/7、共用糊图 0/2，尚未验证人眼外观等同。新增数据、脚本、候选及临时文件均在 F 盘。[盲点位成图对照](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/pose-blind-comparison.png>) · [盲测逐图审核](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/pose-blind-audit.json>) · [点位误差复核](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/pose-target-errors.json>)
