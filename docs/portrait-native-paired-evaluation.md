@@ -8186,3 +8186,11 @@ Windows 11 上用实际图库和 32 张查询比较同一套七路相似度。16
 从 StyleGAN2 清晰成图制备带小幅取景变化、曝光及饱和裁剪的 16×16 和 32×32 灰阶量化观测。每个像素保留 BGR 三通道。提取归一化亮度频带、可见色度、曝光和裁剪比例，训练带正则的模糊图到生成器样式预测。从同一张模糊输入选出四个近似且样式分散的起点，将预测差值移动到各起点，保留原起点各自的样式残差，并限制移动幅度。完整成图另拟合取景和曝光。清晰参考留到评分阶段。[配对生成和留出程序](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditional_trial.py>)
 
 先对旧生成图库按种子隔离为 128 张训练、32 张选参数、32 张评估。16×16 和 32×32 上，四个调整后样式中距离真实样式最近者的均方根误差，均值分别从 0.5001 降至 0.4604、从 0.4931 降至 0.4532。直接预测一个样式的均值误差分别为 0.4478 和 0.4171。该试验只检验已知合成样式的参数距离。103 项仓库测试及 487 项子测试通过。[小规模参数回收](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/pilot-conditional-report.json>)
+
+另用完整生成器生成 256 个此前未用的种子，合并旧库后以 352 个种子训练、32 个选择参数、64 个独立测试。16×16 的最接近样式均方根误差从 0.4728 到 0.4467，53/64 有改善。32×32 从 0.4729 到 0.4480，51/64 有改善。直接预测单一样式的误差均值约为 0.399。各分组种子互不重叠，已逐个核对九个源包的哈希。额外变更曝光、取景和旋转时，小规模组的平均参数误差在十组对照中均下降。[分组及源包哈希](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/sources.json>) · [完整留出结果](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditional-report.json>) · [曝光与取景复测](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/pilot-camera-stress.json>)
+
+完整成图测七张清晰照片的模拟模糊输入、八个未见生成种子，以及一份兼容两种清晰参考的共同观测。每份分别保存四张原起点成图、四张前十层应用调整后的成图和一张直接预测成图。候选生成入口只接收糊图、已训练参数和先验图库。冻结清单后再评清晰参考，另用独立整数运算逐像素验证全部 144 张候选。64 对调整中 57 对的投影前回放误差下降，中位降幅 4.06 灰阶。照片组为 25/28，中位降幅 5.20 灰阶。四张候选的组内外观余弦中位数由 0.236 升至 0.276。[成图和冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/renders.json>) · [独立回放和参考核对](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/audit.json>)
+
+七张照片及共同观测上的两张清晰参考均无联合门槛命中，照片历轮累计仍为 2/7。八份生成器控制中，直接预测有一张通过，样式调整和原起点各为 0/8。通过样本的外观余弦为 0.676，双眼最大误差 1.95 像素，嘴部误差 2.90 像素。按观测误差和结构分择优保留每对中的一张，在三组均无新增命中。照片对照仍有明显表情、脸型和背景差异。[七张照片对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditioned-photo.png>) · [合成控制对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditioned-control.png>) · [同糊图的双参考对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditioned-shared.png>)
+
+同机 Windows 11 三个不同样式的完整生成热运行中位数为 CPU 1.68 秒、Intel UHD 630 0.88 秒。两设备最大输出差为 1 灰阶，三段 GPU 路径分别记录了 20、11、11 个实际执行的卷积。候选成图使用集显。新增数据保存在 F 盘。[设备和执行算子](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/devices.json>)
