@@ -122,18 +122,27 @@ def fit_forward_exposure(observation, means, weights, *, min_gain=.15, max_gain=
     return gains, errors
 
 
-def linearized_style_step(observation, means, changes, weights, gain, *, radius=1.25):
+def linearized_style_step(observation, means, changes, weights, gain, *, radius=1.25,
+                          relative_gain_step=0.):
     """Fit a bounded combination of image-mean changes to the quantizer bins.
 
     Each row of `changes` describes the mean raster's change for a unit edit.
     The returned steps are a local proposal for the full renderer to verify.
+    A positive `relative_gain_step` adds a final coordinate whose unit change
+    increases gain by that fraction of its current value.
     """
     raw, base, weights = _matching_inputs(observation, np.asarray(means)[None], weights)
     changes = np.asarray(changes, dtype=np.float64)
     if (changes.ndim != 4 or changes.shape[1:] != raw.shape or not len(changes)
             or not np.isfinite(changes).all() or not np.isfinite(gain) or gain <= 0
-            or not np.isfinite(radius) or radius <= 0):
-        raise ValueError("Expected finite directional changes and positive gain and radius")
+            or not np.isfinite(radius) or radius <= 0
+            or not np.isfinite(relative_gain_step) or relative_gain_step < 0):
+        raise ValueError(
+            "Expected finite directional changes, a positive gain and radius, and a nonnegative gain step"
+        )
+
+    if relative_gain_step:
+        changes = np.concatenate((changes, base * relative_gain_step), axis=0)
 
     count = len(changes)
     matrix = changes.reshape(count, -1).T * gain

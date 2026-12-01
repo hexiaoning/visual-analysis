@@ -8022,3 +8022,23 @@ Windows 11 上同样三份编辑样式的完整 512 像素生成，CPU 和 Intel
 另制作两份 16×16 模糊观测，每份各有两张按同一曝光逐像素精确回放的清晰参考。第一组两张参考的嘴部点位差为 7.89 像素，超过 5 像素门槛。第二组两参考在现有联合门槛内。搜索阶段排除产生参考的种子，只按每份糊图选择一个起点，再从同一起点用原方向和组合方向各生成四张候选。两种方法在每组均没有覆盖任何一张参考。第一组可见张嘴程度的差异，候选的脸型和表情仍有偏差。[同一糊图的两张清晰参考与候选](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/same-blur-comparison.png>) · [冻结清单与逐图回放](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/shared-observation.json>) · [独立评分](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/shared-observation-audit.json>)
 
 Windows 11 上在三个相同样式输入中，CPU 与 Intel UHD Graphics 630 的单张 512 像素生成热运行中位数为 0.847 和 0.827 秒，本次样例差距约 0.02 秒。GPU 的三个编译分段均执行实际卷积，输出最大相差 1 灰阶。九组搜索实际使用 GPU，耗时 174.05 秒，另有 17.98 秒启动时间。[同图设备对照](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/device-benchmark.json>) · [实际搜索设备记录](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/render-device.json>) · [文件校验清单](<F:/Data/Build/visual-analysis-dev/portrait-decoupled-shape-25/artifact-sha256.json>)
+
+
+### 联合拟合多个起点的五官取景与曝光
+
+从上轮可复现的完整成图起点和缩略图库起点出发。另按成像误差给图库条目计权，用六个标准化五官指标与早期样式的余弦距离确定亲和，再选两个能代表未覆盖样式的起点。普通样例每份糊图使用四个起点。由一个糊图对应两个清晰参考的对照独立选出四个图库起点，排除产生参考的种子。
+
+每个起点延用三个已验证的五官方向，增加朝另一个与糊图吻合的图库样式移动的方向。对完整成图测量这些方向和平移、旋转、缩放引起的低分辨率读数变化。加入当前曝光的相对变化量，在同一个有界局部系统中拟合预测读数至量化区间。用完整模型生成两个步幅，重新拟合曝光和取景。另在两类原有起点上保留局部系统未加入取景方向的同幅度样式对照。物理评分、形状评分及输出顺序只使用糊图和候选。每个起点分别保留成像拟合、初始人像和形状候选。[逐图搜索及回放清单](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/renders.json>)
+
+
+全部候选写出之后，加做一条限额排序。仅用候选自身的 Glint 向量和六项五官统计估计相互亲和，按投影前成像误差给候选计权，在每个起点组内归一化。固定成像误差最低的候选为第一张，其余位置依次选择能覆盖更多已有外观的候选。两种排序冻结后才读取清晰参考。这样可以分开比较生成库的外观覆盖和限定数量时的选择损失。[候选排序及哈希](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/candidate-rankings.json>)
+
+四起点搜索在十一份糊图共产生 132 张候选。用完整步长做同起点比较，两类原有起点及两份双参考输入的相应起点合共 22 组，联合样式与取景均比样式对照的成像误差低，降低量中位数为 0.340 灰阶。两个方法重新渲染后均单独重拟合曝光和取景。76 项仓库测试和 485 项子测试通过。
+
+
+读取原照评估并独立复核全部 132 张候选的整数回放。七张真实人像中，六张的最低成像误差较上轮低，四张的最高 Glint 分数上升。两条排序在 4、8、12 张预算下均无新增外观联合门槛命中，历史累计仍为 2/7。新增图库起点没有产生合格外观。两张普通合成对照仍有一张命中。两份同糊图双参考中的四张参考在两种排序的全部预算下均未达到门槛。对比图可见仍有表情、脸型和重影偏差。把预算放宽到完整候选库也没有补足这些外观。[真实人像对比](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/joint-photos.png>) · [双参考对比](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/joint-shared.png>) · [完整评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/audit.json>)
+
+
+另用已知四个样式步长和取景参数生成两张控制原图。给定正确的样式起点及邻近方向时，样式对照的误差为 19.21、17.94 灰阶，联合方案的最优步长降低到 13.73、11.65 灰阶。已知正确状态为零误差。这两组测量局部拟合的能力，实验真值起点仅用于控制测试。[已知参数和逐图回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/known-control-fits.json>)
+
+Windows 11 上实际生成三个相同完整样式的热运行中位数，CPU 为 0.765 秒，Intel UHD Graphics 630 为 0.852 秒。两设备的输出最大差 1 灰阶，GPU 的三段均有实际执行的卷积。主搜索的十一组在 GPU 上耗时 643.13 秒，另有 31.85 秒启动时间。[设备实测](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/device-benchmark.json>) · [实际搜索设备](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/render-device.json>) · [153 个文件的校验清单](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/artifact-sha256.json>)

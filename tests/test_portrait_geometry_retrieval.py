@@ -109,6 +109,16 @@ def test_linearized_style_step_keeps_already_compatible_saturated_pixels():
     np.testing.assert_array_equal(step, np.zeros(3))
 
 
+def test_linearized_style_step_assigns_uniform_illumination_to_gain():
+    means = np.full((1, 1, 3), 100.)
+    observed = np.full_like(means, 120, dtype=np.uint8)
+    changes = np.array([[[[10., -10., 0.]]]])
+    step = linearized_style_step(observed, means, changes, np.ones((1, 1)), 1.,
+                                 radius=1., relative_gain_step=.25)
+    assert step[0] == pytest.approx(0., abs=1e-7)
+    assert .73 < step[1] < .78
+
+
 def test_decoupled_style_directions_fit_measured_cross_effects():
     directions = np.eye(3)
     response = np.array([[1., .65, .55], [.6, 1., .55], [.55, .6, 1.]])
