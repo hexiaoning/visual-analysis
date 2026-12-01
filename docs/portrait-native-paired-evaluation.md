@@ -8232,3 +8232,7 @@ Windows 11 上，清晰图关键点提取的热运行中位数为 CPU 0.912 秒�
 在 16 份固定输入上，每路线仍为九张，清晰提案、曝光及位移上限与此前一致。独立复核了 288 张新成图，全部逐像素回放。固定融合和按可见比例定权的内脸点位误差，在预定的 34 对清晰参考比较中分别降低 31 和 30 对，配对中位降幅分别为 3.53 和 2.81 像素。七张照片均无新增外观与五官联合门槛命中，累计 2/7。两份共用同一模糊输入的参考均未过线，第二份的最佳外观余弦从 0.368 到 0.405。八份合成对照中固定融合把两份已有命中收进同一条九张路线，独立命中 2/8。按部位定权为 1/8，历轮合成并集维持 2/8。照片的外观差异和叠影仍可见。[照片成图对比](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-photo.png>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-control.png>) · [双参考对比](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-shared.png>) · [冻结成图的完整评分](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-audit.json>)
 
 Windows 11 的集显完成 1,416 次糊图关键点提取，包含完整校准、测试和 16 份盲生成输入。记录确认 `GPU.0` 实际执行 213 个卷积。评分程序精简导入后重新执行，保持与旧评估一致的模型和阈值。全部新增数据保存在 F 盘。[直测输入的设备回执](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/direct-full-enrollment.json>)
+
+### 在合成器内部调整并更换五官条件的起点
+
+给旧的 448 个生成器样本提取五官标注。以双眼连线建立方向、比例和中心，预测归一化形状对应的样式参数，然后将原形状和目标形状的预测差值作用于源样式。分层逐渐减小位移，保留未选层的原始参数。352 个种子训练，32 个设定参数，64 个独立测试。预测样式的测试均方根误差均值为 0.365，固定样式中心为 0.411。随后用实际生成图选择作用层和强度，清晰留出照片及模糊观测未参与参数选择。111 项仓库测试及 487 项子测试通过。[样式及标注的来源](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/style-enrollment.json>) · [潜变量留出评估](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/style-fit.json>)
