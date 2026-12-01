@@ -8394,3 +8394,15 @@ Windows 11 热运行的三张代表图，语义解析中位用时为 CPU 0.217 �
 参考辅助诊断中的 new-2657，原回放、亮度优先及混合的实际外观分为 0.596、0.642、0.644，最大单眼点位平均误差分别为 4.44、4.63、4.68 像素，三张均未达到联合门槛。并排图可看到眶周和肤色仍有改变。[参考辅助诊断的对比图](<F:/Data/Build/visual-analysis-dev/portrait-neutral-replay-53/blend-diagnostic.png>)
 
 Windows 11 的三个代表输入，CPU 端到端热运行中位数分别为 0.677、0.630、0.653 秒，Intel UHD 630 执行亮度场迭代并由 CPU 完成整数校正的路线为 2.018、2.098、2.495 秒。两路重新输出均精确回放，成图最大像素差三个灰阶，集显记录实际的算术、最值和缩放内核。全批采用 CPU。新增数据、样图和临时文件均在 F 盘。[独立设备计时及像素核对](<F:/Data/Build/visual-analysis-dev/portrait-neutral-replay-53/neutral-devices.json>)
+
+### 用相邻像素差保护眼唇边缘
+
+将同一批未校正提案在预测眼唇区域内的横向及纵向亮度差排序。对每个相机方块逐级保留最高优先级边缘及两端像素，锁定面积最多占方块 48%。同一个方块的锁定像素可以按通道分别共用整数偏移，也可以用同一数值调整三通道。根据剩余像素能达到的和值范围及锁定像素的色阶范围，求出保持所有锁定边缘时的合法偏移区间。缩短边缘序列不会减少可行解，因此用二分取最长可行前缀。36 个小型输入的 432 个方块与独立枚举一致。153 项仓库测试及 535 项子测试通过。[实现和冻结输入](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/render_edges.py>) · [独立穷举回执](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/prefix-proof.json>)
+
+68 张盲选提案及两张参考辅助提案各生成两种保护方式，140 张均经独立计算逐像素回放。对被保护的像素复算相对底图的逐通道改动，块内差值保持。按强度加权的块内边缘保留比例中位数分别为 74.58% 和 74.06%。七张照片、八张合成及两张共享参考中，两个版本均匹配同一份历史已匹配的清晰原像。与未校正提案比较，盲选组最大单眼点位改动的中位数从混合版的 1.64 像素变为 2.03 及 2.09，亮度梯度改动中位数从 2.49 变为 8.11 及 9.70 灰阶。保留指定的高频边缘仍会把改动转移到周围。[块内保持、回放与评分](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/edges-audit.json>)
+
+跨界两端都属于保护区时，按所连接边缘的强度试着让两个方块共享偏移。只有所有方块仍有共同可行区间才合并。另把合并后各通道偏移限制为离原独立解不超过 9 灰阶，并将锁定区相对原混合图的改动用 4.2 像素尺度平滑延伸到近邻，再按原相机要求修复未锁定像素。这样可以对照不限制合并偏移的路线。所有参数在逐参考评分前冻结。[相邻块合并](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/render_joined.py>) · [限制偏移并平滑过渡](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/render_feathered.py>)
+
+逐像素回放复核了另外 140 个合并和限幅过渡结果。68 张盲选提案的 42,053 条可比较跨界边缘中，按方块独立偏移保持 845 条，不限幅合并保持 37,505 条，限幅并做过渡保持 16,827 条。色彩和亮度梯度改动转移到了边缘外侧。亮度梯度改动的中位数从混合回放 2.49 到独立保护 8.11、不限幅合并 16.56、限幅过渡 7.73 灰阶。两个接近参考的供体中，不限幅结果有可见的眼、嘴周围色斑，限幅过渡减弱了其中一部分。照片中一份旧联合命中由限幅版保留，不限幅路线当轮未通过。历史覆盖仍为照片 2/7、合成 3/8、共同观测 0/2。[跨界保持和独立评分](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/boundary-audit.json>) · [参考辅助诊断对比](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/boundary-diagnostic.png>) · [共同观测对比](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/boundary-shared.png>)
+
+Windows 11 单独运行三个代表输入，限幅过渡的 CPU 热运行中位为 1.233、1.844、1.249 秒。GPU 执行边缘提取及高斯过渡、CPU 保留整数求解时为 1.398、1.855、1.321 秒。两设备的保护区和输出逐像素一致，且全部完整回放。集显执行记录含颜色转换及平滑内核，主批次采用 CPU。全部新增数据和临时文件在 F 盘。[设备与保护掩膜对比](<F:/Data/Build/visual-analysis-dev/portrait-edge-replay-54/edge-devices.json>)
