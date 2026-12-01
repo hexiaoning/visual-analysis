@@ -7859,3 +7859,17 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 再用两种模型各自预测的五官位置构造中间形状，并试验只变形与合入配准纹理两种路线。两方向共新增 20 张，仍全部精确回放，外观联合为 0/5。另做原照全脸 RGB 辅助控制。投影前为 5/5，投影后为 4/5。掉线的 `held-2139` 在同一相机投影后嘴部平均点位距离为 5.31 像素，超过 5 像素门槛。原照的中高频和位置联合路线仍保住了该例。诊断成图有局部色调及纹理接缝，联合分数属于自动指标。[融合形状和全色控制](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/midpoint-audit.json>) · [中间形状与原照控制对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/midpoint-comparison.png>)
 
 在同一张 `new-2657` 输入和同一增益下，两个模型与原生保存流程的计时回执为 CPU 18.32 秒、Intel UHD Graphics 630 92.73 秒。两种模型的 GPU 性能记录均显示 DirectML 执行。两路各有 17 张同名候选，解码后最大差为 1 灰阶，每张均复现输入。整数投影测试核对了全局最小平方误差及固定像素。47 项仓库测试和 485 项子测试通过。[实际设备及逐图差异](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/devices.json>)
+
+### 条件全脸亮度带预测
+
+从本机清晰照片库按固定散列选出 728 张，按照片编号分为 560 张训练、72 张选模及 96 张校准。留出原照编号不参与拟合及选模。按方块平均、0.50 至 1.60 倍曝光和 8 位取整模拟 16×16、32×32 观测。输入特征由各自单张观测估计的颜色量化区间、位置和尺寸组成。学习目标是 128×128 网格上去除 2.5 像素尺度平滑亮度后留下的有符号信号。[分组及每张模拟参数](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/photo-splits.json>)
+
+比较直接估计亮度带和从插值带出发学习修正。固定选模分组后，按 16、32 两档在独立校准照片上估计误差的均值和两个共同变化方向。从同一张糊图得到 GFPGAN 和 PCFlow 底图，在全脸范围生成均值、半强度、幅度校准及各变化方向正负备选。另保留只用插值带的共同对照及一份锁定整数和值的变体。每张候选独立按原观测精确投影，脸区外沿用原底图。渲染清单冻结以后才载入这七张样例的原照。[直接估计的训练回执](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/fit.json>) · [学习修正的训练回执](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/residual/fit.json>)
+
+直接模型训练 12 轮，修正模型训练 36 轮。两路在不同照片的选模集上锁定权重。修正模型到训练回执写入时遇到字段类型错误，完整检查点、校准方向和 OpenVINO 推理文件已保存。修正写入逻辑后从检查点复算，对选模集的结果复现第 36 轮日志，校准残差均值与已落盘数组的最大差小于 0.000001。96 张校准照片按尺寸各 48 张。相对插值基线，修正模型的亮度带有符号余弦中位数在 16×16 上从 0.296 到 0.341，在 32×32 上从 0.608 到 0.660。直接模型两档分别为 0.286、0.619。这些结果衡量训练体系的信号，另行冻结七张人像的输出。[校准与恢复记录](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/residual/fit.json>)
+
+另选 64 张独立照片测试纹理预测。两档各 32 张，曝光为 1.25 至 1.60 倍。按插值、直接预测、修正模型排列，有符号亮度带余弦中位数在 16×16 上为 0.308、0.299、0.351，在 32×32 上为 0.625、0.638、0.657。修正模型在两档的平均绝对误差分别为 0.0448、0.0319，插值基线为 0.0464、0.0347。[独立纹理测试](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/additional-signal-audit.json>)
+
+两路共生成 266 张 PNG 文件，修正模型另复用 14 张插值对照。所有保存的候选均通过原相机的独立逐像素回放。锁定和值的候选均通过另外三组曝光和偏移回放。七张留出样例的外观门槛沿用 Glint 余弦至少 0.55、双眼各自平均点位距离不超过 4 像素、嘴部不超过 5 像素。已有候选、两路学习候选及合并结果均为 1/7，唯一命中为 `held-1213`。修正模型的亮度带分数改善未转化为新增外观命中。部分成图的眼口比原生底图更软，细节位置仍偏离原照。此路线留作实验。[直接预测评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/held-out-audit.json>) · [修正模型评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/residual/held-out-audit.json>) · [修正模型逐图对照](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/residual/held-out-comparison.png>)
+
+在 Windows 11 上实际执行 OpenVINO 单张亮度带推理。直接模型的 CPU 和 Intel UHD Graphics 630 热运行中位数分别为 0.72 和 3.59 毫秒，修正模型分别为 2.79 和 5.19 毫秒。两路 GPU 回执均显示 `GPU.0` 及 GPU 卷积内核，CPU 与 GPU 输出最大差小于 0.00000042，本次渲染使用 CPU。仓库 PyTorch 实现加载保存的训练权重后，在三个冻结输入上与导出模型的最大差小于 0.00000036。49 项仓库测试和 485 项子测试通过。[直接模型设备回执](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/devices.json>) · [修正模型设备回执](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/residual/devices.json>) · [检查点和导出一致性](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/checkpoint-parity.json>)

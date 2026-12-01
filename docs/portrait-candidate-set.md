@@ -248,3 +248,9 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 ### 锁定底图的整数方块和值
 
 `BlockMeanCamera.project_matching_sums(proposal, anchor, preserve=mask)` 将局部编辑投影至底图 `anchor` 的整数方块和值。布尔掩膜为真的位置保留 `proposal` 的像素。调用使用和普通投影相同的整数最小平方距离求解器。两个候选在同一网格具有相等的各通道块和值时，任意增益和偏移下的量化回放均相同。测试同时保留按观测量化区间投影的宽松路线，用于检查锁定和值对成图的影响。[五官位置和纹理实验](portrait-native-paired-evaluation.md#五官位置和纹理的独立对照)
+
+### 从量化区间学习全脸亮度带
+
+`portrait_whole_band.observation_features` 接受 16×16 或 32×32 的已对齐 BGR8 糊图。它从这张图估计曝光，生成三个颜色通道的量化区间上下界，再加入坐标和观测尺寸。饱和通道的原像亮度上界保留为 255 灰阶。`portrait_band_predictor` 将这些特征映射到 128×128 的有符号亮度带，可直接预测，也可在插值亮度带上学习修正。
+
+`replace_brightness_band` 以带通亮度之差局部修整 512×512 底图。在实验中对若干校准变化分别成图，随后按原观察投影，保护脸区外并核验解码像素回放。模型导出的 OpenVINO 文件和逐图验收见[全脸亮度带实验](portrait-native-paired-evaluation.md#条件全脸亮度带预测)。
