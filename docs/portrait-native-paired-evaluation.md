@@ -8306,3 +8306,17 @@ Windows 11 三份代表性提案以相同相机参数比较 CPU 及 Intel UHD 63
 用清晰参考做起点容量诊断时，完整 352 个训练种子没有任何一张原样起点能对七张照片或两张共同观测参考达到 0.55。七张照片的全库最高为 0.395。共同观测两份参考的全库最高为 0.347 和 0.372。八张合成参考中唯一原样过线的起点是种子 196059，对参考 196240 有 0.567，相应观测排名第 89，未进 48 个起点的计算范围。此诊断使用清晰参考，独立于候选生成。[全库、候选范围和入选的诊断](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/anchor-capacity.json>)
 
 七张实际缩略图的热运行中位数为 ORT CPU 0.423 秒、OpenVINO CPU 0.410 秒、Intel UHD 630 0.242 秒。集显记录 154 个执行节点，和 ORT CPU 的两两余弦最大差低于 0.000001。完整 448 张集显测量用时 518 秒。实际成图的三段合成各记录集显执行 20、11、11 个卷积。全部新增数据保存在 F 盘。[设备对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/devices.json>)
+
+### 在合成器内部组合外观起点和局部五官
+
+用两个不同种子生成中间特征，按目标部位以外的点位对齐。将同一取景变换换算到 32×32 或 128×128 特征网格的像素中心。以双眼或嘴部为中心计算平滑权重，交换局部激活和较弱的 RGB 跳接。可按过渡带的通道均值和方差调节供体特征，掩膜外的中间激活逐像素保持。剩余生成层沿用外观起点的样式。断点续合成的未改动对照与原完整合成逐像素相同。129 项仓库测试及 535 项子测试通过。[合成步骤和定义](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature_pipeline.py>)
+
+比较六组校准种子的四个配置。32×32 带通道矩匹配在六组均使供体五官误差下降至少 0.6 像素，同时与外观起点的 Glint 余弦仍至少为 0.55。四组独立种子排除了主评估的八张参考，所选配置也都满足这两项控制条件。实际点位误差平均减少 5.56 像素，保留起点外观的余弦中位数为 0.822。该对照由已知的两张清晰种子图定义要组合的形态。[选参和独立控制](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature-calibration.json>) · [独立控制并排图](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature-calibration-preview.jpg>)
+
+对 16 份糊图沿用上一轮由同一输入直接预测的一张。为其余八个外观起点交替选择眼部和嘴部供体。供体在根据观测排前 72 名的种子中选取，兼顾与糊图预测位置的差距和相对起点的局部形态变化，排除自身及同输入已用供体。复核同一相机规则的 144 张最终图，均逐像素回放。对每份输入的一个眼部和一个嘴部组合另保存未配准成图。32 个组合的局部点位都更接近相应供体，误差配对下降中位数为 2.70 像素，保留起点外观的余弦中位数为 0.883。两项同时过线的为眼部 13/16、嘴部 16/16。[选择和成图清单](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/features-frozen.json>) · [共用糊图的局部变化](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature-shared-edits.png>)
+
+七张模拟模糊的真实照片中，五张的最高外观分提高，跨参考中位数从 0.291 到 0.330，最高为 0.433。无新增联合命中，历史仍为 2/7。合成八张仍命中既有三张。共用同一糊图的两张参考，第一张最高从 0.269 到 0.240，第二张从 0.399 到 0.442，仍为 0/2。回放前可见由供体带来的不同嘴形，回放后仍可见眼周暗带和重影。[照片配对](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature-photo.png>) · [共用糊图参考对照](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature-shared.png>) · [逐张评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature-audit.json>)
+
+对共同观测选两个外观差异较大的起点，分别与两组眼部和两组嘴部供体交叉组合。两部位在中间网格重叠时，限制合计权重。另存八张，逐张独立复算均可精确回放。和单部位分支相比，第二张清晰参考的最高分从 0.442 提高至 0.452，第一张在组合分支的最高分为 0.205。合并两分支仍是 0/2。新增实验数据均在 F 盘。[组合参考对照](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/combined-shared.png>) · [八张组合的评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/combined-shared-audit.json>)
+
+Windows 11 上三个代表组合的热运行中位数，CPU 为 1.770 秒，Intel UHD 630 为 2.267 秒。计时包含两个起点的特征生成、局部变换和最后完整成图。两设备最大通道差为一灰阶。主批次沿用旧生成任务选择的集显，三段分别记录 20、11、11 个执行卷积。本轮的双起点组合计时显示该机器的 CPU 更快。[独立设备计时](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature-device-check.json>)
