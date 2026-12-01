@@ -8077,3 +8077,20 @@ Windows 11 上把两尺寸的学习器导出为 OpenVINO 固定形状投影。�
 94 对同一局部图、相同曝光的配对结果中，锁住的像素数中位数为 9,137.5。与无掩膜版本相比，保护版对供体的 Glint 余弦变化中位数为 −0.130，对留出原照为 −0.013。仅一对提高了对供体的相似度。锁定轮廓后的色彩校正集中到未锁定区域，部分图可见边缘光晕、重影和脸型偏差。参考辅助的 22 张附加成图也通过精确回放。接近第一张原照的供体，局部备选把嘴部误差降到 4.78 像素，至少一只眼仍超出 4 像素门槛。[参考辅助的同供体对照](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/reference-control.png>)
 
 评审时对同一批图实测 Glint 推理，OpenVINO CPU 和 GPU 热运行中位数为 0.407 与 0.692 秒，选用 CPU。设备之间的候选对余弦差低于 0.000001。[外观评审设备对照](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/embedding-device.json>) · [558 个文件校验清单](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/artifact-sha256.json>)
+
+
+### 用梯度代价平滑回放校正
+
+复用上轮的 168 个供体、实际局部位移和曝光。按冻结的全局变换及局部位移重建投影前清晰提案。在每组的两个供体处重跑原有平滑投影，与上轮保存的局部版本核对。原局部版本作为本轮精确初值。清晰原照只用于冻结后的评价。
+
+令校正量为候选像素减去重建提案的像素。以校正量平方和、水平和竖直相邻校正量的平方差、以及块均值到可行量化区间的平方距离组成目标。边界差分用复制边沿处理。块均值代价按块面积换算到像素尺度。采用带动量的 36 步更新，裁剪图像到 RGB8 范围。调整后的浮点图舍入后再用原有整数求解器满足回放。新图的精确校正代价较低才替换精确初值。主设置的差分权重为 24，观测权重为 96。每个供体名次段另取第一张以权重 8 做敏感性检查。[精确回放记录与实际校正代价](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/renders.json>)
+
+
+七组共保存 196 张图，其中主设置 168 张、较弱设置 28 张。抽查的 14 个供体重建原局部版本时，与已保存 PNG 的像素逐一相同。每张新增图均逐像素回放。主设置的 168 张成图的精确校正代价都下降，162 张的校正量梯度均方根下降，相对降幅中位数为 11.77%。该量直接描述校正量的变化，用另外的外观与五官阈值评估是否接近原照。全批重建、校正和写盘耗时约 470 秒。[配对成图和梯度统计](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/renders.json>) · [耗时](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/generation-timing.json>)
+
+
+168 对同供体、同局部位移和曝光的比较中，140 张比原局部版本更接近清晰供体，Glint 余弦的配对改变量中位数为 +0.031。相对留出原照的改变量中位数为 −0.0056。供体限额 6、12、18、24 下，主设置和原局部版本均分别覆盖 1、1、2、2 张输入，历史累计 2/7。较弱设置的 28 张无联合门槛命中。参考辅助的 14 张同供体对照仍覆盖已有的两张，第一张的近似供体也未同时通过外观和五官门槛。[盲选对比](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/gradient-comparison.png>) · [硬锁定与梯度校正对比](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/protection-comparison.png>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/audit.json>) · [参考辅助对照](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/reference-check.json>)
+
+目视发现部分图出现更清楚的方块边缘。核对 168 对，主设置的成图在观测方块边界上的像素梯度均方根均增加，配对增量中位数为 1.257 灰阶。观察到现象后，仅按各输入的方块边界增量选出七张最明显的例子，试验先用平滑颜色场吸收末次残差，再精确补足整数和值。七张均能精确回放，且校正量在方块边界上的梯度均方根均比直接整数方式低，仍高于原局部回放。此试验说明末次补偿在增加部分可见接缝，仍需进一步抑制方块边缘。[七张方块对照图](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/grid-repair.png>) · [直接与平滑补偿的量化对照](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/grid-repair.json>)
+
+Windows 11 上以同一精确初值运行完整的 36 步主设置及整数收尾。16×16 观测上 NumPy 和 OpenCV CPU、OpenVINO CPU、Intel UHD Graphics 630 GPU 的热运行中位数为 1.749、1.652、1.228 秒，32×32 上为 1.903、1.407、1.301 秒。GPU 的实际执行设备为 `GPU.0`，回执含卷积及池化操作。GPU 图解码后逐像素回放，与 NumPy 路径最大差为 1 灰阶。整数收尾由 CPU 执行。83 项仓库测试和 485 项子测试通过。[设备计时及回放证据](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/gradient-devices.json>) · [240 个文件的校验清单](<F:/Data/Build/visual-analysis-dev/portrait-gradient-preimage-29/artifact-sha256.json>)

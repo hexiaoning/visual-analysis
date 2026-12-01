@@ -329,3 +329,56 @@ class BlockMeanCamera:
 
         rounded = np.floor(corrected + .5).astype(np.uint8)
         return self.project(obs, rounded, preserve=preserve)
+
+    def project_gradient(self, observation, proposal, *, initial=None,
+                         smoothness=24., replay_weight=96., iterations=36, smooth_repair=False):
+        """Refine a preimage with gradient regularization and optional smooth replay repair."""
+        import cv2
+
+        obs = _rgb8(observation)
+        proposal = _rgb8(proposal)
+        h, w = obs.shape[:2]
+        height, width = h*self.scale, w*self.scale
+        if proposal.shape != (height, width, 3):
+            raise ValueError("Proposal dimensions do not match observation and scale")
+        # Leave headroom for the five-point stencil and extrapolated RGB differences.
+        maximum_weight = float(np.finfo(np.float32).max)/65536.
+        if not (0 <= smoothness <= maximum_weight and 0 < replay_weight <= maximum_weight
+                and isinstance(iterations, Integral) and not isinstance(iterations, (bool, np.bool_))
+                and iterations >= 1):
+            raise ValueError("Expected smoothing and replay weights in the float32 safe range and positive iterations")
+        if initial is not None and not self.contains(obs, initial):
+            raise ValueError("Initial image must already reproduce the observation")
+        if self.contains(obs, proposal):
+            return proposal.copy()
+        seed = self.project_smooth(obs, proposal) if initial is None else _rgb8(initial)
+
+        original = proposal.astype(np.float32)
+        lower, upper = self.bounds(obs)
+        area = self.scale**2
+        low = (lower/area).astype(np.float32)
+        high = (upper/area).astype(np.float32)
+        laplace = np.array([[0, -1, 0], [-1, 4, -1], [0, -1, 0]], np.float32)
+        step = np.float32(1./(1.+8.*smoothness+replay_weight))
+        seed_delta = seed.astype(np.float32)-original
+        previous = extrapolated = seed_delta
+        for i in range(iterations):
+            blurred = cv2.resize(original+extrapolated, (w,h), interpolation=cv2.INTER_AREA)
+            mismatch = blurred - np.clip(blurred, low, high)
+            repeated = cv2.resize(mismatch, (width,height), interpolation=cv2.INTER_NEAREST)
+            edges = cv2.filter2D(extrapolated, -1, laplace, borderType=cv2.BORDER_REPLICATE)
+            gradient = extrapolated + smoothness*edges + replay_weight*repeated
+            refined = np.clip(original+extrapolated-step*gradient, 0., 255.) - original
+            extrapolated = refined + (i/(i+3.))*(refined-previous)
+            previous = refined
+
+        corrected = np.floor(original + previous + .5).astype(np.uint8)
+        result = self.project_smooth(obs, corrected) if smooth_repair else self.project(obs, corrected)
+
+        def energy(delta):
+            dx = np.diff(delta, axis=1)
+            dy = np.diff(delta, axis=0)
+            gradients = np.square(dx).sum(dtype=np.float64) + np.square(dy).sum(dtype=np.float64)
+            return np.square(delta).sum(dtype=np.float64) + smoothness*gradients
+
+        return result if energy(result.astype(np.float32)-original) < energy(seed_delta) else seed.copy()

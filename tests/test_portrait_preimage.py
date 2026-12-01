@@ -173,6 +173,29 @@ class BlockMeanCameraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "protected pixels"):
             camera.project_smooth(observed, original, preserve=np.ones((2, 2), bool))
 
+    def test_gradient_projection_smooths_the_correction_and_still_replays(self):
+        camera = BlockMeanCamera(4, Fraction(5, 4))
+        y, x = np.mgrid[:8, :12]
+        proposal = (50+2*x+3*y)[..., None].repeat(3, axis=2).astype(np.uint8)
+        initial = (proposal+np.where((x+y) % 2 == 0, 45, 5)[..., None]).astype(np.uint8)
+        observation = camera.forward(initial)
+        roughness = lambda d:sum(np.square(np.diff(d,axis=k)).mean() for k in (0,1))
+        for smooth_repair in (False, True):
+            final = camera.project_gradient(observation, proposal, initial=initial,
+                                            smooth_repair=smooth_repair)
+            np.testing.assert_array_equal(camera.forward(final), observation)
+            before, after = (im.astype(float)-proposal for im in (initial, final))
+            self.assertLess(roughness(after), .15*roughness(before))
+
+    def test_gradient_projection_keeps_an_already_feasible_proposal(self):
+        camera = BlockMeanCamera(2)
+        proposal = np.arange(48, dtype=np.uint8).reshape(4, 4, 3)
+        np.testing.assert_array_equal(camera.project_gradient(camera.forward(proposal), proposal), proposal)
+        with self.assertRaisesRegex(ValueError, "Initial image"):
+            camera.project_gradient(camera.forward(proposal), proposal, initial=np.zeros_like(proposal))
+        with self.assertRaisesRegex(ValueError, "float32 safe range"):
+            camera.project_gradient(camera.forward(proposal), proposal, smoothness=1.e100)
+
     def test_protected_projection_with_multiple_blocks_and_negative_gain(self):
         rng = np.random.default_rng(99)
         camera = BlockMeanCamera(3, Fraction(-4, 3), 250)
