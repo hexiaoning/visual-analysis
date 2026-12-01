@@ -231,9 +231,82 @@ cv::Mat changeFeatures(const cv::Mat& guide, int eye, int nose, int mouth) {
     return result;
 }
 
+struct ChannelFit {
+    double weight{}, sumPredictor{}, sumTarget{}, sumPredictorSquared{}, sumProduct{}, sumTargetSquared{};
+
+    void add(double predictor, double target, double sampleWeight) {
+        weight += sampleWeight;
+        sumPredictor += sampleWeight*predictor;
+        sumTarget += sampleWeight*target;
+        sumPredictorSquared += sampleWeight*predictor*predictor;
+        sumProduct += sampleWeight*predictor*target;
+        sumTargetSquared += sampleWeight*target*target;
+    }
+};
+
+size_t recoverHighlightChannels(const cv::Mat& observation, BlockPortraitCamera camera, cv::Mat& exposed) {
+    const double gain = double(camera.gainNumerator)/camera.gainDenominator;
+    const double ceiling = 255.*gain+camera.offset;
+    if (ceiling <= 255.)
+        return 0;
+    constexpr int radius = 4;
+    size_t updated = 0;
+    for (int y = 0; y < observation.rows; ++y) {
+        for (int x = 0; x < observation.cols; ++x) {
+            const auto levels = observation.at<cv::Vec3b>(y, x);
+            for (int channel = 0; channel < 3; ++channel) {
+                if (levels[channel] != 255)
+                    continue;
+                double estimates = 0., reliability = 0.;
+                for (int predictor = 0; predictor < 3; ++predictor) {
+                    if (levels[predictor] == 0 || levels[predictor] == 255)
+                        continue;
+                    ChannelFit fit;
+                    for (int v = std::max(0,y-radius); v < std::min(observation.rows,y+radius+1); ++v) {
+                        const auto* row = observation.ptr<cv::Vec3b>(v);
+                        for (int u = std::max(0,x-radius); u < std::min(observation.cols,x+radius+1); ++u) {
+                            const auto a = row[u][predictor], b = row[u][channel];
+                            if (a == 0 || a == 255 || b == 0 || b == 255)
+                                continue;
+                            const double weight = 1./(1.+.24*((u-x)*(u-x)+(v-y)*(v-y)));
+                            fit.add(a,b,weight);
+                        }
+                    }
+                    if (fit.weight < 3.)
+                        continue;
+                    const double meanPredictor = fit.sumPredictor/fit.weight;
+                    const double meanTarget = fit.sumTarget/fit.weight;
+                    const double variance = fit.sumPredictorSquared/fit.weight-meanPredictor*meanPredictor;
+                    const double covariance = fit.sumProduct/fit.weight-meanPredictor*meanTarget;
+                    if (variance < 16. || covariance <= 0.)
+                        continue;
+                    const double slope = std::clamp((covariance+8.)/(variance+8.),0.,2.5);
+                    const double residual = std::max(0.,fit.sumTargetSquared/fit.weight-meanTarget*meanTarget
+                                                    -2.*slope*covariance+slope*slope*variance);
+                    const double confidence = fit.weight*variance/((variance+32.)*(residual+16.));
+                    estimates += confidence*(meanTarget+slope*(levels[predictor]-meanPredictor));
+                    reliability += confidence;
+                }
+                if (reliability <= 0.)
+                    continue;
+                const auto sensor = std::clamp(estimates/reliability,255.,ceiling);
+                if (sensor <= 255.)
+                    continue;
+                const auto value = cv::saturate_cast<uchar>((sensor-camera.offset)/gain);
+                auto& sample = exposed.at<cv::Vec3b>(y,x)[channel];
+                if (sample != value) {
+                    sample = value;
+                    ++updated;
+                }
+            }
+        }
+    }
+    return updated;
 }
 
-cv::Mat blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camera) {
+}
+
+BlockPortraitGuide blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camera, bool recoverHighlights) {
     const int step = blockSide(observation, camera);
     const auto ranges = sumRanges(step*step, camera);
     for (int y = 0; y < observation.rows; ++y) {
@@ -245,10 +318,13 @@ cv::Mat blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camer
         }
     }
     const double inverseGain = double(camera.gainDenominator)/camera.gainNumerator;
-    cv::Mat exposed, guide;
+    cv::Mat exposed;
     observation.convertTo(exposed, CV_8U, inverseGain, -camera.offset*inverseGain);
-    cv::resize(exposed, guide, {side, side}, 0., 0., cv::INTER_CUBIC);
-    return guide;
+    BlockPortraitGuide result;
+    if (recoverHighlights)
+        result.recoveredHighlightChannels = recoverHighlightChannels(observation, camera, exposed);
+    cv::resize(exposed, result.pixels, {side, side}, 0., 0., cv::INTER_CUBIC);
+    return result;
 }
 
 std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observation, int offset) {

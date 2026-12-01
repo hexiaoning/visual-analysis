@@ -238,3 +238,9 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 ### 组合独立的生成器样式输入
 
 `portrait_stylegan_prior.generate_stylegan_mixes` 从固定的本地 StyleGAN2 权重读取两组种子的样式向量。每条 `(early_seed, late_seed, split)` 指定前 `split` 个合成样式在两组种子间插值，其余采用第二组种子。`strength` 取 0 至 1，默认为全量替换。截断因子及合成噪声与纯种子生成一致。全量替换时，`split` 为零或合成样式总数分别得到两个纯种子结果。在投影阶段重新按单张观测检查曝光和脸区保护。[样式组合对照](portrait-native-paired-evaluation.md#跨层组合合成人像提案)
+
+### 跨颜色通道估计饱和高光
+
+`portrait.block` 可设 `"recover_highlights": true`。遇到部分通道达到 255 的观测像素时，在其 9×9 邻域用各通道均有读数的样本拟合局部亮度关系。若另一个通道在该像素仍有有效读数且拟合得到正相关，候选引导图可在当前相机可行的范围内估计超过上限的传感器值。缺少有效关系时采用普通逆曝光值。
+
+生成候选仍对原始观测执行整数回放。在本次请求中 `recovered_highlight_channels` 统计引导图放大前实际调整的通道数。自动曝光的回执同时给出各曝光假设的计数和合计。[高光对照及成图](portrait-native-paired-evaluation.md#用未饱和通道引导原生候选)

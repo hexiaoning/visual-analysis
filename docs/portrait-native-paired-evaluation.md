@@ -7833,3 +7833,17 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 保持相同种子及第 8 个样式的切分，在前段采用 0.5 强度插值，再离线生成 12 张替代图。与后段种子的 Glint 余弦中位数由全量的 0.143 提高到 0.307，双眼最差侧平均点位距离的中位数由 8.59 降至 4.50 像素。两项同时满足上述联合条件的对数从 0/12 到 1/12。半强度在四组观测又保存了 48 张，像素回放和脸区保护均通过。[半强度对照图](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/half-pairs.png>) · [半强度逐对评分](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/half-effects.json>) · [半强度成图清单](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/projected-half.json>)
 
 11 张留出原照上，纯种子、全量组合和半强度组合的成图仍均为 0/11。这里的确切回放和合成同源对照提供了生成与投影的证据。真原照的相似度和双眼几何联合覆盖仍未取得。45 项仓库测试及 482 项子测试通过。[全量路线逐参考评分](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/held-out-audit.json>) · [半强度留出评分](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/half-held-out.json>) · [留出原照及成图对照](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/held-out-comparison.png>)
+
+### 用未饱和通道引导原生候选
+
+上一轮独立的 16×16 留出图中，两例外观漏例均有高光饱和。`held-1493` 主要是红通道，`held-2139` 有 5.08% 的像素三个通道同时饱和。原生 `portrait.block` 增加一条可选的引导路径。在已剪平的通道旁，使用同一位置尚有读数的通道及附近未饱和的颜色对估计高光。存图时仍复算原输入的整数观测。[调用及回执字段](portrait-candidate-set.md#跨颜色通道估计饱和高光)
+
+直接链接同一原生对象文件核查引导图。窄饱和区的已知线性关系控制中，饱和通道平均绝对误差从 4.61 降到 0.91 灰阶。宽饱和区从 25.37 到 21.68，梯度误差从 0.243 升到 0.327。全饱和、全未饱和及有效通道为常量的三个控制均逐像素相同。[合成控制](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/guide-controls.json>)
+
+另从图库按固定散列取出 48 张照片，避开近期留出测试编号，按 16×16 或 32×32 方块平均及 1.25 至 1.60 倍曝光制成留出观测。给定生成这些观测的增益，饱和通道亮度误差有 46 张下降、2 张上升。逐图误差中位数从 22.50 降到 12.80 灰阶。梯度误差有 27 张下降、21 张上升。两张既有漏例的高光亮度误差分别从 13.51 降到 8.13 及从 4.42 降到 3.01。此处比较模型输入的真实方块均值，生成后的外观另行核验。[原生引导基准](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/guide-audit.json>)
+
+三张既有样例从糊图运行原生自动曝光。两张旧漏例的各曝光假设合计分别改动 92 和 97 个通道实例，输出 22 和 14 张。无饱和对照改动为零，18 张 PNG 与原生基线哈希完全相同。两张新增输入由带饱和的清晰图制备。原生测试从输入平均观测码除以 96 并取至少 1.1 的共同增益，两路使用同一值。新增输入分别调整 17 和 63 个通道，各输出 7 张。新路径合计存图 68 张，独立整数回放全部通过。生成期间的请求输入为模糊观察及本地模型，清晰原照在评分阶段读入。[生成回执及回放参数](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/native-candidates.json>)
+
+在 Windows 11 上用 `held-1493` 及 4/3 增益独立对比 CPU 与 Intel UHD Graphics 630。原生回执的路径耗时分别为 7.61 和 64.10 秒。GPU 回执包含 DirectML 执行节点，两路各保存 9 张同名图，最大像素通道差为 1 灰阶。两路保存图均复现同一输入。原生应用构建及 45 项仓库测试、482 项子测试通过。[设备及像素对照](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/devices.json>)
+
+相同的外观评分要求 Glint 余弦至少 0.55、双眼各自平均点位距离不超过 4 像素、嘴部不超过 5 像素。五张输入在普通逆曝光和高光转移两路都为 1/5。过线的是无饱和控制，四张有饱和的输入都未过线。四张的最高 Glint 分别由 0.333、0.364、0.371、0.314 变为 0.350、0.342、0.369、0.350。最小五官带通误差两张下降，两张上升。样图仍见偏暗及眼口与留出原照的差别。[候选评分及逐部位误差](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/native-audit.json>) · [原生成图和留出原照](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/native-comparison.png>)

@@ -25,7 +25,13 @@ struct BlockPortraitBank {
     size_t incompatibleFace{};
 };
 
-cv::Mat blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camera);
+struct BlockPortraitGuide {
+    cv::Mat pixels;
+    size_t recoveredHighlightChannels{};
+};
+
+BlockPortraitGuide blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camera,
+                                     bool recoverHighlights = false);
 std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observation, int offset);
 PortraitVariants inferBlockPortraitAnchors(const cv::Mat& guide, const std::filesystem::path& models,
                                           bool includePcflow, bool preferGpu, const std::atomic<bool>& cancel);

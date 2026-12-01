@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <numeric>
 #include <stdexcept>
 #include <thread>
 #include <windows.h>
@@ -114,9 +115,14 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
     const auto begin = std::chrono::steady_clock::now();
     const auto profiles = inferGain ? proposeBlockPortraitGains(source, camera.offset)
                                     : std::vector<BlockPortraitCamera>{camera};
+    const bool recoverHighlights = request.value("recover_highlights", false);
     std::vector<cv::Mat> guides;
-    for (const auto profile : profiles)
-        guides.push_back(blockPortraitGuide(source, profile));
+    std::vector<size_t> recoveredHighlights;
+    for (const auto profile : profiles) {
+        auto guide = blockPortraitGuide(source, profile, recoverHighlights);
+        recoveredHighlights.push_back(guide.recoveredHighlightChannels);
+        guides.push_back(std::move(guide.pixels));
+    }
     const bool includePcflow = request.value("include_pcflow", false);
     if (!std::filesystem::is_regular_file(localPath(models / L"gfpgan-v1.4-fp32.onnx")) ||
         (includePcflow && !std::filesystem::is_regular_file(localPath(models / L"pcflow-bfr-fp32.onnx"))))
@@ -139,6 +145,8 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
         if (inferGain) {
             exposures.push_back({{"camera", describeBlockCamera(profile)}, {"generated", bank.generated},
                                  {"incompatible_face_candidates", bank.incompatibleFace}});
+            if (recoverHighlights)
+                exposures.back()["recovered_highlight_channels"] = recoveredHighlights[i];
             const auto prefix = "gain-" + std::to_string(profile.gainNumerator) + "-" + std::to_string(profile.gainDenominator) + "-";
             for (auto& variant : bank.retained) {
                 variant.first = prefix + variant.first;
@@ -166,6 +174,8 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
         result["gain_hypotheses"] = std::move(exposures);
     else
         result["camera"] = describeBlockCamera(camera);
+    if (recoverHighlights)
+        result["recovered_highlight_channels"] = std::accumulate(recoveredHighlights.begin(), recoveredHighlights.end(), size_t{0});
     return result;
 }
 
