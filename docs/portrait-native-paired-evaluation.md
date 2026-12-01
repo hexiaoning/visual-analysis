@@ -7973,3 +7973,18 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 
 
 Windows 11 上把同一 512 像素生成器分三段导出为 OpenVINO。PyTorch 分段和同参数未分段的输出逐元素相同。显式指定每段的输入形状后，在相同两份样式上测得 OpenVINO CPU 和 Intel UHD Graphics 630 热运行中位数分别为 1,234.32 和 845.25 毫秒，预编译分别为 21.06 和 25.09 秒。GPU 回执中的三段均为 `GPU.0` 并各有实际执行的卷积节点。归一化生成张量与 PyTorch 的最大绝对差分别为 0.000074 和 0.000143。这个耗时覆盖一次完整生成，实验中的多轮搜索仍由 PyTorch CPU 执行。[三段输入形状和设备运行记录](<F:/Data/Build/visual-analysis-dev/portrait-full-render-search-22/full-static-devices.json>) · [成图、模型文件和公用脚本的校验清单](<F:/Data/Build/visual-analysis-dev/portrait-full-render-search-22/artifact-sha256.json>)
+
+
+### 按整脸和局部线索筛选生成起点
+
+用固定种子在本地 OpenVINO 完整生成器上生成 192 张新的人像，缓存其 128 像素缩略图及样式。生成库时不读测试糊图和参考。七张有原照的糊图和两组合成对照沿用上一轮输入。两张合成对照的原始种子与新库隔离。照片参考在候选清单冻结后才用于评分，未核查现成生成器训练集是否包含其中的人像。[候选库清单](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/bank.json>)
+
+在缩略图上按 81 组平移、旋转和缩放比较加权亮度结构与有符号梯度。分配四个成像误差、四个整脸轮廓和三个局部名额。局部名额按眼、鼻、嘴分别保留一个不同种子，评分同时保留整脸线索。用完整成图对每个起点复拟合位置和曝光，再对两个起点分别替换末段样式。回放前用完整图重新测量观测误差。每张输出均做整数像素回放校验。预算较小时交错选取来源。[按糊图冻结的候选](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/renders.json>)
+
+
+九组共保存 117 个不同的成图文件，每组 13 张。重新解码后全部精确回放。七张真实人像中五张的最高 Glint 余弦高于上一轮的完整成图搜索。四张、八张和全部预算均无联合门槛的新命中，合并所有此前方案仍为 2/7。两个合成对照本轮均未命中，合并上一轮为 1/2。九组的最低投影前误差均高于上一轮精调结果。成图中可见更广的五官和脸型差异，也有眉眼、头发或背景重影。71 项仓库测试和 485 项子测试通过。[实际评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/audit.json>) · [七张真实人像对比](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/structure-photographs.png>) · [两组合成对照](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/structure-synthetic.png>)
+
+Windows 11 上在同样三个样式输入执行完整 512 像素生成。OpenVINO CPU 和 Intel UHD Graphics 630 热运行中位数为 1.077 和 0.851 秒，GPU 比 CPU 少用约 21% 时间。生成像素的最大灰阶差为 1，平均绝对差为 0.00016。GPU 回执的三段都记录了实际运行的卷积。整批匹配、完整成图与投影合计 248.36 秒，另有启动开销。[同图设备对照](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/device-comparison.json>) · [候选生成设备记录](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/render-device.json>)
+
+
+另用每份糊图的第一张成像候选和第一张整脸形状候选做同起点对照。将局部亮度校正从加法改为平滑地向黑或白混合，相同局部系数下保持像素明暗顺序，再用整数投影满足观测。18 张替代图均能按原增益精确回放。原校正使 Glint 余弦的配对中位数较未校正提高 0.069，替代方法在原校正上再提高 0.018。校正前、加法校正后和替代校正后，18 张都未达到联合门槛。校正前已可见脸型或五官偏差，校正后部分图出现重影。扩大种子库与改变校正均未补齐缺失的人像外观。[校正方式对比](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/monotone-comparison.png>) · [三种成图的配对评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/projection-audit.json>) · [数据校验清单](<F:/Data/Build/visual-analysis-dev/portrait-structure-search-23/artifact-sha256.json>)

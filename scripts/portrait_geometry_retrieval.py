@@ -164,3 +164,30 @@ def ordinal_edge_mismatch(observation, means, weights):
         agreement += (signs * (np.sign(delta)*spatial)).sum(axis=(1, 2))
         total += float(spatial.sum())
     return .5 - .5*agreement/max(total, 1e-8)
+
+
+def select_regional_hypotheses(sensor_errors, shape_scores):
+    """Retain distinct seeds for sensor fit, whole shape, and each face region.
+
+    Shape scores are ordered by whole face, eyes, nose, and mouth. A seed
+    already retained by an earlier route does not consume another slot.
+    """
+    sensor_errors = np.asarray(sensor_errors, dtype=np.float64)
+    shape_scores = np.asarray(shape_scores, dtype=np.float64)
+    if (sensor_errors.ndim != 1 or len(sensor_errors) < 11
+            or shape_scores.shape != (4, len(sensor_errors))
+            or not np.isfinite(sensor_errors).all() or (sensor_errors < 0).any()
+            or not np.isfinite(shape_scores).all()):
+        raise ValueError("Expected sensor errors and four shape scores for at least eleven seeds")
+
+    whole, *regions = shape_scores
+    priorities = np.stack((-sensor_errors, whole, *(.4*whole+.6*region for region in regions)))
+    available = np.ones(len(sensor_errors), dtype=bool)
+    selected = {}
+    for name, score, count in zip(('sensor', 'whole', 'eyes', 'nose', 'mouth'),
+                                  priorities, (4, 4, 1, 1, 1), strict=True):
+        order = np.argsort(-score, kind='stable')
+        chosen = order[available[order]][:count]
+        selected[name] = chosen.tolist()
+        available[chosen] = False
+    return selected

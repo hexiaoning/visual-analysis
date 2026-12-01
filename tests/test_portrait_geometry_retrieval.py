@@ -7,7 +7,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from portrait_geometry_retrieval import block_means, edge_mismatch, fit_exposure, fit_forward_exposure, ordinal_edge_mismatch
+from portrait_geometry_retrieval import (
+    block_means, edge_mismatch, fit_exposure, fit_forward_exposure,
+    ordinal_edge_mismatch, select_regional_hypotheses,
+)
 from portrait_preimage import BlockMeanCamera
 
 
@@ -75,3 +78,15 @@ def test_forward_exposure_optimizes_sensor_error_for_incompatible_bins():
     expected_gain = (5*13.5 + 140*91.5 + 190*254.5) / (5**2 + 140**2 + 190**2)
     assert gains[0] == pytest.approx(expected_gain)
     assert error[0] > 0.
+
+
+def test_regional_hypotheses_keep_different_seeds_for_each_route():
+    sensor = np.arange(14)
+    shape = np.zeros((4, 14))
+    shape[:, 0] = 10  # Shared winner reserves only one slot.
+    shape[0, [4, 5, 6, 7]] = 1
+    shape[1, 13], shape[2, 12], shape[3, 11] = 1, 1, 1
+    assert select_regional_hypotheses(sensor, shape) == {
+        'sensor': [0, 1, 2, 3], 'whole': [4, 5, 6, 7],
+        'eyes': [13], 'nose': [12], 'mouth': [11],
+    }
