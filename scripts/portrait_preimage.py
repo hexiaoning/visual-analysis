@@ -238,6 +238,10 @@ class BlockMeanCamera:
 
     def project_sum_intervals(self, proposal, lower, upper, *, preserve=None):
         """Project onto inclusive per-channel integer sum intervals."""
+        shape, proposal, lower, upper = self._sum_interval_inputs(proposal, lower, upper)
+        return self._project_bounds(shape, proposal, lower, upper, preserve)
+
+    def _sum_interval_inputs(self, proposal, lower, upper):
         proposal = _rgb8(proposal)
         height, width = proposal.shape[:2]
         side = self.scale
@@ -248,8 +252,7 @@ class BlockMeanCamera:
                 or lower.min() < 0 or upper.min() < 0 or lower.max() > side**2*255
                 or upper.max() > side**2*255 or np.any(lower > upper)):
             raise ValueError('Expected one feasible integer sum interval per observation channel')
-        return self._project_bounds(shape, proposal, lower.astype(np.int64, copy=False),
-                                    upper.astype(np.int64, copy=False), preserve)
+        return shape, proposal, lower.astype(np.int64, copy=False), upper.astype(np.int64, copy=False)
 
     def _project_bounds(self, shape, proposal, lower, upper, preserve):
         rows = self.blocks(proposal).copy()
@@ -287,27 +290,35 @@ class BlockMeanCamera:
 
     def project_smooth(self, observation, proposal, *, preserve=None):
         """Fit a smooth color field, then enforce exact block sums outside locked pixels."""
-        import cv2
-
         obs = _rgb8(observation)
         proposal = _rgb8(proposal)
         h, w = obs.shape[:2]
         if proposal.shape != (h * self.scale, w * self.scale, 3):
             raise ValueError("Proposal dimensions do not match observation and scale")
+        lower, upper = self.bounds(obs)
+        if np.any(lower > upper):
+            raise ValueError("Observation has no RGB8 preimage under this camera")
+        return self.project_smooth_sum_intervals(proposal, lower, upper, preserve=preserve)
+
+    def project_smooth_sum_intervals(self, proposal, lower, upper, *, preserve=None):
+        """Fit a smooth color field under inclusive integer block sum constraints."""
+        import cv2
+
+        shape, proposal, lower, upper = self._sum_interval_inputs(proposal, lower, upper)
+        h, w = shape[:2]
         if preserve is not None:
             preserve = np.asarray(preserve)
             if preserve.shape != proposal.shape[:2] or preserve.dtype != np.bool_:
                 raise ValueError("Preserve mask must be a boolean image matching the proposal")
-        if self.contains(obs, proposal):
+        blocks = self.blocks(proposal)
+        sums = blocks.sum(axis=1, dtype=np.int64).reshape(shape)
+        if np.all((sums >= lower) & (sums <= upper)):
             return proposal.copy()
-        lower, upper = self.bounds(obs)
-        if np.any(lower > upper):
-            raise ValueError("Observation has no RGB8 preimage under this camera")
 
         taper = None
         response = 1.
         if preserve is not None and preserve.any():
-            _, fixed, ceiling = self._protected_block_limits(self.blocks(proposal), preserve, obs.shape)
+            _, fixed, ceiling = self._protected_block_limits(blocks, preserve, shape)
             if np.any((lower.reshape(-1, 3) > ceiling) | (upper.reshape(-1, 3) < fixed)):
                 raise ValueError("Observation cannot be reproduced with the protected pixels")
             free = (~preserve).astype(np.uint8)
@@ -323,7 +334,7 @@ class BlockMeanCamera:
         margin = np.minimum(.25, (upper_mean - lower_mean) * .25)
         inner_low = (lower_mean + margin).astype(np.float32)
         inner_high = (upper_mean - margin).astype(np.float32)
-        field = np.zeros(obs.shape, dtype=np.float32)
+        field = np.zeros(shape, dtype=np.float32)
         original = proposal.astype(np.float32)
         corrected = original
         for _ in range(64):
@@ -343,7 +354,7 @@ class BlockMeanCamera:
             corrected = np.clip(original + smooth, 0, 255)
 
         rounded = np.floor(corrected + .5).astype(np.uint8)
-        return self.project(obs, rounded, preserve=preserve)
+        return self._project_bounds(shape, rounded, lower, upper, preserve)
 
     def project_tone(self, observation, proposal):
         """Fit a smooth blend toward black or white before exact integer replay."""
