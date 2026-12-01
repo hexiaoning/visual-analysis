@@ -170,3 +170,7 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 程序用已打包的 SCRFD 选取最大的人脸并对齐，也可用 `source_to_aligned` 提供同一原图到 512×512 脸区的两行仿射矩阵。后续只读该原图。程序在原拍摄网格上估计屏纹，生成亮度保留和三档细节候选，再用同源轮廓和原网格回放检查是否应修订首图。`contours` 候选侧重中等和较宽的亮度轮廓。`veil-eyes` 候选补偿灰雾和失焦，并对两眼附近增加局部细节。
 
 报告的 `variants` 列出实际写出的 PNG，首项 `representative` 是首图。像素完全相同的版本只写一次。其余文件是同源处理候选，可能对应同一种外观。`replacement` 记录是否触发首图修订。`replay_unavailable` 记录原拍摄人脸像素不足导致的回放限制。默认使用 CPU，设置 `prefer_gpu` 为 `true` 可尝试对齐检测和去纹处理的 GPU 路径。`preparation_device` 记录去纹和多尺度轮廓处理的设备。`veil-eyes` 使用 CPU。[原生配对复核](portrait-native-paired-evaluation.md#在逆失焦后只补眼周轮廓)
+
+### 宽色带候选
+
+把 `include_moire_candidate` 设为 `true` 可生成 `moire-portrait.png`。程序在相机方向对全图去纹，重新定位同一张照片中的脸，再生成细节并映回原坐标。额外的 `aligned-moderate`、`aligned-broad` 和 `aligned-contours` 从先对齐的同一张图派生。未提供坐标时，宽色带模式优先按人脸位置与关键点质量确定对齐。模型目录须已有 `esdnet-tip-512.onnx`、`scrfd_10g_bnkps.onnx` 和 `gfpgan-v1.4-fp32.onnx`。命令在本机加载这些文件。模型推理默认使用 CPU，设置 `prefer_gpu` 为 `true` 可在兼容设备上使用 GPU。报告的 `moire_aligned_to_generator` 是本次生成使用的脸部变换。如果去纹后找不到可靠的人脸，报告会记录在 `moire_unavailable`，并保存其余同源候选。[配对研究](portrait-native-paired-evaluation.md#先在拍摄网格去除宽色带)

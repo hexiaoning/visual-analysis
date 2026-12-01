@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -38,6 +39,17 @@ struct PortraitMotionResult {
     cv::Matx23d sourceToAligned;
     int contextPixels;
 };
+
+struct ScreenPortraitResult {
+    cv::Mat pixels;
+    cv::Matx23d alignedToGenerator;
+};
+
+std::optional<cv::Matx23d> centeredScreenAlignment(const cv::Mat& image, const std::filesystem::path& models);
+
+std::optional<ScreenPortraitResult> restoreMoirePortrait(
+    const cv::Mat& source, const cv::Matx23d& sourceToAligned,
+    const std::filesystem::path& models, bool preferGpu, const std::atomic<bool>& cancel);
 
 PortraitMotionResult restorePortraitMotion(const cv::Mat& source, const std::filesystem::path& models,
                                            std::optional<cv::Matx23d> sourceToAligned, bool preferGpu);

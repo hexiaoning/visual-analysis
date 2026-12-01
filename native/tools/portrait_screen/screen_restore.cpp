@@ -738,6 +738,47 @@ cv::Mat veilEyesCandidate(const cv::Mat& image) {
     return base;
 }
 
+cv::Mat mergeCameraPortrait(const cv::Mat& corrected, const cv::Mat& restored) {
+    checkBgr(corrected);
+    checkBgr(restored);
+    if (corrected.size() != cv::Size(512, 512) || restored.size() != corrected.size())
+        throw std::invalid_argument("Camera portrait refinement requires two aligned 512 by 512 crops");
+    cv::Mat blended, floating, y;
+    cv::addWeighted(corrected, .62, restored, .38, 0., blended);
+    blended.convertTo(floating, CV_32F);
+    cv::cvtColor(floating, y, cv::COLOR_BGR2GRAY);
+    const auto fine = gaussian(y, 1.2), mid = gaussian(y, 3.4), coarse = gaussian(y, 9.);
+    const cv::Mat signal = .42f*(y-fine) + 1.3f*(fine-mid) + .95f*(mid-coarse);
+    static const auto windows = [] {
+        constexpr std::array<std::array<float, 4>, 4> parts{{
+            {192.f, 240.f, 38.f, 24.f}, {320.f, 240.f, 38.f, 24.f},
+            {257.f, 310.f, 34.f, 35.f}, {256.f, 373.f, 51.f, 26.f},
+        }};
+        cv::Mat weights(512, 512, CV_32F);
+        for (int row = 0; row < weights.rows; ++row) {
+            for (int col = 0; col < weights.cols; ++col) {
+                float value = 0.f;
+                for (const auto& [x, y, width, height] : parts) {
+                    const float d = std::hypot((col-x)/width, (row-y)/height);
+                    const float phase = std::clamp((1.8f-d)/.70f, 0.f, 1.f);
+                    value = std::max(value, .5f-.5f*std::cos(static_cast<float>(pi)*phase));
+                }
+                weights.at<float>(row, col) = value;
+            }
+        }
+        return weights;
+    }();
+    for (int row = 0; row < blended.rows; ++row) {
+        for (int col = 0; col < blended.cols; ++col) {
+            const float delta = windows.at<float>(row, col) * std::clamp(signal.at<float>(row, col), -35.f, 35.f);
+            auto& pixel = blended.at<cv::Vec3b>(row, col);
+            for (int c = 0; c < 3; ++c)
+                pixel[c] = cv::saturate_cast<uchar>(pixel[c] + delta);
+        }
+    }
+    return blended;
+}
+
 cv::Mat subtractCoherentCarrier(const cv::Mat& image, const Peaks& peaks) {
     checkBgr(image);
     if (peaks.periods.empty()) {

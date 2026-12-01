@@ -115,10 +115,20 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
         throw std::runtime_error("Screen portrait restoration canceled");
     const auto begin = std::chrono::steady_clock::now();
     const bool preferGpu = request.value("prefer_gpu", false);
+    const bool includeMoireCandidate = request.value("include_moire_candidate", false);
+    if (includeMoireCandidate) {
+        for (const auto* filename : {L"esdnet-tip-512.onnx", L"scrfd_10g_bnkps.onnx", L"gfpgan-v1.4-fp32.onnx"}) {
+            if (!std::filesystem::is_regular_file(localPath(models / filename)))
+                throw std::invalid_argument("The moiré candidate requires the local ESDNet, SCRFD and GFPGAN models");
+        }
+    }
     auto pose = suppliedPortraitAlignment(request);
     if (!pose) {
         localPath(models / L"scrfd_10g_bnkps.onnx");
-        pose = largestPortraitAlignment(source, models, preferGpu);
+        if (includeMoireCandidate)
+            pose = centeredScreenAlignment(source, models);
+        if (!pose)
+            pose = largestPortraitAlignment(source, models, preferGpu);
         if (!pose)
             throw std::runtime_error("No face detected for screen portrait restoration");
     }
@@ -156,11 +166,24 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
     }
     if (cancel)
         throw std::runtime_error("Screen portrait restoration canceled");
+    std::optional<ScreenPortraitResult> moire;
+    screen::ScreenScaleCandidates alignedScales;
+    if (includeMoireCandidate) {
+        const auto alignedPeaks = screen::detect(raw);
+        const auto alignedPhase = screen::averagePeriods(raw, alignedPeaks);
+        const auto alignedFine = screen::retainLowFrequencies(raw, alignedPhase, preferGpu);
+        alignedScales = screen::emphasizeLuminanceScales(alignedFine.image, preferGpu);
+        moire = restoreMoirePortrait(source, *pose, models, preferGpu, cancel);
+    }
     const std::array variants{
         std::pair{"representative", representative}, std::pair{"phase", phase}, std::pair{"fine", fine.image},
         std::pair{"mild", mild}, std::pair{"moderate", scales.moderate}, std::pair{"broad", scales.broad},
         std::pair{"contours", scales.contours},
         std::pair{"veil-eyes", screen::veilEyesCandidate(fine.image)},
+        std::pair{"moire-portrait", moire ? moire->pixels : cv::Mat{}},
+        std::pair{"aligned-moderate", alignedScales.moderate},
+        std::pair{"aligned-broad", alignedScales.broad},
+        std::pair{"aligned-contours", alignedScales.contours},
     };
     const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto staging = output.parent_path() /
@@ -171,6 +194,7 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
     std::vector<cv::Mat> written;
     try {
         for (const auto& [name, crop] : variants) {
+            if (crop.empty()) continue;
             if (std::any_of(written.begin(), written.end(), [&](const auto& other) {
                 return cv::norm(crop, other, cv::NORM_INF) == 0.;
             })) continue;
@@ -193,12 +217,18 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
     const auto& m = *pose;
     Json result{{"output", pathText(output)}, {"variants", std::move(saved)}, {"replacement", replacement},
                 {"screen_directions", peaks.periods.size()},
-                {"preparation_device", fine.usedOpenCl || scales.usedOpenCl ? "opencl-gpu" : "cpu"},
+                {"preparation_device", fine.usedOpenCl || scales.usedOpenCl || alignedScales.usedOpenCl ? "opencl-gpu" : "cpu"},
                 {"elapsed_ms", std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - begin).count()}, {"source_to_aligned",
                   {{m(0,0), m(0,1), m(0,2)}, {m(1,0), m(1,1), m(1,2)}}}};
     if (!replayUnavailable.empty())
         result["replay_unavailable"] = replayUnavailable;
+    if (moire) {
+        const auto& t = moire->alignedToGenerator;
+        result["moire_aligned_to_generator"] = {{t(0,0), t(0,1), t(0,2)}, {t(1,0), t(1,1), t(1,2)}};
+    } else if (includeMoireCandidate) {
+        result["moire_unavailable"] = "No reliable face for realignment after demoiréing";
+    }
     return result;
 }
 

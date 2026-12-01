@@ -1,6 +1,7 @@
 #include "portrait.h"
 #include "model_session.h"
 #include "vision_models.h"
+#include "../tools/portrait_screen/screen_restore.h"
 
 #include <algorithm>
 #include <array>
@@ -32,6 +33,7 @@ struct Detection {
     cv::Rect2f box;
     std::array<cv::Point2f, 5> landmarks;
     float score;
+    double centeredMerit;
 };
 
 float intersectionOverUnion(const cv::Rect2f& first, const cv::Rect2f& second) {
@@ -43,7 +45,8 @@ float intersectionOverUnion(const cv::Rect2f& first, const cv::Rect2f& second) {
     return overlap / std::max(total, 1e-9f);
 }
 
-std::vector<Detection> detect(Inference& detector, const cv::Mat& image, float threshold) {
+std::vector<Detection> detect(Inference& detector, const cv::Mat& image, float threshold,
+                              bool keepAnchors = false) {
     const double ratio = std::min(double(detectorSize) / image.cols, double(detectorSize) / image.rows);
     const int width = std::max(1, cvRound(image.cols * ratio));
     const int height = std::max(1, cvRound(image.rows * ratio));
@@ -77,10 +80,12 @@ std::vector<Detection> detect(Inference& detector, const cv::Mat& image, float t
             const float y = float(index / 2 / grid * stride);
             const auto* box = boxes.GetTensorData<float>() + index * 4;
             const auto* point = points.GetTensorData<float>() + index * 10;
+            const double relative = std::hypot(x / ratio / image.cols - .5, y / ratio / image.rows - .5);
+            const float extent = box[0] + box[1] + box[2] + box[3];
             Detection found{
                 cv::Rect2f(cv::Point2f(clampX(x - box[0] * stride), clampY(y - box[1] * stride)),
                            cv::Point2f(clampX(x + box[2] * stride), clampY(y + box[3] * stride))),
-                {}, score
+                {}, score, score - 1.1 * relative + .002 * std::min(extent, 20.f)
             };
             for (size_t landmark = 0; landmark < found.landmarks.size(); ++landmark) {
                 found.landmarks[landmark] = {
@@ -91,6 +96,8 @@ std::vector<Detection> detect(Inference& detector, const cv::Mat& image, float t
             detections.push_back(found);
         }
     }
+    if (keepAnchors)
+        return detections;
     std::stable_sort(detections.begin(), detections.end(),
                      [](const auto& a, const auto& b) { return a.score > b.score; });
     std::vector<Detection> kept;
@@ -485,6 +492,125 @@ std::optional<cv::Matx23d> largestPortraitAlignment(const cv::Mat& source,
     cv::Matx23d matrix;
     largest->transform.convertTo(matrix, CV_64F);
     return matrix;
+}
+
+namespace {
+
+struct CenteredPose {
+    cv::Matx23d alignment;
+    float score;
+    double error;
+};
+
+std::optional<cv::Matx23d> centeredScreenFace(Inference& detector, const cv::Mat& image) {
+    // Preserve the anchor coordinates used to fit the screen-portrait candidates.
+    const std::vector<cv::Point2f> anchors{
+        {192.98f, 239.95f}, {318.90f, 240.19f}, {256.63f, 314.02f},
+        {201.26f, 371.41f}, {313.09f, 371.15f}
+    };
+    std::optional<CenteredPose> best;
+    for (const double fraction : {0., .15, .30, .45}) {
+        const int pad = cvRound(fraction * std::max(image.cols, image.rows));
+        cv::Mat padded;
+        cv::copyMakeBorder(image, padded, pad, pad, pad, pad, cv::BORDER_CONSTANT, cv::Scalar::all(128));
+        double merit = -std::numeric_limits<double>::infinity();
+        std::optional<CenteredPose> centered;
+        for (const auto& face : detect(detector, padded, .25f, true)) {
+            if (face.centeredMerit <= merit || cv::norm(face.landmarks[0] - face.landmarks[1]) < 6.)
+                continue;
+            const std::vector<cv::Point2f> marks(face.landmarks.begin(), face.landmarks.end());
+            cv::Mat fitted = cv::estimateAffinePartial2D(marks, anchors, cv::noArray(), cv::LMEDS);
+            if (fitted.empty() || !cv::checkRange(fitted))
+                continue;
+            std::vector<cv::Point2f> projected;
+            cv::transform(marks, projected, fitted);
+            double error = 0.;
+            for (size_t i = 0; i < anchors.size(); ++i)
+                error = std::max(error, cv::norm(projected[i] - anchors[i]));
+            if (error > 62.)
+                continue;
+            cv::Matx23d m;
+            fitted.convertTo(m, CV_64F);
+            m(0, 2) += pad*(m(0, 0) + m(0, 1));
+            m(1, 2) += pad*(m(1, 0) + m(1, 1));
+            centered = CenteredPose{m, face.score, error};
+            merit = face.centeredMerit;
+        }
+        if (!centered || centered->score < .48f ||
+            std::hypot(centered->alignment(0, 0), centered->alignment(0, 1)) > 125.92/16.)
+            continue;
+        if (!best || std::pair{centered->score, -centered->error} > std::pair{best->score, -best->error})
+            best = centered;
+    }
+    return best ? std::optional{best->alignment} : std::nullopt;
+}
+
+cv::Mat screenModelImage(const std::filesystem::path& path, const cv::Mat& input, bool portraitRange,
+                         bool preferGpu) {
+    Inference model(path, preferGpu);
+    const double gain = portraitRange ? 1./127.5 : 1./255.;
+    const auto mean = cv::Scalar::all(portraitRange ? 127.5 : 0.);
+    const auto result = model.run(cv::dnn::blobFromImage(input, gain, input.size(), mean, true));
+    const auto& tensor = result.at(0);
+    const auto shape = tensor.GetTensorTypeAndShapeInfo();
+    if (shape.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
+        shape.GetShape() != std::vector<int64_t>{1, 3, 512, 512})
+        throw std::runtime_error("Invalid screen portrait model output type or dimensions");
+    const auto* values = tensor.GetTensorData<float>();
+    constexpr size_t plane = 512 * 512;
+    cv::Mat decoded(512, 512, CV_8UC3);
+    auto* pixels = decoded.ptr<cv::Vec3b>();
+    for (size_t i = 0; i < plane; ++i) {
+        for (int channel = 0; channel < 3; ++channel) {
+            const float sample = values[(2-channel)*plane+i];
+            if (!std::isfinite(sample))
+                throw std::runtime_error("Nonfinite screen portrait model output");
+            pixels[i][channel] = portraitRange
+                ? static_cast<uchar>(std::clamp((.5f*sample+.5f)*255.f+.5f, 0.f, 255.f))
+                : cv::saturate_cast<uchar>(sample*255.f);
+        }
+    }
+    return decoded;
+}
+
+} // namespace
+
+std::optional<cv::Matx23d> centeredScreenAlignment(const cv::Mat& image, const std::filesystem::path& models) {
+    Inference detector(models / L"scrfd_10g_bnkps.onnx", false);
+    return centeredScreenFace(detector, image);
+}
+
+std::optional<ScreenPortraitResult> restoreMoirePortrait(
+    const cv::Mat& source, const cv::Matx23d& sourceToAligned,
+    const std::filesystem::path& models, bool preferGpu, const std::atomic<bool>& cancel) {
+    const double scale = 512. / std::max(source.cols, source.rows);
+    const double x = 256. - .5*scale*source.cols, y = 256. - .5*scale*source.rows;
+    const cv::Matx23d scene(scale, 0., x, 0., scale, y);
+    cv::Mat view;
+    cv::warpAffine(source, view, scene, {512, 512}, cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+    const auto corrected = screenModelImage(models / L"esdnet-tip-512.onnx", view, false, preferGpu);
+    if (cancel)
+        throw std::runtime_error("Screen portrait restoration canceled");
+    const cv::Matx33d sceneToSource(1./scale, 0., -x/scale, 0., 1./scale, -y/scale, 0., 0., 1.);
+    cv::Mat aligned;
+    cv::warpAffine(corrected, aligned, sourceToAligned*sceneToSource, {512, 512},
+                   cv::INTER_CUBIC, cv::BORDER_REFLECT_101);
+    const auto secondFace = centeredScreenAlignment(aligned, models);
+    if (cancel)
+        throw std::runtime_error("Screen portrait restoration canceled");
+    if (!secondFace)
+        return std::nullopt;
+    const auto& m = *secondFace;
+    const auto stage = cv::getRotationMatrix2D_(cv::Point2f(256.f, 256.f), 5., .91);
+    const auto alignment = stage * cv::Matx33d(m(0, 0), m(0, 1), m(0, 2), m(1, 0), m(1, 1), m(1, 2), 0., 0., 1.);
+    cv::Mat generatorInput;
+    cv::warpAffine(aligned, generatorInput, alignment, {512, 512}, cv::INTER_CUBIC, cv::BORDER_REFLECT_101);
+    const auto generated = screenModelImage(models / L"gfpgan-v1.4-fp32.onnx", generatorInput, true, preferGpu);
+    cv::Matx23d inverse;
+    cv::invertAffineTransform(alignment, inverse);
+    cv::Mat moved;
+    cv::warpAffine(generated, moved, inverse, {512, 512}, cv::INTER_CUBIC, cv::BORDER_REFLECT_101);
+    return ScreenPortraitResult{screen::mergeCameraPortrait(aligned, moved), alignment};
 }
 
 PortraitMotionResult restorePortraitMotion(const cv::Mat& source, const std::filesystem::path& models,

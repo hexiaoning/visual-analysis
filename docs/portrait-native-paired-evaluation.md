@@ -7675,3 +7675,13 @@ Windows 应用的离线命令 `portrait.screen` 直接读取原始照片。程�
 用 GFPGAN 继续测试两路相机图，先在 ESDNet 去纹结果上重新定位人脸，再以缩放 0.91、旋转 5° 的裁切生成。逆变换回固定的评测坐标。用 38% 生成图和 62% 去纹底图混合，并将附加亮度轮廓限制在眼、鼻、嘴的余弦窗。探索的 27 个候选中，全图和拍摄像素窗各有一个通过清晰度和外观门槛。参考原片横纵各移动半个像素复查时，全图在 9 个位置均通过，拍摄窗在 3 个位置通过。两者的五官距离为 0.00588，低于 0.055，并且未通过双向外观差异判断，宜以较稳定的全图结果代表这组候选。[冻结方案及评分](<D:/Data/Build/visual-analysis-dev/portrait-color-bands-01/graded-face-realigned.json>) · [偏移与差异核验](<D:/Data/Build/visual-analysis-dev/portrait-color-bands-01/re-aligned-offsets-and-shape.json>) · [成图对比](<D:/Data/Build/visual-analysis-dev/portrait-color-bands-01/last-match-comparison.png>)
 
 固定拍摄窗路线在六张 TIP 和三张用户图上重新执行，六张配对中有三张单独通过。与应用已验证的候选合用，六张 TIP 的覆盖由 5/6 到 6/6，整个 26 张配对的实验合并覆盖由 25/26 到 26/26。宽色带样例用于探索该方案，固定复测只证明流程可重现。应用入口当前仍为 25/26，新增流程在 Windows 原生模型运行器中评估，前后处理由研究脚本执行。三张用户图仍缺清晰原片。每张配对仅有一个真实清晰原片，无法验证其它可能外观的覆盖。[固定流程和逐图成绩](<D:/Data/Build/visual-analysis-dev/portrait-color-bands-01/graded-fixed-context.json>) · [固定流程的用户样图](<D:/Data/Build/visual-analysis-dev/portrait-color-bands-01/three-user-fixed-candidates.png>)
+
+### Windows 原生单图命令的宽色带候选
+
+将相机方向的全图 ESDNet 去纹、SCRFD 重新定位、GFPGAN 和局部轮廓融合接入 `portrait.screen`。运行时使用 Windows C++ 和本机模型。开启 `include_moire_candidate` 后，从同一幅照片额外保留先对齐再处理屏纹的中等、宽带和轮廓候选。沿用像素级去重及目录一次性发布。缺少权重时返回错误，常规输入仍按既有方式运行。去纹后无法可靠定位人脸时，保留其余候选并记录原因。[应用用法](portrait-candidate-set.md#宽色带候选) · [缺少权重及常规入口验收](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/controls.json>)
+
+六张 TIP 完整拍摄输入使用同源固定对齐，应用实际保存的候选覆盖 6/6。全图模型候选单独覆盖四张，补上了之前最难的宽色带漏例。其余两张分别由相机网格宽带候选和先对齐的轮廓候选覆盖。20 张档案从既有原输入通过默认命令重跑，保存的 PNG 哈希逐张一致。本基准使用对应设置重新实跑后，合计覆盖 26/26。宽色带图片另用无手动配准的请求生成，CPU、默认自动配准、显式 GPU 三种输出在九个半像素原片偏移处均通过。相对冻结的研究图，CPU、自动配准和 GPU 保存图的最大像素差分别为 3、6、2 灰阶。[应用输出与设备回执](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/native-batch.json>) · [档案复测](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/archive-parity.json>) · [配对和偏移分数](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/native-graded.json>) · [宽色带与原片](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/app-final-pair.png>)
+
+重点样例含耗时的三次独立应用执行为默认 CPU 19.5 秒、CPU 自动定位 11.5 秒、显式 GPU 90.5 秒。运行回执确认 ESDNet 使用 Intel UHD 630 的 OpenVINO GPU，GFPGAN 使用 DirectML。计时含模型加载、图像处理和保存。应用默认使用 CPU。三张用户原图均保存了新模型候选。第二张仍有眼周黑带，第三张的五官更清晰。三张缺独立清晰原片。33 项仓库测试及 56 项子测试通过。[硬件执行回执](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/focus.json>) · [三张用户图的实存结果](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/app-three-cases.png>)
+
+六张 TIP 最后均移除手动配准参数，只提供各自完整照片和输出路径。启用同一宽色带模式后重新保存候选，共覆盖 6/6。此组每份输入仍只有一个已知清晰原片。[自动配准运行记录](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/automatic-group.json>) · [实际成图评分](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/automatic-group-graded.json>)

@@ -50,6 +50,10 @@ struct OpenVinoModel::State {
     }
 
     static ov::CompiledModel compile(const std::filesystem::path& path) {
+        if(path.stem()==L"esdnet-tip-512")
+            return core().compile_model(path.wstring(), "GPU",
+                ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY),
+                ov::hint::inference_precision(ov::element::f32));
         const auto latency=ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY);
         if(path.stem()==L"rtdetr_v2_r50vd") {
             auto model=core().read_model(path.wstring());

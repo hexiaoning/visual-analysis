@@ -35,6 +35,7 @@ struct ScreenScaleCandidates {
 
 ScreenScaleCandidates emphasizeLuminanceScales(const cv::Mat& fineCorrection, bool preferOpenCl = true);
 cv::Mat veilEyesCandidate(const cv::Mat& fineCorrection);
+cv::Mat mergeCameraPortrait(const cv::Mat& corrected, const cv::Mat& restored);
 
 struct Selection {
     bool usePhase{};
