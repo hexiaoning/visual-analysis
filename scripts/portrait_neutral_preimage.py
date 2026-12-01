@@ -1,0 +1,107 @@
+"""Fit a color-preserving brightness field before repairing camera residuals."""
+
+from numbers import Integral
+
+import cv2
+import numpy as np
+
+
+def neutral_block_sums(source, lower, upper, dark, light):
+    """Choose feasible common integer shifts minimizing residual block-sum energy."""
+    source, lower, upper, dark, light = [np.asarray(x, dtype=np.int64) for x in
+                                         (source, lower, upper, dark, light)]
+    if (source.ndim != 3 or not source.size or source.shape[-1] != 3
+            or lower.shape != source.shape or upper.shape != source.shape
+            or dark.shape != source.shape[:2] or light.shape != dark.shape
+            or np.any(lower > upper) or np.any(dark > 0) or np.any(light < 0)):
+        raise ValueError("Expected channel sum intervals and feasible common-shift bounds")
+    lower = lower - source
+    upper = upper - source
+    exact_low = np.maximum(dark, lower.max(axis=-1))
+    exact_high = np.minimum(light, upper.min(axis=-1))
+    left, right = dark.copy(), light.copy()
+    while np.any(left < right):
+        probe = (left + right) // 2
+        value = probe[..., None]
+        current = value - np.clip(value, lower, upper)
+        value = value + 1
+        after = value - np.clip(value, lower, upper)
+        increasing = np.sum(after**2-current**2, axis=-1) >= 0
+        left = np.where(~increasing & (left < right), probe + 1, left)
+        right = np.where(increasing & (left < right), probe, right)
+    return np.where(exact_low <= exact_high, np.clip(0, exact_low, exact_high), left)
+
+
+def _tiles(values, side):
+    height, width = values.shape
+    return values.reshape(height//side, side, width//side, side).transpose(0, 2, 1, 3).reshape(-1, side**2)
+
+
+def _balance_rows(seed, lower, upper, target):
+    prior = seed.astype(np.int16)
+    difference = target - prior.sum(axis=1, dtype=np.int64)
+    direction = np.where(difference >= 0, 1, -1).astype(np.int16)[:, None]
+    capacity = np.where(direction > 0, upper - prior, prior - lower)
+    needed = abs(difference)
+    level = np.zeros((len(prior), 1), dtype=np.int16)
+    for step in (128, 64, 32, 16, 8, 4, 2, 1):
+        trial = level + step
+        fits = np.minimum(capacity, trial).sum(axis=1, dtype=np.int64) <= needed
+        level = np.where(fits[:, None], trial, level)
+    moves = np.minimum(capacity, level)
+    remaining = needed - moves.sum(axis=1, dtype=np.int64)
+    room = capacity > level
+    moves += room & (np.cumsum(room, axis=1) <= remaining[:, None])
+    return prior + moves * direction
+
+
+def project_neutral_first(camera, observation, proposal, *, iterations=32):
+    """Return the exact preimage and the intermediate color-preserving raster.
+
+    The first stage changes each pixel by a single integer offset shared by all
+    color channels. After choosing optimal block shifts, smooth and quantize
+    that field without clipping individual channels. Use the nearest admissible
+    channel sums for the remaining chromatic repair.
+    """
+    obs = np.asarray(observation)
+    image = np.asarray(proposal)
+    side = camera.scale
+    if (obs.ndim != 3 or not obs.size or obs.shape[-1] != 3 or obs.dtype != np.uint8
+            or image.dtype != np.uint8 or image.shape != (obs.shape[0]*side, obs.shape[1]*side, 3)
+            or not isinstance(iterations, Integral) or isinstance(iterations, bool) or iterations < 1):
+        raise ValueError("Expected matching BGR8 rasters and a positive iteration count")
+    lower, upper = camera.bounds(obs)
+    if np.any(lower > upper):
+        raise ValueError("Observation has no RGB8 preimage under this camera")
+    source = camera.blocks(image).sum(axis=1, dtype=np.int64).reshape(obs.shape)
+    if np.all((source >= lower) & (source <= upper)):
+        return image.copy(), image.copy()
+
+    minimum = -image.min(axis=2).astype(np.int16)
+    maximum = 255 - image.max(axis=2).astype(np.int16)
+    lo, hi = _tiles(minimum, side), _tiles(maximum, side)
+    height, width = obs.shape[:2]
+    dark = lo.sum(axis=1, dtype=np.int64).reshape(height, width)
+    light = hi.sum(axis=1, dtype=np.int64).reshape(height, width)
+    target = neutral_block_sums(source, lower, upper, dark, light)
+    wanted = (target / (side**2)).astype(np.float32)
+    field = wanted.copy()
+    for _ in range(iterations):
+        floating = cv2.resize(field, (image.shape[1], image.shape[0]), interpolation=cv2.INTER_LINEAR)
+        floating = np.clip(floating, minimum, maximum)
+        measured = cv2.resize(floating, (width, height), interpolation=cv2.INTER_AREA)
+        error = wanted - measured
+        if np.max(np.abs(error)) <= .015:
+            break
+        field = np.clip(field + .86 * error, -255., 255.)
+    seed = _tiles(np.floor(floating + .5), side)
+    correction = _balance_rows(seed, lo, hi, target.ravel())
+    if not np.array_equal(correction.sum(axis=1, dtype=np.int64), target.ravel()):
+        raise ArithmeticError("Common integer shifts do not meet their block sums")
+    offset = correction.reshape(height, width, side, side).transpose(0, 2, 1, 3).reshape(image.shape[:2])
+    neutral = (image.astype(np.int16) + offset[..., None]).astype(np.uint8)
+    post = source + target[..., None]
+    exact = np.clip(post, lower, upper)
+    if np.array_equal(post, exact):
+        return neutral.copy(), neutral
+    return camera.project_smooth_sum_intervals(neutral, exact, exact), neutral
