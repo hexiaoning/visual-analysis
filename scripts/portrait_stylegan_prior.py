@@ -62,6 +62,30 @@ def _decoded_bgr(rgb, label):
     return np.ascontiguousarray(pixels[:, :, ::-1])
 
 
+def synthesis_prefix(synthesis, styles, resolution, **block_options):
+    """Return the feature and skip-RGB planes after a StyleGAN2 block.
+
+    Preserve the synthesis network's shared ToRGB and next-block style index.
+    The partial RGB image can differ from a downsample of the complete output.
+    """
+    if resolution not in synthesis.block_resolutions:
+        raise ValueError("Resolution is not a synthesis block")
+    if len(styles.shape) != 3 or styles.shape[2] != synthesis.w_dim:
+        raise ValueError("Expected batched synthesis styles")
+    feature = image = None
+    offset = 0
+    for side in synthesis.block_resolutions:
+        block = getattr(synthesis, f"b{side}")
+        end = offset + block.num_conv + block.num_torgb
+        if end > styles.shape[1]:
+            raise ValueError("Not enough styles for the requested synthesis block")
+        feature, image = block(feature, image, styles[:, offset:end], **block_options)
+        if side == resolution:
+            return feature, image
+        offset += block.num_conv
+    raise ValueError("Resolution is not a synthesis block")
+
+
 def generate_stylegan_faces(source: Path, weights: Path, first_seed: int, count: int) -> Iterator[tuple[int, np.ndarray]]:
     """Yield (seed, contiguous BGR uint8 image) using fixed noise and truncation 0.75."""
     if any(isinstance(n, bool) or not isinstance(n, Integral) for n in (first_seed, count)):

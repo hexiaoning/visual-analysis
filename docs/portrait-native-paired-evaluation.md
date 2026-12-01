@@ -7949,3 +7949,15 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 另在同一批留出图上试验固定原生首项，再给来源不同的整脸图库候选一个名额。图库照片按颜色、边缘、整体形状、底图外观及眼鼻嘴局部选图线索计权。同一条检索线索对同一图库照片只计一次，配准直接复用边缘榜单的记录不另计票。选择全部冻结之后直接复评 35 张成图。多线索和仅按边缘榜单取首项两条两图路线均为 2/7。`held-1213` 由第一张通过，`new-2657` 由第二张通过，Glint 余弦分别为 0.560 和 0.742。没有看到同一输入的这一对候选均匹配其留出原照。[两图方案与复评分数](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/two-slot-audit.json>)
 
 对选中的三张尚未处理背景的第二候选，用同一糊图生成的底图替换脸外背景，并固定中心脸区再投影。三张保持的脸部像素数为 49,817 至 68,689。掩膜以外相对原生背景的均方根误差由 21.16 至 32.52 灰阶降至 0.46 至 0.50 灰阶。七组共保存 14 张图，全部逐张校验文件哈希和整数回放，外观覆盖仍为 2/7。部分第二张仍可见脸缘接缝、不自然光照或与原片不同的五官。两张预算的结果来自复用的七张图，尚需独立样本验证能否保住已有覆盖。66 项仓库测试和 485 项子测试通过。[去背景后的两图对比](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/screened-two-slot.png>) · [实际成图清单](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/screened-pair-renders.json>) · [最终评分](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/screened-pair-audit.json>)
+
+### 由生成器前段特征拟合糊图
+
+沿用固定哈希的本地 StyleGAN2 FFHQ 512 生成器和实验权重。48 张种子图及样式组合按原先的种子对分成 32 张拟合、8 张选参和 8 张检测，种子对之间隔离。以第 32 像素层的 512 个内部通道与累计 RGB 为输入，拟合逐像素线性读出，目标是把同一生成器的 512 像素结果面积平均至 32 像素。三个脊回归强度由选参集决定。未参与选择的八张上，脸区误差中位数从前段直接 RGB 的 0.200 到 0.105，按归一化像素值计。局部有符号边缘余弦从 0.075 到 0.590。两张控制用 `synthesis_prefix` 跑完整网络，输出张量与上游同参数逐元素相等。[配对、权重与验证结果](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/readout-audit.json>)
+
+每张输入在已有清晰合成图库中，按再采样颜色与有符号边缘选两个不同的起点。把前八个样式分成两段，用从本机产生的样式主方向给它们做有界调整。另联合拟合平移、统一缩放、转角与曝光。目标在观测区间内测量误差并计入边缘项，搜索阶段只读各自的糊图。完整输出阶段分别保存起点、只改相机、拟合后的清晰人像以及同一前段换另一组末端样式的候选。逐张重新估计适用的增益、做平滑整数投影并验证逐像素回放。[盲生成和拟合轨迹](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/renders.json>)
+
+七张留出人像和两张生成器合成对照共保存 72 张候选。所有 PNG 重解码后通过独立回放。18 个起点均在第 18 步取得所用代理目标的最小值。完整生成的 18 份拟合输出比同源、只改相机的提案在投影前的观测误差更低，差值中位数为 10.19 灰阶。七张留出人像在各支路的外观与五官联合评分为 0/7，合并已有方案仍为 2/7。两个未进入清晰图库的新种子对照为 0/2，最高 Glint 余弦分别是 0.435 和 0.513。方案生成了可见的长相变化，部分图的肤色、头发和背景仍有回放造成的重影。[实际误差和逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/inversion-audit.json>) · [七张留出对比](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/portrait-inversion.png>) · [同源生成器对照](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/synthetic-inversion.png>)
+
+将第 32 像素层前段与学习读出导出为固定形状的本地 OpenVINO 图。Windows 11 上三份样式的热运行中位耗时为 PyTorch CPU 268.26 毫秒、OpenVINO CPU 184.24 毫秒和 Intel UHD Graphics 630 106.55 毫秒。GPU 回执包含 `GPU.0` 及实际卷积节点，和 PyTorch 的最大像素差小于 0.000004。这里测的是前段加读出的正向计算，反向拟合用 PyTorch CPU。68 项仓库测试和 485 项子测试通过。[本地前段推理图](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/portable-prefix.xml>) · [设备运行记录](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/devices.json>)
+
+对两个合成对照输入生成它们的正确样式，并核对完整图的精确回放。保留真实取景，允许快速读出重新拟合曝光，两个正确状态的代理目标为 0.174、0.185。只用糊图搜索的替代状态在同一代理目标上得到 0.144、0.181。这里已知正确的完整图逐像素相符，但前段近似将其排在其他样式后面。更多的前段优化步数无法直接修复这个排序问题。[正确样式的事后诊断](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/known-style-diagnostic.json>)
