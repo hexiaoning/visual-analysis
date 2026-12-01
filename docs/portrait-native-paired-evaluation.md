@@ -7935,3 +7935,17 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 另用预测带引导眼、鼻、嘴的少量平移及开合变化，保留各自底图纹理。候选生成后重新锁定块和值，保存 63 张且全部通过独立回放。四路预测引导的变形只在此前的 `held-1213` 通过一张，Glint 余弦 0.568，最大侧眼点及嘴部误差分别为 3.22 和 3.61 像素。对照中，底图已有的反光和模糊细节仍可见。[局部变形评分](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/shape-audit.json>) · [局部变形与留出原照](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/shape-comparison.png>)
 
 逐一读取、校验哈希并按各自相机复算，336 张纹理候选加 63 张局部变形图共 399 张通过精确回放，逐通道块和值与底图相同。替换、加法及混合分支在七张留出原照的自动外观门槛上均只覆盖 `held-1213`，合用已有结果仍为 2/7。38 张四路纹理图在这个样例上过线。取最远的过线对时，相互 Glint 余弦为 0.538，嘴部平均点位差为 4.42 像素，两张源自不同底图。第二张仍有肉眼可见的眼口模糊。对 GFPGAN 两条路线按各图取带通能量比中位数，再跨七个样例取中位数，加法为 0.770，替换为 0.492。加法保留更多细节，外观仍依赖底图。63 项仓库测试和 485 项子测试通过。[所有外观与能量评分](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/audit.json>) · [七张留出对比](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/learned-comparison.png>) · [自动过线的一对候选](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/learned-passing-pairs.png>)
+
+### 从冻结候选库选少量结果
+
+汇总七张留出输入对应的原生底图、纹理合成、图库查找、局部组合、配准和预测模型成图。从生成回执取 2,197 张无参考提案，沿用已知叠字供体的剔除记录。逐张校验哈希，按各自的增益回放，用解码像素哈希去重后为 2,107 张。所有图都复现各自的单张观测。[候选及重复记录](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/bank.json>)
+
+从眼、鼻、嘴的局部有符号亮度带估计成图相似度。另按高频幅度、方块边界、截断量以及采样网格移动四分之一块后的回放差估计质量，使用原生底图的统计量作尺度。对生成家族分配权重，然后为预算内每个位置选能增加最多加权覆盖的图。同步冻结原生先出、质量、轮询家族和最远优先的对照排序。之后才读入原照和旧评分。另复算 56 张候选的外观与位置，与原评的通过判定一致，Glint 最大差为零。[按预算冻结的候选顺序](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/frozen-ranks.json>) · [独立复核](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/budget-audit.json>)
+
+2,107 张成图里已有两份输入能找到至少一张通过门槛的候选。对 `new-2657`，质量排序及原生优先的首个合格项均为第 58，轮询家族第 13，最远优先第 26，加权覆盖第 6。八张预算下加权覆盖为 2/7，原生优先为 1/7。上述两样例采用旧有五官位置与 Glint 联合门槛。其余五张从这个库的所有成图中均未找到过线项。[各预算完整结果](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/budget-audit.json>) · [已有的合格图库成图](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/available-near-matches.png>)
+
+两张预算下另枚举所有候选对，最大化同一加权亲和目标。六张输入的最优对与贪心相同，第七张的代理目标增加约 0.0004。两法均只覆盖 1/7。在 Windows 11 上复用同一预编译矩阵图比较七个库，OpenVINO CPU 和 Intel UHD Graphics 630 的每库热运行中位数为 70.99 和 47.42 毫秒，另有 0.05 和 2.31 秒预编译耗时。GPU 回执记录 `GPU.0` 和实际矩阵乘内核，向量亲和差小于 0.000004，六种排序的前 64 项均与 NumPy 一致。[两图代理目标最优值](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/exact-pair-ranks.json>) · [实际设备运行](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/reused-device-audit.json>)
+
+另在同一批留出图上试验固定原生首项，再给来源不同的整脸图库候选一个名额。图库照片按颜色、边缘、整体形状、底图外观及眼鼻嘴局部选图线索计权。同一条检索线索对同一图库照片只计一次，配准直接复用边缘榜单的记录不另计票。选择全部冻结之后直接复评 35 张成图。多线索和仅按边缘榜单取首项两条两图路线均为 2/7。`held-1213` 由第一张通过，`new-2657` 由第二张通过，Glint 余弦分别为 0.560 和 0.742。没有看到同一输入的这一对候选均匹配其留出原照。[两图方案与复评分数](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/two-slot-audit.json>)
+
+对选中的三张尚未处理背景的第二候选，用同一糊图生成的底图替换脸外背景，并固定中心脸区再投影。三张保持的脸部像素数为 49,817 至 68,689。掩膜以外相对原生背景的均方根误差由 21.16 至 32.52 灰阶降至 0.46 至 0.50 灰阶。七组共保存 14 张图，全部逐张校验文件哈希和整数回放，外观覆盖仍为 2/7。部分第二张仍可见脸缘接缝、不自然光照或与原片不同的五官。两张预算的结果来自复用的七张图，尚需独立样本验证能否保住已有覆盖。66 项仓库测试和 485 项子测试通过。[去背景后的两图对比](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/screened-two-slot.png>) · [实际成图清单](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/screened-pair-renders.json>) · [最终评分](<F:/Data/Build/visual-analysis-dev/portrait-candidate-budget-20/screened-pair-audit.json>)

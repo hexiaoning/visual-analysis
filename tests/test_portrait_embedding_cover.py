@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from portrait_embedding_cover import embedding_cover
+from portrait_embedding_cover import best_facility_pair, embedding_cover, weighted_facility_cover
 
 
 class EmbeddingCoverTest(unittest.TestCase):
@@ -35,6 +35,29 @@ class EmbeddingCoverTest(unittest.TestCase):
                 embedding_cover(points, 1)
         with self.assertRaisesRegex(ValueError, "starting index"):
             embedding_cover([[1., 0.]], 1, start=1)
+
+    def test_facility_cover_balances_weighted_modes_and_recomputes_utility(self):
+        affinity = np.array([[1., 1., 0.], [0., 0., 1.], [.4, .4, .4]])
+        weights = np.array([.25, .25, .50])
+        selected, objectives = weighted_facility_cover(affinity, weights, 3)
+        self.assertEqual(selected, [0, 1, 2])
+        for i, utility in enumerate(objectives, 1):
+            self.assertAlmostEqual(utility, affinity[selected[:i]].max(axis=0) @ weights)
+
+    def test_facility_cover_preserves_prefix_and_does_not_divide_member_weights_by_count(self):
+        affinity = np.array([[.9, .1], [0., .9], [.7, .5]])
+        selected, objectives = weighted_facility_cover(affinity, [1., 5.], 2, initial=(0,))
+        self.assertEqual(selected, [0, 1])
+        np.testing.assert_allclose(objectives, [1.4/6., .9])
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            weighted_facility_cover(affinity, [1., 5.], 2, initial=(0, 0))
+
+    def test_pair_search_recovers_best_joint_pair_when_greedy_is_suboptimal(self):
+        affinity = np.array([[.6, .6, .6, .6], [1., 1., 0., 0.], [0., 0., 1., 1.]])
+        greedy, scores = weighted_facility_cover(affinity, [1.] * 4, 2)
+        self.assertEqual(greedy[0], 0)
+        self.assertLess(scores[-1], 1.)
+        self.assertEqual(best_facility_pair(affinity, [1.] * 4), ([1, 2], 1.))
 
 
 if __name__ == "__main__":

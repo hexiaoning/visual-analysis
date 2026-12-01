@@ -37,3 +37,63 @@ def embedding_cover(embeddings, budget, start=0, radius=0.0):
         if measured <= radius:
             break
     return selected, radii
+
+
+def _facility_inputs(affinities, weights):
+    values = np.asarray(affinities, dtype=np.float64)
+    mass = np.asarray(weights, dtype=np.float64)
+    if (values.ndim != 2 or not all(values.shape) or not np.isfinite(values).all()
+            or values.min() < 0 or values.max() > 1):
+        raise ValueError("Expected a nonempty matrix of finite affinities in [0, 1]")
+    if (mass.shape != (values.shape[1],) or not np.isfinite(mass).all()
+            or mass.min() < 0 or not np.isfinite(mass.sum()) or mass.sum() <= 0):
+        raise ValueError("Expected one nonnegative weight per member and positive finite total mass")
+    return values, mass / mass.sum()
+
+
+def weighted_facility_cover(affinities, weights, budget, *, initial=()):
+    """Greedily cover a finite weighted bank by maximum per-member affinity.
+
+    Rows are selectable representatives and columns are members to cover.
+    Affinities can include a quality factor for each representative. Initial
+    indices form an optional prefix, and neither index nor utility is repeated.
+    The reported objective measures this bank in the supplied affinity only.
+    """
+    values, mass = _facility_inputs(affinities, weights)
+    fixed = tuple(initial)
+    if isinstance(budget, bool) or not isinstance(budget, Integral) or budget < 1:
+        raise ValueError("Expected a positive integer budget")
+    if (len(fixed) > budget or any(isinstance(i, bool) or not isinstance(i, Integral)
+                                   or not 0 <= i < values.shape[0] for i in fixed)
+            or len(set(fixed)) != len(fixed)):
+        raise ValueError("Initial indices must be distinct and within the candidate bank and budget")
+
+    selected, objectives = [], []
+    covered = np.zeros_like(mass)
+    available = np.ones(values.shape[0], dtype=bool)
+    for step in range(min(budget, len(available))):
+        if step < len(fixed):
+            index = int(fixed[step])
+        else:
+            gains = np.maximum(values - covered, 0.) @ mass
+            gains[~available] = -np.inf
+            index = int(np.argmax(gains))
+        selected.append(index)
+        available[index] = False
+        np.maximum(covered, values[index], out=covered)
+        objectives.append(float(covered @ mass))
+    return selected, objectives
+
+
+def best_facility_pair(affinities, weights):
+    """Return a pair that maximizes weighted maximum affinity over this bank."""
+    values, mass = _facility_inputs(affinities, weights)
+    if len(values) == 1:
+        return [0], float(values[0] @ mass)
+    best, pair = -np.inf, []
+    for i, row in enumerate(values[:-1]):
+        candidates = np.maximum(row, values[i+1:]) @ mass
+        j = int(np.argmax(candidates))
+        if candidates[j] > best:
+            best, pair = float(candidates[j]), [i, i+1+j]
+    return pair, best
