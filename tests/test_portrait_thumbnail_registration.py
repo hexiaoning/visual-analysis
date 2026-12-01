@@ -10,6 +10,7 @@ from portrait_thumbnail_registration import (
     coarse_gallery_registration,
     local_translation,
     local_translation_hypotheses,
+    photometric_duplicate_scores,
     portrait_observation_descriptors,
     refine_similarity,
     shape_descriptors,
@@ -94,3 +95,23 @@ def test_local_hypotheses_keep_a_separated_plausible_shift():
     assert np.linalg.norm(best - [.55, -.25]) < .4
     assert np.linalg.norm(alternate - best) >= .25
     assert 0. <= gap <= .045
+
+def test_duplicate_scores_follow_brightness_and_mirror_without_changing_source():
+    reference = _pattern()
+    gallery = np.stack((reference*1.35-22., reference[:, ::-1]*.8+14., np.flipud(reference)))
+    original = gallery.copy()
+    scores = photometric_duplicate_scores(reference, gallery, batch_size=1)
+    np.testing.assert_allclose(scores[[0, 1], [0, 1]], 1., atol=1.e-6)
+    assert scores[0, 0] > scores[0, 1]
+    assert scores[1, 1] > scores[1, 0]
+    assert scores[2].max() < .9
+    np.testing.assert_allclose(scores, photometric_duplicate_scores(reference, gallery), atol=1.e-6)
+    np.testing.assert_array_equal(gallery, original)
+
+
+def test_duplicate_scores_respect_empty_gallery_and_do_not_match_flat_thumbnails():
+    reference = np.zeros((8, 9), np.float32)
+    empty = photometric_duplicate_scores(reference, np.zeros((0, 8, 9)))
+    assert empty.shape == (0, 2)
+    flat = photometric_duplicate_scores(reference, np.ones((2, 8, 9)))
+    np.testing.assert_array_equal(flat, np.zeros((2, 2)))

@@ -76,6 +76,35 @@ def portrait_observation_descriptors(thumbnails, weights):
     return np.concatenate((structure, .4*chroma, .25*reliable_pattern), axis=1)
 
 
+
+def photometric_duplicate_scores(reference, gallery, *, batch_size=256):
+    """Score aligned grayscale thumbnails in both orientations.
+
+    Signed gradients and normalized luminance make the scores invariant to
+    positive exposure and black-level changes within the unsaturated range.
+    The two columns are original and reflected scores. Determine a threshold
+    on paired data from the same gallery before treating a score as a duplicate.
+    """
+    reference = np.asarray(reference, dtype=np.float32)
+    gallery = np.asarray(gallery)
+    if (reference.ndim != 2 or min(reference.shape) < 2 or gallery.ndim != 3
+            or gallery.shape[1:] != reference.shape or not np.isfinite(reference).all()
+            or not isinstance(batch_size, (int, np.integer)) or isinstance(batch_size, (bool, np.bool_))
+            or batch_size < 1):
+        raise ValueError("Expected matching grayscale thumbnails of at least two pixels per edge")
+    weights = np.ones(reference.shape, dtype=np.float32)
+    anchor = shape_descriptors(reference[None], weights)[0]
+    scores = np.empty((len(gallery), 2), dtype=np.float32)
+    for i in range(0, len(gallery), batch_size):
+        batch = gallery[i:i+batch_size].astype(np.float32, copy=False)
+        if not np.isfinite(batch).all():
+            raise ValueError("Expected finite grayscale thumbnails")
+        end = i+len(batch)
+        scores[i:end, 0] = shape_descriptors(batch, weights)@anchor
+        scores[i:end, 1] = shape_descriptors(batch[..., ::-1], weights)@anchor
+    return scores
+
+
 def _transform_penalty(v):
     x,y,angle,scale = v
     return .008*(x*x+y*y) + .00015*angle*angle + .45*(scale-1)**2
