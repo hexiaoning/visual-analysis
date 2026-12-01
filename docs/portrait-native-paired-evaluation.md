@@ -8344,3 +8344,15 @@ Windows 11 上对三张代表候选对比 CPU 全流程和 Intel UHD 630 OpenCL 
 在相同外观及五官门槛下，三条新路线均未覆盖任何此前未覆盖的清晰原像。七张照片的历史覆盖仍为 2/7，八张合成清晰原像仍为 3/8。共同观测仍为 0/2，两个参考的最高外观分在联合版本分别从 0.240 到 0.236 和从 0.452 到 0.454。并排图取相机误差改善最大的一张。修正后仍可见眼周暗带，与两张参考中完整的太阳镜轮廓有差异。全部新增实验数据及临时文件保存在 F 盘。[照片对比](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/fit-photo.png>) · [合成对比](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/fit-control.png>) · [共同观测对比](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/fit-shared.png>)
 
 Windows 11 上复算单部位和双部位两个代表起点。测量包含特征生成、方向探测和拟合成图，CPU 分别用 7.94 和 7.59 秒，Intel UHD 630 分别用 4.76 和 4.90 秒。集显三段分别记录 20、11、11 个执行卷积。两个设备的未校正图最大通道差为一灰阶，校正图为二灰阶，两设备输出均逐像素回放。新实验运行优先选择可用集显，完整批次的已有 CPU 回执保留。[设备复算与同和值验证](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/feature-fit-cross-device.json>)
+
+### 将完整镜片及镜框作为外观假设
+
+沿用互不重复的 352 个训练、32 个校准和 64 个留出生成种子。用已有的语义解析图计算双镜片和桥部的连贯支持，三个分区分别留下 32、4、6 张，共 42 张。低清线索用双眼和眉鼻附近的局部对比特征及全图低频特征，训练大小和阈值由预定校准集选择。64 张留出种子各用四种捕获设置，16×16 及 32×32 的 ROC AUC 分别为 0.868 和 0.904。采用校准负例第 95 百分位时，16×16 的 24 个留出阳性捕获触发 12 个，232 个阴性捕获触发 11 个。32×32 分别为 15 和 17 个。强遮光组只有五个训练阳性、零个校准阳性和一个留出阳性，未用它的留出成绩选择配置。该分数只是镜框线索，同一糊图原像的覆盖另行核对。[清晰镜框图集](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/eyewear-gallery.jpg>) · [设备及掩膜注册](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/eyewear-enrollment.json>) · [留出线索评估](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/optics-evidence.json>)
+
+从训练种子的普通和高反差镜片分支各检索完整清晰人像并拟合取景和曝光。另以眼中心和鼻梁对齐，将完整镜片、边缘和鼻桥作为带透明度的一个层移植到前轮提案。保留原供体镜面纹理，按当前糊图的量化区间拟合剩余颜色分量。饱和通道只约束一侧。几何和透明混合先在 128 像素图上做初选，再在 512 像素实图上验证。全图校正、保住可行镜框边缘和保住可行镜片内区分别生成对照。每个方块以剩余像素还可达到的整数和值区间检查锁定是否可行。138 项仓库测试及 535 项子测试通过。[候选生成和约束求解](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/render_optics.py>)
+
+16 份固定糊图共生成 115 张提案，64 张为新检索的整张人像，51 张来自局部移植。移植前后相机残差的配对降幅中位数为 0.59 灰阶。68 张提案能在精确回放时完整保住要求锁定的镜框边缘，镜片整个内区没有可完整固定的提案。115 张的三个回放版本共 345 张，经独立程序逐像素复算一致。根据糊图上的眼镜线索强弱，另冻结一个只保留每图至多四张的筛选规则，实际共保留 27 张。多数额外候选留在实验对照中。[完整成图清单](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/optics-frozen.json>) · [按糊图冻结的候选](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/optics-shortlist.json>) · [独立回放与逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/optics-audit.json>)
+
+共用糊图的第一张参考在完整新候选池中的最高外观分由前轮 0.236 提高到 0.366，筛选后的最高为 0.309。第二张参考在前轮为 0.449，完整新候选池为 0.412，筛选后为 0.267。两份参考都未达到外观和五官的联合门槛。较高分的新成图有完整镜框，但与原像的脸宽、口部和镜片形状仍有可见差异，回放后也还有眼周色带。七张照片、八张合成参考均无新增联合命中，历史覆盖仍为 2/7、3/8。[两张清晰原像的对照](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/optics-shared.png>) · [筛选规则的覆盖评分](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/optics-shortlist-audit.json>)
+
+Windows 11 热运行的三张代表图，语义解析中位用时为 CPU 0.217 秒、Intel UHD 630 0.482 秒，采用 CPU。完整生成器三段实际在集显执行 20、11、11 个卷积，点位模型记录 213 个集显卷积。新增数据、候选及临时文件保存在 F 盘。[CPU 和 GPU 解析对比](<F:/Data/Build/visual-analysis-dev/portrait-structured-optics-50/parser-device.json>)
