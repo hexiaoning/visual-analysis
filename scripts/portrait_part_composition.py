@@ -273,6 +273,25 @@ def _compatible_part_states(deltas, lower, upper):
             stack.append((iter(range(len(deltas[after]))), total))
 
 
+def _search_part_states(deltas, lower, upper):
+    """Use batched sums for small products and a bounded traversal otherwise."""
+    domains = tuple(range(len(options)) for options in deltas)
+    count = math.prod(map(len, domains))
+    # Do not allocate a dense table for large numbers of states or constraints.
+    if count > 4096 or count * lower.size > 1_048_576:
+        yield from _compatible_part_states(deltas, lower, upper)
+        return
+    states = tuple(product(*domains))
+    index = np.asarray(states, dtype=np.intp)
+    totals = np.zeros((count, lower.size), np.int64)
+    for part, options in enumerate(deltas):
+        totals += options[index[:, part]]
+    allowed = np.all((totals >= lower) & (totals <= upper), axis=1)
+    for state, valid in zip(states, allowed, strict=True):
+        if valid:
+            yield state
+
+
 def part_combinations(camera, anchor, families, *, choices=None, observation=None, compatible_only=False):
     """Yield all tuples of exact choices, using the anchor as each zero choice.
 
@@ -332,7 +351,7 @@ def part_combinations(camera, anchor, families, *, choices=None, observation=Non
             lower, upper = (lower-sums)[affected], (upper-sums)[affected]
             option_sums = [deltas[:, affected] for deltas in option_sums]
             if choices is None:
-                choices = _compatible_part_states(option_sums, lower, upper)
+                choices = _search_part_states(option_sums, lower, upper)
             else:
                 filter_explicit = True
     if choices is None:

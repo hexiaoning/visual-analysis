@@ -8438,3 +8438,17 @@ Windows 11 上用三份代表图、两种补偿路线单独对测线性插值与
 在共同观测上，按整脸和区域排名从三个分片分层取 142 张清晰供体，其中新增分片 97 张。三批供体对两份清晰参考的最高外观余弦最高约为 0.243，0.55 门槛内没有供体。另用已有眼镜解析模型确认新供体中 14 张具备完整镜框和双侧镜片，冻结后渲染其中七张，包括三张深色眼镜。七张均逐像素回放。两张清晰参考的最好外观余弦为 0.286、0.358，仍未达到外观与五官联合门槛。对照有不同镜片、下颌和嘴形，眼周及亮度仍与参考存在可见差异。[供体分层抽查](<F:/Data/Build/visual-analysis-dev/portrait-gallery-expansion-57/shared-capacity-audit.json>) · [完整眼镜候选](<F:/Data/Build/visual-analysis-dev/portrait-gallery-expansion-57/natural-optics-shared.png>) · [眼镜候选评分](<F:/Data/Build/visual-analysis-dev/portrait-gallery-expansion-57/natural-optics-audit.json>)
 
 旧库和扩展库各有 170 个候选与参考配对。按同一个 0.55 外观门槛检查，回放前与回放后均为 0/170。该批清晰提案在进入精确校正前已有外观缺口。17 张参考对两个新分片的正向及水平镜像观测图，最小 16×16 平均绝对差为 22.05 灰阶，大于事先沿用的 6 灰阶近重复筛查线。Windows 11 的五个代表性输入在并行复核期间对测了外观向量推理，ORT CPU、OpenVINO CPU 和集显热运行中位数分别为 0.196、0.181 和 2.570 秒。集显回执包含 103 个实际卷积，余弦与 CPU 的最大偏差低于 0.000001。此次提案评估使用 OpenVINO CPU，关键点回执记录 213 个在集显执行的卷积。[回放前后评分与设备回执](<F:/Data/Build/visual-analysis-dev/portrait-gallery-expansion-57/gallery-stage-audit.json>)
+
+### 逐组合保留精确回放的眼鼻口颌变化
+
+在局部改动像素互斥时，多个部位的传感器块通道增量可直接相加。在搜索选择树中，用未定部位对每个块通道的最小和最大增量构造剩余可达范围，剪掉无法进入观测量化区间的分支。末位按实际和值筛选。32 个小型随机输入覆盖正、负、零增益和饱和，逐状态前向复算的 2,592 个候选位置均与筛选一致。另用 8,192 项的 13 部位组合独立检查了大规模剪枝。新增控制也验证了单独超限、合并合法的两项会保留。163 项仓库测试及 535 项子测试通过。
+
+在固定的 16 份模糊输入上，各取两个盲选的精确起点。只用同一糊图的已冻结照片提案及估计的关键点选各部位两个供体，双眼的改动保持在同一块区域。先试独立放大共享块的允许区间，11 组试跑没有新增合法搭配。之后将眼鼻、口颌分别联合投影，再拆成各部位可选的局部图。每个部位包含零级、两个独立投影版、两个联合投影版。逐起点将所有 625 级别组合的批量和值与搜索结果对照，32 个起点保住原有 2,592 种合法搭配，另找到 449 种。每种新增搭配都需要至少一个单独会超限的改动。每个起点的合法数为 89 至 121。主组每个起点保存九张独立路线和八张新增路线。相对相同供体取独立投影的对应搭配，256 张新增成图的区域像素修补量配对中位降幅为 0.45%。[独立扩区间的试跑](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/records>) · [联合生成清单](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/joint/combined-frozen.json>)
+
+同一糊图的两个起点把全部 189 张合法成图保存并独立逐像素回放，写盘像素全部不同。原独立组合 162 张，真正依赖互补的新增组合 27 张。两组对第一张清晰参考的最高外观余弦分别为 0.333 和 0.258，对第二张分别为 0.405 和 0.390，均未通过联合门槛。第二张的新最优结果来自原独立组合中先前没有输出的一张。相比原先每个起点选九张，穷举的改进来自扩大独立组合输出。部分图仍有眼周色带和鼻口块状接缝。[全量回放及逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/shared-exhaustive/combination-audit.json>) · [独立及互补外观拆分](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/shared-exhaustive/shared-coverage-split.json>) · [清晰参考对照](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/shared-exhaustive/combination-shared.png>)
+
+主组的 288 张独立路线和 256 张新增路线全部通过独立逐像素回放。两路均保留 held-1213 的原有联合命中，外观余弦分别为 0.657 和 0.622。新增路线提高了 17 份清晰参考中六份的最佳外观余弦，未新增联合命中。历史覆盖为真实照片 2/7、独立合成 3/8、共同观测 0/2。[主组逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/joint/combination-audit.json>) · [照片对照](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/joint/combination-photo.png>)
+
+对共同观测选择固定的两个起点和两种双部位变化，保持原供体、配准和观测不变。比较原整数修补、固定部分部位核心的平滑，以及只固定区域外且在部位内平滑三种做法。12 张图全部逐像素回放。传感器块边界的校正差 RMS 取四图中位数，分别为 29.91、9.95、2.38 灰阶。仅固定区域外的结果显著减轻块状接缝，眼周仍有叠影和外观偏差，两份清晰参考仍未命中。[平滑复核](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/smooth-pair/smooth-pairs-audit.json>) · [相同局部提案的平滑对照](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/smooth-pair/smooth-pairs-shared.png>)
+
+Windows 11 上复算三份真实的 625 状态整数比较。CPU 自适应路线热运行中位数为 0.661 至 0.743 毫秒，纯剪枝路线为 2.195 至 2.891 毫秒。OpenVINO CPU 为 0.877 至 1.382 毫秒，Intel UHD 630 为 1.842 至 2.320 毫秒。两设备和两种 CPU 算法的合法状态及次序完全一致。集显回执记录实际 Gather 和整数比较节点。小规模改用 CPU 批量和值运算，较大规模维持剪枝。输入、全部新增数据和临时文件都位于 F 盘。[设备对照和整数输出核对](<F:/Data/Build/visual-analysis-dev/portrait-combination-search-58/joint/combination-devices.json>)

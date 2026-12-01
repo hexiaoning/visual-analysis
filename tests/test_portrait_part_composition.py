@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
-    _relax_infeasible_core, apply_part_shift, apply_part_texture, disjoint_part_masks,
+    _relax_infeasible_core, _search_part_states, apply_part_shift, apply_part_texture, disjoint_part_masks,
     paired_part_choices, part_combinations, replay_safe_part_edits, replay_safe_part_shifts,
 )
 from portrait_preimage import BlockMeanCamera
@@ -144,7 +144,7 @@ def test_filter_keeps_individually_invalid_edits_that_cancel():
     assert [levels for levels, _ in states] == [(1, 1), (0, 0)]
 
 
-def test_pruned_part_trees_match_forward_replay_exhaustively():
+def test_part_search_matches_forward_replay_exhaustively():
     rng = np.random.default_rng(80143)
     for gain in (Fraction(0), Fraction(2, 3), Fraction(-1), Fraction(3, 2)):
         camera = BlockMeanCamera(2, gain)
@@ -179,6 +179,15 @@ def test_filtered_composition_needs_an_observation_and_can_be_empty():
         list(part_combinations(camera, anchor, [], compatible_only=True))
     assert list(part_combinations(camera, anchor, [], observation=camera.forward(anchor + 1),
                                   compatible_only=True)) == []
+
+
+def test_large_part_product_keeps_compensating_paths():
+    positive = np.array([[0], [2]], np.int64)
+    negative = -positive
+    deltas = [positive] * 7 + [negative] * 6
+    bounds = np.zeros(1, np.int64)
+    expected = [state for state in product(range(2), repeat=13) if sum(state[:7]) == sum(state[7:])]
+    assert list(_search_part_states(deltas, bounds, bounds)) == expected
 
 
 def test_part_shifts_can_use_real_bin_slack_without_breaking_compatible_products():
