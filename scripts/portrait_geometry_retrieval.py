@@ -165,6 +165,37 @@ def linearized_style_step(observation, means, changes, weights, gain, *, radius=
     return step
 
 
+def quantized_replay_error(observation, means, weights, gain):
+    """Return weighted RMSE to the observed quantizer intervals at a fixed gain."""
+    raw, batch, mass = _matching_inputs(observation, np.asarray(means)[None], weights)
+    if not np.isfinite(gain) or gain <= 0:
+        raise ValueError('Expected a positive finite gain')
+    levels = raw.astype(np.float64)
+    low = np.where(raw == 0, -np.inf, levels-.5)
+    high = np.where(raw == 255, np.inf, levels+.5)
+    sensor = batch[0].astype(np.float64)*gain
+    residual = sensor-np.clip(sensor, low, high)
+    return float(np.sqrt((np.square(residual)*mass[..., None]).sum()/(3.*mass.sum(dtype=np.float64))))
+
+
+def replay_step_feedback(before, forecast, measured, radius):
+    """Accept only measured replay gains and adjust the next style search radius."""
+    errors = np.asarray((before, forecast, measured, radius), dtype=np.float64)
+    if not np.isfinite(errors).all() or (errors[:3] < 0).any() or not .15 <= radius <= 1.5:
+        raise ValueError('Expected finite replay errors and a radius in [0.15, 1.5]')
+    actual = before-measured
+    predicted = before-forecast
+    accepted = bool(actual > 1.e-6)
+    quality = actual/predicted if predicted > 1.e-6 else None
+    if not accepted or quality is None or quality < .25:
+        next_radius = max(.15, radius*.5)
+    elif quality > .70:
+        next_radius = min(1.5, radius*1.35)
+    else:
+        next_radius = radius
+    return accepted, next_radius, quality
+
+
 def decoupled_style_directions(directions, response, *, ridge=.035):
     """Compose edits that concentrate the measured response on one feature.
 

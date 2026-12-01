@@ -8154,3 +8154,17 @@ Windows 11 用 213×311、194×283 两个局部区域实测四通道卷积。Ope
 主分支完整移植和双眼共同对齐分别覆盖 1/7，命中为同一份已有合格锚图的输入。完整移植在该输入产生 10 张改变五官后仍过线的图，双眼共同对齐产生 3 张。相同的第一个起始人像上，完整移植的最高外观分在四组高于细节对照，七组两路均未达到联合门槛。第四组另选的近似供体只移植嘴部时，口部误差从 5.03 降至 4.74 像素，最大眼部误差为 3.02 像素，外观余弦从 0.751 降到 0.626。该诊断输入此前已有覆盖。历史累计仍为 2/7。双眼共同对齐降低了独立变形导致的开合差异，图中仍能看到眼镜拼接、块状修补和背景重影。[七组完整移植评分](<F:/Data/Build/visual-analysis-dev/portrait-local-transplant-34/audit.json>) · [双眼共同对齐评分](<F:/Data/Build/visual-analysis-dev/portrait-local-transplant-34/paired-eye-audit.json>) · [眼镜边缘和双眼开合对比](<F:/Data/Build/visual-analysis-dev/portrait-local-transplant-34/eye-pair-preview.png>)
 
 对每组第一个锚图的 16 个移植状态单独比较平滑回放修补。使用相同的未修补融合图和曝光，固定所有受选部位以外的像素，在实际受影响的传感器块中联合求解，再整数补足。与分别分配余量的硬修补相比，修补量在块边界的梯度均方根中位数由 17.92 降至 1.35 灰阶，112 张均下降。112 张新图独立解码逐像素回放一致。平滑对照和同锚条件下的硬修补均未通过七组的联合外观和五官门槛。[平滑修补对比](<F:/Data/Build/visual-analysis-dev/portrait-local-transplant-34/smooth-comparison.png>) · [逐图接缝数据](<F:/Data/Build/visual-analysis-dev/portrait-local-transplant-34/smooth-renders.json>) · [复测评分](<F:/Data/Build/visual-analysis-dev/portrait-local-transplant-34/smooth-audit.json>) · [112 张图的回放校验](<F:/Data/Build/visual-analysis-dev/portrait-local-transplant-34/smooth-replays.json>)
+
+### 在完整生成器内迭代验证回放改进
+
+沿用四个已冻结的生成器起点及取景，复测七份照片观测、两份生成器控制和两份双原像观测。重新渲染核对各起点的原始误差。每轮从上一轮实测最好的图出发，沿前三类方向做真实生成，分别调整早期样式、中后期样式和一个已标定的形状方向。用试探变化估计块均值对方向的响应，将同时调整曝光的提议拟合到原观测的整数区间。用完整图重新拟合取景和曝光，只在完整重渲染的误差下降时采纳。线性估计不准或实测无改进时缩小后续搜索范围。每个起点以两轮为限，保留起始图、拟合候选和兼顾结构差异的候选，共至多 12 张。清晰原像在候选冻结后读取。[迭代流程及实际步幅](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/iterate.py>)
+
+Windows 11 上用三个相同样式实测完整生成，CPU 和 Intel UHD Graphics 630 的热运行中位数为 1.362 和 1.056 秒，最大像素差 1 灰阶。GPU 的三段均有实际执行的卷积。主生成使用集显。97 项仓库测试和 487 项子测试通过。[整段设备实测](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/devices.json>)
+
+44 条分支的两轮最终误差都低于各自的起始值，降幅中位数为 4.25 灰阶。39 条到第二轮仍有下降，第二轮下降的中位数为 0.84 灰阶。88 个拟合提议中 77 个通过了完整图回放误差下降的检查。用同起点同候选限额比较，11 个输入有 9 个的最佳投影前均方根误差比原搜索低，配对降幅中位数为 1.49 灰阶。[逐分支误差和候选清单](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/renders.json>)
+
+从搜索库以外的 16 个种子尝试制备两张保留不同外观的清晰参考。用平均观测作回放目标，配对需要通过预定区分条件并且每张的平均像素修补量低于 16 灰阶。该分支没有找到满足条件的配对。另从库外单个未用种子出发，以受控形态方向制备新的双原像对照。
+
+原四条起点条件下，七份照片的联合外观和五官门槛仍是 0/7，历史所有路线合并为 2/7。两份旧生成器控制仍覆盖 1/2。两份已有双原像输入的四张参考仍是 0/4。候选的精确回放与较低投影前误差在这些输入上未增加可验证的外观覆盖。[七份照片对比](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/iterative-photos.png>) · [旧双原像对照](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/iterative-shared.png>) · [主评估逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/audit.json>)
+
+新的双原像控制从未入搜索库的种子 145097 生成。对同一底图改变嘴宽和眼睑开合，投影到该底图的同一 16×16 观测和同一曝光。两幅参考的平均修补量为 10.02 和 13.16 灰阶，彼此做整体对齐后的口部平均点位差为 5.99 和 6.11 像素。搜索过程单独启动，只读取冻结的模糊输入及已有图库。单轮和迭代方法采用同一四个起点，各保留 12 张。新对照的投影前最低误差由 29.93 降至 29.20 灰阶。两张参考上最高外观分分别由 0.288、0.359 到 0.307、0.374，两路均覆盖 0/2。同一糊图的受控参考中仍有未覆盖的五官和外观，成图可见眼镜、脸部轮廓和背景差异。独立整数量化工具共复核 158 张实际图像和 44 条搜索分支的实测接受记录。所有图像逐像素回放一致。[新双原像图和两路候选](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/guided-control/novel-shared-comparison.png>) · [源种子和两张参考](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/guided-control/novel-reference.json>) · [逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/guided-control/novel-audit.json>) · [独立回放及步幅校验](<F:/Data/Build/visual-analysis-dev/portrait-iterative-replay-35/independent-replays.json>)

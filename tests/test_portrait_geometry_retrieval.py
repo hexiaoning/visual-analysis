@@ -10,9 +10,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_geometry_retrieval import (
     block_means, decoupled_style_directions, edge_mismatch, fit_exposure, fit_forward_exposure,
     linearized_style_step,
-    ordinal_edge_mismatch, select_regional_hypotheses,
+    ordinal_edge_mismatch, quantized_replay_error, replay_step_feedback, select_regional_hypotheses,
 )
 from portrait_preimage import BlockMeanCamera
+
+
+def test_fixed_gain_replay_error_respects_one_sided_saturation():
+    observed = np.array([[[0, 255, 120]]], dtype=np.uint8)
+    means = np.array([[[0., 160., 120.]]], dtype=np.float32)
+    assert quantized_replay_error(observed, means, np.ones((1, 1)), 2.) == pytest.approx(119.5/np.sqrt(3))
+
+
+def test_replay_feedback_rejects_a_false_linearized_improvement():
+    assert replay_step_feedback(8., 4., 9., 1.) == (False, .5, -.25)
+    accepted, radius, agreement = replay_step_feedback(8., 4., 5., .8)
+    assert accepted and radius == pytest.approx(1.08) and agreement == .75
+    assert replay_step_feedback(8., 9., 7., .15) == (True, .15, None)
 
 
 @pytest.mark.parametrize("side", [16, 32])
