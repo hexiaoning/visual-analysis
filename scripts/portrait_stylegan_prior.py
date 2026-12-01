@@ -6,10 +6,10 @@ stylegan2-ffhq-512x512.pkl. The checksum below pins that exact binary.
 Code and model are loaded locally. The caller controls PyTorch's CPU threads.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from hashlib import sha256
 import importlib
-from numbers import Integral
+from numbers import Integral, Real
 from pathlib import Path
 import sys
 
@@ -49,6 +49,19 @@ def _load_generator(source: Path, weights: Path):
     return model
 
 
+def _latent(seed, dimension):
+    return np.random.RandomState(seed).randn(1, dimension).astype(np.float32)
+
+
+def _decoded_bgr(rgb, label):
+    import torch
+
+    if rgb.shape != (1, 3, 512, 512) or not torch.isfinite(rgb).all():
+        raise ValueError(f"Invalid StyleGAN2 output for {label}")
+    pixels = (rgb[0].permute(1, 2, 0) * 127.5 + 128).clamp(0, 255).to(torch.uint8).numpy()
+    return np.ascontiguousarray(pixels[:, :, ::-1])
+
+
 def generate_stylegan_faces(source: Path, weights: Path, first_seed: int, count: int) -> Iterator[tuple[int, np.ndarray]]:
     """Yield (seed, contiguous BGR uint8 image) using fixed noise and truncation 0.75."""
     if any(isinstance(n, bool) or not isinstance(n, Integral) for n in (first_seed, count)):
@@ -64,10 +77,40 @@ def generate_stylegan_faces(source: Path, weights: Path, first_seed: int, count:
     labels = torch.zeros((1, 0))
     for seed in range(first_seed, first_seed + count):
         with torch.inference_mode():
-            z = np.random.RandomState(seed).randn(1, model.z_dim).astype(np.float32)
+            z = _latent(seed, model.z_dim)
             rgb = model(torch.from_numpy(z), labels, truncation_psi=.75, noise_mode="const", force_fp32=True)
-            if rgb.shape != (1, 3, 512, 512) or not torch.isfinite(rgb).all():
-                raise ValueError(f"Invalid StyleGAN2 output for seed {seed}")
-            pixels = (rgb[0].permute(1, 2, 0) * 127.5 + 128).clamp(0, 255).to(torch.uint8).numpy()
-            bgr = np.ascontiguousarray(pixels[:, :, ::-1])
+            bgr = _decoded_bgr(rgb, f"seed {seed}")
         yield seed, bgr
+
+
+def generate_stylegan_mixes(source: Path, weights: Path, mixes: Iterable[tuple[int, int, int]], *,
+                            strength: float = 1.) -> Iterator[tuple[tuple[int, int, int], np.ndarray]]:
+    """Render each (early seed, late seed, split index) with the same fixed noise.
+
+    The split is in synthesis style inputs, with 0 and num_ws yielding the
+    pure late and early seeds respectively at full strength. Intermediate
+    strength interpolates the early styles and leaves the suffix unchanged.
+    Truncation matches the pure bank.
+    """
+    if isinstance(strength, bool) or not isinstance(strength, Real) or not 0 <= strength <= 1:
+        raise ValueError("Mix strength must be in [0, 1]")
+    strength = float(strength)
+    import torch
+
+    model = _load_generator(Path(source), Path(weights))
+    labels = torch.zeros((1, 0))
+    for early, late, split in mixes:
+        if any(isinstance(n, bool) or not isinstance(n, Integral) or not 0 <= n < 2**32 for n in (early, late)):
+            raise ValueError("Style seeds must be in [0, 2**32)")
+        if isinstance(split, bool) or not isinstance(split, Integral) or not 0 <= split <= model.num_ws:
+            raise ValueError(f"Style split must be in [0, {model.num_ws}]")
+        key = int(early), int(late), int(split)
+        with torch.inference_mode():
+            late_style = model.mapping(torch.from_numpy(_latent(late, model.z_dim)), labels, truncation_psi=.75)
+            if split and strength and early != late:
+                early_style = model.mapping(torch.from_numpy(_latent(early, model.z_dim)), labels, truncation_psi=.75)
+                prefix = early_style[:, :split]
+                late_style[:, :split] = prefix if strength == 1. else late_style[:, :split].lerp(prefix, strength)
+            rgb = model.synthesis(late_style, noise_mode="const", force_fp32=True)
+            bgr = _decoded_bgr(rgb, f"mix {key}")
+        yield key, bgr

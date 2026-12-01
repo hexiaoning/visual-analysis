@@ -7821,3 +7821,15 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 全库中 5/11 张留出原照至少有一项达到 0.55 的余弦门槛，共七对。七对全在固定和逐图拟合的可行库中，原始最差侧眼点均方根误差介于 5.30 和 17.37 像素。用清晰原照的眼点指定局部形变，仍使用原图库提案的像素，再按相同策略投影。21 张输出均通过回放。其中两张的双眼过了 4 像素门槛，联合评分为 0/5。最接近门槛的原提案误差从 5.30 降到 3.47 像素，同一张变体的余弦约为 0.41。该形变对照使用了参考眼点，结果只用于定位外观缺口。[所有余弦过线项](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/raw-threshold-crossings.json>) · [有参考的眼区形变](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/assisted-eye-control.json>)
 
 全库原片、按曝光筛选后的原片和两档候选预算的实际成图，在 11 张留出原照上的余弦及双眼联合评分均为 0/11。用参考选出的高相似度提案精确投影后仍为 0/11。这批留出例的缺口在选图前已出现。成图区外还可见颜色过渡及饱和，人工外观判断待完成。用双精度归一化另算 24 和 64 张的覆盖计数、邻居上界及必留项，得到同样的结果。另独立核对了保存顺序及留出编号隔离。[全库和成图评分](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/full-atlas-audit.json>) · [11 张留出原照的对照](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/full-atlas-comparison.png>)
+
+### 跨层组合合成人像提案
+
+沿用校验过的本地 StyleGAN2 FFHQ 512 权重。在固定的 12 对随机种子上，分别保存两个纯种子结果，以及在第 4 和第 8 个合成样式输入处切分的两张图。每对的截断因子和合成噪声相同。通过同一模型把粗层样式与另一组后续样式组合起来，检验合成图的外观与关键点是否能独立变化。两端行为另用种子 0 和 1 核对，第一对组合另重复一次。Windows 11 上使用 PyTorch `2.5.1+cpu` 的三个线程。生成程序禁用了 Python 套接字的连接操作，读入的模型和源代码均在本机。[固定种子生成脚本](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/generate_prior.py>)
+
+合计生成并保存 24 张纯种子图和 24 张样式组合图。含装载、端点验证和 PNG 写入耗时 149.56 秒。两个端点与历史留用的纯种子 PNG 解码后逐像素相同。同一组合重复生成，解码像素也相同。候选库冻结后，针对与上一节相同的四张 2×2 观测逐提案拟合曝光，保护脸区并投影。参考原照只在成图冻结后用于自动评分。[原始合成图及复现检查](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/prior.json>) · [成图及曝光参数](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/projected.json>)
+
+全量替换前 4 个样式时，相较后段种子的双眼最差侧平均点位距离中位数为 7.37 像素，Glint 余弦中位数为 0.450。替换前 8 个时相应为 8.59 像素和 0.143。用眼点距离大于 4 像素且仍与后段种子相似度至少 0.55 检查两种属性能否同时保留，两档分别为 2/12 和 0/12。上述比较以合成图的种子端点为参照。全量替换库的四组投影分别保存 47、48、48、48 张，共 191 张。每张重新解码后均精确回放，且保护区域和投影前逐像素相同。[样式组合前后的人像](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/mix-pairs.png>) · [逐对变化](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/mix-effects.json>)
+
+保持相同种子及第 8 个样式的切分，在前段采用 0.5 强度插值，再离线生成 12 张替代图。与后段种子的 Glint 余弦中位数由全量的 0.143 提高到 0.307，双眼最差侧平均点位距离的中位数由 8.59 降至 4.50 像素。两项同时满足上述联合条件的对数从 0/12 到 1/12。半强度在四组观测又保存了 48 张，像素回放和脸区保护均通过。[半强度对照图](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/half-pairs.png>) · [半强度逐对评分](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/half-effects.json>) · [半强度成图清单](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/projected-half.json>)
+
+11 张留出原照上，纯种子、全量组合和半强度组合的成图仍均为 0/11。这里的确切回放和合成同源对照提供了生成与投影的证据。真原照的相似度和双眼几何联合覆盖仍未取得。45 项仓库测试及 482 项子测试通过。[全量路线逐参考评分](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/held-out-audit.json>) · [半强度留出评分](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/half-held-out.json>) · [留出原照及成图对照](<F:/Data/Build/visual-analysis-dev/portrait-latent-mixing-12/held-out-comparison.png>)
