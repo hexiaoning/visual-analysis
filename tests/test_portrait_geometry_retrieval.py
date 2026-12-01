@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from portrait_geometry_retrieval import block_means, edge_mismatch, fit_exposure
+from portrait_geometry_retrieval import block_means, edge_mismatch, fit_exposure, ordinal_edge_mismatch
 from portrait_preimage import BlockMeanCamera
 
 
@@ -45,3 +45,13 @@ def test_edge_mismatch_rewards_clipped_replay_with_matching_edge_direction():
     errors = edge_mismatch(observed, proposals, [2., 2.], np.ones((1, 3)))
     assert errors[0] == pytest.approx(0., abs=1e-6)
     assert errors[1] > 1.
+
+
+def test_ordinal_score_retains_contrast_order_and_ignores_flat_capture():
+    levels = np.array([[22, 20, 110], [30, 75, 40], [90, 160, 132]], np.uint8)
+    observed = np.repeat(levels[..., None], 3, axis=-1)
+    monotone = np.square(observed.astype(np.float32))/255.
+    proposals = np.stack((monotone, 255.-monotone))
+    weights = np.ones((3, 3))
+    np.testing.assert_allclose(ordinal_edge_mismatch(observed, proposals, weights), [0., 1.], atol=1e-6)
+    np.testing.assert_allclose(ordinal_edge_mismatch(np.full_like(observed, 255), proposals, weights), [.5, .5])

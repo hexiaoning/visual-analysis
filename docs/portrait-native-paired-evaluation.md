@@ -7889,3 +7889,19 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 进一步为 56 张边缘候选合成背景。将同一糊图所得的原生底图投影到候选曝光，再合入候选中心脸部，并固定脸部像素进行整数投影。四种盲生成路线共交叉核对 532 个 PNG 的哈希和回放。`new-2657` 的新版固定了 67,081 个脸部像素，Glint 余弦为 0.742，双眼平均点位距离为 1.94、3.18 像素，嘴部为 4.86 像素。相对于原生背景，完全位于融合区外的均方根差由 37.55 降到 0.59 灰阶。成图的背景重影减轻，耳边和下颌仍有可见接缝。五张留出图仍无联合命中。[逐图对照](<F:/Data/Build/visual-analysis-dev/portrait-observation-retrieval-16/edge-composites-comparison.png>) · [固定脸区与回放回执](<F:/Data/Build/visual-analysis-dev/portrait-observation-retrieval-16/edge-composites.json>) · [合成评分](<F:/Data/Build/visual-analysis-dev/portrait-observation-retrieval-16/edge-composites-audit.json>)
 
 另在 2,219 张已知外观向量的图库子集上，找出七张与留出原照的 Glint 余弦至少为 0.55 的供体，分布在三个输入。用清晰原照选出的供体仅作诊断。`held-1493` 的最近供体原图为 0.754，平滑精确投影后为 0.669，五官位置仍未过线。`new-2657` 的边缘检索盲选到了和此诊断相同的供体。仓库边缘计算复现全部 56 个冻结分数，并重跑新命中样例的全库检索，八个选择及顺序一致。54 项仓库测试和 485 项子测试通过。[参考辅助诊断](<F:/Data/Build/visual-analysis-dev/portrait-observation-retrieval-16/reference-diagnostic.json>) · [边缘计算一致性](<F:/Data/Build/visual-analysis-dev/portrait-observation-retrieval-16/edge-score-parity.json>)
+
+### 按糊图检索并组合局部清晰纹理
+
+对相同的七张留出输入，取单图原生 GFPGAN 底图。由该底图的关键点划定眼眉、鼻周和嘴周的权重，重叠位置只分给一个区域。用 2,977 张已对齐清晰图库照片，在每区分别估计与输入观测最相符的曝光。局部备选按三种方法选取，分别侧重有符号边缘、颜色量化误差及近邻中的外观差异。每个供体在原坐标做小幅位置平移并调整曝光，在底图对应区域替换有符号的 RGB 带通信号。[局部来源和冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/render.json>)
+
+先为每个局部备选独立做整数投影，使其每通道块和值等于底图且区域外像素固定。每部分可保留底图原样或使用三个备选之一，遍历 `4×4×4` 种组合。每张输入共 64 张互不相同的图，原样底图复用，新增 63 个 PNG，七张共 441 个。独立将写盘图逐像素回放并逐通道核对块和值。再加入按一格及两格亮度顺序匹配的局部备选，与原底图或既有边缘备选搭配，另存 91 个 PNG。[明暗顺序候选](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/ordinal-render.json>)
+
+在 Windows 11 上实测 128 个图库提案的局部曝光拟合。16×16 输入在 OpenVINO CPU、Intel UHD Graphics 630 的热运行中位数分别为 2.98 和 14.28 毫秒。32×32 分别为 18.96 和 37.92 毫秒。GPU 回执显示 `GPU.0` 与实际运行节点，和 NumPy 比较，曝光最大差小于 0.00000024，观测残差最大差小于 0.00013 灰阶。实际检索采用 CPU。[设备记录](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/devices.json>)
+
+成图冻结后另制 42 张用清晰原照的诊断图。沿用相同局部权重和块和值约束，合入原照的三部分带通纹理或颜色像素后，两路均为 7/7。单独换回眼、鼻或口各为 2/7、1/7、1/7。全图原照投影的阳性对照为 7/7。底图保留了原生方案的曝光和脸区外像素，因此第七张的额头过曝仍在。该干预用于测量找到合适局部后能保留的外观，清晰参考未进入糊图检索。[原照辅助诊断及评分](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/reference-control.json>) · [对比图](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/reference-control-comparison.png>)
+
+糊图自动选取的 532 张图全部通过独立回放，块和值与各自底图精确相等。七张留出的联合外观仍为 2/7，门槛沿用 Glint 余弦至少 0.55、双眼各自不超过 4 像素及嘴部不超过 5 像素。整套局部组合在 `new-2657`、`held-1213` 分别有 5、10 张通过，明暗顺序路线另有 1、7 张通过。`held-1493` 和 `held-2139` 与各自 GFPGAN 底图相比，最高相似度分别从 0.245 到 0.473、0.301 到 0.497，仍未过线。样图可见局部色差、重叠眉眼和唇部轮廓断层。当前用途限定为实验。58 项仓库测试和 485 项子测试通过。[所有组合分数](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/score.json>) · [局部组合对比](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/part-comparison.png>) · [明暗顺序验证](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/ordinal-audit.json>)
+
+两张通过样例分别有 6 和 17 个自动过线的候选。逐对比较各自的 15 和 136 个组合，最远一对的相互 Glint 余弦分别为 0.653 和 0.424。第一对的鼻周和嘴部有可见变化，第二对的眼形和嘴部有可见变化，两对仍有局部拼接瑕疵。这个外观度量用于验证候选之间有差异。[两对候选与原照](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/passing-pairs.png>) · [对内和对原照分数](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/passing-pairs.json>)
+
+在 728 张预先计算过纹理的图库子集上，用清晰原照逐区域选带通亮度余弦最高的供体。四条路线为三个单区替换及一次三区合用，共 28 张，仍保持相同块和值。合用为 0/7，单区替换只保住已有的 `held-1213`。本次候选供体或局部相似度排序仍有不足。有原照纹理的诊断说明相同的块和值与区域限制可以容纳更接近原照的外观。[图库诊断](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/reference-gallery.json>) · [诊断对比](<F:/Data/Build/visual-analysis-dev/portrait-part-composition-17/reference-gallery.png>)

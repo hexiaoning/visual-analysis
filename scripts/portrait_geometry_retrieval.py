@@ -100,3 +100,23 @@ def edge_mismatch(observation, means, gains, weights):
         errors[portion] = 1. - (visible_edges @ target) / np.maximum(
             .001, np.linalg.norm(visible_edges, axis=1) * length)
     return errors
+
+
+def ordinal_edge_mismatch(observation, means, weights):
+    """Compare the direction of reliably visible edges despite differences in exposure."""
+    raw, means, weights = _matching_inputs(observation, means, weights)
+    bgr = np.array([.114, .587, .299], np.float32)
+    observed = raw.astype(np.float32) @ bgr
+    gallery = means @ bgr
+    agreement = np.zeros(len(means), np.float32)
+    total = 0.
+    for horizontal, length in ((True, 1), (False, 1), (True, 2), (False, 2)):
+        low = np.s_[:, :-length] if horizontal else np.s_[:-length, :]
+        high = np.s_[:, length:] if horizontal else np.s_[length:, :]
+        delta = observed[high] - observed[low]
+        strength = np.minimum(1., np.maximum(0., np.abs(delta)-3.)/18.)
+        spatial = np.sqrt(weights[low]*weights[high]) * strength
+        signs = np.sign(gallery[(slice(None), *high)] - gallery[(slice(None), *low)])
+        agreement += (signs * (np.sign(delta)*spatial)).sum(axis=(1, 2))
+        total += float(spatial.sum())
+    return .5 - .5*agreement/max(total, 1e-8)
