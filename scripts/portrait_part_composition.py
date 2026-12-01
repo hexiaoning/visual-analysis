@@ -140,15 +140,9 @@ def _divide_slack(needs, available):
     return np.minimum(needs, np.diff(cuts, axis=0, prepend=0))
 
 
-def replay_safe_part_shifts(camera, observation, anchor, masks, shifts, *, protect_core=.65):
-    """Move disjoint parts using separate allowances inside each quantizer bin.
-
-    Returns the part families and the downward and upward allowances per
-    channel block. All independent combinations are covered by those bounds.
-    """
+def _part_replay_inputs(camera, observation, anchor, masks, protect_core):
     observation, anchor = np.asarray(observation), np.asarray(anchor)
     masks = np.asarray(masks, dtype=np.float32)
-    shifts = np.asarray(shifts, dtype=np.float32)
     step = camera.scale
     lower, upper = camera.bounds(observation)
     height, width = observation.shape[:2]
@@ -156,24 +150,25 @@ def replay_safe_part_shifts(camera, observation, anchor, masks, shifts, *, prote
             or masks.ndim != 3 or not masks.size or masks.shape[1:] != anchor.shape[:2]
             or not np.isfinite(masks).all() or masks.min() < 0 or masks.max() > 1
             or np.any(np.count_nonzero(masks > 0, axis=0) > 1)
-            or shifts.ndim != 3 or shifts.shape[0] != len(masks) or not shifts.shape[1]
-            or shifts.shape[2] != 2 or not np.isfinite(shifts).all() or not 0 < protect_core <= 1):
-        raise ValueError('Expected an aligned BGR8 anchor, disjoint masks, and finite xy shifts')
+            or not 0 < protect_core <= 1):
+        raise ValueError('Expected an aligned BGR8 anchor and disjoint masks with weights in [0, 1]')
     totals = _sums(camera, anchor, observation.shape)
     if np.any(totals < lower) or np.any(totals > upper):
         raise ValueError('The anchor must reproduce the observation')
+    return anchor, masks, totals, lower, upper
 
-    downward = np.zeros((len(masks), *observation.shape), dtype=np.int64)
+
+def _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core):
+    step = camera.scale
+    downward = np.zeros((len(masks), *totals.shape), dtype=np.int64)
     upward = np.zeros_like(downward)
     prepared = []
-    for index, (mask, case) in enumerate(zip(masks, shifts, strict=True)):
-        if not np.any(mask > 0):
-            prepared.append(None)
+    for index, (window, variants) in enumerate(proposals):
+        if window is None or not variants:
+            prepared.append((None, None, variants))
             continue
-        window = _part_window(mask, step, np.abs(case).max())
         sensor = tuple(slice(axis.start//step, axis.stop//step) for axis in window)
         block_totals = totals[sensor]
-        variants = [_warp_part(anchor[window], mask[window], shift) for shift in case]
         deltas = [_sums(camera, variant, block_totals.shape)-block_totals for variant in variants]
         downward[index][sensor] = -np.minimum(0, np.min(deltas, axis=0))
         upward[index][sensor] = np.maximum(0, np.max(deltas, axis=0))
@@ -182,11 +177,10 @@ def replay_safe_part_shifts(camera, observation, anchor, masks, shifts, *, prote
     downward = _divide_slack(downward, totals-lower)
     upward = _divide_slack(upward, upper-totals)
     families = []
-    for index, plan in enumerate(prepared):
-        if plan is None:
-            families.append((anchor,)*shifts.shape[1])
+    for index, (window, sensor, variants) in enumerate(prepared):
+        if window is None:
+            families.append(tuple(anchor.copy() for _ in variants))
             continue
-        window, sensor, variants = plan
         strip = masks[index][window]
         outside = strip == 0.
         core = strip >= protect_core
@@ -201,6 +195,42 @@ def replay_safe_part_shifts(camera, observation, anchor, masks, shifts, *, prote
             family.append(result)
         families.append(tuple(family))
     return families, downward, upward
+
+
+def replay_safe_part_shifts(camera, observation, anchor, masks, shifts, *, protect_core=.65):
+    """Move disjoint parts using separate allowances inside each quantizer bin."""
+    anchor, masks, totals, lower, upper = _part_replay_inputs(camera, observation, anchor, masks, protect_core)
+    shifts = np.asarray(shifts, dtype=np.float32)
+    if (shifts.ndim != 3 or shifts.shape[0] != len(masks) or not shifts.shape[1]
+            or shifts.shape[2] != 2 or not np.isfinite(shifts).all()):
+        raise ValueError('Expected a finite xy shift per part choice')
+    proposals = []
+    for mask, case in zip(masks, shifts, strict=True):
+        if not np.any(mask > 0):
+            proposals.append((None, (None,)*len(case)))
+            continue
+        window = _part_window(mask, camera.scale, np.abs(case).max())
+        proposals.append((window, [_warp_part(anchor[window], mask[window], shift) for shift in case]))
+    return _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core)
+
+
+def replay_safe_part_edits(camera, observation, anchor, masks, families, *, protect_core=.65):
+    """Project arbitrary disjoint part edits into independently composable replay intervals."""
+    anchor, masks, totals, lower, upper = _part_replay_inputs(camera, observation, anchor, masks, protect_core)
+    proposals = []
+    for mask, choices in zip(masks, families, strict=True):
+        outside = mask == 0
+        images = tuple(np.asarray(image) for image in choices)
+        for image in images:
+            if (image.shape != anchor.shape or image.dtype != np.uint8
+                    or not np.array_equal(image[outside], anchor[outside])):
+                raise ValueError('Each BGR8 edit must be confined to its part mask')
+        if outside.all() or not images:
+            proposals.append((None, images))
+            continue
+        window = _part_window(mask, camera.scale, 0)
+        proposals.append((window, [image[window] for image in images]))
+    return _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core)
 
 
 def paired_part_choices():

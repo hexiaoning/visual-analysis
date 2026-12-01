@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
     _relax_infeasible_core, apply_part_shift, apply_part_texture, disjoint_part_masks,
-    paired_part_choices, part_combinations, replay_safe_part_shifts,
+    paired_part_choices, part_combinations, replay_safe_part_edits, replay_safe_part_shifts,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
@@ -160,3 +160,21 @@ def test_sum_interval_projection_respects_bounds_and_fixed_values():
     np.testing.assert_array_equal(camera.blocks(projected).sum(axis=1), upper.ravel())
     with pytest.raises(ValueError, match='feasible integer sum'):
         camera.project_sum_intervals(source, lower, np.full_like(lower, 1021))
+
+
+def test_arbitrary_part_edits_are_composable_and_confined_to_their_masks():
+    camera = BlockMeanCamera(4, Fraction(3, 2))
+    anchor = np.full((8, 8, 3), 212, np.uint8)
+    raw = camera.forward(anchor)
+    masks = np.zeros((2, 8, 8), np.float32)
+    masks[0, 1:4, 1:3] = 1.
+    masks[1, 1:4, 3:6] = .7
+    moved = [anchor.copy(), anchor.copy()]
+    moved[0][masks[0] > 0] = (123, 239, 99)
+    moved[1][masks[1] > 0] = (232, 73, 219)
+    families,_,_ = replay_safe_part_edits(camera, raw, anchor, masks, [(moved[0],), (moved[1],)])
+    frames = list(part_combinations(camera, anchor, families, observation=raw))
+    assert len(frames)==4 and all(camera.contains(raw, img) for _, img in frames)
+    assert not np.array_equal(frames[-1][1], anchor)
+    with pytest.raises(ValueError, match='confined to its part'):
+        replay_safe_part_edits(camera, raw, anchor, masks, [(moved[1],), (moved[0],)])
