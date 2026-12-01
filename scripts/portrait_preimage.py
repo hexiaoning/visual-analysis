@@ -236,6 +236,21 @@ class BlockMeanCamera:
         sums = self.blocks(anchor).sum(axis=1, dtype=np.int64).reshape(shape)
         return self._project_bounds(shape, proposal, sums, sums, preserve)
 
+    def project_sum_intervals(self, proposal, lower, upper, *, preserve=None):
+        """Project onto inclusive per-channel integer sum intervals."""
+        proposal = _rgb8(proposal)
+        height, width = proposal.shape[:2]
+        side = self.scale
+        shape = (height // side, width // side, 3)
+        lower, upper = np.asarray(lower), np.asarray(upper)
+        if (height % side or width % side or lower.shape != shape or upper.shape != shape
+                or lower.dtype.kind not in 'iu' or upper.dtype.kind not in 'iu'
+                or lower.min() < 0 or upper.min() < 0 or lower.max() > side**2*255
+                or upper.max() > side**2*255 or np.any(lower > upper)):
+            raise ValueError('Expected one feasible integer sum interval per observation channel')
+        return self._project_bounds(shape, proposal, lower.astype(np.int64, copy=False),
+                                    upper.astype(np.int64, copy=False), preserve)
+
     def _project_bounds(self, shape, proposal, lower, upper, preserve):
         rows = self.blocks(proposal).copy()
         blocked = None

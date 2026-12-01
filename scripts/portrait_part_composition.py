@@ -44,20 +44,47 @@ def apply_part_texture(camera, anchor, donor, mask, *, sigma):
     return camera.project_matching_sums(proposed, anchor, preserve=mask == 0)
 
 
-def _relax_infeasible_core(camera, proposal, anchor, outside, core):
-    """Remove centre locks only in sensor blocks that cannot keep their sums."""
+def _sums(camera, image, shape):
+    return camera.blocks(image).sum(axis=1, dtype=np.int64).reshape(shape)
+
+
+def _feasible_core(camera, proposal, outside, core, lower, upper):
+    """Remove centre locks only in blocks that cannot reach their interval."""
     step = camera.scale
     h, w = core.shape
     by, bx = h//step, w//step
     preserve = outside | core
     locked = camera.blocks(np.where(preserve[..., None], proposal, 0).astype(np.uint8))
-    lower = locked.sum(axis=1, dtype=np.int64).reshape(by, bx, 3)
+    fixed = locked.sum(axis=1, dtype=np.int64).reshape(by, bx, 3)
     free = (~preserve).reshape(by, step, bx, step).sum(axis=(1, 3), dtype=np.int64)
-    upper = lower + free[..., None]*255
-    totals = camera.blocks(anchor).sum(axis=1, dtype=np.int64).reshape(by, bx, 3)
-    infeasible = np.any((totals < lower) | (totals > upper), axis=-1)
+    ceiling = fixed + free[..., None]*255
+    infeasible = np.any((upper < fixed) | (lower > ceiling), axis=-1)
     released = np.repeat(np.repeat(infeasible, step, axis=0), step, axis=1)
     return core & ~released
+
+
+def _relax_infeasible_core(camera, proposal, anchor, outside, core):
+    shape = (anchor.shape[0]//camera.scale, anchor.shape[1]//camera.scale, 3)
+    totals = _sums(camera, anchor, shape)
+    return _feasible_core(camera, proposal, outside, core, totals, totals)
+
+
+def _part_window(mask, step, reach):
+    yy, xx = np.where(mask > 0)
+    pad = math.ceil(float(reach))+3
+
+    def aligned(points, limit):
+        lo = max(0, (int(points.min())-pad)//step*step)
+        hi = min(limit, (int(points.max())+pad+step)//step*step)
+        return slice(lo, hi)
+
+    return aligned(yy, mask.shape[0]), aligned(xx, mask.shape[1])
+
+
+def _warp_part(patch, mask, shift):
+    proposal = warp_local(patch, mask[None], shift[None])
+    proposal[mask == 0] = patch[mask == 0]
+    return proposal
 
 
 def apply_part_shift(camera, anchor, mask, shift, *, protect_core=.65, partial_core=False):
@@ -81,21 +108,11 @@ def apply_part_shift(camera, anchor, mask, shift, *, protect_core=.65, partial_c
 
     # Keep the warp's interpolation support inside an aligned crop so sums are
     # proportional to the original sensor layout and pixels outside can stay fixed.
-    yy, xx = np.where(support)
-    pad = math.ceil(float(np.abs(shift).max()))+3
-    step = camera.scale
-
-    def aligned(points, limit):
-        lo = max(0, (int(points.min())-pad)//step*step)
-        hi = min(limit, (int(points.max())+pad+step)//step*step)
-        return slice(lo, hi)
-
-    window = aligned(yy, anchor.shape[0]), aligned(xx, anchor.shape[1])
+    window = _part_window(mask, camera.scale, np.abs(shift).max())
     patch = anchor[window]
     weights = mask[window]
-    proposal = warp_local(patch, weights[None], shift[None])
+    proposal = _warp_part(patch, weights, shift)
     outside = weights == 0.
-    proposal[outside] = patch[outside]
     core = weights >= protect_core
     if partial_core and core.any():
         core = _relax_infeasible_core(camera, proposal, patch, outside, core)
@@ -112,34 +129,123 @@ def apply_part_shift(camera, anchor, mask, shift, *, protect_core=.65, partial_c
     return result, protected
 
 
+def _divide_slack(needs, available):
+    """Allocate integer slack proportionally without exceeding demand or room."""
+    cumulative = np.cumsum(needs, axis=0, dtype=np.int64)
+    total = cumulative[-1]
+    budget = np.minimum(available, total)
+    fraction = np.divide(cumulative, total, out=np.zeros(cumulative.shape, np.float64), where=total > 0)
+    cuts = np.floor(fraction * budget).astype(np.int64)
+    cuts[-1] = budget
+    return np.minimum(needs, np.diff(cuts, axis=0, prepend=0))
+
+
+def replay_safe_part_shifts(camera, observation, anchor, masks, shifts, *, protect_core=.65):
+    """Move disjoint parts using separate allowances inside each quantizer bin.
+
+    Returns the part families and the downward and upward allowances per
+    channel block. All independent combinations are covered by those bounds.
+    """
+    observation, anchor = np.asarray(observation), np.asarray(anchor)
+    masks = np.asarray(masks, dtype=np.float32)
+    shifts = np.asarray(shifts, dtype=np.float32)
+    step = camera.scale
+    lower, upper = camera.bounds(observation)
+    height, width = observation.shape[:2]
+    if (anchor.shape != (height*step, width*step, 3) or anchor.dtype != np.uint8
+            or masks.ndim != 3 or not masks.size or masks.shape[1:] != anchor.shape[:2]
+            or not np.isfinite(masks).all() or masks.min() < 0 or masks.max() > 1
+            or np.any(np.count_nonzero(masks > 0, axis=0) > 1)
+            or shifts.ndim != 3 or shifts.shape[0] != len(masks) or not shifts.shape[1]
+            or shifts.shape[2] != 2 or not np.isfinite(shifts).all() or not 0 < protect_core <= 1):
+        raise ValueError('Expected an aligned BGR8 anchor, disjoint masks, and finite xy shifts')
+    totals = _sums(camera, anchor, observation.shape)
+    if np.any(totals < lower) or np.any(totals > upper):
+        raise ValueError('The anchor must reproduce the observation')
+
+    downward = np.zeros((len(masks), *observation.shape), dtype=np.int64)
+    upward = np.zeros_like(downward)
+    prepared = []
+    for index, (mask, case) in enumerate(zip(masks, shifts, strict=True)):
+        if not np.any(mask > 0):
+            prepared.append(None)
+            continue
+        window = _part_window(mask, step, np.abs(case).max())
+        sensor = tuple(slice(axis.start//step, axis.stop//step) for axis in window)
+        block_totals = totals[sensor]
+        variants = [_warp_part(anchor[window], mask[window], shift) for shift in case]
+        deltas = [_sums(camera, variant, block_totals.shape)-block_totals for variant in variants]
+        downward[index][sensor] = -np.minimum(0, np.min(deltas, axis=0))
+        upward[index][sensor] = np.maximum(0, np.max(deltas, axis=0))
+        prepared.append((window, sensor, variants))
+
+    downward = _divide_slack(downward, totals-lower)
+    upward = _divide_slack(upward, upper-totals)
+    families = []
+    for index, plan in enumerate(prepared):
+        if plan is None:
+            families.append((anchor,)*shifts.shape[1])
+            continue
+        window, sensor, variants = plan
+        strip = masks[index][window]
+        outside = strip == 0.
+        core = strip >= protect_core
+        low = totals[sensor]-downward[index][sensor]
+        high = totals[sensor]+upward[index][sensor]
+        family = []
+        for proposal in variants:
+            locked = _feasible_core(camera, proposal, outside, core, low, high)
+            repaired = camera.project_sum_intervals(proposal, low, high, preserve=outside | locked)
+            result = anchor.copy()
+            result[window] = repaired
+            family.append(result)
+        families.append(tuple(family))
+    return families, downward, upward
+
+
 def paired_part_choices():
     """Cover every pair of levels for four three-level parts in nine choices."""
     return tuple((a, b, (a+b) % 3, (a+2*b) % 3) for a, b in product(range(3), repeat=2))
 
 
-def part_combinations(camera, anchor, families, *, choices=None):
+def part_combinations(camera, anchor, families, *, choices=None, observation=None):
     """Yield all tuples of exact choices, using the anchor as each zero choice.
 
     Validate the local edits once. Parts may share sensor blocks if they never
-    edit the same pixel. Each part has zero net change in every channel block,
-    so any combination preserves the same camera sums without reprojection.
+    edit the same pixel. With an observation, certify the minimum and maximum
+    possible sum across all combinations. Otherwise each part keeps exact sums.
     """
     anchor = np.asarray(anchor)
     sums = camera.blocks(anchor).sum(axis=1, dtype=np.int64)
+    minimum, maximum = sums.copy(), sums.copy()
     parts = []
     covered = np.zeros(anchor.shape[:2], dtype=bool)
     for family in families:
         images = tuple(np.asarray(image) for image in family)
         support = np.zeros_like(covered)
+        least, greatest = np.zeros_like(sums), np.zeros_like(sums)
         for image in images:
-            if (image.shape != anchor.shape or image.dtype != np.uint8
-                    or not np.array_equal(camera.blocks(image).sum(axis=1, dtype=np.int64), sums)):
-                raise ValueError("Each part choice must keep the anchor shape and every channel block sum")
+            if image.shape != anchor.shape or image.dtype != np.uint8:
+                raise ValueError("Each part choice must keep the anchor shape and BGR8 pixels")
+            delta = camera.blocks(image).sum(axis=1, dtype=np.int64)-sums
+            if observation is None and np.any(delta):
+                raise ValueError("Each part choice must keep every channel block sum")
+            least = np.minimum(least, delta)
+            greatest = np.maximum(greatest, delta)
             support |= np.any(image != anchor, axis=2)
         if np.any(covered & support):
             raise ValueError("Part choices from different families must edit disjoint pixels")
         covered |= support
+        minimum += least
+        maximum += greatest
         parts.append((support, (anchor[support], *(image[support] for image in images))))
+    if observation is not None:
+        observation = np.asarray(observation)
+        lower, upper = camera.bounds(observation)
+        if anchor.shape != (observation.shape[0]*camera.scale, observation.shape[1]*camera.scale, 3):
+            raise ValueError('Observation dimensions do not match the anchor and scale')
+        if np.any(minimum < lower.ravel()) or np.any(maximum > upper.ravel()):
+            raise ValueError('Some part choices exceed the observation bounds when combined')
     if choices is None:
         choices = product(*(range(len(values)) for _, values in parts))
     for picks in choices:

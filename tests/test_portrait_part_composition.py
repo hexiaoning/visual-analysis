@@ -1,3 +1,4 @@
+from fractions import Fraction
 from itertools import combinations, product
 from pathlib import Path
 import sys
@@ -9,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
     _relax_infeasible_core, apply_part_shift, apply_part_texture, disjoint_part_masks,
-    paired_part_choices, part_combinations,
+    paired_part_choices, part_combinations, replay_safe_part_shifts,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
@@ -104,3 +105,58 @@ def test_core_protection_relaxes_only_a_block_with_insufficient_capacity():
     repaired = camera.project_matching_sums(proposal, anchor, preserve=kept | fixed_outside)
     np.testing.assert_array_equal(repaired[kept], proposal[kept])
     np.testing.assert_array_equal(camera.blocks(repaired).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+
+
+def test_combination_checks_shared_bin_room_across_all_independent_choices():
+    camera = BlockMeanCamera(2, Fraction(1, 4))
+    anchor = np.full((2, 2, 3), 100, dtype=np.uint8)
+    observation = camera.forward(anchor)
+    left, right = anchor.copy(), anchor.copy()
+    left[0, 0] += 5
+    right[0, 1] += 5
+    assert camera.contains(observation, left) and camera.contains(observation, right)
+    with pytest.raises(ValueError, match='when combined'):
+        list(part_combinations(camera, anchor, [(left,), (right,)], observation=observation, choices=[(0, 0)]))
+    right[0, 1] -= 3
+    variants = list(part_combinations(camera, anchor, [(left,), (right,)], observation=observation))
+    assert len(variants) == 4 and all(camera.contains(observation, image) for _, image in variants)
+    assert not np.array_equal(camera.blocks(variants[-1][1]).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+
+
+def test_part_shifts_can_use_real_bin_slack_without_breaking_compatible_products():
+    camera = BlockMeanCamera(8, Fraction(5, 3))
+    rng = np.random.default_rng(552)
+    anchor = rng.integers(155, 243, (24, 32, 3), dtype=np.uint8)
+    masks = np.zeros((2, 24, 32), dtype=np.float32)
+    masks[0, 4:14, 5:13] = .8
+    masks[1, 11:22, 13:24] = .75
+    observation = camera.forward(anchor)
+    families, down, up = replay_safe_part_shifts(camera, observation, anchor, masks,
+                                                  [[[1.5, -.75], [-1., 1.]], [[-.5, 2.], [0., -1.]]])
+    lower, upper = camera.bounds(observation)
+    baseline = camera.blocks(anchor).sum(axis=1).reshape(observation.shape)
+    assert np.all(down.sum(axis=0) <= baseline-lower)
+    assert np.all(up.sum(axis=0) <= upper-baseline)
+    assert down.sum()+up.sum()>0
+    for family, mask in zip(families,masks,strict=True):
+        for image in family:
+            np.testing.assert_array_equal(image[mask == 0], anchor[mask == 0])
+    outputs = list(part_combinations(camera, anchor, families, observation=observation))
+    assert len(outputs)==9
+    assert all(camera.contains(observation, image) for _, image in outputs)
+    assert any(not np.array_equal(camera.blocks(image).sum(axis=1).reshape(observation.shape), baseline)
+               for _, image in outputs)
+
+
+def test_sum_interval_projection_respects_bounds_and_fixed_values():
+    camera = BlockMeanCamera(2)
+    source = np.full((2, 2, 3), 80, np.uint8)
+    source[0, 0] = 100
+    lower = np.full((1, 1, 3), 285, np.int64)
+    upper = np.full_like(lower, 310)
+    fixed = np.array([[True, False], [False, False]])
+    projected = camera.project_sum_intervals(source, lower, upper, preserve=fixed)
+    np.testing.assert_array_equal(projected[fixed], source[fixed])
+    np.testing.assert_array_equal(camera.blocks(projected).sum(axis=1), upper.ravel())
+    with pytest.raises(ValueError, match='feasible integer sum'):
+        camera.project_sum_intervals(source, lower, np.full_like(lower, 1021))
