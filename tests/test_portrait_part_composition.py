@@ -123,6 +123,64 @@ def test_combination_checks_shared_bin_room_across_all_independent_choices():
     assert not np.array_equal(camera.blocks(variants[-1][1]).sum(axis=1), camera.blocks(anchor).sum(axis=1))
 
 
+def test_filter_keeps_individually_invalid_edits_that_cancel():
+    camera = BlockMeanCamera(2)
+    anchor = np.full((2, 2, 3), 100, np.uint8)
+    raw = camera.forward(anchor)
+    first, second = anchor.copy(), anchor.copy()
+    first[0, 0] += 18
+    second[1, 1] -= 18
+    assert not camera.contains(raw, first)
+    assert not camera.contains(raw, second)
+    states = list(part_combinations(camera, anchor, [(first,), (second,)],
+                                    observation=raw, compatible_only=True))
+    assert [levels for levels, _ in states] == [(0, 0), (1, 1)]
+    assert all(camera.contains(raw, raster) for _, raster in states)
+    assert tuple(states[-1][1][0, 0]) == (118, 118, 118)
+    assert tuple(states[-1][1][1, 1]) == (82, 82, 82)
+    states = list(part_combinations(camera, anchor, [(first,), (second,)],
+                                    observation=raw, compatible_only=True,
+                                    choices=[(1, 1), (0, 1), (0, 0)]))
+    assert [levels for levels, _ in states] == [(1, 1), (0, 0)]
+
+
+def test_pruned_part_trees_match_forward_replay_exhaustively():
+    rng = np.random.default_rng(80143)
+    for gain in (Fraction(0), Fraction(2, 3), Fraction(-1), Fraction(3, 2)):
+        camera = BlockMeanCamera(2, gain)
+        for _ in range(8):
+            anchor = rng.integers(0, 256, (4, 4, 3), dtype=np.uint8)
+            raw = camera.forward(anchor)
+            families = []
+            for row in range(4):
+                choices = []
+                for _ in range(2):
+                    option = anchor.copy()
+                    option[row] = rng.integers(0, 256, (4, 3), dtype=np.uint8)
+                    choices.append(option)
+                families.append(choices)
+            expected = {}
+            for levels in product(range(3), repeat=4):
+                merged = anchor.copy()
+                for row, level in enumerate(levels):
+                    if level:
+                        merged[row] = families[row][level-1][row]
+                if camera.contains(raw, merged):
+                    expected[levels] = merged.tobytes()
+            result = part_combinations(camera, anchor, families, observation=raw, compatible_only=True)
+            actual = [(levels, raster.tobytes()) for levels, raster in result]
+            assert actual == list(expected.items())
+
+
+def test_filtered_composition_needs_an_observation_and_can_be_empty():
+    camera = BlockMeanCamera(2)
+    anchor = np.full((2, 2, 3), 100, np.uint8)
+    with pytest.raises(ValueError, match='requires an observation'):
+        list(part_combinations(camera, anchor, [], compatible_only=True))
+    assert list(part_combinations(camera, anchor, [], observation=camera.forward(anchor + 1),
+                                  compatible_only=True)) == []
+
+
 def test_part_shifts_can_use_real_bin_slack_without_breaking_compatible_products():
     camera = BlockMeanCamera(8, Fraction(5, 3))
     rng = np.random.default_rng(552)

@@ -238,28 +238,73 @@ def paired_part_choices():
     return tuple((a, b, (a+b) % 3, (a+2*b) % 3) for a, b in product(range(3), repeat=2))
 
 
-def part_combinations(camera, anchor, families, *, choices=None, observation=None):
+def _compatible_part_states(deltas, lower, upper):
+    """Walk the finite choice tree and prune disjoint suffix sum intervals."""
+    count = len(deltas)
+    suffix_low = np.zeros((count+1, lower.size), np.int64)
+    suffix_high = np.zeros_like(suffix_low)
+    for part in range(count-1, -1, -1):
+        suffix_low[part] = suffix_low[part+1] + deltas[part].min(axis=0)
+        suffix_high[part] = suffix_high[part+1] + deltas[part].max(axis=0)
+    if np.any(suffix_low[0] > upper) or np.any(suffix_high[0] < lower):
+        return
+    if not count:
+        yield ()
+        return
+
+    path = []
+    stack = [(iter(range(len(deltas[0]))), np.zeros_like(lower))]
+    while stack:
+        states, running = stack[-1]
+        level = next(states, None)
+        if level is None:
+            stack.pop()
+            if path:
+                path.pop()
+            continue
+        after = len(stack)
+        total = running + deltas[after-1][level]
+        if np.any(total + suffix_low[after] > upper) or np.any(total + suffix_high[after] < lower):
+            continue
+        if after == count:
+            yield (*path, level)
+        else:
+            path.append(level)
+            stack.append((iter(range(len(deltas[after]))), total))
+
+
+def part_combinations(camera, anchor, families, *, choices=None, observation=None, compatible_only=False):
     """Yield all tuples of exact choices, using the anchor as each zero choice.
 
     Validate the local edits once. Parts may share sensor blocks if they never
     edit the same pixel. With an observation, certify the minimum and maximum
     possible sum across all combinations. Otherwise each part keeps exact sums.
+    With compatible_only and an observation, emit every compatible choice in
+    product order, including combinations whose constituent changes cancel.
+    Explicit choices are filtered in their supplied order.
     """
+    if compatible_only and observation is None:
+        raise ValueError("Filtering compatible parts requires an observation")
     anchor = np.asarray(anchor)
     sums = camera.blocks(anchor).sum(axis=1, dtype=np.int64)
     minimum, maximum = sums.copy(), sums.copy()
     parts = []
+    option_sums = []
     covered = np.zeros(anchor.shape[:2], dtype=bool)
     for family in families:
         images = tuple(np.asarray(image) for image in family)
         support = np.zeros_like(covered)
         least, greatest = np.zeros_like(sums), np.zeros_like(sums)
+        if compatible_only:
+            deltas = [np.zeros_like(sums)]
         for image in images:
             if image.shape != anchor.shape or image.dtype != np.uint8:
                 raise ValueError("Each part choice must keep the anchor shape and BGR8 pixels")
             delta = camera.blocks(image).sum(axis=1, dtype=np.int64)-sums
             if observation is None and np.any(delta):
                 raise ValueError("Each part choice must keep every channel block sum")
+            if compatible_only:
+                deltas.append(delta)
             least = np.minimum(least, delta)
             greatest = np.maximum(greatest, delta)
             support |= np.any(image != anchor, axis=2)
@@ -269,19 +314,37 @@ def part_combinations(camera, anchor, families, *, choices=None, observation=Non
         minimum += least
         maximum += greatest
         parts.append((support, (anchor[support], *(image[support] for image in images))))
+        if compatible_only:
+            option_sums.append(np.stack(deltas))
+    filter_explicit = False
     if observation is not None:
         observation = np.asarray(observation)
         lower, upper = camera.bounds(observation)
         if anchor.shape != (observation.shape[0]*camera.scale, observation.shape[1]*camera.scale, 3):
             raise ValueError('Observation dimensions do not match the anchor and scale')
-        if np.any(minimum < lower.ravel()) or np.any(maximum > upper.ravel()):
-            raise ValueError('Some part choices exceed the observation bounds when combined')
+        lower, upper = lower.ravel(), upper.ravel()
+        affected = (minimum < lower) | (maximum > upper)
+        if np.any(affected):
+            if not compatible_only:
+                raise ValueError('Some part choices exceed the observation bounds when combined')
+            if np.any(lower > upper):
+                return
+            lower, upper = (lower-sums)[affected], (upper-sums)[affected]
+            option_sums = [deltas[:, affected] for deltas in option_sums]
+            if choices is None:
+                choices = _compatible_part_states(option_sums, lower, upper)
+            else:
+                filter_explicit = True
     if choices is None:
         choices = product(*(range(len(values)) for _, values in parts))
     for picks in choices:
         if (len(picks) != len(parts) or any(not isinstance(pick, Integral) or not 0 <= pick < len(values)
                                              for pick, (_, values) in zip(picks, parts, strict=True))):
             raise ValueError("A combination must select one valid level for every part")
+        if filter_explicit:
+            total = sum((deltas[pick] for deltas, pick in zip(option_sums, picks, strict=True)), np.zeros_like(lower))
+            if np.any(total < lower) or np.any(total > upper):
+                continue
         result = anchor.copy()
         for index, (support, pixels) in zip(picks, parts, strict=True):
             result[support] = pixels[index]
