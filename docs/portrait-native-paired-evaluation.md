@@ -8500,3 +8500,13 @@ Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 
 清晰阶段检查 137 个不同的供体，78 个通过双镜片及鼻桥检测。两个输入各取八个此前未用过的深色眼镜供体和八个常规检索对照。两组均做无锁定的平滑精确回放，眼镜组另做固定曝光及最大镜框保护曝光两种锁定回放。64 张成图均从重新加载的 PNG 独立复算，逐像素与各自糊图一致。16 个眼镜提案中有 14 个能原值保留更多镜框像素，合计从 73,288 增至 90,781。两例新增最多的分别多保留 2,049 和 2,312 个像素。原值保留范围和该区域相对提案的通道均方差均有改善，局部色带仍可见。[清晰供体筛选](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-selection.json>) · [同一供体的保护对照](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-support-comparison.png>)
 
 对共用糊图，眼镜检索组不锁定回放时的最高外观余弦分别为 0.334 和 0.442，同等供体数量的常规组分别为 0.244 和 0.327。held-2139 上常规组为 0.282，眼镜组不锁定回放为 0.206。三份参考在各组均无外观与五官联合命中。历史自动覆盖仍为留出照片 3/7、共用糊图 0/2。对照可见脸型、表情、镜面反光和发型仍有差异。点位模型在 Windows 11 上实际在集显执行 213 个卷积，语义解析和外观评分使用 CPU。本轮是离线研究复测。新增数据、成图及临时文件均在 F 盘。[逐图评分与回放回执](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-audit.json>) · [盲测与清晰原片对照](<F:/Data/Build/visual-analysis-dev/portrait-gallery-lens-62/lens-comparison.png>)
+
+### 锁定镜框像素后平滑色带，并生成不同的口颌形状
+
+复用上一轮的两张糊图及 16 张眼镜候选，固定相机和曝光。保护分支锁定先前精确图中与未校正提案相同的像素，覆盖此前确认保住的全部 90,781 个镜片和镜框像素。每个相机方块从原量化区间扣除锁定像素的和值，只优化其余像素，并按剩余整数预算取整。用同一组旧校准参数比较早期成图、无锁定平滑和保留像素平滑。16 张早期图及 32 张新增图全部经独立程序确认逐像素回放。保留分支逐值守住全部 94,378 个锁定像素。眼周色彩校正的曲率均方根中位数由 5.44 降为 4.23 灰阶，15/16 张下降。无锁定平滑达到 1.32 灰阶。前者仍有可见色带。[同一供体的平滑对照](<F:/Data/Build/visual-analysis-dev/portrait-locked-curvature-63/curvature-same-donors.png>) · [逐图指标及曝光](<F:/Data/Build/visual-analysis-dev/portrait-locked-curvature-63/curvature-frozen.json>)
+
+按每个观测块剩余的整数和值区间求所需色差的下界。锁定区的颜色修正是零，按凸性，余下像素的色差功率至少等于其均值的功率乘像素数。三个通道均值受各自区间约束，最小色差功率可通过一维二次目标求下界。各块赋予由糊图预测眼区得到的固定权重。对保留像素分支，该下界的中位数是 14.01 灰阶，实际是 16.84 灰阶，逐图下界与实际之比的中位数是 83.1%。在已固定的成像、提案与锁定像素下，剩余色差有很大部分由量化约束决定。[逐图色差下界](<F:/Data/Build/visual-analysis-dev/portrait-locked-curvature-63/chroma-lower-bound.json>)
+
+另从同一输入的旧图库提案构造两条口颌分支。对每个眼镜底图，按供体内唇开合与外唇宽度的比值把备选分成较小和较大两组。对齐鼻底、嘴角和颏部，按糊图的口颌区及整脸回放误差加权排序，在每组各挑一张，融合后锁定改动范围外原先就一致的像素，再做精确投影。32 张成图均精确回放。重解码后提取关键点，16 对成图均保留了预期的开合顺序，开合与嘴宽之比的成对差值中位数为 0.211。图例中可见露齿和抿嘴的差别。[同一底图的两种开合](<F:/Data/Build/visual-analysis-dev/portrait-locked-curvature-63/mouth-same-anchors.png>) · [实际开合测量](<F:/Data/Build/visual-analysis-dev/portrait-locked-curvature-63/mouth-difference.json>)
+
+两项实验均在成图与哈希冻结后才读取三份清晰参考。平滑保留分支的最高外观余弦为 0.224、0.267、0.404，口颌分支为 0.265、0.302、0.380，三份均未通过外观和五官联合门槛。累计自动覆盖仍为照片 3/7 和共同糊图 0/2。眼镜形状、脸型及色带与清晰参考仍有可见差异。174 项仓库测试和 537 项子测试通过。人脸关键点推理在 Windows 11 集显运行并记录 213 个卷积。新增数据、成图和临时文件均在 F 盘。[平滑分支与原片对照](<F:/Data/Build/visual-analysis-dev/portrait-locked-curvature-63/curvature-vs-reference.png>) · [口颌分支与原片对照](<F:/Data/Build/visual-analysis-dev/portrait-locked-curvature-63/mouth-vs-reference.png>)
