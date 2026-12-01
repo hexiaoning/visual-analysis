@@ -8180,3 +8180,9 @@ Windows 11 上用三个相同样式实测完整生成，CPU 和 Intel UHD Graphi
 Windows 11 上用实际图库和 32 张查询比较同一套七路相似度。16×16 时 NumPy、OpenVINO CPU 和 Intel UHD Graphics 630 的热运行中位数约为 7、11、65 毫秒。32×32 时约为 356、45、24 毫秒，批量复跑使用集显。32×32 在两个留出队列共 1,179 个查询上，GPU 与 CPU 的前 24 张集合全部一致，排序本身有 2 个外部查询发生变化。GPU 运行图确认七项矩阵乘法实际执行。100 项仓库测试及 487 项子测试通过。[设备时延和运行图](<F:/Data/Build/visual-analysis-dev/portrait-pair-balanced-36/ranker-devices.json>) · [完整留出队列的设备一致性](<F:/Data/Build/visual-analysis-dev/portrait-pair-balanced-36/gpu-holdout-parity.json>)
 
 三种排序各对七份独立照片观测生成 24 张候选，冻结 PNG 及哈希后再读取参考。独立整数回放逐像素核对了 504 份输出。只用难负样本、混合重排和多路名额方案的联合门槛分别为 0/7、0/7、1/7。多路线对 `held-1213` 选出的候选外观余弦为 0.619，最大眼部差 2.86 像素，嘴部差 2.78 像素。这份输入在先前搜索中已有合格候选，跨轮累计仍为 2/7。对比图仍可看出部分候选的背景叠影、肤色或五官形状差异。[七组模糊输入、候选与清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-multi-route-36/preference-comparison.png>) · [多路线逐图分数](<F:/Data/Build/visual-analysis-dev/portrait-multi-route-36/audit.json>) · [混合重排逐图分数](<F:/Data/Build/visual-analysis-dev/portrait-pair-balanced-36/audit.json>) · [独立回放清单校验](<F:/Data/Build/visual-analysis-dev/portrait-multi-route-36/verified-replays.json>)
+
+### 由模糊配对学习生成器样式调整
+
+从 StyleGAN2 清晰成图制备带小幅取景变化、曝光及饱和裁剪的 16×16 和 32×32 灰阶量化观测。每个像素保留 BGR 三通道。提取归一化亮度频带、可见色度、曝光和裁剪比例，训练带正则的模糊图到生成器样式预测。从同一张模糊输入选出四个近似且样式分散的起点，将预测差值移动到各起点，保留原起点各自的样式残差，并限制移动幅度。完整成图另拟合取景和曝光。清晰参考留到评分阶段。[配对生成和留出程序](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditional_trial.py>)
+
+先对旧生成图库按种子隔离为 128 张训练、32 张选参数、32 张评估。16×16 和 32×32 上，四个调整后样式中距离真实样式最近者的均方根误差，均值分别从 0.5001 降至 0.4604、从 0.4931 降至 0.4532。直接预测一个样式的均值误差分别为 0.4478 和 0.4171。该试验只检验已知合成样式的参数距离。103 项仓库测试及 487 项子测试通过。[小规模参数回收](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/pilot-conditional-report.json>)
