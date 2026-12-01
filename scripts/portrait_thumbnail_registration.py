@@ -22,13 +22,19 @@ def warp_thumbnails(thumbnails, transform):
         raise ValueError("Expected square thumbnails")
     affine = cv2.invertAffineTransform(similarity_affine(width, transform))
     yy, xx = np.mgrid[:height, :width].astype(np.float32)
-    x = np.clip(affine[0, 0]*xx+affine[0, 1]*yy+affine[0, 2], 0, width-1)
-    y = np.clip(affine[1, 0]*xx+affine[1, 1]*yy+affine[1, 2], 0, height-1)
+    x = affine[0, 0]*xx+affine[0, 1]*yy+affine[0, 2]
+    y = affine[1, 0]*xx+affine[1, 1]*yy+affine[1, 2]
+    return _sample_bilinear(thumbnails, x, y)
+
+
+def _sample_bilinear(images, x, y):
+    height, width = images.shape[-2:]
+    x, y = np.clip(x, 0., width-1), np.clip(y, 0., height-1)
     ix, iy = x.astype(np.int32), y.astype(np.int32)
     fx, fy = (x-ix).astype(np.float32), (y-iy).astype(np.float32)
     ax, ay = np.minimum(ix+1, width-1), np.minimum(iy+1, height-1)
-    top = thumbnails[:, iy, ix]*(1-fx) + thumbnails[:, iy, ax]*fx
-    bottom = thumbnails[:, ay, ix]*(1-fx) + thumbnails[:, ay, ax]*fx
+    top = images[..., iy, ix]*(1-fx) + images[..., iy, ax]*fx
+    bottom = images[..., ay, ix]*(1-fx) + images[..., ay, ax]*fx
     return top*(1-fy) + bottom*fy
 
 
@@ -131,6 +137,36 @@ def local_translation(observation, thumbnail, weights):
             if rating > best:
                 best, point = rating, p
     return (point if best > neutral+.025 else np.zeros(2)), best-neutral
+
+
+def local_translation_hypotheses(observation, thumbnail, weights, anchors):
+    """Find a supported shift and a separated near-equivalent alternative."""
+    query = np.asarray(observation, np.float32)
+    image = np.asarray(thumbnail, np.float32)
+    anchors = np.asarray(anchors, np.float32)
+    if (query.ndim != 2 or query.shape != image.shape or min(query.shape) < 2
+            or anchors.ndim != 2 or anchors.shape[1] != 2 or not len(anchors)
+            or not np.isfinite(query).all() or not np.isfinite(image).all()
+            or not np.isfinite(anchors).all() or np.abs(anchors).max() > .75):
+        raise ValueError("Expected matching gray thumbnails and bounded xy anchors")
+    grid = np.array(list(product(np.linspace(-.75, .75, 9), repeat=2)), np.float32)
+    offsets = np.vstack((grid, anchors))
+    height, width = image.shape
+    yy, xx = np.mgrid[:height, :width].astype(np.float32)
+    candidates = _sample_bilinear(image, xx-offsets[:, 0, None, None], yy-offsets[:, 1, None, None])
+
+    signature = shape_descriptors(query[None], weights)[0]
+    agreement = shape_descriptors(candidates, weights) @ signature
+    prior = np.square(offsets[:, None]-anchors).sum(axis=-1).min(axis=1)
+    scores = agreement - .065*prior - .035*np.square(offsets).sum(axis=1)
+    first = int(np.argmax(scores))
+    separated = np.linalg.norm(offsets-offsets[first], axis=1) >= .25
+    near = np.flatnonzero(separated & (scores >= scores[first]-.045))
+    second = first
+    if len(near):
+        preference = np.linalg.norm(offsets[near]-anchors[-1], axis=1) - .15*scores[near]
+        second = int(near[np.argmin(preference)])
+    return offsets[first], offsets[second], float(scores[first]-scores[second])
 
 
 def warp_local(image, region_masks, offsets):

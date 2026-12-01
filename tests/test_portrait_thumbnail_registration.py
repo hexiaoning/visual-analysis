@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_thumbnail_registration import (
     coarse_gallery_registration,
     local_translation,
+    local_translation_hypotheses,
     portrait_observation_descriptors,
     refine_similarity,
     shape_descriptors,
@@ -82,3 +83,14 @@ def test_gallery_descriptor_stays_finite_on_fully_clipped_inputs():
     color = np.stack([np.zeros((16,16,3),np.uint8),np.full((16,16,3),255,np.uint8)])
     descriptors = portrait_observation_descriptors(color, np.ones((16,16)))
     np.testing.assert_array_equal(descriptors, 0.)
+
+
+def test_local_hypotheses_keep_a_separated_plausible_shift():
+    source = _pattern()
+    weights = np.ones_like(source)
+    observation = warp_thumbnails(source[None], (.55, -.25, 0., 1.))[0]
+    best, alternate, gap = local_translation_hypotheses(observation, source, weights,
+                                                         [[.55, -.25], [.10, -.20]])
+    assert np.linalg.norm(best - [.55, -.25]) < .4
+    assert np.linalg.norm(alternate - best) >= .25
+    assert 0. <= gap <= .045

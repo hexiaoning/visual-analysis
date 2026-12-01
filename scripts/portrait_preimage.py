@@ -270,8 +270,8 @@ class BlockMeanCamera:
             rows[ids] = values + direction * moves
         return self.image(rows, shape)
 
-    def project_smooth(self, observation, proposal):
-        """Fit a smooth additive color field, then enforce the exact RGB8 block sums."""
+    def project_smooth(self, observation, proposal, *, preserve=None):
+        """Fit a smooth color field, then enforce exact block sums outside locked pixels."""
         import cv2
 
         obs = _rgb8(observation)
@@ -279,11 +279,27 @@ class BlockMeanCamera:
         h, w = obs.shape[:2]
         if proposal.shape != (h * self.scale, w * self.scale, 3):
             raise ValueError("Proposal dimensions do not match observation and scale")
+        if preserve is not None:
+            preserve = np.asarray(preserve)
+            if preserve.shape != proposal.shape[:2] or preserve.dtype != np.bool_:
+                raise ValueError("Preserve mask must be a boolean image matching the proposal")
         if self.contains(obs, proposal):
             return proposal.copy()
         lower, upper = self.bounds(obs)
         if np.any(lower > upper):
             raise ValueError("Observation has no RGB8 preimage under this camera")
+
+        taper = None
+        response = 1.
+        if preserve is not None and preserve.any():
+            _, fixed, ceiling = self._protected_block_limits(self.blocks(proposal), preserve, obs.shape)
+            if np.any((lower.reshape(-1, 3) > ceiling) | (upper.reshape(-1, 3) < fixed)):
+                raise ValueError("Observation cannot be reproduced with the protected pixels")
+            free = (~preserve).astype(np.uint8)
+            distance = cv2.distanceTransform(free, cv2.DIST_L2, cv2.DIST_MASK_3)
+            taper = np.minimum(1., distance / max(1., self.scale / 4.))
+            response = np.maximum(.04, cv2.resize(taper, (w, h), interpolation=cv2.INTER_AREA))[..., None]
+            taper = taper[..., None]
 
         n = self.scale ** 2
         lower_mean, upper_mean = lower / n, upper / n
@@ -300,10 +316,16 @@ class BlockMeanCamera:
             residual = np.clip(measured, inner_low, inner_high) - measured
             if np.max(np.abs(residual)) <= .025:
                 break
-            field += residual
+            if taper is None:
+                field += residual
+            else:
+                field += residual / response
+                np.clip(field, -510., 510., out=field)
             smooth = cv2.resize(field, (proposal.shape[1], proposal.shape[0]),
                                 interpolation=cv2.INTER_LINEAR)
+            if taper is not None:
+                smooth *= taper
             corrected = np.clip(original + smooth, 0, 255)
 
         rounded = np.floor(corrected + .5).astype(np.uint8)
-        return self.project(obs, rounded)
+        return self.project(obs, rounded, preserve=preserve)

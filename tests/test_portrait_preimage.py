@@ -153,6 +153,26 @@ class BlockMeanCameraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "boolean image"):
             camera.project(observation, source, preserve=mask.astype(np.uint8))
 
+    def test_smooth_projection_keeps_features_locked_and_replays(self):
+        camera = BlockMeanCamera(4, Fraction(4, 3))
+        rng = np.random.default_rng(47)
+        photo = rng.integers(40, 150, (8, 12, 3), dtype=np.uint8)
+        locked = np.zeros(photo.shape[:2], bool)
+        locked[2:6, 3:9] = True
+        attainable = photo.copy()
+        attainable[~locked] += 40
+        observation = camera.forward(attainable)
+        projected = camera.project_smooth(observation, photo, preserve=locked)
+        np.testing.assert_array_equal(projected[locked], photo[locked])
+        np.testing.assert_array_equal(camera.forward(projected), observation)
+
+    def test_smooth_projection_rejects_impossible_locked_pixels(self):
+        camera = BlockMeanCamera(2)
+        original = np.zeros((2, 2, 3), np.uint8)
+        observed = np.full((1, 1, 3), 255, np.uint8)
+        with self.assertRaisesRegex(ValueError, "protected pixels"):
+            camera.project_smooth(observed, original, preserve=np.ones((2, 2), bool))
+
     def test_protected_projection_with_multiple_blocks_and_negative_gain(self):
         rng = np.random.default_rng(99)
         camera = BlockMeanCamera(3, Fraction(-4, 3), 250)

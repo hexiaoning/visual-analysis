@@ -8056,3 +8056,24 @@ Windows 11 上实际生成三个相同完整样式的热运行中位数，CPU �
 136 张候选均通过独立的整数回放。两路在 4、8、10 个供体预算下都只覆盖同一个已有命中，合并历史结果仍为 2/7。扩库前后，能从原始图库找到 Glint 大于等于 0.55 的供体的输入均为 3/7。补算的 758 张没有新增超过该线的供体。已存在的两个较近供体在学习排序中由第 266 到 218、由第 101 到 50，仍未进入当次盲选。冻结后参考辅助选择的供体采用同样的配准和回放，只有一个输入有通过联合门槛的成图。最优供体的原始相似度高也仍可能因配准和颜色校正而留下五官偏差、叠影。[盲选成图](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/learned-retrieval.png>) · [扩库范围的参考辅助检查](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/gallery-capacity.png>) · [逐个供体及回放评分](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/audit.json>)
 
 Windows 11 上把两尺寸的学习器导出为 OpenVINO 固定形状投影。相同描述向量的单次热运行中位数，16×16 侧为 CPU 1.046、Intel UHD Graphics 630 1.904 毫秒，32×32 侧为 2.428 和 2.994 毫秒。GPU 路径实际执行投影，全部输出和 NumPy 的最大绝对差不超过 0.0000004。盲选使用 NumPy。补库采用上面实测较快的 GPU 外观提取。成图评审另做基准，选用 ORT CPU 提取外观、GPU 提取关键点。78 项仓库测试和 485 项子测试通过。[学习器设备回执](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/learner-devices.json>) · [评审用设备](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/audit-devices.json>) · [文件校验清单](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/artifact-sha256.json>)
+
+
+### 扩大供体范围并保护局部五官
+
+将上轮学习排序的前 256 名按 1–16、17–48、49–112 和 113–256 分为四段。每段在保留该段第一名的同时，用清晰图库供体之间的外观亲和选择六张代表。每张输入得到 24 个不同供体。起点用上轮粗配准的半幅全局变换，不使用清晰原照。
+
+从同一糊图的 GFPGAN 和 PCFlow 底图估计双眼、鼻口所在的范围。对候选的两个眼区、鼻区和口区比较局部带符号的亮度结构，降低高光剪平的观测权重。在观测网格内搜索小位移，给与两个底图位置接近的位移较高权重。若另一位移仍贴近观测且与主位移相差至少四分之一观测像素，另外保留一个局部备选。将位移限制为平滑、低梯度的全图变形。输出包含全局版本、局部版本、锁住眼鼻口轮廓的局部版本，以及相容时的另一局部备选。
+
+锁定图先从实际像素算可解曝光区间，在原始拟合的增益附近选取合法值。必要时缩小锁定笔画半径。用同样曝光产生无掩膜和有掩膜的两张版本。保护投影只在未锁定的像素上进行平滑校正及精确整数求解，保存时逐通道检查锁定值和回放。所有盲选成图冻结后再读清晰原照。另复用上轮由原照挑出的供体做机制诊断，这些供体的额外成图单独计分。[盲选清单](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/renders.json>)
+
+
+七组分别从 24 个供体生成 525 张候选，包括 168 张全局成图、168 张局部成图、94 张配对保护版和 95 张局部保护备选。189 张的保护像素在生成和写盘之后均逐通道核对。过曝较重的两个输入没有在本轮邻近曝光范围内产生保护版。主过程包含供体解码、关键点、位移搜索、三至四路成图和回放，约 1,052 秒。
+
+位移搜索另实现批量双线性采样，沿用原评分和位置门槛。同一批供体和观测的 140 个局部对照中，首选位移、备选位移和两者的分差一致，CPU 每窗口热运行中位数由 35.54 毫秒降至 7.65 毫秒。Windows 11 实测关键点 CPU 0.932 秒、Intel UHD Graphics 630 0.322 秒，GPU 实际执行卷积，最大点位差为 0.00095 像素。81 项仓库测试和 485 项子测试通过。[位移批处理对照](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/registration-timing.json>) · [关键点设备回执](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/pose-device.json>)
+
+
+独立复核 525 张盲选图的整数回放。只保留全局变换时命中 1/7，普通局部版本命中 2/7，主位移的保护版命中 1/7，保护性备选位移无命中。以 6、12、18、24 个供体为限，各有 1、1、2、2 张输入命中。两张均是已有覆盖的原照，累计仍为 2/7。其中一张需扩大到第三个名次段，普通局部版的 Glint 余弦为 0.791，双眼误差的最大值 3.45 像素，嘴部误差 3.62 像素。该供体的全局图相似度为 0.809，五官位置未同时过线。[盲选候选对比](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/blind-comparison.png>) · [文件与评分](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/audit.json>)
+
+94 对同一局部图、相同曝光的配对结果中，锁住的像素数中位数为 9,137.5。与无掩膜版本相比，保护版对供体的 Glint 余弦变化中位数为 −0.130，对留出原照为 −0.013。仅一对提高了对供体的相似度。锁定轮廓后的色彩校正集中到未锁定区域，部分图可见边缘光晕、重影和脸型偏差。参考辅助的 22 张附加成图也通过精确回放。接近第一张原照的供体，局部备选把嘴部误差降到 4.78 像素，至少一只眼仍超出 4 像素门槛。[参考辅助的同供体对照](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/reference-control.png>)
+
+评审时对同一批图实测 Glint 推理，OpenVINO CPU 和 GPU 热运行中位数为 0.407 与 0.692 秒，选用 CPU。设备之间的候选对余弦差低于 0.000001。[外观评审设备对照](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/embedding-device.json>) · [558 个文件校验清单](<F:/Data/Build/visual-analysis-dev/portrait-protected-local-28/artifact-sha256.json>)
