@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from portrait_geometry_retrieval import block_means, edge_mismatch, fit_exposure, ordinal_edge_mismatch
+from portrait_geometry_retrieval import block_means, edge_mismatch, fit_exposure, fit_forward_exposure, ordinal_edge_mismatch
 from portrait_preimage import BlockMeanCamera
 
 
@@ -55,3 +55,23 @@ def test_ordinal_score_retains_contrast_order_and_ignores_flat_capture():
     weights = np.ones((3, 3))
     np.testing.assert_allclose(ordinal_edge_mismatch(observed, proposals, weights), [0., 1.], atol=1e-6)
     np.testing.assert_allclose(ordinal_edge_mismatch(np.full_like(observed, 255), proposals, weights), [.5, .5])
+
+
+def test_forward_exposure_finds_an_interior_exact_replay_with_clipping():
+    sharp = np.array([[[0, 37, 212], [64, 110, 238]]], np.uint8)
+    observed = BlockMeanCamera(1, Fraction(4, 3)).forward(sharp)
+    gains, errors = fit_forward_exposure(observed, sharp[None], np.ones((1, 2)))
+    assert errors[0] == pytest.approx(0.)
+    camera = BlockMeanCamera(1, Fraction(gains[0]).limit_denominator(65536))
+    assert camera.contains(observed, sharp)
+
+
+def test_forward_exposure_optimizes_sensor_error_for_incompatible_bins():
+    raw = np.array([[[14, 91, 255]]], np.uint8)
+    means = np.array([[[[5., 140., 190.]]]], np.float32)
+    gains, error = fit_forward_exposure(raw, means, np.ones((1, 1)))
+    # At the optimum the first and third channels are below their bins,
+    # and the middle channel is above its bin.
+    expected_gain = (5*13.5 + 140*91.5 + 190*254.5) / (5**2 + 140**2 + 190**2)
+    assert gains[0] == pytest.approx(expected_gain)
+    assert error[0] > 0.

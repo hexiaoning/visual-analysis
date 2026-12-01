@@ -78,6 +78,50 @@ def fit_exposure(observation, means, weights, *, min_gain=.15, max_gain=2.5):
     return gains, error
 
 
+def fit_forward_exposure(observation, means, weights, *, min_gain=.15, max_gain=2.5):
+    """Minimize weighted squared distance to the quantizer bins in sensor units.
+
+    The derivative in gain is monotone because each distance to a fixed
+    interval is convex. Saturated pixels have only one finite bound.
+    """
+    raw, means, weights = _matching_inputs(observation, means, weights)
+    if not (0 < min_gain <= max_gain and np.isfinite(max_gain)):
+        raise ValueError("Expected positive finite gain bounds in ascending order")
+    raw = raw.ravel().astype(np.float64)
+    low = np.where(raw == 0, -np.inf, raw-.5)
+    high = np.where(raw == 255, np.inf, raw+.5)
+    mass = np.repeat(weights.ravel().astype(np.float64), 3)
+    mass /= mass.sum()
+    gains = np.empty(len(means), np.float64)
+    errors = np.empty_like(gains)
+    for start in range(0, len(means), 128):
+        portion = slice(start, start+128)
+        points = means[portion].reshape(-1, len(raw)).astype(np.float64)
+        left = np.full((len(points), 1), min_gain)
+        right = np.full_like(left, max_gain)
+        sensitivity = points*mass
+        for _ in range(36):
+            middle = (left+right)*.5
+            observed = points*middle
+            residual = observed-np.clip(observed, low, high)
+            gradient = (residual*sensitivity).sum(axis=1, keepdims=True)
+            left = np.where(gradient < 0, middle, left)
+            right = np.where(gradient >= 0, middle, right)
+        positive = (points > 0) & (mass > 0)
+        lower_gains = np.divide(low, points, where=positive, out=np.full_like(points, -np.inf))
+        upper_gains = np.divide(high, points, where=positive, out=np.full_like(points, np.inf))
+        feasible_left = np.maximum(min_gain, lower_gains.max(axis=1))
+        feasible_right = np.minimum(max_gain, upper_gains.min(axis=1))
+        zero_block_conflict = (((points == 0) & (low > 0)) & (mass > 0)).any(axis=1)
+        interior = (feasible_left < feasible_right) & ~zero_block_conflict
+        optimum = np.where(interior, (feasible_left+feasible_right)*.5, (left[:, 0]+right[:, 0])*.5)
+        observed = points*optimum[:, None]
+        residual = observed-np.clip(observed, low, high)
+        gains[portion] = optimum
+        errors[portion] = np.sqrt((residual**2*mass).sum(axis=1))
+    return gains, errors
+
+
 def edge_mismatch(observation, means, gains, weights):
     """Compare signed brightness edges after simulating each exposure and clipping."""
     raw, means, weights = _matching_inputs(observation, means, weights)

@@ -7961,3 +7961,15 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 将第 32 像素层前段与学习读出导出为固定形状的本地 OpenVINO 图。Windows 11 上三份样式的热运行中位耗时为 PyTorch CPU 268.26 毫秒、OpenVINO CPU 184.24 毫秒和 Intel UHD Graphics 630 106.55 毫秒。GPU 回执包含 `GPU.0` 及实际卷积节点，和 PyTorch 的最大像素差小于 0.000004。这里测的是前段加读出的正向计算，反向拟合用 PyTorch CPU。68 项仓库测试和 485 项子测试通过。[本地前段推理图](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/portable-prefix.xml>) · [设备运行记录](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/devices.json>)
 
 对两个合成对照输入生成它们的正确样式，并核对完整图的精确回放。保留真实取景，允许快速读出重新拟合曝光，两个正确状态的代理目标为 0.174、0.185。只用糊图搜索的替代状态在同一代理目标上得到 0.144、0.181。这里已知正确的完整图逐像素相符，但前段近似将其排在其他样式后面。更多的前段优化步数无法直接修复这个排序问题。[正确样式的事后诊断](<F:/Data/Build/visual-analysis-dev/portrait-generator-prefix-21/known-style-diagnostic.json>)
+
+### 在完整成图上比较曝光与样式
+
+对相同七张留出图和两张合成对照，重建上一轮的两个起点，保留每个起点的两种末端样式。从完整 512 像素图面积平均到各自观测网格，直接拟合到观测量化区间的加权平方误差。每份输入包含四张重建起点及四张只改相机的版本。再从完整成图评分最好的起点出发，对前段样式的两个主方向分别做正负小幅变动，另存四张。各条路线用同一个完整成像评分比较，渲染与选择全程只读糊图。清晰原照在成图清单冻结后读取。[搜索与逐张回放记录](<F:/Data/Build/visual-analysis-dev/portrait-full-render-search-22/renders.json>)
+
+
+108 张成图重新解码后均通过独立的整数像素回放。36 张起点也按上一轮的增益重新生成，和原保存图逐像素一致。采用完整成图计分时，九组的最佳投影前误差均低于重建起点，按组取差值的中位数为 1.92 灰阶。两个合成对照的已知原图经同样计分都得到零误差，分别低于盲搜索的最优替代图 34.10 和 41.15 灰阶。上一轮前段读出在两个对照上都给替代状态更高的排名。[完整成图与已知正确状态的评分](<F:/Data/Build/visual-analysis-dev/portrait-full-render-search-22/full-render-audit.json>)
+
+两组生成器合成对照中有一组找到达到既定 Glint 和五官位置门槛的候选，该组最高 Glint 由 0.513 提升到 0.695。七张留出的真实人像仍无新增命中，合并此前结果为 2/7。部分图可见眼鼻嘴与原照不符，以及头发、肤色和背景的重影。相机和样式搜索改善了成像误差，数据中仍有五张真实人像缺少外观过线的候选。70 项仓库测试和 485 项子测试通过。[七张真实人像的对比](<F:/Data/Build/visual-analysis-dev/portrait-full-render-search-22/full-render-portraits.png>) · [两张合成对照](<F:/Data/Build/visual-analysis-dev/portrait-full-render-search-22/full-render-controls.png>)
+
+
+Windows 11 上把同一 512 像素生成器分三段导出为 OpenVINO。PyTorch 分段和同参数未分段的输出逐元素相同。显式指定每段的输入形状后，在相同两份样式上测得 OpenVINO CPU 和 Intel UHD Graphics 630 热运行中位数分别为 1,234.32 和 845.25 毫秒，预编译分别为 21.06 和 25.09 秒。GPU 回执中的三段均为 `GPU.0` 并各有实际执行的卷积节点。归一化生成张量与 PyTorch 的最大绝对差分别为 0.000074 和 0.000143。这个耗时覆盖一次完整生成，实验中的多轮搜索仍由 PyTorch CPU 执行。[三段输入形状和设备运行记录](<F:/Data/Build/visual-analysis-dev/portrait-full-render-search-22/full-static-devices.json>) · [成图、模型文件和公用脚本的校验清单](<F:/Data/Build/visual-analysis-dev/portrait-full-render-search-22/artifact-sha256.json>)
