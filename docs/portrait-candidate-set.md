@@ -22,7 +22,7 @@ python scripts/restore_portrait_set.py photo.jpg candidates-extended --models D:
 
 填好的表放在原清单所在目录，交给同一脚本再次运行。任一已知原像的所有候选均为 `different`，即报告该原像漏覆盖。对受控运动模糊测试可加 `--require-replay`，使用记录的拍摄参数从每一份清晰参考重新生成 JPEG 并逐字节核对。原照和拍摄参数仅用于评估。
 
-对方块平均测试，同样使用 `--require-replay`。清单的 `observation` 填写原生低分辨率 PNG，`replay` 填写 `{"kind": "block-mean-rgb8-v1", "scale": 16}`，其中 `scale` 为方块边长。脚本按默认增益 1、偏置 0 回放每一张参考及候选，要求解码后的观测逐通道一致。评审表同时绑定成像规则和图像文件。回放通过后，外观覆盖仍由评审表逐对记录。
+对方块平均测试，同样使用 `--require-replay`。清单的 `observation` 填写原生低分辨率 PNG，`replay` 填写 `{"kind": "block-mean-rgb8-v1", "scale": 16}`，其中 `scale` 为方块边长。可填写与 `portrait.block` 一致的 `gain_numerator`、`gain_denominator`、`offset`，默认分别为 1、1、0。脚本回放每一张参考及候选，要求解码后的观测逐通道一致。评审表同时绑定成像规则和图像文件。回放通过后，外观覆盖仍由评审表逐对记录。
 
 ## 已知方块平均成像时的严格覆盖
 

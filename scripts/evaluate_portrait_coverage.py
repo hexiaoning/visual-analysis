@@ -16,9 +16,11 @@ Reports describe the listed references only. Optional replay checks require
 numpy and opencv-python. The motion recipe uses an original native JPEG and
 the frozen motion kernel. For block-average fixtures, use a native PNG and
 {"kind": "block-mean-rgb8-v1", "scale": 16}. Both references and candidates
-must match every decoded observation pixel under that recipe.
+must match every decoded observation pixel under that recipe. The optional
+integer gain_numerator, gain_denominator, and offset default to 1, 1, and 0.
 """
 import argparse
+from fractions import Fraction
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -88,13 +90,23 @@ def verify_motion_replay(recipe, root, references, observed):
 
 
 def verify_block_replay(recipe, references, candidates, observed):
-    if set(recipe) != {"kind", "scale"}:
-        raise ValueError("Block replay requires kind and scale")
+    required = {"kind", "scale"}
+    allowed = required | {"gain_numerator", "gain_denominator", "offset"}
+    if not required <= recipe.keys() <= allowed:
+        raise ValueError("Block replay requires kind and scale and allows rational gain and integer offset")
     import cv2
     import numpy as np
     from portrait_preimage import BlockMeanCamera
 
-    camera = BlockMeanCamera(recipe["scale"])
+    numerator = recipe.get("gain_numerator", 1)
+    denominator = recipe.get("gain_denominator", 1)
+    offset = recipe.get("offset", 0)
+    for name, value, minimum, maximum in (("gain_numerator", numerator, 1, 1000000),
+                                          ("gain_denominator", denominator, 1, 1000000),
+                                          ("offset", offset, -255, 255)):
+        if type(value) is not int or not minimum <= value <= maximum:
+            raise ValueError(f"Invalid block replay {name}")
+    camera = BlockMeanCamera(recipe["scale"], Fraction(numerator, denominator), offset)
 
     def decode(pixels, label):
         image = cv2.imdecode(np.frombuffer(pixels, np.uint8), cv2.IMREAD_UNCHANGED)

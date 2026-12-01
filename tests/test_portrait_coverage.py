@@ -118,6 +118,41 @@ class PortraitCoverageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "candidate a: block replay differs"):
             evaluate(self.data, self.root, require_replay=True)
 
+    def test_low_gain_block_replay_and_binding(self):
+        try:
+            import cv2
+            import numpy as np
+        except ImportError:
+            self.skipTest("Block replay requires numpy and OpenCV")
+
+        def write(name, value):
+            self.assertTrue(cv2.imwrite(str(self.root / name), value))
+
+        self.group["observation"] = "native.png"
+        recipe = {"kind": "block-mean-rgb8-v1", "scale": 2,
+                  "gain_numerator": 1, "gain_denominator": 64, "offset": 1}
+        self.group["replay"] = recipe
+        write("native.png", np.array([[[1, 2, 5]]], np.uint8))
+        for name, levels in (("r.png", (5, 40, 231)), ("s.png", (31, 89, 255)),
+                             ("a.png", (15, 64, 248)), ("b.png", (30, 93, 254))):
+            write(name, np.full((2, 2, 3), levels, np.uint8))
+        sheet = evaluate(self.data, self.root, require_replay=True, make_sheet=True)
+        result = evaluate(sheet, self.root, require_replay=True)["groups"]["test"]
+        self.assertEqual(result["block_replay"], "verified_from_all_references_and_candidates")
+        self.assertEqual(result["all_known_references"], "unreviewed")
+        sheet["groups"]["test"]["replay"] = {**recipe, "gain_denominator": 65}
+        with self.assertRaisesRegex(ValueError, "files or IDs changed"):
+            evaluate(sheet, self.root, require_replay=True)
+        for name, value in (("gain_numerator", True), ("gain_denominator", 0), ("offset", 257)):
+            with self.subTest(name=name):
+                self.group["replay"] = {**recipe, name: value}
+                with self.assertRaisesRegex(ValueError, f"Invalid block replay {name}"):
+                    evaluate(self.data, self.root, require_replay=True)
+        self.group["replay"] = recipe
+        write("b.png", np.zeros((2, 2, 3), np.uint8))
+        with self.assertRaisesRegex(ValueError, "candidate b: block replay differs"):
+            evaluate(self.data, self.root, require_replay=True)
+
 
 if __name__ == "__main__":
     unittest.main()
