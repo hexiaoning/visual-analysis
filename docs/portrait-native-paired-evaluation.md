@@ -8466,3 +8466,17 @@ Windows 11 上复算三份真实的 625 状态整数比较。CPU 自适应路线
 对 `new-2657` 三个刚达到门槛的候选，复用此前独立校准的平滑校正参数，固定各自曝光。三张成图都精确回放并维持联合匹配，最高外观余弦为 0.798。五官附近由校正产生的亮度梯度改动中位数从 0.909 到 0.794 灰阶。背景和发际线仍有重影。该诊断以已评分的候选作起点，未计入盲测覆盖。[平滑对比](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/smooth-diagnostic/smooth-pose-comparison.png>) · [平滑评分和回放](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/smooth-diagnostic/smooth-pose-audit.json>)
 
 在 Windows 11 对三个冻结的真实导数矩阵独立测量。加权基准备完成后，NumPy CPU 的矩阵生成及分解中位数为 0.031 至 0.058 毫秒，OpenVINO CPU 0.363 至 0.439 毫秒，Intel UHD 630 为 0.808 至 1.010 毫秒。集显回执显示实际执行矩阵乘实现，方向余弦绝对值在三份数据上均大于 0.999999，斜率最大偏差小于 0.000001 灰阶每像素。实验保留 NumPy CPU 路径。新增数据和临时文件均在 F 盘。[设备对照](<F:/Data/Build/visual-analysis-dev/portrait-observation-ambiguity-59/pose-variants-devices.json>)
+
+### 扩大取样深度并单独探索眼区几何
+
+在已有单图预测点位上，先用源图四个部位的正负位移测量观测导数。低权饱和通道并去除可由曝光拟合解释的分量。将预测位移投影到传感器响应椭球，选择一阶响应受限、与原预测欧氏距离最小的位移。零响应方向保持，其他方向共享一个拉格朗日乘子。测试核对非轴对齐的零空间、有效位移保持及非法基拒绝。168 项测试及 535 项子测试通过。
+
+对历史尚未覆盖的 `held-1493` 固定旧全库配准的前 192 个来源，全部排除既定留出原照。此前参考辅助分析发现的 1444 号在第 166 位。逐来源比较原几何、按糊图预测的中心移动和一阶响应 0.22 灰阶内的受限位移。576 张成图均通过独立逐像素回放，三条路线均未通过外观与五官联合门槛。重新拟合曝光后的实际传感器变化中位数，原预测为 5.371 灰阶，受限为 0.242 灰阶。[冻结的来源与顺序](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/deep-plan.json>) · [三路逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/deep-audit.json>)
+
+另用已知清晰参考只作诊断。九张中心位移、检测反馈与局部相似变换结果均精确回放。相似变换把较差一侧眼部误差降为 3.32 像素，嘴部仍为 6.03 像素。用薄板样条分别保留眼、鼻、唇线的形状，图像边界固定，未指定的地标作为不动控制点。八个附加成图全部精确回放，参考点位版本中一张通过，外观余弦为 0.675，眼部和嘴部误差为 3.93 和 4.26 像素。仅由糊图预测点位控制的样条中，一张嘴部误差为 3.20 像素，较差侧眼部为 4.23 像素。上述诊断固定的是已知相近的单个来源，独立于盲测。[中心及相似变换诊断](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/reference-diagnostic/reference-audit.json>) · [轮廓诊断](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/shape-diagnostic/shape-audit.json>)
+
+用同一份前 192 来源清单，在每张图上以糊图预测点位驱动眼、鼻、唇线薄板样条。随后估计共同眼区的两条正交观测方向，各加正负位移，和零位移共五张。各来源的配准、位移幅度、重采样和曝光拟合相同。候选冻结后读取清晰参考。960 张轮廓及眼区图均精确回放，独立逐图评分仅一张通过。它来自第 166 位的 1444 号来源，外观余弦 0.619，最大单眼误差 3.53 像素，嘴部误差 3.88 像素。先行诊断的五张图在完整盲测中哈希及曝光完全一致。与此前历史结果合并，七张照片自动联合门槛覆盖由 2/7 到 3/7。本轮验证的是固定留出集上的一个新命中，全部可能的清晰原像仍待验证。[盲测成图与评分](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/contour-blind/deep-audit.json>) · [累计覆盖证据](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/coverage-update.json>)
+
+在这张合格图上复用已校准的平滑回放，固定曝光并保持精确回放。外观余弦 0.623，最大单眼误差 3.45 像素，嘴部误差 3.88 像素。另只调整其眼角连线垂直方向的眼睑位置，四张保持逐像素回放，三张保持联合匹配。测得清晰参考左右眼的开口面积与眼宽平方比分别为 0.122 和 0.142，锚图为 0.186 和 0.182，收窄幅度较大的版本为 0.146 和 0.139，外观余弦为 0.637。发丝、眼妆及色调仍有差异。这两项质量诊断以已匹配的同一候选为起点。[平滑对照](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/passing-smooth-diagnostic/passing-comparison.png>) · [眼睑开合对照](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/aperture-diagnostic/aperture-comparison.png>) · [眼睑评分](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/aperture-diagnostic/aperture-audit.json>)
+
+Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 和 Intel UHD Graphics 630 的热运行中位数分别为 1.601 和 0.318 秒。输出坐标最大差 0.000611 像素，集显实际执行 213 个卷积，成图使用集显关键点推理。两套盲测共独立复算 1,536 张候选。新增数据和临时文件均在 F 盘。[设备复核](<F:/Data/Build/visual-analysis-dev/portrait-deep-geometry-60/deep-devices.json>)
