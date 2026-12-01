@@ -8250,3 +8250,9 @@ Windows 11 的集显完成 1,416 次糊图关键点提取，包含完整校准�
 保存原始提案与上轮一次样式移动后的投影前成图。用 HR-noSA 重测两端的五官位置，同时记录相同取景和曝光下各通道的方块均值。沿两端的测得响应拟合局部直线，对预测形状和相机观测设置二次代价。原图在 0 和 255 的量化只提供单侧约束，其他码使用原量化区间。用凸代价的导数二分求最小点。接近保存的两端时复用成图，其余用完整合成器重新生成。另测真实响应后择优保留，与两个旧端点同一目标及同一曝光。清晰留出参考不参与选择。
 
 在八组独立校准照片上选用实际输出代价最低的设置，允许最长是上一轮样式移动的 2.5 倍。三个校准配置中选出的设置，在四组的实际输出代价低于两端。真实输出改善的配对数及代价值留在校准清单。114 项仓库测试及 487 项子测试通过。[实际生成校准](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/step-policy.json>) · [端点与设备回执](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/style-endpoints.json>)
+
+在八组独立校准上，按实测结果择优后的平均代价从两个固定端点中的较低值 0.014182 降至 0.012194。另用 600 组随机凸代价与每组 1501 点的网格搜索核对，二分求解值全都达到或优于网格最小代价。[凸代价核对](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/convex-check.json>)
+
+正式测评覆盖 16 个输入，固定形状和多形状两条路线各有九个候选位。288 个候选位中，228 个重新生成，60 个复用冻结端点。独立回放全部候选后，固定形状保留 76 个新成图，多形状保留 70 个。仅在保留的新成图中，相对于上轮一步的归一化形状误差中位数分别降低 0.000705 和 0.000572，相机观测均方根残差中位数分别降低 1.53 和 1.18 灰阶。每个输入在每条路线都保留九个不同的 PNG 哈希。成图使用上一轮已完成同机快慢对照的 Intel UHD 630，五官复测记录该 GPU 执行 213 个卷积，外观特征由 CPU 计算。成图及选择清单的哈希与独立评分记录一致。新增数据均存放在 F 盘。[成图记录](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/step-renders.json>) · [独立回放](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/step-gate.json>) · [选择统计](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/gate-diagnostic.json>)
+
+以外观和五官位置的联合门槛评分，八份合成清晰参考中，多形状路线保持九张预算，命中由上轮同路线的 2/8 增至 3/8，等于历史各路线并集。固定形状路线择优前后均为 2/8，但复测淘汰了一个原本过门槛的提案，同时找回另一份参考的命中。七份照片模拟模糊中没有新增联合命中，历史并集仍为 2/7。照片 held-1213 的固定形状路线最高外观余弦从上轮同路线的 0.468 升至 0.570，该候选五官位置未达门槛。共用同一糊图的两份清晰参考均未达联合门槛，此项仍为 0/2。[照片对比](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/step-photo.png>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/step-control.png>) · [双清晰参考对比](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/step-shared.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/step-audit.json>)
