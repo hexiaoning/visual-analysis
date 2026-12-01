@@ -8224,3 +8224,11 @@ Windows 11 上，清晰图关键点提取的热运行中位数为 CPU 0.912 秒�
 ### 融合直接检测与已学位置，按可见信号调整五官权重
 
 沿用相同的照片编号划分和 16×16、32×32 模拟输入。直接分支将糊图双三次放大后用 HR-noSA 取点，学习分支使用上一轮冻结的回归。固定融合使用上轮分别选出的 0.50 和 0.75 直接检测权重。另用校准集按轮廓、眉、鼻、双眼及嘴解两端权重，根据中心区域的未裁剪比例做内插。正则收缩量在同一校准组内四折选择。将标定残差对准融合后的中心并保留各部位共同出现的组合，供盲生成搜索。训练和渲染用的模型、输入及固定曝光随后核对清单。109 项仓库测试及 487 项子测试通过。[校准和留出方案](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/calibrate_geometry.py>)
+
+两档分辨率各复测完整的 450 张留出照片。16×16 的全脸绝对点位误差均值为原学习 14.20、直接检测 14.32、固定融合 11.82、按部位定权 11.77 像素。32×32 为 13.45、6.42、6.60、6.35 像素。九组形状中同一候选达到双眼及嘴部的联合点位门槛，16×16 从 3/450 到 8/450，32×32 从 0/450 到 127/450。32×32 裁剪最重的 73 例里，固定和按部位定权的单一预测平均误差为 7.49 和 7.65 像素，九组融合形状覆盖 9/73。中间和裁剪最少两组覆盖 26/139 和 92/238。[完整留出关键点评估](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-heldout.json>) · [按可见比例分层](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/spread-strata.json>) · [单一预测分层](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/clipping-strata.json>)
+
+用对齐后的人脸形状给 650 张清晰供体重新排序。只在验证集选择形状权重和可重排范围，使用相同九张限额。在 450 张留出查询里，16×16 与 32×32 达到清晰供体外观门槛的数量维持 9/450 及 10/450。原图库的可达数为 52/450。这里直接比较待选清晰供体编码，另用实际成图检验外观覆盖。[源图选择的留出报告](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/shape-photo-ranking.json>)
+
+在 16 份固定输入上，每路线仍为九张，清晰提案、曝光及位移上限与此前一致。独立复核了 288 张新成图，全部逐像素回放。固定融合和按可见比例定权的内脸点位误差，在预定的 34 对清晰参考比较中分别降低 31 和 30 对，配对中位降幅分别为 3.53 和 2.81 像素。七张照片均无新增外观与五官联合门槛命中，累计 2/7。两份共用同一模糊输入的参考均未过线，第二份的最佳外观余弦从 0.368 到 0.405。八份合成对照中固定融合把两份已有命中收进同一条九张路线，独立命中 2/8。按部位定权为 1/8，历轮合成并集维持 2/8。照片的外观差异和叠影仍可见。[照片成图对比](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-photo.png>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-control.png>) · [双参考对比](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-shared.png>) · [冻结成图的完整评分](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/fusion-audit.json>)
+
+Windows 11 的集显完成 1,416 次糊图关键点提取，包含完整校准、测试和 16 份盲生成输入。记录确认 `GPU.0` 实际执行 213 个卷积。评分程序精简导入后重新执行，保持与旧评估一致的模型和阈值。全部新增数据保存在 F 盘。[直测输入的设备回执](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/direct-full-enrollment.json>)
