@@ -7807,3 +7807,17 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 两个分支共同选中的 29 个提案提供了同源像素对照。按组计算逐图脸外平均绝对改变量的中位差，逐图拟合下降 0.72 至 1.37 灰阶。[配对的修改量](<F:/Data/Build/visual-analysis-dev/portrait-protected-gain-10/paired-photos.json>)
 
 按上一轮双眼误差各不超过 4 像素、Glint 余弦相似度至少 0.55 的门槛，两个分支在 11 张留出原照上均为 0/11，其中四张来自新碰撞。两路在任一参考上的最高余弦相似度分别约为 0.26 和 0.20。逐图增益提高了可行性和部分提案的像素保真度。当前图库排序和候选预算下，实际保存的脸部没有接近留出原照的外观门槛。评分为自动指标，人工判断待完成。[逐参考的外观报告](<F:/Data/Build/visual-analysis-dev/portrait-protected-gain-10/protected-gain-audit.json>) · [参考、成图和投影前提案](<F:/Data/Build/visual-analysis-dev/portrait-protected-gain-10/protected-gain-comparison.png>)
+
+### 区分图库缺口和排序损失
+
+在上一节的四组观测上，给同一批 2,219 张非参考图库照片计算单位长度的 Glint 向量。固定曝光和逐图拟合的可行成员按原条件复核。新排序只接收可行图库项及其向量，从上一轮的同一首个候选出发，每次追加距离已选集合最远的提案。在锁定入选清单后，才按留出参考评分实际保存的 PNG。45 项仓库测试和 482 项子测试通过。[全库向量运行记录](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/feature-run.json>) · [冻结的入选顺序和数量上界](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/cover-plan.json>)
+
+同一批十张照片的暖态模型调用中位耗时为 ORT CPU 216.5 毫秒、OpenVINO CPU 210.4 毫秒和 OpenVINO GPU 271.0 毫秒。OpenVINO 的 GPU.0 回执记录了 154 个实际执行的节点，与 ORT CPU 比较的两两余弦最大差为 0.000000462。全库扫描按实测速率采用 OpenVINO CPU。[设备核验](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/devices.json>)
+
+以余弦相似度 0.55 比较图库里的可行提案。在同样 24 张预算下，四组旧排序分别覆盖 27、32、35、32 项，最远优先分别覆盖 34、34、31、30 项。扩至 64 张时，最远优先覆盖 79、82、80、79 项。用各候选的邻居数量之和作上界，同一图库中任取 64 张最多覆盖 227 至 233 项。仅允许用这座图库里的照片作代表时，1,523 至 1,568 项在门槛内只有自身，必须各自保留。逐组覆盖全部可行向量实际用了 1,804 至 1,872 个代表。上述计数来自投影前的图库向量。[候选预算、覆盖率和下界](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/cover-plan.json>)
+
+从每组冻结的顺序中实际生成前 64 张，共 256 个 PNG。逐图按各自的拟合曝光重新解码，均通过精确回放及面部保护检查。[成图清单和逐图回放参数](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/cover-generated.json>)
+
+全库中 5/11 张留出原照至少有一项达到 0.55 的余弦门槛，共七对。七对全在固定和逐图拟合的可行库中，原始最差侧眼点均方根误差介于 5.30 和 17.37 像素。用清晰原照的眼点指定局部形变，仍使用原图库提案的像素，再按相同策略投影。21 张输出均通过回放。其中两张的双眼过了 4 像素门槛，联合评分为 0/5。最接近门槛的原提案误差从 5.30 降到 3.47 像素，同一张变体的余弦约为 0.41。该形变对照使用了参考眼点，结果只用于定位外观缺口。[所有余弦过线项](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/raw-threshold-crossings.json>) · [有参考的眼区形变](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/assisted-eye-control.json>)
+
+全库原片、按曝光筛选后的原片和两档候选预算的实际成图，在 11 张留出原照上的余弦及双眼联合评分均为 0/11。用参考选出的高相似度提案精确投影后仍为 0/11。这批留出例的缺口在选图前已出现。成图区外还可见颜色过渡及饱和，人工外观判断待完成。用双精度归一化另算 24 和 64 张的覆盖计数、邻居上界及必留项，得到同样的结果。另独立核对了保存顺序及留出编号隔离。[全库和成图评分](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/full-atlas-audit.json>) · [11 张留出原照的对照](<F:/Data/Build/visual-analysis-dev/portrait-prior-coverage-11/full-atlas-comparison.png>)
