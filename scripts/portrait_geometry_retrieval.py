@@ -1,0 +1,102 @@
+"""Rank archived sharp proposals against a single quantized portrait observation."""
+
+import cv2
+import numpy as np
+
+
+def block_means(image, side):
+    """Return exact channel means for the 16px and 32px aligned portrait grids."""
+    image = np.asarray(image)
+    if image.shape != (512, 512, 3) or image.dtype != np.uint8 or side not in (16, 32):
+        raise ValueError("Expected a 512px BGR8 image and a 16px or 32px grid")
+    # The block sums and dyadic means are exact in float32 on both grids.
+    return cv2.resize(image.astype(np.float32), (side, side), interpolation=cv2.INTER_AREA)
+
+
+def _matching_inputs(observation, means, weights):
+    raw = np.asarray(observation)
+    means = np.asarray(means, dtype=np.float32)
+    weights = np.asarray(weights, dtype=np.float32)
+    if raw.ndim != 3 or raw.shape[2] != 3 or not raw.size or raw.dtype != np.uint8:
+        raise ValueError("Expected a nonempty BGR8 observation")
+    if means.ndim != 4 or means.shape[1:] != raw.shape or not len(means):
+        raise ValueError("Expected proposal means matching the observation")
+    if not np.isfinite(means).all() or means.min() < 0 or means.max() > 255:
+        raise ValueError("Expected finite proposal means in [0, 255]")
+    if (weights.shape != raw.shape[:2] or not np.isfinite(weights).all()
+            or weights.min() < 0 or weights.max() <= 0):
+        raise ValueError("Expected finite nonnegative raster weights with positive total")
+    return raw, means, weights
+
+
+def fit_exposure(observation, means, weights, *, min_gain=.15, max_gain=2.5):
+    """Fit one positive gain per proposal and return gains and replay-space error.
+
+    The search minimizes weighted squared distance to the inverse quantization
+    intervals. The interval for observed 255 has no upper sensor constraint.
+    The reported error measures the resulting correction in observed gray levels.
+    """
+    raw, means, weights = _matching_inputs(observation, means, weights)
+    if not (0 < min_gain <= max_gain and np.isfinite(max_gain)):
+        raise ValueError("Expected positive finite gain bounds in ascending order")
+
+    target = raw.astype(np.float32).ravel()
+    lower = np.maximum(target - .5, 0)
+    # Values above the physical proposal ceiling never contribute a correction.
+    upper = np.where(target == 255, 255 * max_gain, target + .5)
+    weight = np.repeat(weights.ravel(), 3)
+    weight = weight / weight.sum(dtype=np.float64)
+    weighted_lower, weighted_upper = weight * lower, weight * upper
+    active_upper = (target < 255) & (weight > 0)
+    active_lower = (lower > 0) & (weight > 0)
+    gains, error = np.empty(len(means), np.float32), np.empty(len(means), np.float32)
+    for start in range(0, len(means), 128):
+        portion = slice(start, start+128)
+        x = means[portion].reshape(-1, raw.size)
+        left = np.full((len(x), 1), 1. / max_gain, np.float32)
+        right = np.full_like(left, 1. / min_gain)
+        for _ in range(19):
+            middle = (left + right) * .5
+            below = np.maximum(lower * middle - x, 0.)
+            above = np.maximum(x - upper * middle, 0.)
+            # The convex distance has a monotone derivative in reciprocal gain.
+            derivative = (below * weighted_lower - above * weighted_upper).sum(axis=1, keepdims=True)
+            left = np.where(derivative < 0, middle, left)
+            right = np.where(derivative >= 0, middle, right)
+        # A flat optimum can span a quantizer bin. Choose its interior so the
+        # float approximation does not land on the excluded half-up edge.
+        exact_left = np.maximum(1. / max_gain, (x[:, active_upper] / upper[active_upper]).max(
+            axis=1, initial=0.))
+        exact_right = np.minimum(1. / min_gain, (x[:, active_lower] / lower[active_lower]).min(
+            axis=1, initial=np.inf))
+        exact_middle = (exact_left + exact_right) * .5
+        reciprocal = np.where((exact_left < exact_right)[:, None], exact_middle[:, None], (left + right) * .5)
+        gain = 1. / reciprocal[:, 0]
+        distances = x - np.clip(x, lower * reciprocal, upper * reciprocal)
+        gains[portion] = gain
+        error[portion] = np.sqrt((np.square(distances) * weight).sum(axis=1)) * gain
+    return gains, error
+
+
+def edge_mismatch(observation, means, gains, weights):
+    """Compare signed brightness edges after simulating each exposure and clipping."""
+    raw, means, weights = _matching_inputs(observation, means, weights)
+    gains = np.asarray(gains, dtype=np.float32)
+    if gains.shape != (len(means),) or not np.isfinite(gains).all() or gains.min() <= 0:
+        raise ValueError("Expected one finite positive gain per proposal")
+    bgr_coefficients = np.array([.114, .587, .299], np.float32)
+    expected = raw.astype(np.float32) @ bgr_coefficients
+    horizontal = np.sqrt(weights[:, :-1] * weights[:, 1:])
+    vertical = np.sqrt(weights[:-1] * weights[1:])
+    target = np.r_[(np.diff(expected, axis=1) * horizontal).ravel(),
+                   (np.diff(expected, axis=0) * vertical).ravel()]
+    length = np.linalg.norm(target)
+    errors = np.empty(len(means), np.float32)
+    for start in range(0, len(means), 128):
+        portion = slice(start, start+128)
+        replay = np.clip(means[portion] * gains[portion, None, None, None], 0., 255.) @ bgr_coefficients
+        visible_edges = np.concatenate(((np.diff(replay, axis=2) * horizontal).reshape(len(replay), -1),
+                                        (np.diff(replay, axis=1) * vertical).reshape(len(replay), -1)), axis=1)
+        errors[portion] = 1. - (visible_edges @ target) / np.maximum(
+            .001, np.linalg.norm(visible_edges, axis=1) * length)
+    return errors

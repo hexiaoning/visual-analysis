@@ -1,0 +1,47 @@
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+from portrait_geometry_retrieval import block_means, edge_mismatch, fit_exposure
+from portrait_preimage import BlockMeanCamera
+
+
+@pytest.mark.parametrize("side", [16, 32])
+def test_thumbnail_means_match_integer_camera_sums(side):
+    source = np.random.default_rng(81).integers(0, 256, (512, 512, 3), dtype=np.uint8)
+    camera = BlockMeanCamera(512 // side, Fraction(7, 5))
+    expected = camera.blocks(source).sum(axis=1).reshape(side, side, 3)
+    np.testing.assert_array_equal(block_means(source, side) * camera.scale**2, expected)
+
+
+def test_find_exposure_with_clipped_channel():
+    source = np.array([[[105, 200, 48], [45, 78, 200]], [[70, 25, 40], [160, 210, 13]]], dtype=np.uint8)
+    observed = BlockMeanCamera(1, Fraction(7, 5)).forward(source)
+    proposals = np.stack((source, source[::-1]))
+    gains, errors = fit_exposure(observed, proposals, np.ones((2, 2)))
+    recovered = BlockMeanCamera(1, Fraction(float(gains[0])).limit_denominator(65536))
+    assert recovered.contains(observed, source)
+    assert observed[0, 0, 1] == 255
+    assert errors[0] == pytest.approx(0, abs=.003)
+    assert errors[1] > 20
+
+
+def test_exposure_stays_inside_bounds_when_observation_is_unreachable():
+    observed = np.full((1, 1, 3), 240, np.uint8)
+    proposal = np.full((1, 1, 1, 3), 100, np.float32)
+    gains, error = fit_exposure(observed, proposal, np.ones((1, 1)), min_gain=1., max_gain=1.5)
+    assert gains[0] == pytest.approx(1.5, abs=.00001)
+    assert error[0] == pytest.approx(89.5, abs=.002)
+
+
+def test_edge_mismatch_rewards_clipped_replay_with_matching_edge_direction():
+    proposals = np.repeat(np.array([[[30, 180, 80]], [[180, 30, 80]]], np.uint8)[..., None], 3, axis=-1)
+    observed = np.clip(proposals[0].astype(np.float32) * 2., 0., 255.).astype(np.uint8)
+    errors = edge_mismatch(observed, proposals, [2., 2.], np.ones((1, 3)))
+    assert errors[0] == pytest.approx(0., abs=1e-6)
+    assert errors[1] > 1.
