@@ -8220,3 +8220,7 @@ Windows 11 上以同一清晰提案实测 16×16 和 32×32 观测的完整投�
 每种分辨率另从验证和测试各按固定步幅取 25 张，把双三次放大图直接交给 HR-noSA。预测融合权重只按验证选择。测试上 16×16 的全脸点误差均值为学习预测 13.73、直接检测 11.66、融合 10.66 像素，双眼和嘴部联合绝对门槛均为 0/25。32×32 对应均值为 12.75、5.82、6.27 像素，联合门槛为 0/25、1/25、3/25。融合评估仅使用关键点。[直接检测和验证选权的留出对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-39/direct-baseline.json>)
 
 Windows 11 上，清晰图关键点提取的热运行中位数为 CPU 0.912 秒、Intel UHD 630 0.281 秒，最大设备坐标差 0.0063 像素，集显实际执行 213 个卷积。形变的双线性重采样另在三张代表提案实测，OpenCV CPU 2.24 至 2.55 毫秒，OpenVINO GPU 40.02 至 52.52 毫秒。后者记录了 `GPU.0` 执行 GridSample，最大差为 1 灰阶，收尾后都通过精确回放。批量关键点提取使用集显，重采样使用 OpenCV CPU。所有新增实验数据保存在 F 盘。[关键点设备回执](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-39/enrollment-device.json>) · [重采样设备回执](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-39/resample-devices.json>)
+
+### 融合直接检测与已学位置，按可见信号调整五官权重
+
+沿用相同的照片编号划分和 16×16、32×32 模拟输入。直接分支将糊图双三次放大后用 HR-noSA 取点，学习分支使用上一轮冻结的回归。固定融合使用上轮分别选出的 0.50 和 0.75 直接检测权重。另用校准集按轮廓、眉、鼻、双眼及嘴解两端权重，根据中心区域的未裁剪比例做内插。正则收缩量在同一校准组内四折选择。将标定残差对准融合后的中心并保留各部位共同出现的组合，供盲生成搜索。训练和渲染用的模型、输入及固定曝光随后核对清单。109 项仓库测试及 487 项子测试通过。[校准和留出方案](<F:/Data/Build/visual-analysis-dev/portrait-geometry-fusion-40/calibrate_geometry.py>)
