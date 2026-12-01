@@ -7685,3 +7685,15 @@ Windows 应用的离线命令 `portrait.screen` 直接读取原始照片。程�
 重点样例含耗时的三次独立应用执行为默认 CPU 19.5 秒、CPU 自动定位 11.5 秒、显式 GPU 90.5 秒。运行回执确认 ESDNet 使用 Intel UHD 630 的 OpenVINO GPU，GFPGAN 使用 DirectML。计时含模型加载、图像处理和保存。应用默认使用 CPU。三张用户原图均保存了新模型候选。第二张仍有眼周黑带，第三张的五官更清晰。三张缺独立清晰原片。33 项仓库测试及 56 项子测试通过。[硬件执行回执](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/focus.json>) · [三张用户图的实存结果](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/app-three-cases.png>)
 
 六张 TIP 最后均移除手动配准参数，只提供各自完整照片和输出路径。启用同一宽色带模式后重新保存候选，共覆盖 6/6。此组每份输入仍只有一个已知清晰原片。[自动配准运行记录](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/automatic-group.json>) · [实际成图评分](<D:/Data/Build/visual-analysis-dev/portrait-application-moire-01/automatic-group-graded.json>)
+
+## 同一方块平均观测的多原像应用复核
+
+四组 16×16 或 32×32 观测，每组有五张已验证能逐像素生成同一观测的参考图。一张是真实视频帧，四张是对该帧改变眼睑、鼻、嘴或三者组合的受控参照。第五组为低增益形成的 2×2 观测。两张不同的公开清晰原照经同一成像过程得到这份观测。每次生成只读对应的单张观测与本地模型，参考图留到评分时再读。[原生命令](portrait-candidate-set.md#在-windows-应用中生成方块平均观测的相容候选) · [所有评分和最邻近候选](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/appearance-audit.json>)
+
+启用 GFPGAN 和 PCFlow 时各组生成 54 张。以 `0.10` 的库内半径保存 19、8、33、21、14 个代表。用独立整数成像参考再次回放 95 张 PNG，全部与输入逐像素一致。最大库内半径为 `0.099973`。该指标衡量生成库内候选的归并误差。[生成回执](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/bench.json>)
+
+四组受控参考按五官带通亮度的均方根误差比较。每组每张参考的判定半径为它到最近其它参考距离的一半。20 张参考中，新版首图、新版全组、旧 `portrait.screen` 命令和双三次插值均为 0 张落入这一区间。聚合最近候选可把新版首图的中位误差由 `0.04347` 减至 `0.04130`，双三次插值为 `0.02810`。该误差同时受到纹理强度与位置影响。低增益两张真实原照沿用 Glint 相似度至少 `0.55` 且两眼平均关键点误差各至多 4 像素的门槛，14 张候选均未命中，其中最高 Glint 分别为 `0.149` 和 `0.132`。两类评分均未经盲评验证。当前生成先验和五官形变仍需扩展，才能覆盖这批已知外观。[四组受控图片对比](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/controlled-comparison.png>) · [两张公开原照对比](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/natural-comparison.png>)
+
+Windows 11 上完成原生构建及 33 项仓库测试、56 项子测试。参数验证后重建，抽查第一组的 19 张候选哈希与初测一致。旧 `portrait.screen` 命令在同一输入上保存的 6 张 PNG 也与上一版逐一相同。输入超出相机可表示范围或增益、偏移、半径非法时，测试请求均未写出候选目录。[无效输入回执](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/controls.json>) · [重建回归](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/regression.json>)
+
+同一组 32×32 观测在本机 Windows 11 和 Intel UHD 630 上冷启动，含模型加载和存图的 CPU 耗时为 26.2 秒，显式启用 GPU 为 176.0 秒。运行记录确认两个模型都执行了 GPU 路径。19 张候选名称相同，最大像素差为 1 灰阶，两组均通过整数回放。该设备的结果支持保留 CPU 默认值。[设备回执](<F:/Data/Build/visual-analysis-dev/portrait-application-block-01/trial/device.json>)

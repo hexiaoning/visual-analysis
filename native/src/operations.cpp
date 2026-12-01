@@ -1,4 +1,5 @@
 #include "operations.h"
+#include "block_portrait.h"
 #include "people.h"
 #include "vehicle.h"
 #include "media_operations.h"
@@ -44,6 +45,80 @@ DetectionPreview::Frame DetectionPreview::current() {
 }
 
 namespace {
+
+template<class Variants>
+Json writePortraitVariants(const std::filesystem::path& output, const Variants& variants,
+                           const std::atomic<bool>& cancel) {
+    const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto staging = output.parent_path() /
+        (L".visual-screen-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(tick));
+    if (!std::filesystem::create_directories(staging))
+        throw std::runtime_error("Could not reserve a portrait staging directory");
+    Json saved = Json::array();
+    std::vector<cv::Mat> written;
+    try {
+        for (const auto& [name, crop] : variants) {
+            if (crop.empty()) continue;
+            if (std::any_of(written.begin(), written.end(), [&](const auto& other) {
+                return cv::norm(crop, other, cv::NORM_INF) == 0.;
+            })) continue;
+            const auto filename = std::string(name) + ".png";
+            writePng(staging / filename, crop);
+            written.push_back(crop);
+            saved.push_back({{"variant", name}, {"output", pathText(output / filename)}});
+        }
+        if (cancel)
+            throw std::runtime_error("Portrait restoration canceled");
+        if (!MoveFileExW(staging.c_str(), output.c_str(), MOVEFILE_WRITE_THROUGH))
+            throw std::runtime_error("Could not publish a new portrait output directory");
+    } catch (...) {
+        std::error_code cleanup;
+        for (const auto& variant : variants)
+            std::filesystem::remove(staging / (std::string(variant.first) + ".png"), cleanup);
+        std::filesystem::remove(staging, cleanup);
+        throw;
+    }
+    return saved;
+}
+
+Json portraitBlock(const Json& request, const std::filesystem::path& models, const std::atomic<bool>& cancel) {
+    const auto source = readImage(textPath(request.at("input").get<std::string>()));
+    const auto output = localPath(textPath(request.at("output").get<std::string>()));
+    if (std::filesystem::exists(output))
+        throw std::invalid_argument("Block portrait output must be a new directory");
+    if (cancel)
+        throw std::runtime_error("Block portrait restoration canceled");
+    const auto cameraParameter = [&](const char* key, int fallback, int minimum, int maximum) {
+        const auto entry = request.find(key);
+        if (entry == request.end())
+            return fallback;
+        if (!entry->is_number_integer() || entry->get<double>() < minimum || entry->get<double>() > maximum)
+            throw std::invalid_argument(std::string("Invalid block portrait camera parameter: ") + key);
+        return entry->get<int>();
+    };
+    const BlockPortraitCamera camera{cameraParameter("gain_numerator", 1, 1, 1000000),
+                                     cameraParameter("gain_denominator", 1, 1, 1000000),
+                                     cameraParameter("offset", 0, -255, 255)};
+    const double radius = request.value("appearance_radius", .10);
+    if (!std::isfinite(radius) || radius < 0. || radius > 2.)
+        throw std::invalid_argument("Invalid appearance radius for block portrait");
+    const auto begin = std::chrono::steady_clock::now();
+    const auto guide = blockPortraitGuide(source, camera);
+    const bool includePcflow = request.value("include_pcflow", false);
+    if (!std::filesystem::is_regular_file(localPath(models / L"gfpgan-v1.4-fp32.onnx")) ||
+        (includePcflow && !std::filesystem::is_regular_file(localPath(models / L"pcflow-bfr-fp32.onnx"))))
+        throw std::invalid_argument("Block portrait requires the requested local GFPGAN or PCFlow weights");
+    const auto anchors = inferBlockPortraitAnchors(guide, models, includePcflow, request.value("prefer_gpu", false), cancel);
+    const auto candidates = buildBlockPortraitBank(source, camera, anchors, radius, cancel);
+    return {{"output", pathText(output)}, {"variants", writePortraitVariants(output, candidates.retained, cancel)},
+            {"generated", candidates.generated}, {"measured_bank_radius", candidates.measuredRadius},
+            {"requested_bank_radius", radius}, {"block_side", 512/source.rows},
+            {"camera", {{"kind", "block-mean-rgb8-v1"}, {"gain_numerator", camera.gainNumerator},
+                         {"gain_denominator", camera.gainDenominator}, {"offset", camera.offset}}},
+            {"exact_replay_verified", true}, {"original_appearance_coverage", "unverified"},
+            {"elapsed_ms", std::chrono::duration<double, std::milli>(
+                 std::chrono::steady_clock::now() - begin).count()}};
+}
 
 std::optional<cv::Matx23d> suppliedPortraitAlignment(const Json& request) {
     const auto supplied = request.find("source_to_aligned");
@@ -185,35 +260,7 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
         std::pair{"aligned-broad", alignedScales.broad},
         std::pair{"aligned-contours", alignedScales.contours},
     };
-    const auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
-    const auto staging = output.parent_path() /
-        (L".visual-screen-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(tick));
-    if (!std::filesystem::create_directories(staging))
-        throw std::runtime_error("Could not reserve a screen portrait staging directory");
-    Json saved = Json::array();
-    std::vector<cv::Mat> written;
-    try {
-        for (const auto& [name, crop] : variants) {
-            if (crop.empty()) continue;
-            if (std::any_of(written.begin(), written.end(), [&](const auto& other) {
-                return cv::norm(crop, other, cv::NORM_INF) == 0.;
-            })) continue;
-            const auto filename = std::string(name) + ".png";
-            writePng(staging / filename, crop);
-            written.push_back(crop);
-            saved.push_back({{"variant", name}, {"output", pathText(output / filename)}});
-        }
-        if (cancel)
-            throw std::runtime_error("Screen portrait restoration canceled");
-        if (!MoveFileExW(staging.c_str(), output.c_str(), MOVEFILE_WRITE_THROUGH))
-            throw std::runtime_error("Could not publish a new screen portrait output directory");
-    } catch (...) {
-        std::error_code cleanup;
-        for (const auto& variant : variants)
-            std::filesystem::remove(staging / (std::string(variant.first) + ".png"), cleanup);
-        std::filesystem::remove(staging, cleanup);
-        throw;
-    }
+    auto saved = writePortraitVariants(output, variants, cancel);
     const auto& m = *pose;
     Json result{{"output", pathText(output)}, {"variants", std::move(saved)}, {"replacement", replacement},
                 {"screen_directions", peaks.periods.size()},
@@ -240,6 +287,7 @@ Json runOperation(const std::string& action,const Json& request,const std::files
     if(action=="vehicle.analyze") return analyzeVehicle(request,models,worker,cancel,preview);
     if(action=="plate.video") return plateVideo(request,cancel,preview);
     if(action=="portrait.motion") return portraitMotion(request,models,cancel);
+    if(action=="portrait.block") return portraitBlock(request,models,cancel);
     if(action=="portrait.screen") return portraitScreen(request,models,cancel);
     if(action=="semantic.search" || action=="visual.search" || action=="objects.scan" || action=="face.scan" ||
        action=="hits.export") {

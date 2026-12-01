@@ -174,3 +174,27 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 ### 宽色带候选
 
 把 `include_moire_candidate` 设为 `true` 可生成 `moire-portrait.png`。程序在相机方向对全图去纹，重新定位同一张照片中的脸，再生成细节并映回原坐标。额外的 `aligned-moderate`、`aligned-broad` 和 `aligned-contours` 从先对齐的同一张图派生。未提供坐标时，宽色带模式优先按人脸位置与关键点质量确定对齐。模型目录须已有 `esdnet-tip-512.onnx`、`scrfd_10g_bnkps.onnx` 和 `gfpgan-v1.4-fp32.onnx`。命令在本机加载这些文件。模型推理默认使用 CPU，设置 `prefer_gpu` 为 `true` 可在兼容设备上使用 GPU。报告的 `moire_aligned_to_generator` 是本次生成使用的脸部变换。如果去纹后找不到可靠的人脸，报告会记录在 `moire_unavailable`，并保存其余同源候选。[配对研究](portrait-native-paired-evaluation.md#先在拍摄网格去除宽色带)
+
+## 在 Windows 应用中生成方块平均观测的相容候选
+
+`portrait.block` 读取一张已与标准 512 像素人脸网格对齐的低分辨率正方形图。输入边长须整除 512，输出目录须是新目录。回放定义为按方块逐通道取平均，乘以有理增益，加整数偏移，再以半入法取整并夹到 `[0,255]`。增益的分子和分母各为 `[1,1000000]` 内的整数，偏移为 `[-255,255]` 内的整数。默认增益为 `1/1`、偏移为 0。
+
+```json
+{
+  "input": "D:/cases/aligned-32.png",
+  "output": "D:/cases/block-results",
+  "gain_numerator": 1,
+  "gain_denominator": 1,
+  "offset": 0,
+  "appearance_radius": 0.10,
+  "include_pcflow": true
+}
+```
+
+```powershell
+& .\VisualAnalysis.exe --native-operation portrait.block --request D:\cases\block-request.json --report D:\cases\block-report.json
+```
+
+模型目录须已有 `gfpgan-v1.4-fp32.onnx`。启用 `include_pcflow` 时还需要 `pcflow-bfr-fp32.onnx`。程序在本机推理，从模型先验生成五官变化，用整数块和值将每张候选投影到相容集合，再复核每个观测像素。默认使用 CPU。设置 `prefer_gpu` 为 `true` 可尝试 GPU 模型推理，整数投影仍在 CPU 执行。
+
+报告中的 `variants` 是保存的代表候选。`measured_bank_radius` 是内部有限图组里任一候选到最近保存候选的最大距离。该距离取两眼、鼻、嘴四区归一化亮度响应距离的最大值。`appearance_radius` 可以在 `[0,2]` 内调整归并的粒度。`exact_replay_verified` 表示所有保存候选在所声明的成像参数下逐像素回放一致。`original_appearance_coverage` 的 `unverified` 表示未知原像外观仍待验证。该模式以已知的方块模型为前提。任意截图、运动模糊和屏摄图需先确定各自的成像模型。[多原像复核](portrait-native-paired-evaluation.md#同一方块平均观测的多原像应用复核)

@@ -1,4 +1,5 @@
 #include "portrait.h"
+#include "block_portrait.h"
 #include "model_session.h"
 #include "vision_models.h"
 #include "../tools/portrait_screen/screen_restore.h"
@@ -578,6 +579,17 @@ cv::Mat screenModelImage(const std::filesystem::path& path, const cv::Mat& input
 std::optional<cv::Matx23d> centeredScreenAlignment(const cv::Mat& image, const std::filesystem::path& models) {
     Inference detector(models / L"scrfd_10g_bnkps.onnx", false);
     return centeredScreenFace(detector, image);
+}
+
+PortraitVariants inferBlockPortraitAnchors(const cv::Mat& guide, const std::filesystem::path& models,
+                                          bool includePcflow, bool preferGpu, const std::atomic<bool>& cancel) {
+    PortraitVariants result;
+    result.emplace_back("gfpgan", screenModelImage(models / L"gfpgan-v1.4-fp32.onnx", guide, true, preferGpu));
+    if (cancel)
+        throw std::runtime_error("Block portrait restoration canceled");
+    if (includePcflow)
+        result.emplace_back("pcflow", screenModelImage(models / L"pcflow-bfr-fp32.onnx", guide, true, preferGpu));
+    return result;
 }
 
 std::optional<ScreenPortraitResult> restoreMoirePortrait(

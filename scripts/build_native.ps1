@@ -65,6 +65,8 @@ $Arguments = @(
     (Join-Path $ScreenSources "screen_restore.cpp"), (Join-Path $ScreenSources "screen_replay.cpp"),
     (Join-Path $ScreenSources "screen_contours.cpp"), (Join-Path $ScreenSources "capture_tone_guard.cpp"),
     (Join-Path $ScreenSources "veil_refinement.cpp"),
+    (Join-Path $Sources "block_portrait.cpp"),
+    (Join-Path $Project "native\tools\portrait_candidates\appearance_cover.cpp"),
     "/link", "/subsystem:windows", "/incremental:no", "/libpath:$MsvcDirectory\lib\x64",
     "/libpath:$SdkLink\ucrt\x64", "/libpath:$SdkLink\um\x64",
     $OrtLibrary, $OpenCvLib[0].FullName, (Join-Path $OpenVinoDirectory "libs\openvino.lib"), "/libpath:$FFmpegDirectory\lib",
