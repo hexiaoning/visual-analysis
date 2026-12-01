@@ -8236,3 +8236,11 @@ Windows 11 的集显完成 1,416 次糊图关键点提取，包含完整校准�
 ### 在合成器内部调整并更换五官条件的起点
 
 给旧的 448 个生成器样本提取五官标注。以双眼连线建立方向、比例和中心，预测归一化形状对应的样式参数，然后将原形状和目标形状的预测差值作用于源样式。分层逐渐减小位移，保留未选层的原始参数。352 个种子训练，32 个设定参数，64 个独立测试。预测样式的测试均方根误差均值为 0.365，固定样式中心为 0.411。随后用实际生成图选择作用层和强度，清晰留出照片及模糊观测未参与参数选择。111 项仓库测试及 487 项子测试通过。[样式及标注的来源](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/style-enrollment.json>) · [潜变量留出评估](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/style-fit.json>)
+
+用八对只在校准组中的种子真实生成并重测形状。四种移动方式在八组都降低了相对目标的归一化形状误差。选出的设置在前十二层逐渐收小位移，保留后续层。平均归一化误差从 0.0965 到 0.0567。成图阶段对 16 份观测，分别用同一预测形状、多组预测形状，以及重选起点的多组形状，每条九张。重选从模糊观测最接近的候选库中保留九个互异且与旧起点不同的种子，之后重新拟合取景和曝光。总计使用 87 个不同种子，144 个起点中有 116 个在编辑前更接近指定形状。无需清晰测试参考即可完成这些操作。[真实生成校准](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/style-policy.json>) · [重选起点的配对诊断](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/fresh-anchor-diagnostic.json>)
+
+重建的 48 张原始未校正提案，与冻结像素逐张一致。固定或多形状编辑使用冻结取景及曝光，只改变样式。全部 432 张候选通过独立逐像素回放。对预定的 48 个源提案，校正前重新提取实际生成的形状。固定和多形状编辑分别有 45 和 46 张更接近预测目标，归一化差值中位数分别为 −0.0302 和 −0.0263。432 张里有 427 张达到设定的样式位移限制，当前改动强度在绝大多数样本上受该限制。[冻结成图数据](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/native-shape-renders.json>) · [位移上限计数](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/steering-bound-diagnostic.json>)
+
+在七份照片模拟模糊输入中三条路线均无新增联合门槛命中，历史累计 2/7。一张重度裁剪照片的外观最高值从 0.388 到 0.481。共用糊图的两张清晰参考仍为 0/2，其中第二张最高从 0.405 到 0.446。八份合成清晰参考的历轮并集由 2/8 到 3/8，三个新路线各命中 2/8。新增参考的多形状生成候选外观余弦为 0.646，最大眼点平均误差为 2.39 像素，嘴部误差为 3.73 像素。独立评分对每组全部九张最终成图和预定的三张校正前输出评分。部分成图仍可见纹理和叠影差异。[照片对比](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/generated-shape-photo.png>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/generated-shape-control.png>) · [双清晰参考对比](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/generated-shape-shared.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/style-audit.json>)
+
+同机 Windows 11 三个生成输入的热运行中位数为 CPU 2.857 秒、Intel UHD 630 0.890 秒。最大设备像素差 1 灰阶，集显实际记录三段共 42 个卷积。生成使用集显，之后可与 CPU 回放校正重叠运行。保留串行阶段已完成的三组，收尾任务对照的三张成图逐字节一致，整个后续清单继续冻结并独立校验。全部新增数据保存在 F 盘。[生成器设备回执](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/synthesis-devices.json>) · [检查点记录](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/projection-scheduling.json>)
