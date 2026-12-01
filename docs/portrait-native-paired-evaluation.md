@@ -8194,3 +8194,15 @@ Windows 11 上用实际图库和 32 张查询比较同一套七路相似度。16
 七张照片及共同观测上的两张清晰参考均无联合门槛命中，照片历轮累计仍为 2/7。八份生成器控制中，直接预测有一张通过，样式调整和原起点各为 0/8。通过样本的外观余弦为 0.676，双眼最大误差 1.95 像素，嘴部误差 2.90 像素。按观测误差和结构分择优保留每对中的一张，在三组均无新增命中。照片对照仍有明显表情、脸型和背景差异。[七张照片对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditioned-photo.png>) · [合成控制对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditioned-control.png>) · [同糊图的双参考对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/conditioned-shared.png>)
 
 同机 Windows 11 三个不同样式的完整生成热运行中位数为 CPU 1.68 秒、Intel UHD 630 0.88 秒。两设备最大输出差为 1 灰阶，三段 GPU 路径分别记录了 20、11、11 个实际执行的卷积。候选成图使用集显。新增数据保存在 F 盘。[设备和执行算子](<F:/Data/Build/visual-analysis-dev/portrait-latent-posterior-37/devices.json>)
+
+### 分离清晰提案误差与精确回放校正
+
+重新渲染 16 份糊图的 144 个冻结生成起点，单独保存已拟合取景且尚未加回放校正的 512 像素提案。沿用冻结曝光，143 个原加法成图逐像素复现。另一个重跑成图与旧记录最大差 2 灰阶，绝对差平均为 0.000285 灰阶。用其重建后的同一清晰提案重做两种校正。比较过程中两种方法输入像素及曝光完全相同。[冻结提案和重跑差异](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/proposals.json>)
+
+新增按局部可用亮度比例向白或黑平滑混合的精确投影。先缓存每块面积中各网格节点的像素加权响应，在观测分辨率上迭代，最终只重建一次 512 像素软混合场，再进行整数回放修补。两路共 288 份成图独立逐像素通过回放。相对加法校正，新法在全部 144 对中减少新增饱和，按面中部加权的配对中位降幅为 1.75 个百分点。相对于原清晰提案的细节变化中位数增加 1.32 灰阶，校正量在方块边界上的梯度均方根配对中位数增加 1.82 灰阶。以较小细节改动选代表时，144 对均选择加法结果。[固定输入及投影统计](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/tone-manifest.json>) · [独立回放核对和逐图外观](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/audit.json>)
+
+七份清晰照片的模拟模糊对照，在回放校正前最接近参考的外观余弦也只有 0.223。两个投影方式均为 0/7，历轮照片累计 2/7。共用同一模糊观测的两幅清晰参考在两个方式中均为 0/2。八份独立生成器控制在投影前为 0/8，两种精确校正均得到同一张既有合格结果。另以已知清晰参考改变光照和色调，18 份已保留人脸几何的提案，两种校正均保留全部联合门槛命中。对真实清晰参考的像素误差中位数，校正前为 41.30，加法为 4.91，平滑比例混合为 8.02 灰阶。当前七份照片的外观缺口在生成 512 像素提案时已经存在。[校正前后的七组对比](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/tone-photo.png>) · [同一糊图的双参考对比](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/tone-shared.png>) · [参考辅助光照试验](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/controlled-light-audit.json>)
+
+在预定的三组照片的 27 个候选上，另试只在高光和阴影两端各 12 灰阶内缓和裁剪。27 张全部精确回放。相对加法，新增饱和与高频改动均减少，配对中位降幅分别为 0.55 个百分点和 0.011 灰阶。外观余弦的配对中位变化为 +0.00016，三组无新增联合门槛命中。[局部校正逐图回放与统计](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/shoulder-pilot.json>) · [外观评分](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/shoulder-audit.json>)
+
+Windows 11 上以同一清晰提案实测 16×16 和 32×32 观测的完整投影。逐步重建的 CPU 对照分别用时 1.345 和 1.319 秒。缓存块响应的 NumPy 路线为 0.072 和 0.082 秒，OpenVINO CPU 为 0.073 和 0.076 秒，Intel UHD 630 为 0.662 和 0.204 秒。两设备均逐像素回放一致，与 NumPy 成图的最大像素差为 1 灰阶。设备记录确认 `GPU.0` 实际执行 Gather 和 ReduceSum。整批校正使用 CPU，原生成器重跑使用集显。105 项仓库测试及 487 项子测试通过。新增实验数据保存在 F 盘。[代表性运行的设备、算子和计时](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/projector-devices.json>)
