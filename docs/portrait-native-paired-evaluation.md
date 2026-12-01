@@ -8290,3 +8290,19 @@ Windows 11 的集显完成 1,416 次糊图关键点提取，包含完整校准�
 另从其中两张天然照片和两张合成参考制备带不同通道增益和黑电平的新糊图。只用新糊图和冻结生成模型从头各生成九个清晰提案，各路线 108 个候选位置逐张精确复现各自的观测。固定、共享、逐通道及自动四路都只命中同一张合成参考，均为 1/4。另一张合成参考的最高相似度由 0.372 升到 0.414，两张天然照片均无命中。全部新增数据保存在 F 盘。[带色偏的四组对照](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/unknown-colour-controls.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/control-audit.json>)
 
 Windows 11 三份代表性提案以相同相机参数比较 CPU 及 Intel UHD 630 OpenCL 的浮点平滑，均由同一个 CPU 整数步骤收尾。三组热运行中位数的 CPU 范围为 0.202 至 0.533 秒，OpenCL 为 1.564 至 3.650 秒。缓存记录实际使用算术、最值及缩放内核。两设备逐张回放一致，生成图最大通道差为一灰阶。整批采用 CPU 投影，留出关键点复核仍记录集显实际执行 213 个卷积。[独立设备计时](<F:/Data/Build/visual-analysis-dev/portrait-affine-camera-45/affine-device-isolated.json>)
+
+### 用测得的外观分配生成起点
+
+复核最近的 185 个候选与参考配对。七张照片有 63 对，共用糊图两张参考有 50 对，两组在回放前均无外观相似度过 0.55 的提案，固定、眼部保护和逐通道回放后也均无。合成组 72 对，回放前一对过外观门槛，零对同时过五官门槛。原固定回放后新增六对同时过线。复核覆盖的是冻结的残差及扩展提案，当前优先增加生成时可见的外观变化。[前后阶段计数](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/stage-diagnostic.json>)
+
+在此前按编号隔离的 450 张照片上，用既有输入排名前 24 名作为供体范围。每份留九张，保留观测最接近者，再按清晰供体间的相似度和观测距离增加代表。排名前九与外观分配九张的外观门槛命中，16×16 组同为 9/450，32×32 组由 11/450 到 12/450，新增一张并保留已有命中。这个试验核对的是未回放的照片供体。[留出图库核对](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/archive-rerank-check.json>)
+
+沿用 448 个此前冻结的生成种子，按 352、32、64 隔离拟合、选参和留出。清晰缩略图在统一取景下计算 Glint，给训练样式拟合到清晰外观向量的岭回归。用校准组选择 64 个主要的样式方向，独立测试预测外观余弦均值为 0.382。对每个糊图，使用拍摄模拟最接近的观测给训练种子排序，再按测得的清晰外观为八个起点分配名额。排序范围在两种尺寸均选择 48 个。32 个校准和 64 个留出种子均各制备两个观测。128 个留出观测的最近起点外观余弦均值，在 16×16 侧从 0.305 到 0.324，在 32×32 侧从 0.306 到 0.329。两组原样清晰起点均由 4/128 到 5/128 过线。126 项仓库测试及 535 项子测试通过。[种子和特征清单](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/enrollment.json>) · [留出与选参](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/appearance-calibration.json>)
+
+16 个糊图各保留以前从同一输入直接预测的一张，再生成八张。用最接近的模拟拍摄和真实观测分别预测样式差，保留其在主要外观方向的四分之一，再把调整加到各自起点。32 组在未配准渲染上的配对试验中，受限版本与相同起点的外观相似度均高于直接调整版本，配对余弦增量中位数为 0.052。独立用整数相机逐张核对，144 张最终候选都精确回放。受限版本与起点的相似度衡量保留起点外观的程度，清晰原像另行评分。[候选冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/semantic-frozen.json>) · [配对评分及精确回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/semantic-audit.json>)
+
+共用糊图在九张等预算下，候选间外观余弦中位数由 0.552 降至 0.333。第一份参考最高分由 0.171 到 0.269，仍低于此前扩展至 25 张时的 0.318。第二份由 0.370 到 0.399。两份均未达到外观及五官联合门槛。七张照片的组内余弦中位数由 0.478 降至 0.304，没有新增命中，历轮累计 2/7。八张合成参考仍覆盖之前的三张，最高分的跨参考中位数由 0.539 降至 0.464。共用糊图的对比仍可见眼周暗带和叠影。[等预算九张候选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/shared-appearance-gallery.jpg>) · [照片参考对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/semantic-photo.png>) · [共用糊图参考对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/semantic-shared.png>)
+
+用清晰参考做起点容量诊断时，完整 352 个训练种子没有任何一张原样起点能对七张照片或两张共同观测参考达到 0.55。七张照片的全库最高为 0.395。共同观测两份参考的全库最高为 0.347 和 0.372。八张合成参考中唯一原样过线的起点是种子 196059，对参考 196240 有 0.567，相应观测排名第 89，未进 48 个起点的计算范围。此诊断使用清晰参考，独立于候选生成。[全库、候选范围和入选的诊断](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/anchor-capacity.json>)
+
+七张实际缩略图的热运行中位数为 ORT CPU 0.423 秒、OpenVINO CPU 0.410 秒、Intel UHD 630 0.242 秒。集显记录 154 个执行节点，和 ORT CPU 的两两余弦最大差低于 0.000001。完整 448 张集显测量用时 518 秒。实际成图的三段合成各记录集显执行 20、11、11 个卷积。全部新增数据保存在 F 盘。[设备对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-prior-46/devices.json>)
