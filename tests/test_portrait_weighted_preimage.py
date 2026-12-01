@@ -38,3 +38,17 @@ class PortraitWeightedPreimageTests(unittest.TestCase):
         mask = rng.random(valid.shape[:2])
         result = project_weighted_preimage(camera, picture, valid, mask, weight=7., chroma=5., smoothness=6.)
         np.testing.assert_array_equal(camera.blocks(result).sum(axis=1), camera.blocks(valid).sum(axis=1))
+
+    def test_transition_priority_smooths_corrections_without_changing_sums(self):
+        camera = BlockMeanCamera(4)
+        picture = np.zeros((8, 8, 3), np.uint8)
+        valid = np.full_like(picture, 90)
+        soft = np.tile([0., .5, 1., .5], (8, 2))
+        uniform = project_weighted_preimage(camera, picture, valid, soft, weight=8., chroma=0., smoothness=1.)
+        tapered = project_weighted_preimage(camera, picture, valid, soft, weight=8., chroma=0., smoothness=1.,
+                                            iterations=54, transition_weight=30.)
+        np.testing.assert_array_equal(camera.blocks(tapered).sum(axis=1), camera.blocks(valid).sum(axis=1))
+        halo = np.maximum(soft[:, 1:]*(1.-soft[:, 1:]), soft[:, :-1]*(1.-soft[:, :-1]))
+        def edge_energy(image):
+            return (np.square(np.diff(image.astype(np.float64), axis=1))*halo[..., None]).sum()
+        self.assertLess(edge_energy(tapered), edge_energy(uniform))

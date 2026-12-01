@@ -86,27 +86,33 @@ def _integer_rows(values, total):
     return floor
 
 
-def _energy(delta, weight, color, smoothness):
+def _energy(delta, weight, color, smoothness, transition=None):
     hue = delta - delta.mean(axis=2, keepdims=True)
     horizontal, vertical = np.diff(delta, axis=1), np.diff(delta, axis=0)
-    return ((weight*np.square(delta)).sum(dtype=np.float64)
+    energy = ((weight*np.square(delta)).sum(dtype=np.float64)
             + (color*np.square(hue)).sum(dtype=np.float64)
             + smoothness*(np.square(horizontal).sum(dtype=np.float64) + np.square(vertical).sum(dtype=np.float64)))
+    if transition is not None:
+        wx, wy = transition
+        energy += (wx*np.square(horizontal)).sum(dtype=np.float64) + (wy*np.square(vertical)).sum(dtype=np.float64)
+    return energy
 
 
-def project_weighted_preimage(camera, proposal, matched, mask, *, weight, chroma, smoothness, iterations=36):
+def project_weighted_preimage(camera, proposal, matched, mask, *, weight, chroma, smoothness, iterations=36,
+                              transition_weight=0.):
     """Optimize smooth corrections while using the same exact sums as matched.
 
     Larger mask values penalize both pixel changes and changes in color
     differences. The projected iterations keep the observed sums and RGB
     limits up to numerical tolerance. Balanced rounding restores integer sums.
+    Transition weighting further smooths correction near the feathered boundary.
     """
     base = np.asarray(proposal)
     start = np.asarray(matched)
     attention = np.asarray(mask, dtype=np.float32)
     if (base.shape != start.shape or attention.shape != base.shape[:2]
             or not np.isfinite(attention).all() or np.any((attention < 0.) | (attention > 1.))
-            or not all(np.isfinite(x) and 0. <= x <= 1000. for x in (weight, chroma, smoothness))
+            or not all(np.isfinite(x) and 0. <= x <= 1000. for x in (weight, chroma, smoothness, transition_weight))
             or isinstance(iterations, (bool, np.bool_)) or not isinstance(iterations, Integral) or iterations < 1):
         raise ValueError("Expected matching images and a unit mask with nonnegative bounded penalties")
     side = camera.scale
@@ -119,12 +125,23 @@ def project_weighted_preimage(camera, proposal, matched, mask, *, weight, chroma
     extrapolated = current
     w = 1. + weight * attention[..., None]
     c = chroma * attention[..., None]
-    step = np.float32(1. / (1. + weight + chroma + 8.*smoothness))
+    step = np.float32(1. / (1. + weight + chroma + 8.*(smoothness+transition_weight)))
+    transition = None
+    if transition_weight:
+        halo = (4.*transition_weight*attention*(1.-attention))[..., None]
+        transition = np.maximum(halo[:, 1:], halo[:, :-1]), np.maximum(halo[1:], halo[:-1])
     stencil = np.array([[0., -1., 0.], [-1., 4., -1.], [0., -1., 0.]], np.float32)
     for i in range(iterations):
         offset = extrapolated - source
         laplace = cv2.filter2D(offset, -1, stencil, borderType=cv2.BORDER_REPLICATE)
         gradient = w*offset + c*(offset-offset.mean(axis=2, keepdims=True)) + smoothness*laplace
+        if transition is not None:
+            wx, wy = transition
+            dx, dy = wx*np.diff(offset, axis=1), wy*np.diff(offset, axis=0)
+            gradient[:, 1:] += dx
+            gradient[:, :-1] -= dx
+            gradient[1:] += dy
+            gradient[:-1] -= dy
         updated = _project_rows(_rows(extrapolated-step*gradient, side), total)
         new = updated.reshape(*obs_shape, side, side).transpose(0, 3, 1, 4, 2).reshape(base.shape)
         extrapolated = new + (i/(i+3.))*(new-current)
@@ -134,6 +151,7 @@ def project_weighted_preimage(camera, proposal, matched, mask, *, weight, chroma
     result = camera.image(rounded, obs_shape)
     if not np.array_equal(camera.blocks(result).sum(axis=1, dtype=np.int64), total):
         result = camera.project_matching_sums(result, start)
-    if _energy(result.astype(np.float32)-source, w, c, smoothness) < _energy(start-source, w, c, smoothness):
+    if (_energy(result.astype(np.float32)-source, w, c, smoothness, transition)
+            < _energy(start-source, w, c, smoothness, transition)):
         return result
     return start.copy()
