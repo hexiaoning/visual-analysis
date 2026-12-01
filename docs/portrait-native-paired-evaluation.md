@@ -7745,3 +7745,17 @@ Windows 11 上完成原生构建及 33 项仓库测试、56 项子测试。参�
 看到面中部全强度的重影后，追加半强度敏感性复测。按等权混合保存的候选和各自底图，并再次精确投影。四份受控输入及低增益输入共保存并复核 145 张。受控组中半强度的相似度及关键点联合门槛命中 3/20，其中一张是原生保留库未命中的组合外观。与原生保留库合并时，这个指标由 4/20 到 5/20。新增的两个候选在此参考的九个半像素偏移测试中分别通过 7 次和 8 次。该输入的 54 张原生候选在这九个偏移均无通过项。两张候选仍可见眼口伪影，原带通区分门槛仍为 0/20。2×2 组仍为 0/2。半强度是本批比较后的敏感性试验，人工判断仍待完成。[半强度评分](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/half-audit.json>) · [偏移复核](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/new-proxy-hit.json>) · [新增联合代理命中对比](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/new-proxy-hit.png>)
 
 对四份实际观测计算 16 组面中部预测矩阵。CPU 和 Intel UHD 630 的热推理中位数为 10.65 和 13.73 毫秒。OpenVINO 回执确认 GPU 矩阵乘法实际执行，最大差为 0.000046 灰阶。整图实验使用 CPU。34 项仓库测试和 59 项子测试通过。[CPU 与 GPU 回执](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/devices.json>)
+
+### 用观测轮廓对齐面中部残差
+
+用同一成像规则得到训练照片的低分辨率轮廓。在统一坐标中，只按单张观测的局部亮度带通，在六个部位搜索小幅二维位移。将留用的位移平滑拼接，只扭动训练残差，条件均值、原生底图、半幅度和全局相位偏移均共用。合成样例找回了已知的 `(2,−1)` 个轮廓网格像素。实际 2×2 观测在各窗口内低于信号最低幅度，未启用对齐。四组受控输入和四张此前未用于局部对齐的照片共生成 144 对。全部 288 张 PNG 经重新读取后逐像素回放。[生成清单及位移](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/generated.json>) · [校验与逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/audit.json>)
+
+20 张受控参考中，启用对齐前后的带通区分门槛均为 0/20。关键点和相似度联合门槛各匹配 4/20，启用后保留了上轮新增的组合外观。加入前两路后，累计仍为 5/20。宽窗重影仍可见。四张额外照片上，最近候选带通误差中位数从 0.04519 到 0.04431，双三次插值为 0.04245。实际残差插值在相同采样网格上对比 CPU 与 Intel UHD 630，热推理中位数分别为 1.90 和 5.72 毫秒，GPU 实际执行 GridSample，最大差约 0.00069 灰阶。实验使用 CPU。34 项仓库测试和 59 项子测试通过。[受控成图](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/alignment-comparison.png>) · [设备回执](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/devices.json>)
+
+### 一份低增益观测对应五张公开原照
+
+逐张重新扫描 3000 张存档照片，按方块平均、增益 `1/64` 及整数取整后的 2×2 像素分组。在四格颜色均不同的观测组里，规模最大的一组有五张清晰原照。原生应用只读该组的一张观测及本地权重。另把同组五张照片全部排除出检索库，按待测观测的取整区间与训练照片块平均亮度的距离检索，再按外观差异选出 32 张提案并做整数投影。照片编号独立，库内人物身份及现成模型训练集的重合未核实。[分组和盲生成清单](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/collision-generated.json>)
+
+原生应用保存 10 张，检索路线保存 32 张。五张原照与 42 张候选均通过评审工具对实际文件的逐像素回放，人工判断均待完成。已有相似度及双眼门槛下，两路均为 0/5。一一分配也为零。每张原照的最高 Glint 在两路分别落在 0.032–0.181 和 0.148–0.307。[成图与五张原照](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/large-collision.png>) · [逐例评分](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/collision-audit.json>) · [人工评审表](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/collision-human-review.json>)
+
+将每张原照的关键点通过固定相似变换映到同一坐标。定义距离为各部位的点位均方根距离除以对应容差后取最大值。下颌、鼻、双眼和嘴的容差分别为 7、5、4、4、5 像素。五张中有四张两两距离的最小值约为 3.70。按三角不等式，没有任何一个候选的固定坐标点位能够同时与这四张中的任意两张距离不超过 1。因此若满足这套形状门槛，至少需要四个不同候选。该下界适用于声明的形状度量。[逐对距离及分配回执](<F:/Data/Build/visual-analysis-dev/portrait-residual-alignment-06/collision-distinct.json>)
