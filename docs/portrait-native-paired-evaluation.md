@@ -8320,3 +8320,17 @@ Windows 11 三份代表性提案以相同相机参数比较 CPU 及 Intel UHD 63
 对共同观测选两个外观差异较大的起点，分别与两组眼部和两组嘴部供体交叉组合。两部位在中间网格重叠时，限制合计权重。另存八张，逐张独立复算均可精确回放。和单部位分支相比，第二张清晰参考的最高分从 0.442 提高至 0.452，第一张在组合分支的最高分为 0.205。合并两分支仍是 0/2。新增实验数据均在 F 盘。[组合参考对照](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/combined-shared.png>) · [八张组合的评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/combined-shared-audit.json>)
 
 Windows 11 上三个代表组合的热运行中位数，CPU 为 1.770 秒，Intel UHD 630 为 2.267 秒。计时包含两个起点的特征生成、局部变换和最后完整成图。两设备最大通道差为一灰阶。主批次沿用旧生成任务选择的集显，三段分别记录 20、11、11 个执行卷积。本轮的双起点组合计时显示该机器的 CPU 更快。[独立设备计时](<F:/Data/Build/visual-analysis-dev/portrait-feature-transplant-47/feature-device-check.json>)
+
+### 在同一整数回放内用软权重重分配五官校正
+
+以已经通过回放的候选作可行初值。保持实际每个方块、每个通道的和值，把校正量的像素平方代价、五官附近的通道差代价以及全图相邻校正量差的平方相加。眼和嘴的权重由糊图预测点位确定，向周边连续衰减。每次梯度迭代后，用每块一维的受限平移同时满足像素范围和固定和值，最后按方块内的小数部分做平衡取整。最终值按整数通道和值复核。此轮同和值对照固定了原图的取景和曝光，也固定了每一个量化区间内原来选中的和值。对 1,024 个随机及近饱和块用双精度独立复核，浮点最大像素差为 0.00315 灰阶，平衡取整后全部和值准确。133 项仓库测试及 535 项子测试通过。[实验运行脚本](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/render_reallocated.py>) · [数值复核](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/numerical-audit.json>)
+
+另外测量仅由传感器和值要求产生的五官改动下界。给定一个区域，先从观测的量化区间扣除同块区域外可承受的最大变化，再用柯西不等式将区域内必需的和值变化换算成 RGB 均方根下界。分别计算允许整个量化区间以及固定当前和值的版本。这个下界来自像素范围和成像规则。六组校准种子上比较均匀、轻量、中等和强权重，综合相对代价均值分别为 0.806、0.800、0.832、0.871。之后冻结轻量配置，原像不参与选择。[参数及拆分指标](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/soft-calibration.json>)
+
+16 个输入的 152 张重分配结果均通过逐点回放和独立的整数和值核对。全部眼周及唇周的加权 RGB 改动、眼周蓝红色差改动均降低，眼周 RGB 改动的全样本中位数由 32.21 到 26.16 灰阶。边界梯度有 62 张降低，配对中位数增加 0.032 灰阶。按眼周 RGB、蓝红色差和边界变化预设规则选择时，采用重分配版本 106 张。即使允许在整个量化区间改选和值，152 张的眼周和嘴部最低必需改动均大于零。共同观测 17 张的眼周核心改动下界中位数为 59.33 灰阶，约为相同核心掩膜中旧版 RGB 改动的 75.6%。[逐候选与下界](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/soft-audit.json>)
+
+七张照片没有新增外观与五官联合门槛命中，历史累计 2/7。八张合成仍覆盖既有三张。共用糊图的两张已知原像为 0/2，第一张的最高外观分由 0.240 到 0.309，第二张由 0.452 到 0.421。[共用糊图三阶段对照](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/soft-shared.png>) · [照片留出配对](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/soft-photo.png>)
+
+对共同观测的 17 张候选，另在软权重过渡带加二倍于全局的平滑权重，保持同一方块整数和值。相对旧回放，17 张的眼周 RGB、蓝红色差、唇周 RGB 及过渡带梯度都降低。眼周 RGB 与蓝红色差的改动中位数分别由 75.38 到 67.34、54.97 到 45.74 灰阶，过渡带梯度由 2.64 到 2.33。眼周仍可见较重色带。两张参考的最高外观分分别为 0.329 和 0.407，均未达到联合门槛。新增数据均在 F 盘。[眼区细节对照](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/weighted-eye-crops.jpg>) · [参考对照及完整结果](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/boundary-audit.json>)
+
+Windows 11 上对三张代表候选对比 CPU 全流程和 Intel UHD 630 OpenCL 梯度计算，精确和值步骤均在 CPU。热运行的单图中位数依次为 2.189 对 1.483 秒、1.472 对 0.947 秒、1.972 对 4.280 秒。两设备取整后全部和值及回放一致，成图最大差一灰阶。主批次沿用 CPU，集显缓存记录算术及滤波内核。[实际运行计时](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/soft-device.json>)
