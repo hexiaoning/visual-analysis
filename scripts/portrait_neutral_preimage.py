@@ -1,5 +1,6 @@
 """Fit a color-preserving brightness field before repairing camera residuals."""
 
+from fractions import Fraction
 from numbers import Integral
 
 import cv2
@@ -105,3 +106,28 @@ def project_neutral_first(camera, observation, proposal, *, iterations=32):
     if np.array_equal(post, exact):
         return neutral.copy(), neutral
     return camera.project_smooth_sum_intervals(neutral, exact, exact), neutral
+
+
+def mix_exact_preimages(camera, observation, first, second, weight):
+    """Blend two exact images, rounding within each admissible block interval."""
+    amount = Fraction(weight)
+    observation = np.asarray(observation)
+    a, b = np.asarray(first), np.asarray(second)
+    if (not 0 <= amount <= 1 or amount.denominator > 1_000_000 or a.shape != b.shape
+            or not camera.contains(observation, a) or not camera.contains(observation, b)):
+        raise ValueError("Expected two preimages under the same camera and a bounded rational weight")
+    if amount == 0:
+        return a.copy()
+    if amount == 1:
+        return b.copy()
+    n, d = amount.numerator, amount.denominator
+    values = (d-n)*camera.blocks(a).astype(np.int64) + n*camera.blocks(b).astype(np.int64)
+    rounded, fraction = np.divmod(values, d)
+    targets = (values.sum(axis=1, dtype=np.int64)+d//2)//d
+    lower, upper = camera.bounds(observation)
+    targets = np.clip(targets, lower.ravel(), upper.ravel())
+    extra = targets-rounded.sum(axis=1, dtype=np.int64)
+    order = np.argsort(-fraction, axis=1, kind='stable')
+    increase = np.arange(values.shape[1])[None, :] < extra[:, None]
+    np.put_along_axis(rounded, order, np.take_along_axis(rounded, order, axis=1)+increase, axis=1)
+    return camera.image(rounded, observation.shape)
