@@ -7709,3 +7709,15 @@ Windows 11 上完成原生构建及 33 项仓库测试、56 项子测试。参�
 为避免平均抹掉五官，另在同一个图库中保留各照片自己的细节。用低分辨率亮度与局部带通描述检索，比较最邻近的 16 张与兼顾观测差距和外观差异的 16 张。全图提案从低分辨率估计有限形变；另一路把变形后的亮度细节回贴到同图底图。17 份输入共写出 800 张 PNG，重新解码后全部精确回放。受控组的全图近邻、全图多样化和细节回贴均为 0/20。细节回贴的误差中位数为 0.03557，幅度为参考的 0.77，最高相关性的中位数为 0.171。在 12 张独立编号的单原像组，双三次插值、细节回贴和局部配对学习的最高相关性中位数分别为 0.143、0.193、0.259。该组局部配对学习的细节幅度为 0.37。每份观测只有一张已知参考，该组只统计误差、相关性和幅度。[盲生成清单](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/atlas-generated.json>) · [受控参考对比](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/controlled-atlas.png>) · [单原像照片对比](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/independent-atlas.png>)
 
 2×2 低增益组中，32 张图库路线候选与 54 张无归并原生候选对两张公开参考均未过相似度和眼部联合门槛。按参考图分别取最高 Glint，两条图库路线的合并最高分为 0.153 和 0.227，无归并原生库为 0.149 和 0.143。最相近的图库图仍有明显不同的发型、眼形和光照。当前实验进展是定位生成缺口，并验证较宽细节区间可通过精确回放。两类盲生成试验尚未产生通过受控区分门槛的候选。已运行 33 项仓库测试及 56 项子测试。[极低增益外观评分](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/atlas-audit.json>) · [与公开参考的对比](<F:/Data/Build/visual-analysis-dev/portrait-block-ambiguity-02/natural-atlas.png>)
+
+### 以独立开合度生成眼睑和唇形
+
+沿用已排除评分照片编号的先验图库，从其中 320 张图用 HR-noSA 提取轮廓。以眼睑或内唇面积除以两角距离的平方表示开合度。按各部位的开合度分成三档，每档保留一张相容代价最小的实际照片局部亮度细节。用两角位置和角度对齐，替换底图对应的亮度频带，再做同一整数回放投影。彩色与大尺度亮度来自由同张输入得到的底图。普通观测测试底图定位和向模糊图位置靠近的定位，分别组合左右眼及嘴部的三档细节。极低增益观测固定五张由同图生成的底图，每张用均衡的九种组合。九组共保存 477 张 PNG。[候选和部位先验来源](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/shape-generated.json>)
+
+四组多原像受控输入和一份低增益输入的 261 张候选及 22 张参考纳入同一份人眼评审表。用该表复查图像哈希和成像参数，五组均逐像素回放。回执中 22 张参考的人工判断均待进行。Python 仓库测试为 34 项和 59 项子测试。[人眼评审表](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/human-review-sheet.json>) · [回放及评审状态](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/human-review-cli.json>)
+
+读回成图重新测量，四个受控输入中，高档与低档的开合度差取中位数，左右眼和嘴依次为 0.081、0.056、0.068。三处开合度同时落入各自候选范围的参考有 1/20，原生对照有 6/20。该项按部位分别确认区间。进一步同时要求同一个候选 Glint 至少 0.55、两眼平均误差分别最多 4 像素、嘴部平均误差最多 5 像素，新旧路线均命中相同的 4 张参考。原带通区分门槛均为 0/20。新候选出现眼部错位纹理和重复反光。仅用参考提供眼嘴位置和开合度，仍用原生底图提供亮度细节的诊断也是 0/20。2×2 输入的两张参考最高 Glint 分别为 0.182 和 0.233，均未过既有联合门槛。[开合度范围](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/aperture-span.json>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/geometry-audit.json>) · [候选与参考](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/geometry-controlled.png>)
+
+再用照片图库确定三档开合度的第 10、50、90 百分位。用单调的分段几何映射改变同图底图的眼睑和内唇边界，保留区外像素，再做整数投影。四组共保存 99 张不同 PNG，读回后全部精确回放。带通区分门槛和相似度及关键点联合门槛均为 0/20。候选减少了异源眼部纹理，但单靠形变仍缺参考中真实的眼睑、牙齿和阴影形态。[同图形变逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/self-warp-audit.json>) · [同图形变与清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/self-warp-comparison.png>)
+
+在本机 Windows 11 上以九份同输入张量测 HR-noSA，CPU 热推理中位为 540 毫秒，Intel UHD 630 的 OpenVINO GPU 为 283 毫秒。GPU 回执有 415 项实际执行记录，坐标最大差为 0.00554 像素。模型初始化分别为 0.98 秒和 11.87 秒。批量标注可摊销 GPU 初始化，普通单输入生成仅需两次点位推理，实验采用 CPU。[设备和坐标回执](<F:/Data/Build/visual-analysis-dev/portrait-block-geometry-03/landmark-devices.json>)
