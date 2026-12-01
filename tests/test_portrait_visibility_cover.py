@@ -21,3 +21,9 @@ class PortraitVisibilityCoverTests(unittest.TestCase):
         scaled = select_visibility_candidates(errors * [1., 30., .05], profiles, [.7, .3], 3)
         for left, right in zip(first, scaled, strict=True):
             np.testing.assert_array_equal(left, right)
+
+    def test_extra_slots_favor_supported_members_when_all_scenarios_are_covered(self):
+        errors = np.array([[99., 99.], [0., 1.], [7., 5.], [2., 2.]])
+        choices, _, utility = select_visibility_candidates(errors, [[1, 0], [0, 1]], [1, 1], 3)
+        np.testing.assert_array_equal(choices, [1, 3, 2])
+        np.testing.assert_array_equal(utility, [1., 1., 1.])

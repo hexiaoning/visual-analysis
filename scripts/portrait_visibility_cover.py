@@ -30,5 +30,9 @@ def select_visibility_candidates(region_errors, scenarios, mass, budget, *, rank
     inverse = np.empty(order.shape, dtype=np.float64)
     np.put_along_axis(inverse, order, order_values, axis=0)
     affinity = 1. / np.square(1. + inverse/rank_scale)
-    selected, utility = weighted_facility_cover(affinity, mass, budget, initial=(int(order[0, 0]),))
-    return np.asarray(selected, dtype=np.intp), order, utility
+    # Once the best member in every scenario is covered, a marginal utility
+    # tie should favor an observationally plausible member, in any scenario.
+    preference = np.lexsort((inverse[:, 0], inverse.min(axis=1)))
+    default = int(np.flatnonzero(preference == order[0, 0])[0])
+    selected, utility = weighted_facility_cover(affinity[preference], mass, budget, initial=(default,))
+    return preference[selected], order, utility
