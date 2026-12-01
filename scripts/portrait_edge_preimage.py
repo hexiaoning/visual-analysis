@@ -43,14 +43,59 @@ def _block_intervals(rows, selected, lower, upper, shift_limit, neutral):
     return k, np.where(k, low, 0), np.where(k, high, 0)
 
 
+def _joined_shifts(east, south, guard, side, lo, hi, count, preferred):
+    h, w = guard.shape
+    rows, columns = h//side, w//side
+    cells = np.arange(rows*columns).reshape(rows, columns)
+    x = np.arange(side-1, w-1, side)
+    y = np.arange(side-1, h-1, side)
+    across_x = east[:, x]*guard[:, x]*guard[:, x+1]
+    across_y = south[y]*guard[y]*guard[y+1]
+    strength = np.r_[across_x.reshape(rows, side, columns-1).sum(axis=1).ravel(),
+                     across_y.reshape(rows-1, columns, side).sum(axis=2).ravel()]
+    before = np.r_[cells[:, :-1].ravel(), cells[:-1].ravel()]
+    after = np.r_[cells[:, 1:].ravel(), cells[1:].ravel()]
+    parent = np.arange(len(lo))
+    low, high = lo.copy(), hi.copy()
+    mass = count.ravel().copy()
+    total = preferred * count
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    live = np.flatnonzero(strength > 0.)
+    for idx in live[np.argsort(-strength[live], kind="stable")]:
+        a, b = root(before[idx]), root(after[idx])
+        if a == b:
+            continue
+        if mass[a] < mass[b]:
+            a, b = b, a
+        left, right = np.maximum(low[a], low[b]), np.minimum(high[a], high[b])
+        if np.any(left > right):
+            continue
+        parent[b] = a
+        mass[a] += mass[b]
+        total[a] += total[b]
+        low[a], high[a] = left, right
+    leaders = np.fromiter((root(i) for i in range(len(parent))), dtype=np.intp, count=len(parent))
+    rounded = np.rint(total/np.maximum(mass[:, None], 1))
+    return np.clip(rounded, low, high)[leaders].astype(np.int16)
+
+
 def protect_draft_edges(camera, observation, draft, anchor, horizontal, vertical, *,
-                        maximum_fraction=.48, shift_limit=48, neutral=False):
+                        maximum_fraction=.48, shift_limit=48, neutral=False, join_boundaries=False,
+                        join_slack=None):
     """Return an exact image, the locked pixels and the protected edge count per block.
 
     An edge consumes both endpoints in its camera block. For a ranked prefix,
     all participating pixels share an additive shift per channel. The longest
-    feasible prefix is found independently in each block. Boundary-crossing
-    edges are outside this guarantee.
+    feasible prefix is found independently in each block. When joining
+    boundaries, compatible blocks share their shifts to retain additional
+    boundary-crossing gradients. A join slack bounds their move away from the
+    independent per-block shift.
     """
     obs, base, prior = map(np.asarray, (observation, draft, anchor))
     east, south = np.asarray(horizontal, dtype=np.float32), np.asarray(vertical, dtype=np.float32)
@@ -64,7 +109,8 @@ def protect_draft_edges(camera, observation, draft, anchor, horizontal, vertical
             or not np.isfinite(east).all() or not np.isfinite(south).all()
             or np.any(east < 0.) or np.any(south < 0.)
             or not np.isfinite(maximum_fraction) or not 0. < maximum_fraction <= 1.
-            or type(shift_limit) is not int or not 0 <= shift_limit <= 255):
+            or type(shift_limit) is not int or not 0 <= shift_limit <= 255
+            or (join_slack is not None and (type(join_slack) is not int or not 0 <= join_slack <= 255))):
         raise ValueError("Expected matching BGR rasters, finite edge priorities and valid guard limits")
     if not camera.contains(obs, prior):
         raise ValueError("Anchor must already reproduce the observation")
@@ -95,6 +141,10 @@ def protect_draft_edges(camera, observation, draft, anchor, horizontal, vertical
     if neutral:
         preferred = preferred.mean(axis=1, keepdims=True)
     amount = np.clip(np.rint(preferred), lo, hi).astype(np.int16)
+    if join_boundaries:
+        if join_slack is not None:
+            lo, hi = np.maximum(lo, amount-join_slack), np.minimum(hi, amount+join_slack)
+        amount = _joined_shifts(east, south, guard, side, lo, hi, count, preferred)
     shifts = np.repeat(np.repeat(amount.reshape(h//side, w//side, -1), side, axis=0), side, axis=1)
     prepared = prior.copy()
     prepared[guard] = (base[guard].astype(np.int16) + shifts[guard]).astype(np.uint8)

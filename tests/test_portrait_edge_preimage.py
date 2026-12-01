@@ -31,3 +31,24 @@ class PortraitEdgePreimageTests(unittest.TestCase):
         np.testing.assert_array_equal(result, start)
         self.assertFalse(guard.any())
         np.testing.assert_array_equal(count, [[0]])
+
+    def test_compatible_neighbors_share_shift_on_a_selected_boundary(self):
+        draft = np.full((2, 4, 3), 100, np.uint8)
+        draft[0, :, :] = np.array([80, 90, 118, 130])[:, None]
+        camera = BlockMeanCamera(2)
+        observation = np.array([[[75]*3, [132]*3]], np.uint8)
+        start = camera.project_smooth(observation, draft)
+        east, south = [[9, 14, 9], [0, 0, 0]], [[0, 0, 0, 0]]
+        result, guard, count = protect_draft_edges(camera, observation, draft, start, east, south,
+                                                   maximum_fraction=.5, join_boundaries=True)
+        self.assertTrue(camera.contains(observation, result))
+        np.testing.assert_array_equal(count, [[1, 1]])
+        self.assertTrue(guard[0].all())
+        np.testing.assert_array_equal(np.diff(result[0].astype(int), axis=0),
+                                      np.diff(draft[0].astype(int), axis=0))
+
+        original, _, _ = protect_draft_edges(camera, observation, draft, start, east, south,
+                                              maximum_fraction=.5)
+        bounded, _, _ = protect_draft_edges(camera, observation, draft, start, east, south,
+                                             maximum_fraction=.5, join_boundaries=True, join_slack=0)
+        np.testing.assert_array_equal(original, bounded)
