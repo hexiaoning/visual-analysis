@@ -8334,3 +8334,13 @@ Windows 11 上三个代表组合的热运行中位数，CPU 为 1.770 秒，Inte
 对共同观测的 17 张候选，另在软权重过渡带加二倍于全局的平滑权重，保持同一方块整数和值。相对旧回放，17 张的眼周 RGB、蓝红色差、唇周 RGB 及过渡带梯度都降低。眼周 RGB 与蓝红色差的改动中位数分别由 75.38 到 67.34、54.97 到 45.74 灰阶，过渡带梯度由 2.64 到 2.33。眼周仍可见较重色带。两张参考的最高外观分分别为 0.329 和 0.407，均未达到联合门槛。新增数据均在 F 盘。[眼区细节对照](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/weighted-eye-crops.jpg>) · [参考对照及完整结果](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/boundary-audit.json>)
 
 Windows 11 上对三张代表候选对比 CPU 全流程和 Intel UHD 630 OpenCL 梯度计算，精确和值步骤均在 CPU。热运行的单图中位数依次为 2.189 对 1.483 秒、1.472 对 0.947 秒、1.972 对 4.280 秒。两设备取整后全部和值及回放一致，成图最大差一灰阶。主批次沿用 CPU，集显缓存记录算术及滤波内核。[实际运行计时](<F:/Data/Build/visual-analysis-dev/portrait-soft-replay-48/soft-device.json>)
+
+### 在生成器的 32×32 特征层拟合糊图观测
+
+以旧提案的冻结取景和曝光为起点，测量各相机方块均值到模糊输入量化区间的距离。饱和码只提供有限一侧的界。把剩余的低频残差映回生成坐标，分为亮度和等亮度色彩两个方向后限制幅度。分别测量这两个 RGB 跳接方向及一个五官特征方向的实际生成响应，再拟合三个有界系数。完整生成器重测后，按是否减少相机误差选择。最终继续固定上轮每块的整数和值，便于直接比较同一取景和曝光下的校正量。清晰原像在候选记录冻结后只用于评分。135 项仓库测试及 535 项子测试通过。[生成实验](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/fit_features.py>) · [冻结成图清单](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/feature-fit-frozen.json>)
+
+16 个输入共取 46 个已有起点，七个照片输入和八个合成输入各取前两个，共同观测取十六个非中心起点。分别生成只改 RGB 跳接及联合修改五官特征的两个版本，未选位置保留原候选。起点重建与冻结提案的最大通道差为一灰阶，单图平均绝对差最大为 0.00027 灰阶。两个版本在 46 个起点都降低回放前的相机误差，也都至少有一个系数触及位移界。联合版本的误差中位数从 37.93 到 28.51 灰阶，眼周加权 RGB 校正中位数从 40.94 到 32.26 灰阶。共同观测的 16 个起点中，允许整个量化区间时的眼周核心改动下界中位数从 59.42 到 40.52 灰阶。92 张成图均经独立积分和值检查，且逐像素回放一致。[独立复核与全部评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/feature-fit-audit.json>)
+
+在相同外观及五官门槛下，三条新路线均未覆盖任何此前未覆盖的清晰原像。七张照片的历史覆盖仍为 2/7，八张合成清晰原像仍为 3/8。共同观测仍为 0/2，两个参考的最高外观分在联合版本分别从 0.240 到 0.236 和从 0.452 到 0.454。并排图取相机误差改善最大的一张。修正后仍可见眼周暗带，与两张参考中完整的太阳镜轮廓有差异。全部新增实验数据及临时文件保存在 F 盘。[照片对比](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/fit-photo.png>) · [合成对比](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/fit-control.png>) · [共同观测对比](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/fit-shared.png>)
+
+Windows 11 上复算单部位和双部位两个代表起点。测量包含特征生成、方向探测和拟合成图，CPU 分别用 7.94 和 7.59 秒，Intel UHD 630 分别用 4.76 和 4.90 秒。集显三段分别记录 20、11、11 个执行卷积。两个设备的未校正图最大通道差为一灰阶，校正图为二灰阶，两设备输出均逐像素回放。新实验运行优先选择可用集显，完整批次的已有 CPU 回执保留。[设备复算与同和值验证](<F:/Data/Build/visual-analysis-dev/portrait-feature-fit-49/feature-fit-cross-device.json>)
