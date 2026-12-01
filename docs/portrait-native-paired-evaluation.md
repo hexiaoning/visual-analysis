@@ -7847,3 +7847,15 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 在 Windows 11 上用 `held-1493` 及 4/3 增益独立对比 CPU 与 Intel UHD Graphics 630。原生回执的路径耗时分别为 7.61 和 64.10 秒。GPU 回执包含 DirectML 执行节点，两路各保存 9 张同名图，最大像素通道差为 1 灰阶。两路保存图均复现同一输入。原生应用构建及 45 项仓库测试、482 项子测试通过。[设备及像素对照](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/devices.json>)
 
 相同的外观评分要求 Glint 余弦至少 0.55、双眼各自平均点位距离不超过 4 像素、嘴部不超过 5 像素。五张输入在普通逆曝光和高光转移两路都为 1/5。过线的是无饱和控制，四张有饱和的输入都未过线。四张的最高 Glint 分别由 0.333、0.364、0.371、0.314 变为 0.350、0.342、0.369、0.350。最小五官带通误差两张下降，两张上升。样图仍见偏暗及眼口与留出原照的差别。[候选评分及逐部位误差](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/native-audit.json>) · [原生成图和留出原照](<F:/Data/Build/visual-analysis-dev/portrait-highlight-transfer-13/native-comparison.png>)
+
+### 五官位置和纹理的独立对照
+
+沿用四张带高光的留出漏例和一张无饱和控制。Windows 原生 `portrait.block` 对每张图同时运行本地 GFPGAN 和 PCFlow。增益取观测均值除以 96、亮码可达下界和 0.03 三者中的最大值，近似成分母不超过 4096 的分数。两种模型合计保存 76 张底图。后续用每种模型最靠近中性形变的候选作为一对底图。[原生生成与回放回执](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/sources.json>)
+
+将每对图按关键点配准，在眼周、嘴周或全脸转移有符号的亮度中高频差，试验两档频率尺度和两个方向。另对全脸较宽频带留出锁定方块和值的版本。由此保存 70 张单图候选。分开做 50 张原照辅助控制，分别提供五官位置、眼口细节、全脸不同尺度细节及位置和细节合用。120 张图全部按各自相机逐像素回放，区域外保持底图像素。35 张锁和值图在三个额外曝光及偏移设置下再次复现各自底图。[只读糊图的候选](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/blind.json>) · [参考辅助干预](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/diagnostic.json>)
+
+四张漏例上，两种模型单独输出和只读糊图的细节转移均为 0/4，合并保留已有结果后在五张图上仍为 1/5。使用原照的诊断中，单独提供位置或仅提供眼口纹理仍为 0/4。给出配准后的全脸亮度中高频时，按量化区间投影的路线为 3/4，锁定和值为 2/4。全脸纹理与五官位置合用时，两种约束均为 4/4。联合门槛沿用 Glint 余弦至少 0.55、两眼各自的平均点位距离不超过 4 像素、嘴部不超过 5 像素。原照辅助路线只用于定位缺失信息。[逐位置及逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/audit.json>) · [参考辅助对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/assisted-comparison.png>)
+
+再用两种模型各自预测的五官位置构造中间形状，并试验只变形与合入配准纹理两种路线。两方向共新增 20 张，仍全部精确回放，外观联合为 0/5。另做原照全脸 RGB 辅助控制。投影前为 5/5，投影后为 4/5。掉线的 `held-2139` 在同一相机投影后嘴部平均点位距离为 5.31 像素，超过 5 像素门槛。原照的中高频和位置联合路线仍保住了该例。诊断成图有局部色调及纹理接缝，联合分数属于自动指标。[融合形状和全色控制](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/midpoint-audit.json>) · [中间形状与原照控制对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/midpoint-comparison.png>)
+
+在同一张 `new-2657` 输入和同一增益下，两个模型与原生保存流程的计时回执为 CPU 18.32 秒、Intel UHD Graphics 630 92.73 秒。两种模型的 GPU 性能记录均显示 DirectML 执行。两路各有 17 张同名候选，解码后最大差为 1 灰阶，每张均复现输入。整数投影测试核对了全局最小平方误差及固定像素。47 项仓库测试和 485 项子测试通过。[实际设备及逐图差异](<F:/Data/Build/visual-analysis-dev/portrait-shape-texture-14/devices.json>)

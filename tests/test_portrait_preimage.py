@@ -165,6 +165,37 @@ class BlockMeanCameraTest(unittest.TestCase):
         np.testing.assert_array_equal(raw[fixed], result[fixed])
         self.assertTrue(camera.contains(observation, result))
 
+    def test_matching_sums_preserves_simultaneous_exposures_and_locked_pixels(self):
+        rng = np.random.default_rng(602)
+        anchor = rng.integers(0, 256, (6, 8, 3), dtype=np.uint8)
+        preserve = rng.random(anchor.shape[:2]) < .4
+        proposal = rng.integers(0, 256, anchor.shape, dtype=np.uint8)
+        proposal[preserve] = anchor[preserve]
+        camera = BlockMeanCamera(2, Fraction(1, 64))
+        result = camera.project_matching_sums(proposal, anchor, preserve=preserve)
+        np.testing.assert_array_equal(result[preserve], proposal[preserve])
+        np.testing.assert_array_equal(camera.blocks(result).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+        for gain, offset in ((Fraction(1, 64), 0), (Fraction(4, 3), 21), (Fraction(-2, 5), 80)):
+            with self.subTest(gain=gain, offset=offset):
+                sensor = BlockMeanCamera(2, gain, offset)
+                np.testing.assert_array_equal(sensor.forward(result), sensor.forward(anchor))
+
+    def test_matching_sums_uses_least_squared_integer_change(self):
+        camera = BlockMeanCamera(2, Fraction(1, 64))
+        proposal = np.array([[[4, 1, 0], [5, 2, 3]], [[1, 6, 3], [2, 1, 2]]], np.uint8)
+        anchor = np.array([[[4, 1, 0], [2, 1, 2]], [[2, 1, 2], [2, 2, 2]]], np.uint8)
+        preserve = np.array([[True, False], [False, False]])
+        out = camera.project_matching_sums(proposal, anchor, preserve=preserve)
+        options = np.array(list(itertools.product(range(7), repeat=3)), dtype=np.int64)
+        for channel in range(3):
+            target = anchor[~preserve, channel].sum()
+            feasible = options[options.sum(axis=1) == target]
+            costs = np.square(feasible-proposal[~preserve, channel]).sum(axis=1)
+            self.assertEqual(np.square(out[~preserve, channel].astype(np.int64)-proposal[~preserve, channel]).sum(),
+                             costs.min())
+        with self.assertRaisesRegex(ValueError, "protected pixels"):
+            camera.project_matching_sums(proposal, anchor, preserve=np.ones((2, 2), dtype=bool))
+
     def test_protected_low_gain_interval_retains_exact_rounding_boundaries(self):
         camera = BlockMeanCamera(2)
         photo = np.full((2, 2, 3), 1, np.uint8)

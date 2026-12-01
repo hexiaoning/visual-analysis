@@ -244,3 +244,7 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 `portrait.block` 可设 `"recover_highlights": true`。遇到部分通道达到 255 的观测像素时，在其 9×9 邻域用各通道均有读数的样本拟合局部亮度关系。若另一个通道在该像素仍有有效读数且拟合得到正相关，候选引导图可在当前相机可行的范围内估计超过上限的传感器值。缺少有效关系时采用普通逆曝光值。
 
 生成候选仍对原始观测执行整数回放。在本次请求中 `recovered_highlight_channels` 统计引导图放大前实际调整的通道数。自动曝光的回执同时给出各曝光假设的计数和合计。[高光对照及成图](portrait-native-paired-evaluation.md#用未饱和通道引导原生候选)
+
+### 锁定底图的整数方块和值
+
+`BlockMeanCamera.project_matching_sums(proposal, anchor, preserve=mask)` 将局部编辑投影至底图 `anchor` 的整数方块和值。布尔掩膜为真的位置保留 `proposal` 的像素。调用使用和普通投影相同的整数最小平方距离求解器。两个候选在同一网格具有相等的各通道块和值时，任意增益和偏移下的量化回放均相同。测试同时保留按观测量化区间投影的宽松路线，用于检查锁定和值对成图的影响。[五官位置和纹理实验](portrait-native-paired-evaluation.md#五官位置和纹理的独立对照)

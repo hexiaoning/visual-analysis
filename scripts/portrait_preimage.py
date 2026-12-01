@@ -219,10 +219,28 @@ class BlockMeanCamera:
         lower, upper = self.bounds(obs)
         if np.any(lower > upper):
             raise ValueError("Observation has no RGB8 preimage under this camera")
+        return self._project_bounds(obs.shape, proposal, lower, upper, preserve)
+
+    def project_matching_sums(self, proposal, anchor, *, preserve=None):
+        """Project onto the anchor's exact integer block sums at this scale.
+
+        Masked pixels keep their proposal values. Equal block sums give the
+        same replay for every gain and offset at the declared block grid.
+        """
+        proposal = _rgb8(proposal)
+        anchor = _rgb8(anchor)
+        if proposal.shape != anchor.shape:
+            raise ValueError("Proposal and anchor must have the same dimensions")
+        s = self.scale
+        shape = (anchor.shape[0] // s, anchor.shape[1] // s, 3)
+        sums = self.blocks(anchor).sum(axis=1, dtype=np.int64).reshape(shape)
+        return self._project_bounds(shape, proposal, sums, sums, preserve)
+
+    def _project_bounds(self, shape, proposal, lower, upper, preserve):
         rows = self.blocks(proposal).copy()
         blocked = None
         if preserve is not None:
-            blocked, fixed, ceiling = self._protected_block_limits(rows, preserve, obs.shape)
+            blocked, fixed, ceiling = self._protected_block_limits(rows, preserve, shape)
             if np.any((lower.reshape(-1, 3) > ceiling) | (upper.reshape(-1, 3) < fixed)):
                 raise ValueError("Observation cannot be reproduced with the protected pixels")
         sums = rows.sum(axis=1, dtype=np.int64)
@@ -250,7 +268,7 @@ class BlockMeanCamera:
             available = capacities > level
             moves += available & (np.cumsum(available, axis=1, dtype=np.int64) <= remaining[:, None])
             rows[ids] = values + direction * moves
-        return self.image(rows, obs.shape)
+        return self.image(rows, shape)
 
     def project_smooth(self, observation, proposal):
         """Fit a smooth additive color field, then enforce the exact RGB8 block sums."""
