@@ -53,6 +53,23 @@ def shape_descriptors(thumbnails, weights):
     return np.concatenate((np.sqrt(.28)*tones, np.sqrt(.72)*gradient), axis=1).astype(np.float32)
 
 
+def portrait_observation_descriptors(thumbnails, weights):
+    """Describe visible structure and reliable chromaticity on a BGR sensor grid."""
+    values = np.asarray(thumbnails, dtype=np.float32)
+    if (values.ndim != 4 or values.shape[-1] != 3 or not values.size
+            or not np.isfinite(values).all() or values.min() < 0 or values.max() > 255):
+        raise ValueError("Expected a batch of finite BGR sensor thumbnails in [0, 255]")
+    luminance = values @ np.array([.114, .587, .299], dtype=np.float32)
+    structure = shape_descriptors(luminance, weights)
+    reliability = ((values > 4) & (values < 251)).mean(axis=-1).astype(np.float32)
+    differences = values[..., (0, 2)] - values[..., 1:2]
+    chroma = differences / np.maximum(values.sum(axis=-1, keepdims=True), 1.e-4)
+    support = np.sqrt(np.asarray(weights, dtype=np.float32))
+    chroma = _unit(chroma * (reliability * support)[..., None])
+    reliable_pattern = _unit(reliability * support)
+    return np.concatenate((structure, .4*chroma, .25*reliable_pattern), axis=1)
+
+
 def _transform_penalty(v):
     x,y,angle,scale = v
     return .008*(x*x+y*y) + .00015*angle*angle + .45*(scale-1)**2

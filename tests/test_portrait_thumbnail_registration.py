@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_thumbnail_registration import (
     coarse_gallery_registration,
     local_translation,
+    portrait_observation_descriptors,
     refine_similarity,
     shape_descriptors,
     similarity_affine,
@@ -68,3 +69,16 @@ def test_local_shift_tracks_an_observed_patch_and_keeps_uncovered_pixels():
     output = warp_local(source, mask[None], [[1., 0.]])
     np.testing.assert_array_equal(output[mask==0], source[mask==0])
     assert not np.array_equal(output[mask>0], source[mask>0])
+
+
+def test_gallery_descriptor_is_gain_invariant_in_unclipped_regions():
+    color = _pattern()[..., None] * np.array([.55, .68, .75])
+    weights = np.ones(color.shape[:2], np.float32)
+    descriptors = portrait_observation_descriptors(np.stack([color, color*1.3]), weights)
+    np.testing.assert_allclose(descriptors[0], descriptors[1], atol=1.e-6)
+
+
+def test_gallery_descriptor_stays_finite_on_fully_clipped_inputs():
+    color = np.stack([np.zeros((16,16,3),np.uint8),np.full((16,16,3),255,np.uint8)])
+    descriptors = portrait_observation_descriptors(color, np.ones((16,16)))
+    np.testing.assert_array_equal(descriptors, 0.)

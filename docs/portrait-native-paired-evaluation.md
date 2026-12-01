@@ -8042,3 +8042,17 @@ Windows 11 上在三个相同样式输入中，CPU 与 Intel UHD Graphics 630 �
 另用已知四个样式步长和取景参数生成两张控制原图。给定正确的样式起点及邻近方向时，样式对照的误差为 19.21、17.94 灰阶，联合方案的最优步长降低到 13.73、11.65 灰阶。已知正确状态为零误差。这两组测量局部拟合的能力，实验真值起点仅用于控制测试。[已知参数和逐图回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/known-control-fits.json>)
 
 Windows 11 上实际生成三个相同完整样式的热运行中位数，CPU 为 0.765 秒，Intel UHD Graphics 630 为 0.852 秒。两设备的输出最大差 1 灰阶，GPU 的三段均有实际执行的卷积。主搜索的十一组在 GPU 上耗时 643.13 秒，另有 31.85 秒启动时间。[设备实测](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/device-benchmark.json>) · [实际搜索设备](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/render-device.json>) · [153 个文件的校验清单](<F:/Data/Build/visual-analysis-dev/portrait-joint-search-26/artifact-sha256.json>)
+
+
+### 用清晰模糊配对学习图库检索
+
+从同一批照片均值索引补算 758 个外观向量，真实照片图库由原有 2,219 个向量扩至 2,977 个。所有七张确认原照的编号在图库、模型拟合及选参照片之外，保留此前对已知叠字供体的剔除。CPU 和 GPU 用相同照片测试，GPU 实际执行卷积，Glint 对照片对的余弦与 ORT CPU 的最大差为 0.000001 以内，用 GPU 补齐索引。[图库数量和排除编号](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/bank.json>) · [设备选择记录](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/devices.json>)
+
+用 1,799 张已有照片的方块均值产生五种带随机曝光、部分含小位移和转角的低分辨率观测。提取带可靠度的色度及亮度形状，在固定的 600 维非线性特征上拟合岭回归预测清晰图 Glint 向量。用剩余 420 张照片的两种观测选正则和混合权重。检索库不含选参所用的原照片。16×16 和 32×32 取前八幅时，最接近原照的图库近邻平均 Glint 由 0.216 到 0.239、0.225 到 0.241。相似度达到 0.55 的比例由 2.86% 到 3.57%、3.69% 到 4.05%。选参仅测清晰图库的近似外观，实际图另做整数回放和五官评分。[图库拟合与选参矩阵](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/validation.json>)
+
+对实际七张糊图，两路均核对经过粗略配准的成像误差，并用相同规则选择十个供体。传统路线用亮度结构排序，学习路线另加入预测的外观向量。两路通过同一局部配准、曝光拟合和整数投影出图，并各给排名最前的两个供体保留无配准版本。成图、完整图库排序和供体选择先冻结，再读取原照评分。[无参考的全库顺序](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/ranks.json>) · [成图清单](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/renders.json>)
+
+
+136 张候选均通过独立的整数回放。两路在 4、8、10 个供体预算下都只覆盖同一个已有命中，合并历史结果仍为 2/7。扩库前后，能从原始图库找到 Glint 大于等于 0.55 的供体的输入均为 3/7。补算的 758 张没有新增超过该线的供体。已存在的两个较近供体在学习排序中由第 266 到 218、由第 101 到 50，仍未进入当次盲选。冻结后参考辅助选择的供体采用同样的配准和回放，只有一个输入有通过联合门槛的成图。最优供体的原始相似度高也仍可能因配准和颜色校正而留下五官偏差、叠影。[盲选成图](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/learned-retrieval.png>) · [扩库范围的参考辅助检查](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/gallery-capacity.png>) · [逐个供体及回放评分](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/audit.json>)
+
+Windows 11 上把两尺寸的学习器导出为 OpenVINO 固定形状投影。相同描述向量的单次热运行中位数，16×16 侧为 CPU 1.046、Intel UHD Graphics 630 1.904 毫秒，32×32 侧为 2.428 和 2.994 毫秒。GPU 路径实际执行投影，全部输出和 NumPy 的最大绝对差不超过 0.0000004。盲选使用 NumPy。补库采用上面实测较快的 GPU 外观提取。成图评审另做基准，选用 ORT CPU 提取外观、GPU 提取关键点。78 项仓库测试和 485 项子测试通过。[学习器设备回执](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/learner-devices.json>) · [评审用设备](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/audit-devices.json>) · [文件校验清单](<F:/Data/Build/visual-analysis-dev/portrait-supervised-retrieval-27/artifact-sha256.json>)
