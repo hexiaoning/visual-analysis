@@ -8565,3 +8565,26 @@ Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 
 
 
 为检验点位诊断能否迁移到单图盲测，对五份漏例保留深检索的前 16 张作为共同起点，每张生成两种全脸 98 点变形。第一种取配对训练模型从糊图预测的点位。第二种取起点候选点位的逐坐标中位数，按 78% 与 22% 的权重混入第一种点位。两组目标和起点在评分前冻结，并复用原曝光。新增 160 张的散列互异，均通过独立逐像素回放，无新增联合命中。held-2139 在同一前 16 张预算下由 0.355 提高到共识点位的 0.407，仍低于未经变形的深检索最佳 0.425。fresh-2999 的两个点位分支分别得到 0.440 和 0.438，均低于未调整的 0.489。它的共识点位把较差一侧眼部误差从 7.29 降到 2.81 像素，嘴部误差则从 5.74 增至 8.04 像素。对照图仍可见轮廓和表情差别。累计自动覆盖保持照片 3/7、共用糊图 0/2，尚未验证人眼外观等同。新增数据、脚本、候选及临时文件均在 F 盘。[盲点位成图对照](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/pose-blind-comparison.png>) · [盲测逐图审核](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/pose-blind-audit.json>) · [点位误差复核](<F:/Data/Build/visual-analysis-dev/portrait-deep-paired-search-68/pose-target-errors.json>)
+
+
+### 保留双眼联动，独立枚举嘴形，并与整组点位取样对照
+
+在既有相互独立的清晰照片分组上，复用已冻结的点位模型与校准残差。从每份糊图的 40 个近邻残差中各构建 16 个选项。一组保留同一人像内双眼与嘴形的残差组合，另一组完整保留两眼之间的关系，选四组双眼和四组嘴形，枚举 16 组搭配。两路含同一个零偏移选项。使用此前未参与拟合的 450 张照片，对同一候选的左右眼平均位置分别要求不超过 4 像素、嘴部不超过 5 像素。以低分辨率回归点位为中心时，16×16 组单中心、整组取样和分部位取样各为 1、3、3 张，32×32 组三路均为零。[留出真值和冻结模型的点位对照](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/heldout-shapes.json>)
+
+以已校准的直接检测与回归融合为中心，并使用对应校准残差，16×16 组三路命中 3、7、7 张，32×32 组命中 38、162、152 张。32×32 两条采样路线重合 125 张，合计覆盖 189 张。利用校准照片按最弱部位误差决定候选组合，再按相同 16 张预算从两路混合选取，留出命中为 7、161 张。点位覆盖的较大增幅依赖 32×32 观测和更准的中心。点位门槛只核对位置，清晰人像需用实际成图另核。[融合全量留出对照](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/heldout-fused.json>) · [校准选参与等预算混合](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/equal-budget-union.json>)
+
+
+另从上述留出照片与同编号模糊存档的交集中固定抽取 96 张。取存档糊图后只做缩小，保留同一清晰点位真值。同一个融合模型在 16×16 存档组的单中心、整组取样、分部位取样命中为 0、1、3 张，32×32 组为 1、6、4 张。存档组的提升低于模拟模糊组，且只是原先留出照片中的子集。[同编号存档糊图的点位对照](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/heldout-archive.json>)
+
+成图对照沿用五份深检索漏例，每份使用冻结的前 16 个起点、同一曝光和投影设置。两路对每个起点各试 16 组点位，只移动双眼和嘴。在预览画布上按实际糊图的量化区间重测，保留预回放误差最低的一组，以及误差排名前八内与首组选点距离最大的一组，再完整成图。五份输入和生成参数冻结后才进入清晰参考评分。[成图输入、起点和点位清单](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/plan.json>)
+
+
+另在观察尺度为 32×32 的 fresh-2999 保持同一前 16 供体，用已冻结的自适应融合点位及对应残差重新做两路。64 张散列互异且逐像素回放通过。最佳未变形候选为 0.489，整组取样为 0.497，分部位取样为 0.555，三者起点均为排序第 13 位。分部位候选通过外观余弦门槛，较差眼部平均误差 5.44 像素、嘴部 4.89 像素，未通过自动联合门槛。五官附近仍有色带，头发与参考亦有可见差别。[32×32 融合成图](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/adaptive/comparison.png>) · [32×32 融合审核](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/adaptive/audit.json>)
+
+
+主批次共 320 张，318 张的文件散列互异，全部逐像素回放。相对于同一前 16 个起点，分部位取样将 held-2139 和 fresh-2753 的最高分分别提高到 0.401 和 0.393，并在 fresh-2999 得到本轮最高外观余弦 0.560。该图的较差眼部及嘴部误差分别为 5.39 和 5.95 像素。两份共用糊图参考仍无联合命中，最佳值分别为 0.276 和 0.351，低于此前更深候选库的最高结果。[五份输入及六份清晰参考的成图对照](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/comparison.png>) · [主批次逐图核验](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/audit.json>)
+
+随后在相同 32×32 输入和 16 个已冻结的起点上，从同一校准库估计两眼中心位移的联合协方差。取两条主要方向的正负位移，共 64 张。外观最佳为 0.553，较差眼部误差为 3.96 像素，嘴部为 5.17。再利用这些眼周变形，以椭圆渐变混入基准图，仅在覆盖眼周的完整采样块内重新做整数回放，共 64 张。最佳外观 0.555，较差眼部为 4.00 像素，嘴部为 5.15。嘴部像素保留后，整脸检测器的点位仍会随局部修改变化。两次后续试验的路线根据本轮对照结果设计，成图时依旧只读糊图和冻结的先验。没有新增自动联合命中，累计仍为照片 3/7、共用糊图 0/2。人眼外观等同未获验证。新增数据、脚本、候选和临时文件都在 F 盘。186 项仓库测试及 542 项子测试通过。[眼部位移对照](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/eye-alternatives/comparison.png>) · [保留区外像素的眼周对照](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/local-eye-blocks/comparison.png>)
+
+
+独立读取四批文件及清单，总计核对 512 张成图，510 张散列互异，全部逐像素回放。眼周块路线逐张核对区外像素，以及嘴部点位包围盒外扩 8 像素的区域，均和各自基准图一致。Windows 11 的人脸点位校验实际在 Intel 集显执行 213 个卷积，外观向量在 CPU 运行。[四批独立复核和设备回执](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-69/independent-verification.json>)
