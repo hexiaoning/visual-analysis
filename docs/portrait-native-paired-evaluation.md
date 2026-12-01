@@ -7733,3 +7733,15 @@ Windows 11 上完成原生构建及 33 项仓库测试、56 项子测试。参�
 在画面原坐标计算同一份参考亮度差，固定 σ=16、底图和回放投影，仅改变回贴区域。沿用眼口原窗口时通过 0/20，加入鼻部后仍为 0/20。向周围扩大眼口及鼻部窗口后达到 16/20，覆盖面中部时为 18/20。四种回贴的 80 份诊断成图均精确回放。这个受控对照显示，狭窄窗口限制了当前指标下可表示的外观。扩大区域的收益来自参考中真实的纹理和结构，仍须从糊图生成这类变化。[固定纹理的区域对照](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/detail-support.json>) · [各区域实际成图](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/detail-support-comparison.png>)
 
 两份实际 32×32 观测的嘴部描述做 36 组 CPU 与 GPU 线性推理比较。热推理中位数分别为 0.077 和 0.461 毫秒。运行记录确认矩阵乘法在 Intel UHD 630 执行，亮度预测最大差为 0.000038 灰阶。实验使用 CPU。34 项仓库测试和 59 项子测试通过。[设备复核](<F:/Data/Build/visual-analysis-dev/portrait-block-local-prior-04/device-check.json>)
+
+### 面中部联合预测与全库容量检验
+
+沿用 263 张拟合、57 张验证及隔离的测试照片。用眼中心、鼻和嘴的位置作相似变换，统一面中部坐标。由原生低分辨率观测的区域亮度和边缘拟合条件均值。每个训练样例留一法预测该样例后，保存整片面中部的联合亮度残差，保留眼、鼻、嘴及周边结构在同张照片里的变化关系。验证阶段在已知配准下，32×32 条件预测的亮度带通相关性中位数从无条件均值的 0.282 到 0.400，均方根误差从 24.05 到 23.18 灰阶。16×16 的对应相关性为 0.336，均方根误差为 24.01。[拟合和留出验证](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/fit.json>)
+
+从单张糊图产生底图及定位，再依据同图低分辨率线索选择 24 个训练残差和一个条件均值。对每个提案使用同一个从观测选出的相位偏移，分别应用眼口窗口和面中部窗口。极低增益输入使用从该图得到的五种底图及每种九个提案。九份输入合计保存 445 张 PNG，重新解码后均逐像素回放。受控组的宽、窄窗口都是 0/20。加入相似度和关键点的门槛，宽窗是 0/20，既有原生对照是 4/20。宽窗、窄窗最近候选的带通误差中位数分别为 0.05187 和 0.04919，相对参考的细节幅度为 1.54 和 1.42。面中部版本可见纹理过强及重复的五官边缘。2×2 组两张参考的最高 Glint 为 0.259 和 0.242，仍是 0/2 通过相似度与眼部联合门槛。[冻结成图清单](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/generated.json>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/audit.json>) · [成图对照](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/whole-face-controlled.png>)
+
+给出参考的真实配准后，再用参考纹理在全部 263 个残差中选最近原子，或拟合整个训练纹理张成的线性空间，两者均为 0/20。拟合训练空间将中位误差降到 0.03075。将真实参考亮度带通通过同一配准、面中部窗口和整数投影传递时，20/20 通过，中位误差为 0.00362。该试验使用了清晰参考，验证了宽窗口和整数投影可保留这 20 张参考的细节。现有训练纹理表示仍缺能匹配参考的结构。[容量检验和逐例回放](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/capacity.json>) · [直接拟合与参考细节对比](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/whole-face-capacity.png>)
+
+看到面中部全强度的重影后，追加半强度敏感性复测。按等权混合保存的候选和各自底图，并再次精确投影。四份受控输入及低增益输入共保存并复核 145 张。受控组中半强度的相似度及关键点联合门槛命中 3/20，其中一张是原生保留库未命中的组合外观。与原生保留库合并时，这个指标由 4/20 到 5/20。新增的两个候选在此参考的九个半像素偏移测试中分别通过 7 次和 8 次。该输入的 54 张原生候选在这九个偏移均无通过项。两张候选仍可见眼口伪影，原带通区分门槛仍为 0/20。2×2 组仍为 0/2。半强度是本批比较后的敏感性试验，人工判断仍待完成。[半强度评分](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/half-audit.json>) · [偏移复核](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/new-proxy-hit.json>) · [新增联合代理命中对比](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/new-proxy-hit.png>)
+
+对四份实际观测计算 16 组面中部预测矩阵。CPU 和 Intel UHD 630 的热推理中位数为 10.65 和 13.73 毫秒。OpenVINO 回执确认 GPU 矩阵乘法实际执行，最大差为 0.000046 灰阶。整图实验使用 CPU。34 项仓库测试和 59 项子测试通过。[CPU 与 GPU 回执](<F:/Data/Build/visual-analysis-dev/portrait-inner-face-05/devices.json>)
