@@ -7795,3 +7795,15 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 对应的回归检查中，启用自动曝光时提供固定增益、提供无可行解的偏移均得到明确错误。原固定增益和 GFPGAN 与 PCFlow 联用的控制组保留原来的 19 张图，PNG 的 SHA-256 逐一相同。40 项仓库测试和 79 项子测试通过。[原生回归检查](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/controls.json>)
 
 在同一个五增益的极暗输入上，i3-8100 用时 42.0 秒。Intel UHD Graphics 630 单独复测用时 45.2 秒。ORT 运行记录包含 5 次 DirectML 模型节点调用。两条路径各保存 15 张同名候选。GPU 候选均通过精确回放，与各自的 CPU 输出相比，任一像素通道的最大差值为 1 灰阶。与外观评分并发的初次 GPU 运行耗时 129.2 秒。[独立设备复测](<F:/Data/Build/visual-analysis-dev/portrait-auto-exposure-09/device-recheck.json>)
+
+### 按面部保护范围搜索曝光
+
+按固定椭圆保护 73,903 个内部面部像素。给定每块各通道内锁定像素和值及未锁容量，直接计算存在精确回放的正增益半开区间。每块的增益小于其像素数时，中间码的整数和值可达性由这段区间完整描述。用枚举整数和值的独立测试核对了边界、黑白饱和、全锁定、零锁定和混合掩膜。42 项仓库测试和 478 项子测试通过。[区间和投影接口](portrait-candidate-set.md#保护面部像素时的曝光区间)
+
+在常数增益 1/64 的两组旧观测基础上，加入两组按固定散列留出的新碰撞，每组的四个 2×2 位置颜色各不相同。生成时每组只给一份观测。旧组参考、额外留出和散列保留的照片编号全部排除，图库剩余 2,219 张。固定增益对照使用 1/64。逐提案增益在精确可行区间内近似最小化未锁定区域的亮度改动，再执行同一投影。保留候选时使用五官频带的外观差异，两个分支均每组保存 24 张。[冻结的候选与逐图增益](<F:/Data/Build/visual-analysis-dev/portrait-protected-gain-10/protected-gain-generated.json>) · [生成实验](<F:/Data/Build/visual-analysis-dev/portrait-protected-gain-10/search_protected.py>)
+
+两原照旧组的保护可行提案由 621 增至 2,125。另外三组在固定和逐图拟合设置下均为 2,219。192 张输出文件重新解码后的量化回放逐像素相同，保护位置逐像素等于其原图库提案。其照片编号与参考组隔离，人物重复及已有模型训练集重合没有核实。
+
+两个分支共同选中的 29 个提案提供了同源像素对照。按组计算逐图脸外平均绝对改变量的中位差，逐图拟合下降 0.72 至 1.37 灰阶。[配对的修改量](<F:/Data/Build/visual-analysis-dev/portrait-protected-gain-10/paired-photos.json>)
+
+按上一轮双眼误差各不超过 4 像素、Glint 余弦相似度至少 0.55 的门槛，两个分支在 11 张留出原照上均为 0/11，其中四张来自新碰撞。两路在任一参考上的最高余弦相似度分别约为 0.26 和 0.20。逐图增益提高了可行性和部分提案的像素保真度。当前图库排序和候选预算下，实际保存的脸部没有接近留出原照的外观门槛。评分为自动指标，人工判断待完成。[逐参考的外观报告](<F:/Data/Build/visual-analysis-dev/portrait-protected-gain-10/protected-gain-audit.json>) · [参考、成图和投影前提案](<F:/Data/Build/visual-analysis-dev/portrait-protected-gain-10/protected-gain-comparison.png>)

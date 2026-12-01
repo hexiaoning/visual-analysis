@@ -107,6 +107,18 @@ class BlockMeanCamera:
             raise ValueError("Sharp height and width must be multiples of scale")
         return sharp.reshape(h // s, s, w // s, s, 3).transpose(0, 2, 4, 1, 3).reshape(-1, s * s)
 
+    def _protected_block_limits(self, rows, preserve, shape):
+        h, w, _ = shape
+        s = self.scale
+        preserve = np.asarray(preserve)
+        if preserve.shape != (h*s, w*s) or preserve.dtype != np.bool_:
+            raise ValueError("Preserve mask must be a boolean image matching the proposal")
+        count = s*s
+        locked = preserve.reshape(h, s, w, s).transpose(0, 2, 1, 3).reshape(h*w, count)
+        fixed = np.sum(rows.reshape(h*w, 3, count), where=locked[:, None, :], axis=2, dtype=np.int64)
+        ceiling = fixed + (count-locked.sum(axis=1, dtype=np.int64))[:, None]*255
+        return locked, fixed, ceiling
+
     def image(self, blocks, observation_shape):
         """Invert the block layout, checking integral RGB8 intensity values."""
         h, w = _shape(observation_shape)
@@ -166,6 +178,38 @@ class BlockMeanCamera:
                 hi = cut if hi is None else min(hi, cut)
         return None if hi is not None and lo >= hi else (lo, hi)
 
+    def protected_low_gain_interval(self, observation, sharp, preserve):
+        """Find gains below scale squared that allow editing only outside preserve.
+
+        The positive-gain interval has an inclusive nonzero lower bound and an
+        exclusive upper bound. Below this limit, each unsaturated quantization
+        bin is at least one integer block sum wide, so the interval has no gaps.
+        The camera's current gain is irrelevant, and its offset is held fixed.
+        """
+        obs = _rgb8(observation)
+        sharp = _rgb8(sharp)
+        h, w, _ = obs.shape
+        s = self.scale
+        if sharp.shape != (h*s, w*s, 3):
+            raise ValueError("Sharp dimensions do not match observation and scale")
+        count = s*s
+        _, minimum, maximum = self._protected_block_limits(self.blocks(sharp), preserve, obs.shape)
+        lo, hi = Fraction(0), Fraction(count)
+        for level, fixed, attainable in zip(obs.ravel(), minimum.ravel(), maximum.ravel(), strict=True):
+            center = 2*(int(level)-self.offset)
+            if level and center > 1:
+                if not attainable:
+                    return None
+                lo = max(lo, Fraction((center-1)*count, 2*int(attainable)))
+            if level < 255:
+                if center < 0:
+                    return None
+                if fixed:
+                    hi = min(hi, Fraction((center+1)*count, 2*int(fixed)))
+            if lo >= hi:
+                return None
+        return lo, hi
+
     def project(self, observation, proposal, *, preserve=None):
         """Find the closest exact preimage, holding pixels marked True fixed."""
         obs = _rgb8(observation)
@@ -178,14 +222,7 @@ class BlockMeanCamera:
         rows = self.blocks(proposal).copy()
         blocked = None
         if preserve is not None:
-            preserve = np.asarray(preserve)
-            if preserve.shape != proposal.shape[:2] or preserve.dtype != np.bool_:
-                raise ValueError("Preserve mask must be a boolean image matching the proposal")
-            h, w = obs.shape[:2]
-            s = self.scale
-            blocked = preserve.reshape(h, s, w, s).transpose(0, 2, 1, 3).reshape(h*w, s*s)
-            fixed = np.sum(rows.reshape(h*w, 3, s*s), where=blocked[:, None, :], axis=2, dtype=np.int64)
-            ceiling = fixed + (s*s-blocked.sum(axis=1, dtype=np.int64))[:, None]*255
+            blocked, fixed, ceiling = self._protected_block_limits(rows, preserve, obs.shape)
             if np.any((lower.reshape(-1, 3) > ceiling) | (upper.reshape(-1, 3) < fixed)):
                 raise ValueError("Observation cannot be reproduced with the protected pixels")
         sums = rows.sum(axis=1, dtype=np.int64)

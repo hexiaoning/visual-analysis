@@ -165,6 +165,50 @@ class BlockMeanCameraTest(unittest.TestCase):
         np.testing.assert_array_equal(raw[fixed], result[fixed])
         self.assertTrue(camera.contains(observation, result))
 
+    def test_protected_low_gain_interval_retains_exact_rounding_boundaries(self):
+        camera = BlockMeanCamera(2)
+        photo = np.full((2, 2, 3), 1, np.uint8)
+        locked = np.array([[True, True], [True, False]])
+        observation = np.full((1, 1, 3), 1, np.uint8)
+        low, high = camera.protected_low_gain_interval(observation, photo, locked)
+        self.assertEqual((low, high), (Fraction(1, 129), Fraction(2)))
+        for gain, possible in [(low-Fraction(1, 100000), False), (low, True), (Fraction(1), True),
+                               (high-Fraction(1, 100000), True), (high, False)]:
+            with self.subTest(gain=gain):
+                replay = BlockMeanCamera(2, gain)
+                if possible:
+                    output = replay.project(observation, photo, preserve=locked)
+                    self.assertTrue(replay.contains(observation, output))
+                    np.testing.assert_array_equal(output[locked], photo[locked])
+                else:
+                    with self.assertRaisesRegex(ValueError, "protected pixels"):
+                        replay.project(observation, photo, preserve=locked)
+
+    def test_protected_low_gain_interval_matches_integer_sum_oracle(self):
+        photo = np.array([[[0, 11, 250], [80, 201, 7]], [[116, 143, 91], [19, 28, 39]]], np.uint8)
+        for offset in (-21, 0, 20, 254, 300):
+            camera = BlockMeanCamera(2, offset=offset)
+            for locked in (np.ones((2, 2), bool), np.zeros((2, 2), bool), np.eye(2, dtype=bool)):
+                minimum = photo[locked].sum(axis=0, dtype=np.int64)
+                maximum = minimum+255*np.count_nonzero(~locked)
+                sums = np.arange(1021)
+                editable = (sums[:, None] >= minimum) & (sums[:, None] <= maximum)
+                known = camera.forward(photo)
+                observations = [known, np.zeros_like(known), np.full_like(known, 255),
+                                np.clip(known.astype(np.int16)+np.array([0,1,-1]),0,255).astype(np.uint8)]
+                for observation in observations:
+                    limit = camera.protected_low_gain_interval(observation, photo, locked)
+                    gains = {Fraction(1, 17), Fraction(1), Fraction(7, 3), Fraction(3999, 1000)}
+                    if limit:
+                        low, high = limit
+                        gains.update((low, high, (low+high)/2, low-Fraction(1, 10**9), high-Fraction(1, 10**9)))
+                    for gain in sorted(g for g in gains if 0 < g < 4):
+                        with self.subTest(offset=offset, mask=locked.tolist(), levels=observation.tolist(), gain=gain):
+                            codes = np.clip((2*gain.numerator*sums + (2*offset+1)*4*gain.denominator)
+                                            // (8*gain.denominator),0,255)
+                            possible = bool(np.all(np.any(editable & (codes[:, None] == observation.ravel()),axis=0)))
+                            self.assertEqual(possible, limit is not None and limit[0] <= gain < limit[1])
+
     def test_invalid_dimensions_types_and_overflow(self):
         for args in [(0,), (True,), (10**15,), (1, .7), (1, 1, .5)]:
             with self.subTest(args=args), self.assertRaises(ValueError):
