@@ -8206,3 +8206,9 @@ Windows 11 上用实际图库和 32 张查询比较同一套七路相似度。16
 在预定的三组照片的 27 个候选上，另试只在高光和阴影两端各 12 灰阶内缓和裁剪。27 张全部精确回放。相对加法，新增饱和与高频改动均减少，配对中位降幅分别为 0.55 个百分点和 0.011 灰阶。外观余弦的配对中位变化为 +0.00016，三组无新增联合门槛命中。[局部校正逐图回放与统计](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/shoulder-pilot.json>) · [外观评分](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/shoulder-audit.json>)
 
 Windows 11 上以同一清晰提案实测 16×16 和 32×32 观测的完整投影。逐步重建的 CPU 对照分别用时 1.345 和 1.319 秒。缓存块响应的 NumPy 路线为 0.072 和 0.082 秒，OpenVINO CPU 为 0.073 和 0.076 秒，Intel UHD 630 为 0.662 和 0.204 秒。两设备均逐像素回放一致，与 NumPy 成图的最大像素差为 1 灰阶。设备记录确认 `GPU.0` 实际执行 Gather 和 ReduceSum。整批校正使用 CPU，原生成器重跑使用集显。105 项仓库测试及 487 项子测试通过。新增实验数据保存在 F 盘。[代表性运行的设备、算子和计时](<F:/Data/Build/visual-analysis-dev/portrait-tone-replay-38/projector-devices.json>)
+
+### 由成对照片估计多组可行五官位置
+
+在存档清晰照片上提取 98 个人脸关键点，以 650 张训练、250 张设定参数和标定形状残差、450 张独立测试。七份长期核对照片的编号全部排除。以 16×16 和 32×32 方块均值制备模拟模糊输入，改变取景、曝光和饱和。训练把亮度频带、可见色度和局部梯度映射到清晰点位。同时保存验证照片上的整张脸部残差。每份糊图保留一组预测中心和八组近似观测对应的代表性残差，双眼、鼻和嘴的变化按同一幅人像组合。[分组和缓存校验](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-39/enrollment.json>) · [配对学习和形状选择](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-39/fit_geometry.py>)
+
+450 份留出查询按对齐画布上的绝对点位距离评分。全脸点位误差均值从固定形状的 20.83 像素降至 14.20 和 13.45 像素。九组形状中按双眼鼻口选取同一个最近候选，无条件残差和按糊图条件选出的残差在 16×16 观察上分别为 13.61 和 13.10 像素，32×32 上为 13.05 和 12.48 像素。按两眼各 4 像素、嘴 5 像素的联合绝对门槛，16×16 的命中从 1/450 到 3/450，32×32 两路均为 0/450。此处测的是照片关键点，成图在另一步保留清晰参考独立核对。107 项仓库测试及 487 项子测试通过。[逐尺寸留出评估](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-39/geometry-report.json>)

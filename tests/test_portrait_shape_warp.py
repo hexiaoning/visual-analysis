@@ -1,0 +1,30 @@
+import unittest
+
+import numpy as np
+
+from portrait_shape_warp import portrait_landmark_displacement, warp_portrait_landmarks
+
+
+class PortraitShapeWarpTests(unittest.TestCase):
+    def test_inverse_field_moves_inner_texture_and_preserves_boundary(self):
+        points = np.array([[23., 26.], [40., 26.], [32., 42.]])
+        shifted = points + [3., 0.]
+        grid = np.indices((65, 65), dtype=np.uint8)[1]
+        image = np.repeat(grid[..., None], 3, axis=-1)
+        moved, fraction = warp_portrait_landmarks(image, points, shifted)
+        self.assertEqual(fraction, 1.)
+        self.assertLessEqual(abs(int(moved[26, 26, 0]) - 23), 1)
+        np.testing.assert_array_equal(moved[[0, -1]], image[[0, -1]])
+        np.testing.assert_array_equal(moved[:, [0, -1]], image[:, [0, -1]])
+
+    def test_derivative_limit_and_exact_identity(self):
+        points = np.array([[25., 24.], [26., 24.], [32., 42.]])
+        moved = points + [[18., 0.], [-18., 0.], [0., -8.]]
+        field, fraction = portrait_landmark_displacement((65, 65), points, moved)
+        self.assertLess(fraction, 1.)
+        dx = np.abs(np.diff(field, axis=1)).max(axis=(0, 1))
+        dy = np.abs(np.diff(field, axis=0)).max(axis=(0, 1))
+        self.assertLessEqual(float((dx + dy).max()), .851)
+        image = np.random.default_rng(141).integers(0, 256, (65, 61, 3), np.uint8)
+        unchanged, _ = warp_portrait_landmarks(image, points, points)
+        np.testing.assert_array_equal(unchanged, image)
