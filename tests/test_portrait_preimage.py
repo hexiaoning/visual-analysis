@@ -12,6 +12,27 @@ from portrait_preimage import BlockMeanCamera, minimum_gain_cover
 
 
 class BlockMeanCameraTest(unittest.TestCase):
+    def test_tone_projection_preserves_order_through_brightness_changes(self):
+        camera = BlockMeanCamera(4)
+        pattern = np.tile([25, 75, 125, 175], (8, 2)).astype(np.uint8)
+        photo = np.repeat(pattern[..., None], 3, axis=-1)
+        observed = np.full((2, 2, 3), [235, 20, 100], np.uint8)
+        replay = camera.project_tone(observed, photo)
+        np.testing.assert_array_equal(camera.forward(replay), observed)
+        for column in (0, 4):
+            self.assertTrue(np.all(np.diff(replay[:, column:column+4].astype(np.int16), axis=1) > 0))
+        self.assertGreater(np.max(camera.project_smooth(observed, photo)[..., 0]), np.max(replay[..., 0]))
+
+    def test_tone_projection_handles_endpoints_and_rejects_infeasible_gain(self):
+        camera = BlockMeanCamera(3)
+        source = np.full((3, 6, 3), 120, np.uint8)
+        observed = np.array([[[0, 255, 30], [255, 0, 200]]], np.uint8)
+        replay = camera.project_tone(observed, source)
+        np.testing.assert_array_equal(camera.forward(replay), observed)
+        np.testing.assert_array_equal(camera.project_tone(observed, replay), replay)
+        with self.assertRaisesRegex(ValueError, 'no RGB8 preimage'):
+            BlockMeanCamera(3, Fraction(3, 4)).project_tone(observed, source)
+
     def test_all_sums_and_output_codes_against_fraction_oracle(self):
         sums = np.arange(4 * 255 + 1, dtype=np.int64)
         # Each row realizes the corresponding 2x2 block sum exactly.

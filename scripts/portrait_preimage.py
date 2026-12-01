@@ -345,6 +345,69 @@ class BlockMeanCamera:
         rounded = np.floor(corrected + .5).astype(np.uint8)
         return self.project(obs, rounded, preserve=preserve)
 
+    def project_tone(self, observation, proposal):
+        """Fit a smooth blend toward black or white before exact integer replay."""
+        import cv2
+
+        obs = _rgb8(observation)
+        proposal = _rgb8(proposal)
+        height, width = obs.shape[:2]
+        raster = (width * self.scale, height * self.scale)
+        if proposal.shape != (raster[1], raster[0], 3):
+            raise ValueError("Proposal dimensions do not match observation and scale")
+        if self.contains(obs, proposal):
+            return proposal.copy()
+        lower, upper = self.bounds(obs)
+        if np.any(lower > upper):
+            raise ValueError("Observation has no RGB8 preimage under this camera")
+        area = self.scale ** 2
+        margin = np.minimum(.25, (upper - lower) / (4 * area))
+        low = (lower / area + margin).astype(np.float32)
+        high = (upper / area - margin).astype(np.float32)
+        original = proposal.astype(np.float32)
+        tiles = original.reshape(height, self.scale, width, self.scale, 3)
+        measured = original_means = tiles.mean(axis=(1, 3))
+        bright_capacity = 255. - original_means
+
+        # Bilinear interpolation uses at most three vertical and three horizontal
+        # knots over a whole block. Cache their image-weighted contributions so
+        # the iterations can measure replay at observation resolution.
+        subpixel = (np.arange(self.scale, dtype=np.float32) + .5) / self.scale - .5
+        basis = np.stack((np.maximum(-subpixel, 0.), 1. - np.abs(subpixel), np.maximum(subpixel, 0.)))
+        black_response = np.einsum('ai,hiwjc,bj->abhwc', basis, tiles, basis, optimize=True) / area
+        basis_mean = basis.mean(axis=1)
+        white_response = 255. * np.outer(basis_mean, basis_mean)[..., None, None, None] - black_response
+        neighbors = np.arange(-1, 2)[:, None]
+        yy = np.clip(np.arange(height) + neighbors, 0, height - 1)[:, None, :, None]
+        xx = np.clip(np.arange(width) + neighbors, 0, width - 1)[None, :, None, :]
+        field = np.zeros(obs.shape, dtype=np.float32)
+        best = field
+        best_error = np.inf
+        for iteration in range(65):
+            residual = np.clip(measured, low, high) - measured
+            error = float(np.square(residual).sum(dtype=np.float64))
+            if error < best_error:
+                best = field
+                best_error = error
+            if iteration == 64 or np.max(np.abs(residual)) <= .025:
+                break
+
+            # Cross zero on the correct side of the piecewise response. A direct
+            # affine offset would clip pixels that still carry local detail.
+            center = np.maximum(field, 0.) * bright_capacity + np.minimum(field, 0.) * original_means
+            wanted = center + .85 * residual
+            capacity = np.where(wanted >= 0., bright_capacity, original_means)
+            field = np.clip(wanted / np.maximum(capacity, 1.), -1., 1.)
+            local = field[yy, xx]
+            changes = np.maximum(local, 0.) * white_response + np.minimum(local, 0.) * black_response
+            measured = original_means + changes.sum(axis=(0, 1))
+
+        white = cv2.resize(np.maximum(best, 0.), raster, interpolation=cv2.INTER_LINEAR)
+        black = cv2.resize(np.maximum(-best, 0.), raster, interpolation=cv2.INTER_LINEAR)
+        corrected = original * (1. - white - black) + 255. * white
+        rounded = np.clip(np.floor(corrected + .5), 0, 255).astype(np.uint8)
+        return self.project(obs, rounded)
+
     def project_gradient(self, observation, proposal, *, initial=None,
                          smoothness=24., replay_weight=96., iterations=36, smooth_repair=False):
         """Refine a preimage with gradient regularization and optional smooth replay repair."""
