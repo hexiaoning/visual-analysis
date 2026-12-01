@@ -8244,3 +8244,9 @@ Windows 11 的集显完成 1,416 次糊图关键点提取，包含完整校准�
 在七份照片模拟模糊输入中三条路线均无新增联合门槛命中，历史累计 2/7。一张重度裁剪照片的外观最高值从 0.388 到 0.481。共用糊图的两张清晰参考仍为 0/2，其中第二张最高从 0.405 到 0.446。八份合成清晰参考的历轮并集由 2/8 到 3/8，三个新路线各命中 2/8。新增参考的多形状生成候选外观余弦为 0.646，最大眼点平均误差为 2.39 像素，嘴部误差为 3.73 像素。独立评分对每组全部九张最终成图和预定的三张校正前输出评分。部分成图仍可见纹理和叠影差异。[照片对比](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/generated-shape-photo.png>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/generated-shape-control.png>) · [双清晰参考对比](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/generated-shape-shared.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/style-audit.json>)
 
 同机 Windows 11 三个生成输入的热运行中位数为 CPU 2.857 秒、Intel UHD 630 0.890 秒。最大设备像素差 1 灰阶，集显实际记录三段共 42 个卷积。生成使用集显，之后可与 CPU 回放校正重叠运行。保留串行阶段已完成的三组，收尾任务对照的三张成图逐字节一致，整个后续清单继续冻结并独立校验。全部新增数据保存在 F 盘。[生成器设备回执](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/synthesis-devices.json>) · [检查点记录](<F:/Data/Build/visual-analysis-dev/portrait-landmark-style-41/projection-scheduling.json>)
+
+### 用合成器实际响应估计每张图的样式步幅
+
+保存原始提案与上轮一次样式移动后的投影前成图。用 HR-noSA 重测两端的五官位置，同时记录相同取景和曝光下各通道的方块均值。沿两端的测得响应拟合局部直线，对预测形状和相机观测设置二次代价。原图在 0 和 255 的量化只提供单侧约束，其他码使用原量化区间。用凸代价的导数二分求最小点。接近保存的两端时复用成图，其余用完整合成器重新生成。另测真实响应后择优保留，与两个旧端点同一目标及同一曝光。清晰留出参考不参与选择。
+
+在八组独立校准照片上选用实际输出代价最低的设置，允许最长是上一轮样式移动的 2.5 倍。三个校准配置中选出的设置，在四组的实际输出代价低于两端。真实输出改善的配对数及代价值留在校准清单。114 项仓库测试及 487 项子测试通过。[实际生成校准](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/step-policy.json>) · [端点与设备回执](<F:/Data/Build/visual-analysis-dev/portrait-style-step-42/style-endpoints.json>)
