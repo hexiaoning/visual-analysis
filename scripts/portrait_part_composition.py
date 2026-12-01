@@ -1,9 +1,13 @@
 """Compose disjoint local portrait edits while retaining exact sensor sums."""
 
 from itertools import product
+from numbers import Integral
+import math
 
 import cv2
 import numpy as np
+
+from portrait_thumbnail_registration import warp_local
 
 
 def disjoint_part_masks(masks, feather=8.):
@@ -40,7 +44,80 @@ def apply_part_texture(camera, anchor, donor, mask, *, sigma):
     return camera.project_matching_sums(proposed, anchor, preserve=mask == 0)
 
 
-def part_combinations(camera, anchor, families):
+def _relax_infeasible_core(camera, proposal, anchor, outside, core):
+    """Remove centre locks only in sensor blocks that cannot keep their sums."""
+    step = camera.scale
+    h, w = core.shape
+    by, bx = h//step, w//step
+    preserve = outside | core
+    locked = camera.blocks(np.where(preserve[..., None], proposal, 0).astype(np.uint8))
+    lower = locked.sum(axis=1, dtype=np.int64).reshape(by, bx, 3)
+    free = (~preserve).reshape(by, step, bx, step).sum(axis=(1, 3), dtype=np.int64)
+    upper = lower + free[..., None]*255
+    totals = camera.blocks(anchor).sum(axis=1, dtype=np.int64).reshape(by, bx, 3)
+    infeasible = np.any((totals < lower) | (totals > upper), axis=-1)
+    released = np.repeat(np.repeat(infeasible, step, axis=0), step, axis=1)
+    return core & ~released
+
+
+def apply_part_shift(camera, anchor, mask, shift, *, protect_core=.65, partial_core=False):
+    """Move one part and restore the anchor's sensor sums within that part.
+
+    With partial protection, a saturated block can release its own centre
+    pixels while the feasible blocks retain their centre locks.
+    """
+    anchor = np.asarray(anchor)
+    mask = np.asarray(mask, dtype=np.float32)
+    shift = np.asarray(shift, dtype=np.float32)
+    if (anchor.ndim != 3 or anchor.shape[2] != 3 or not anchor.size or anchor.dtype != np.uint8
+            or mask.shape != anchor.shape[:2] or not np.isfinite(mask).all()
+            or mask.min() < 0 or mask.max() > 1 or shift.shape != (2,)
+            or not np.isfinite(shift).all() or not 0 < protect_core <= 1
+            or any(size % camera.scale for size in anchor.shape[:2])):
+        raise ValueError('Expected a block-aligned BGR8 image, one unit mask, and a finite xy shift')
+    support = mask > 0
+    if not support.any() or not shift.any():
+        return anchor.copy(), False
+
+    # Keep the warp's interpolation support inside an aligned crop so sums are
+    # proportional to the original sensor layout and pixels outside can stay fixed.
+    yy, xx = np.where(support)
+    pad = math.ceil(float(np.abs(shift).max()))+3
+    step = camera.scale
+
+    def aligned(points, limit):
+        lo = max(0, (int(points.min())-pad)//step*step)
+        hi = min(limit, (int(points.max())+pad+step)//step*step)
+        return slice(lo, hi)
+
+    window = aligned(yy, anchor.shape[0]), aligned(xx, anchor.shape[1])
+    patch = anchor[window]
+    weights = mask[window]
+    proposal = warp_local(patch, weights[None], shift[None])
+    outside = weights == 0.
+    proposal[outside] = patch[outside]
+    core = weights >= protect_core
+    if partial_core and core.any():
+        core = _relax_infeasible_core(camera, proposal, patch, outside, core)
+    protected = bool(core.any())
+    if protected:
+        try:
+            repaired = camera.project_matching_sums(proposal, patch, preserve=outside | core)
+        except ValueError:
+            protected = False
+    if not protected:
+        repaired = camera.project_matching_sums(proposal, patch, preserve=outside)
+    result = anchor.copy()
+    result[window] = repaired
+    return result, protected
+
+
+def paired_part_choices():
+    """Cover every pair of levels for four three-level parts in nine choices."""
+    return tuple((a, b, (a+b) % 3, (a+2*b) % 3) for a, b in product(range(3), repeat=2))
+
+
+def part_combinations(camera, anchor, families, *, choices=None):
     """Yield all tuples of exact choices, using the anchor as each zero choice.
 
     Validate the local edits once. Parts may share sensor blocks if they never
@@ -63,7 +140,12 @@ def part_combinations(camera, anchor, families):
             raise ValueError("Part choices from different families must edit disjoint pixels")
         covered |= support
         parts.append((support, (anchor[support], *(image[support] for image in images))))
-    for picks in product(*(range(len(values)) for _, values in parts)):
+    if choices is None:
+        choices = product(*(range(len(values)) for _, values in parts))
+    for picks in choices:
+        if (len(picks) != len(parts) or any(not isinstance(pick, Integral) or not 0 <= pick < len(values)
+                                             for pick, (_, values) in zip(picks, parts, strict=True))):
+            raise ValueError("A combination must select one valid level for every part")
         result = anchor.copy()
         for index, (support, pixels) in zip(picks, parts, strict=True):
             result[support] = pixels[index]

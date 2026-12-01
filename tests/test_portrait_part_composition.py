@@ -1,4 +1,4 @@
-from itertools import product
+from itertools import combinations, product
 from pathlib import Path
 import sys
 
@@ -7,8 +7,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from portrait_part_composition import apply_part_texture, disjoint_part_masks, part_combinations
+from portrait_part_composition import (
+    _relax_infeasible_core, apply_part_shift, apply_part_texture, disjoint_part_masks,
+    paired_part_choices, part_combinations,
+)
 from portrait_preimage import BlockMeanCamera
+from portrait_thumbnail_registration import warp_local
 
 
 def test_mask_overlap_has_single_owner():
@@ -54,3 +58,49 @@ def test_composition_rejects_changed_sensor_sums_and_overlapping_edits():
     variant[0, 1] -= 2
     with pytest.raises(ValueError, match="disjoint"):
         list(part_combinations(camera, anchor, [[variant], [variant]]))
+
+
+def test_part_displacement_preserves_sensor_sums_and_support():
+    camera = BlockMeanCamera(4)
+    anchor = np.random.default_rng(209).integers(40, 210, (24, 32, 3), dtype=np.uint8)
+    mask = np.zeros(anchor.shape[:2], np.float32)
+    mask[5:17, 7:21] = .42
+    mask[9:13, 11:17] = .8
+    shift = [1.5, -.75]
+    moved, protected = apply_part_shift(camera, anchor, mask, shift)
+    assert protected
+    np.testing.assert_array_equal(moved[mask == 0], anchor[mask == 0])
+    warped = warp_local(anchor, mask[None], [shift])
+    np.testing.assert_array_equal(moved[mask >= .65], warped[mask >= .65])
+    np.testing.assert_array_equal(camera.blocks(moved).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+    assert not np.array_equal(moved, anchor)
+
+
+def test_paired_design_covers_every_pair_with_no_repeated_full_state():
+    states = paired_part_choices()
+    assert len(set(states)) == 9
+    for left, right in combinations(range(4), 2):
+        assert {(state[left], state[right]) for state in states} == set(product(range(3), repeat=2))
+
+    camera = BlockMeanCamera(2)
+    anchor = np.full((2, 2, 3), 100, dtype=np.uint8)
+    with pytest.raises(ValueError, match='select one valid level'):
+        list(part_combinations(camera, anchor, [()], choices=[(1,)]))
+
+
+def test_core_protection_relaxes_only_a_block_with_insufficient_capacity():
+    camera = BlockMeanCamera(2)
+    anchor = np.full((2, 4, 3), 100, np.uint8)
+    anchor[:, :2] = 0
+    proposal = anchor.copy()
+    proposal[0, 0] = (30, 40, 50)
+    proposal[0, 2] = (111, 112, 113)
+    core = np.zeros((2, 4), bool)
+    core[0, ::2] = True
+    fixed_outside = np.zeros_like(core)
+    fixed_outside[1, 0] = True
+    kept = _relax_infeasible_core(camera, proposal, anchor, fixed_outside, core)
+    assert np.count_nonzero(kept) == 1 and kept[0, 2]
+    repaired = camera.project_matching_sums(proposal, anchor, preserve=kept | fixed_outside)
+    np.testing.assert_array_equal(repaired[kept], proposal[kept])
+    np.testing.assert_array_equal(camera.blocks(repaired).sum(axis=1), camera.blocks(anchor).sum(axis=1))
