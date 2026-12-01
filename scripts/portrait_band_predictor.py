@@ -8,14 +8,14 @@ from torch.nn import functional as F
 
 
 class WholeBand(nn.Module):
-    def __init__(self, width=20, context=24):
+    def __init__(self, width=20, context=24, *, outputs=1):
         super().__init__()
         self.start = nn.Conv2d(9, width, 3, padding=1)
         self.local = nn.Sequential(nn.Conv2d(width, width, 3, padding=1), nn.SiLU(),
                                    nn.Conv2d(width, width, 3, padding=1))
         self.context = nn.Sequential(nn.Conv2d(width, context, 3, padding=1), nn.SiLU(),
                                      nn.Conv2d(context, context, 3, padding=2, dilation=2), nn.SiLU())
-        self.bands = nn.Conv2d(width + context, 16, 3, padding=1)
+        self.bands = nn.Conv2d(width + context, outputs * 16, 3, padding=1)
 
     def forward(self, observed):
         fine = F.silu(self.start(observed))
@@ -43,3 +43,19 @@ class ResidualBand(WholeBand):
         horizontal = F.conv2d(F.pad(gray, (10, 10, 0, 0), mode="reflect"), self.gaussian.transpose(-2, -1))
         low = F.conv2d(F.pad(horizontal, (0, 0, 10, 10), mode="reflect"), self.gaussian)
         return gray - low + super().forward(observed)
+
+
+class BandHypotheses(WholeBand):
+    """Condition distinct regional residual modes on the same observation."""
+
+    def __init__(self, templates):
+        prototypes = torch.as_tensor(templates, dtype=torch.float32)
+        if prototypes.ndim != 3 or prototypes.shape[1:] != (128, 128) or len(prototypes) < 2:
+            raise ValueError("Expected at least two 128px residual templates")
+        super().__init__(24, 28, outputs=len(prototypes))
+        self.register_buffer("templates", prototypes[None].clone())
+        nn.init.zeros_(self.bands.weight)
+        nn.init.zeros_(self.bands.bias)
+
+    def forward(self, observed):
+        return self.templates + super().forward(observed)

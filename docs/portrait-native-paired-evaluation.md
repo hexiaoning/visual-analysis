@@ -7919,3 +7919,19 @@ Windows 11 上的 CPU 自动模式分别保留 16、15、18、19、11 和 12 张
 七张观测再按各自生成底图的眼、鼻、嘴区域估计小位移，平滑合成位移场，约束局部梯度。保存 68 张精确回放图，仍只有既有 `held-1213` 命中，其最高相似度为 0.738。`new-2657` 的局部路线有版本把原先全幅配准的最大侧眼点误差从 5.39 降到 3.79 像素，整体外观分数为 0.796，嘴部误差 5.04 像素，略超 5 像素门槛。个别候选仍有明显肤色、阴影和背景重影。[局部位移和成图](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/local-renders.json>) · [局部配对评分](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/local-audit.json>)
 
 目视发现某供体的叠印字进入了人像。对 75 张不同供体扫描本机中文 OCR，原角度和正负二十度均未对该叠印给出文字结果。再按颜色和形态查找重复、饱和、内部颜色均匀的小区域，在这批供体以 16 个区域为复查线。2048 号照片有 26 个区域，目视确认是叠字。筛掉该供体的三张全局和两张局部成图，296 张回放成功的候选剩 291 张，冻结覆盖仍是 2/7。该色彩筛查只在这批图库上验证。62 项仓库测试和 485 项子测试通过。[候选筛查与覆盖](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/quality-screened.json>) · [筛查后的局部对比](<F:/Data/Build/visual-analysis-dev/portrait-thumbnail-registration-18/screened-local-comparison.png>)
+
+### 条件局部多假设纹理
+
+固定已有单路亮度带模型作基准，沿用按照片编号分隔的 560 张训练、72 张选模及 96 张校准图。将训练照片的带通残差按眼、鼻、嘴三个空间权重分别投到主要变化方向，按四分位划组。各组的平均残差用于初始化四个分支。训练中每个区域同时计算其预分组残差损失和四个分支里误差最小者的损失，并加横纵边缘误差。条件分支共享颜色量化区间特征，训练 24 轮，固定验证集误差选模。64 张额外的高曝光测试和七张留出人像的编号均与拟合及选模分开。[配对照片和分组](<F:/Data/Build/visual-analysis-dev/portrait-whole-band-15/photo-splits.json>) · [训练和独立原始纹理评分](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/fit.json>)
+
+最终选择第 24 轮。额外 64 张图在 16×16、32×32 各 32 张，曝光为 1.25 至 1.60 倍。16×16 上的眼、鼻、嘴纹理余弦中位数从单路的 0.392、0.370、0.338，分别到四路最佳的 0.453、0.429、0.433。32×32 三项分别从 0.673、0.658、0.662 到 0.709、0.688、0.700。上面的最佳分支在读入参考后计算，用于衡量候选集合。四个固定训练模板、同样四路预算的对照，16×16 为 0.455、0.430、0.435，32×32 为 0.707、0.686、0.701。输入条件带来的增加在这批未见照片上不稳定。[同预算模板对照](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/matched-template-control.json>)
+
+再把同尺寸另一张输入的四路残差加到当前输入自己的单路带上。残差的平均绝对变化为 0.00156 或 0.00298，按亮度范围折算约 0.40 或 0.76 灰阶。与用正确输入得到的四路相比，三个区域的余弦中位数最大变化约 0.005。这组对照说明模型新增的四路残差对输入差异响应偏弱。[交换输入实验](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/matched-template-control.json>)
+
+将旧单路与四个条件输出一起导成 OpenVINO，本机单张输入返回五张亮度带。在 Windows 11 用 CPU 和 Intel UHD Graphics 630 实测，热运行中位数为 9.48 和 31.91 毫秒。GPU 回执包含 `GPU.0` 和 51 个实际执行节点，两设备结果最大差约 0.00000042，分别在四个隔离样本与 PyTorch 输出核对。实际成图用 CPU。模型和推理资产位于 F 盘。[输出一致性和设备计时](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/devices.json>) · [本地模型](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/texture-hypotheses.xml>)
+
+七张留出图各以单张观测及两个固定模型底图为输入，先冻结成图再读取清晰原照。图像路径包括仅使用旧单路、分区域替换为四路预测亮度带、以及在原细节上做加法调整。GFPGAN 底图的两条多分支路线各覆盖 19 个预定部位组合，PCFlow 底图另有八组替换。各部位独立锁定每通道块和值，最终共 336 个 PNG，区域外沿用原底图。[逐张保存与回放清单](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/renders.json>)
+
+另用预测带引导眼、鼻、嘴的少量平移及开合变化，保留各自底图纹理。候选生成后重新锁定块和值，保存 63 张且全部通过独立回放。四路预测引导的变形只在此前的 `held-1213` 通过一张，Glint 余弦 0.568，最大侧眼点及嘴部误差分别为 3.22 和 3.61 像素。对照中，底图已有的反光和模糊细节仍可见。[局部变形评分](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/shape-audit.json>) · [局部变形与留出原照](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/shape-comparison.png>)
+
+逐一读取、校验哈希并按各自相机复算，336 张纹理候选加 63 张局部变形图共 399 张通过精确回放，逐通道块和值与底图相同。替换、加法及混合分支在七张留出原照的自动外观门槛上均只覆盖 `held-1213`，合用已有结果仍为 2/7。38 张四路纹理图在这个样例上过线。取最远的过线对时，相互 Glint 余弦为 0.538，嘴部平均点位差为 4.42 像素，两张源自不同底图。第二张仍有肉眼可见的眼口模糊。对 GFPGAN 两条路线按各图取带通能量比中位数，再跨七个样例取中位数，加法为 0.770，替换为 0.492。加法保留更多细节，外观仍依赖底图。63 项仓库测试和 485 项子测试通过。[所有外观与能量评分](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/audit.json>) · [七张留出对比](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/learned-comparison.png>) · [自动过线的一对候选](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-hypotheses-19/learned-passing-pairs.png>)

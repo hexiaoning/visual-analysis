@@ -30,17 +30,26 @@ def brightness_band(image):
     return sample - cv2.GaussianBlur(sample, (0, 0), 2.5)
 
 
-def replace_brightness_band(image, predicted, mask, *, strength=1.):
-    """Replace the measured band within a weighted region before exact replay projection."""
+def add_brightness_band(image, residual, mask, *, strength=1.):
+    """Add a signed 128px residual without replacing the anchor's texture."""
     image = np.asarray(image)
-    old = brightness_band(image)
-    predicted = np.asarray(predicted, dtype=np.float32)
+    if image.dtype != np.uint8 or image.shape != (512, 512, 3):
+        raise ValueError("Expected an aligned 512px BGR8 portrait")
+    residual = np.asarray(residual, dtype=np.float32)
     mask = np.asarray(mask, dtype=np.float32)
-    if predicted.shape != old.shape or not np.isfinite(predicted).all():
-        raise ValueError("Expected a finite 128px brightness band")
+    if residual.shape != (128, 128) or not np.isfinite(residual).all():
+        raise ValueError("Expected a finite 128px brightness residual")
     if mask.shape != image.shape[:2] or not np.isfinite(mask).all() or mask.min() < 0 or mask.max() > 1:
         raise ValueError("Expected a portrait-sized mask with weights in [0, 1]")
     if not 0 <= strength <= 1:
         raise ValueError("Band replacement strength must be in [0, 1]")
-    change = cv2.resize(predicted - old, (512, 512), interpolation=cv2.INTER_CUBIC) * (255. * strength) * mask
+    change = cv2.resize(residual, (512, 512), interpolation=cv2.INTER_CUBIC) * (255. * strength) * mask
     return np.clip(np.floor(image.astype(np.float32) + change[:, :, None] + .5), 0, 255).astype(np.uint8)
+
+
+def replace_brightness_band(image, predicted, mask, *, strength=1.):
+    """Replace the measured band within a weighted region before exact replay projection."""
+    predicted = np.asarray(predicted, dtype=np.float32)
+    if predicted.shape != (128, 128):
+        raise ValueError("Expected a finite 128px brightness band")
+    return add_brightness_band(image, predicted-brightness_band(image), mask, strength=strength)
