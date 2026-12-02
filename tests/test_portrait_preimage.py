@@ -33,6 +33,46 @@ class BlockMeanCameraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no RGB8 preimage'):
             BlockMeanCamera(3, Fraction(3, 4)).project_tone(observed, source)
 
+    def test_reorder_luminance_recovers_known_color_placement_and_exact_replay(self):
+        camera = BlockMeanCamera(4, Fraction(3, 2), -20)
+        x = np.arange(32).reshape(4, 8, 1)
+        reference = (6 * x + np.array([3, 14, 31])).astype(np.uint8)
+        # Reverse all four entries in each 2x2 tile while retaining its colors.
+        scrambled = reference.reshape(2, 2, 4, 2, 3)[:, ::-1, :, ::-1].reshape(reference.shape)
+        observed = camera.forward(reference)
+        guide = reference // 2 + 19
+        found = camera.reorder_by_luminance(observed, guide, scrambled, subdivisions=2)
+        np.testing.assert_array_equal(found, reference)
+        np.testing.assert_array_equal(camera.forward(found), observed)
+        np.testing.assert_array_equal(camera.reorder_by_luminance(observed, guide, found, subdivisions=2), found)
+
+    def test_reorder_luminance_attains_optimum_over_all_color_permutations(self):
+        rng = np.random.default_rng(827)
+        camera = BlockMeanCamera(2)
+        weight = np.array([1, 2, 1], dtype=np.int64)
+        for _ in range(24):
+            guide = rng.integers(0, 256, (2, 2, 3), dtype=np.uint8)
+            start = rng.integers(0, 256, (2, 2, 3), dtype=np.uint8)
+            output = camera.reorder_by_luminance(camera.forward(start), guide, start)
+            values = (start @ weight).ravel()
+            target = (guide @ weight).ravel()
+            best = min(np.square(target - permutation).sum() for permutation in itertools.permutations(values))
+            self.assertEqual(np.square(target - (output @ weight).ravel()).sum(), best)
+            self.assertEqual(sorted(map(tuple, output.reshape(-1, 3))), sorted(map(tuple, start.reshape(-1, 3))))
+
+    def test_reorder_luminance_validates_preimage_and_subdivisions(self):
+        camera = BlockMeanCamera(4)
+        sharp = np.zeros((4, 8, 3), dtype=np.uint8)
+        observed = camera.forward(sharp)
+        with self.assertRaisesRegex(ValueError, "exact RGB8 preimage"):
+            camera.reorder_by_luminance(observed + 1, sharp, sharp)
+        with self.assertRaisesRegex(ValueError, "exact RGB8 preimage"):
+            camera.reorder_by_luminance(observed, sharp[:, :4], sharp)
+        for invalid in (0, 3, 1.0, True):
+            with self.subTest(subdivisions=invalid):
+                with self.assertRaisesRegex(ValueError, "divide the camera block size"):
+                    camera.reorder_by_luminance(observed, sharp, sharp, subdivisions=invalid)
+
     def test_all_sums_and_output_codes_against_fraction_oracle(self):
         sums = np.arange(4 * 255 + 1, dtype=np.int64)
         # Each row realizes the corresponding 2x2 block sum exactly.

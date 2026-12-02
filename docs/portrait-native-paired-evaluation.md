@@ -8722,3 +8722,20 @@ Win11 实机用三个相同样式比较完整生成。CPU 和 Intel UHD 630 的�
 历史七份参考中，扩大步幅后 fresh-2753 的最高外观余弦从 0.388 增至 0.472，新峰值是正向 1.5 步，按预测外观筛选的四张结果保住了它。fresh-2999 的历史峰值由正向固定选法保住。双向覆盖未保住这两份历史峰值。历史组的四路最佳外观分中位数分别为 0.308、0.340、0.323、0.287。四份独立留出的对应中位数为 0.338、0.333、0.318、0.326，全部 18 张的最高分中位数为 0.379。独立留出中最佳单张余弦为 0.408，出现在负向两步。[等预算与全量评分](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/summary.json>)
 
 十一份清晰参考均无外观与五官联合命中，其中新留出 0/4。历史累计仍为独立照片 3/7、同一糊图两份清晰原像 0/2。留出对照中仍可见表情、发际与脸部边缘偏差。新增资料与对照均在 F 盘。[糊图、各路成图与原片](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/comparison.png>) · [逐图独立审核](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/audit.json>)
+
+
+### 在固定回放颜色的条件下恢复局部明暗顺序
+
+重查十份糊图的 180 张旧成图。十一份清晰参考各自的外观分，单曝光回放后相对清晰提案的配对中位数均上升，增量介于 0.012 和 0.270。但回放时的色彩校正也在局部改变了清晰提案亮暗转折的位置，因此将这一项单独复测。
+
+从已经精确回放的图取 RGB 像素，以 B + 2G + R 排序，再按清晰提案的同一亮度量次序放回。一路以整个相机采样块为范围，另一路把每边四等分为更小方块。每个方块内只排列完整 RGB 像素，颜色三元组及通道和值全部保持。相同亮度用固定的光栅顺序。对任意给定方块，此配对达到现有颜色排列中的最小亮度平方误差。三项新测试独立检查已知排列回收、24 组四像素问题的全部排列以及无效参数。[精确回放代码](../scripts/portrait_preimage.py) · [成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/tone_order.py>)
+
+两路与旧版使用同一曝光、同一提案及同一组原颜色，不重拟合拍摄参数。先冻结所有成图及其文件散列，再读取原片评分。每份糊图另沿用原外观排序的四张名额，按相同样式位置比较三种成图。重新读取成图时，逐方块核对 RGB 三元组多重集及最小亮度平方误差，并独立复算已知和拟合相机的逐像素回放。[冻结成图](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/frozen.json>)
+
+360 张排序成图在各自方块内强边缘反转率均为零，亮度平方误差均达到给定颜色排列中的最小值。整块与小块两路改变像素数的中位数分别为 253,530 和 214,602。边界的亮度校正梯度中位数分别从 1.46 到 19.01、从 1.32 到 5.89 灰阶，完整对照有明显块纹。历史七份参考的全量最高外观分中位数，原回放、整块、小块分别为 0.372、0.300、0.339。四份独立留出的对应值为 0.379、0.396、0.374。留出分支的最高单张分从 0.408 到 0.437，仍无外观和五官联合命中。[整块与小块对照](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/comparison.png>) · [逐图复核](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/audit.json>)
+
+另外在相同 180 个回放起点上，只交换同一相机块内反转边缘两侧的相邻 RGB 像素。候选边缘在清晰提案中的亮度差至少为四灰阶。只有受影响的邻接边合计反转数下降才接受。分批时让同一批交换之间无相邻边，最多做三轮。每张实际改变 1,325 个像素、完成 670 次交换的中位水平，反转率中位数由 0.68% 降至 0.14%。历史及独立留出的全量最高外观分中位数分别为 0.373、0.378，接近原回放。色块和五官误差仍可见。[相邻交换代码](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/sparse_tone.py>) · [相邻交换与原片](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/sparse-comparison.png>) · [独立核对和分数](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/sparse-audit.json>)
+
+三路共检查 540 张散列互异的新成图，均能用各自拟合的相机逐像素复现输入。每路在已知相机下的精确回放仍各为一张。Windows 11 上两份实际小块排序的 NumPy 用时为 39.7、45.3 毫秒，集显为 28.2、18.0 毫秒。整块排序使用 NumPy 较快。GPU 小块路线在 180 张成图上与 NumPy 逐像素一致，记录确认执行了 TopK 和 GatherElements。OpenVINO CPU 排序对照的输出存在像素差异。203 项仓库测试和 546 项子测试通过。[设备测速](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/tone-order-devices.json>) · [小块 GPU 的全量核验](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/local-gpu-parity.json>)
+
+十一份清晰参考均无新增外观与五官联合命中。历史累计仍为独立照片 3/7、同一糊图的两份清晰原像 0/2，新增独立留出仍为 0/4。新增资料和成图均在 F 盘。

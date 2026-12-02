@@ -419,6 +419,39 @@ class BlockMeanCamera:
         rounded = np.clip(np.floor(corrected + .5), 0, 255).astype(np.uint8)
         return self.project(obs, rounded)
 
+    def reorder_by_luminance(self, observation, proposal, preimage, *, subdivisions=1):
+        """Match the proposal's brightness order with exact RGB triples from the preimage.
+
+        Split each camera block into equal square tiles. Each tile keeps its
+        original multiset of RGB triples, including their channel sums. Within
+        it, matching by B + 2G + R rank minimizes squared brightness error
+        among such permutations. Equal brightness uses stable raster order.
+        """
+        proposal = _rgb8(proposal)
+        preimage = _rgb8(preimage)
+        if proposal.shape != preimage.shape or not self.contains(observation, preimage):
+            raise ValueError("Expected a matching proposal and an exact RGB8 preimage")
+        if (isinstance(subdivisions, (bool, np.bool_)) or not isinstance(subdivisions, Integral)
+                or subdivisions < 1 or self.scale % subdivisions):
+            raise ValueError("subdivisions must divide the camera block size")
+        side = self.scale // int(subdivisions)
+        height, width = proposal.shape[:2]
+        ny, nx = height // side, width // side
+
+        def tiles(image):
+            return image.reshape(ny, side, nx, side, 3).transpose(0, 2, 1, 3, 4).reshape(ny * nx, side * side, 3)
+
+        expected = tiles(proposal)
+        colors = tiles(preimage)
+        brightness = np.array([1, 2, 1], dtype=np.uint16)
+        destination = np.argsort(expected @ brightness, axis=1, kind="stable")[..., None]
+        source = np.argsort(colors @ brightness, axis=1, kind="stable")[..., None]
+        ordered = np.take_along_axis(colors, source, axis=1)
+        result = np.empty_like(colors)
+        np.put_along_axis(result, destination, ordered, axis=1)
+        raster = result.reshape(ny, nx, side, side, 3).transpose(0, 2, 1, 3, 4)
+        return raster.reshape(preimage.shape)
+
     def project_gradient(self, observation, proposal, *, initial=None, preserve=None,
                          smoothness=24., replay_weight=96., iterations=36, smooth_repair=False):
         """Refine a preimage and keep initial pixels inside any preserve mask.
