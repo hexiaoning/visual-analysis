@@ -9075,3 +9075,16 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 新的四张 CodeFormer 底图在 Windows 原生 DirectML 上完成，权重和工具与上轮 CPU/GPU 配对验证相同，暖态三张耗时约 5.43 至 5.47 秒。原两模型的基线分别在 OpenVINO 集显执行 95 和 270 个卷积，点位推理为 213 个。外观评分集显每图 0.123 秒，最快 CPU 路径每图 0.173 秒，设备余弦差低于 0.000001。248 项仓库测试和 549 项子测试通过，新增数据在 F 盘。[CodeFormer 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/native-codeformer.json>) · [外观评分设备核对](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/appearance-device.json>)
 
 成图初查后增加限幅补纹理的对照。使用原 60 张几何成图及同一批供体，以成图实测点位对齐供体，只取 2.4 像素高斯尺度以上的高频差，并把最大通道改动限制在 16 灰阶。60 张均保持各块的 RGB 整数和值和原先保护像素，独立精确回放。相对纯几何，限制纹理使嘴部点位额外变化中位为 0.35 像素，主对照中的宽纹理对应为 3.60 像素。重构后的成图函数对共用糊图一组相同供体重算三个主分支，全部逐像素等于前次冻结。纯几何与限幅均按实际曝光命中同样的 6/11，四张新留出均为 3/4。第一份共用原像在实际曝光下的最好外观分增至 0.480，嘴部仍偏 7.03 像素；第二份最高 0.553，嘴部偏 5.09 像素，均未通过联合门槛。人眼对照可见限幅减轻了唇线和颊缘伪影，脸型及胡须与原像仍有差别。[限幅冻结](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/limited-frozen.json>) · [同供体成图对照](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/limited-shared.png>) · [逐图复测](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/limited-audit.json>)
+
+
+### 用回放修正代价约束嘴部位移、宽度与开合
+
+以 CodeFormer 首档曝光底图的嘴角建立坐标。横向和纵向分别试原位及正负七像素，嘴宽和开合分别试 0.85、1、1.15 倍和 0.78、1、1.22 倍。四个参数共 80 种非零组合。对变换场按椭圆和已验证的眼周保护区渐变，支持区外保持底图像素。先测候选未投影时为回放糊图所需的最小修正下界，再对选出的图做完整平滑整数投影。[局部采样与代价计算](../scripts/portrait_mouth_search.py) · [候选冻结流程](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/render107.py>)
+
+逐块逐通道用原总和到合法量化区间的距离作为所需整数改变量。其独立像素平方代价至少为把总改变量均分给可改像素时的整数平方和。这个下界暂忽略每个像素的 0 至 255 边界。160 个小方块独立枚举两个可改像素的全部值，涵盖截断端点、四档正负增益及黑电平。每个下界均不超过实际最小整数代价，95 个取到相等。[独立整数枚举](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/integer-bound-audit.json>)
+
+三个组在相同六张名额分别取横纵和开合单轴变化、修正下界最小的六张、以及前 24 个下界较小的候选中按参数距离选出的六张。各组额外共用六张原输入直出。共用糊图与四张独立新留出另生成并核对全部 80 张，区分生成范围与筛选损失。所有候选和顺序在读取清晰参考前冻结。[新留出观测](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/held-inputs.json>) · [评测脚本](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/audit107.py>)
+
+464 张嘴部成图逐张精确回放，掩膜外共 104,614,474 个像素位保持底图。回放修正下界与实际平方修正代价的 Spearman 相关中位为 0.998，与清晰原像嘴部点位误差的相关中位为 0.355。共用糊图的六张最低代价候选都没有横向移动。完整网格中，两份原像的最佳外观分分别为 0.492 和 0.529，高于三组各六张候选所能达到的 0.480 和 0.494。第一份最佳候选的嘴部误差从 CodeFormer 的 6.44 像素降到 4.40 像素，两份仍未通过联合门槛。对照图可见两份候选的胡须分布、脸颊和唇部形态仍与清晰原像有差别。第二份仍有早先保留的两张通过自动评分。[共用糊图对照](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/comparison-shared.png>) · [逐项评测](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/audit.json>)
+
+按实际曝光、外观和点位联合评分，原基线命中 6/11，带 CodeFormer 的直接底图组命中 7/11，三个筛选组各命中 6/11，并集仍为 7/11。四张新留出的完整网格和基线命中相同三张。重度模糊的留出仍未命中，清晰原片的眼部、发际和胡须与所有局部成图均有可见差别。四张新 CodeFormer 底图均在 Windows 原生 DirectML 执行，暖态每张约 5.14 至 5.20 秒。250 项仓库测试和 549 项子测试通过。新增实验数据均存 F 盘。[新留出对照](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/comparison-new.png>) · [DirectML 推理记录](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/native-codeformer.json>)
