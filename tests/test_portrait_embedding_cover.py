@@ -187,6 +187,13 @@ class EmbeddingCoverTest(unittest.TestCase):
                 permitted = rng.random((7, 7)) < .28
                 np.fill_diagonal(permitted, True)
                 picked, witness = certified_threshold_cover(permitted, initial=prefix)
+                expected = list(prefix)
+                covered = permitted[expected].any(axis=0)
+                while not covered.all():
+                    index = int(np.argmax((permitted & ~covered).sum(axis=1)))
+                    expected.append(index)
+                    covered |= permitted[index]
+                self.assertEqual(picked, expected)
                 rest = [i for i in range(7) if i not in prefix]
                 optimum = min(len(prefix) + len(more) for n in range(len(rest) + 1)
                               for more in combinations(rest, n)

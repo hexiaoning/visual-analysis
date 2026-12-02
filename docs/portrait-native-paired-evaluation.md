@@ -9539,3 +9539,5 @@ held-2396-16 的 0.540 纹理起点已纳入盲测，原样保留后三种同纹
 用四张实际候选比较点位推理每图热耗时。Windows 11 的 ONNX Runtime CPU 与 Intel UHD 630 OpenVINO 各用 0.233、0.237 秒，检测点位最大通道差 0.0085 像素，集显实际执行 213 个卷积。四张批量在模型固定坐标张量处无法重新定形，本轮测量采用 CPU。304 项仓库测试及 553 项子测试通过，新增数据均在 F 盘。[运行设备及批量错误记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-representatives-139/landmark-device.json>)
 
 实测前 768 张的关系图抽查了 16,384 个矩阵位置，与直接逐对计算一致。这个前缀内有 1,238 对的外观余弦达标、五官差超限。在实测前 1,536 张上，用 113 张单区基准图的点位线性叠加估计其余 1,423 张，五处平均点位误差的第 95 百分位最高为 0.226 像素。估计关系在 0.92 余弦和 2 像素下只多接受一对，实测通过的配对都保留。将估计容差降到 1 像素后，多接受的配对降到零，同时少接受 562 对。这两个前缀均未使用清晰参考。[分块实测预检](<F:/Data/Build/visual-analysis-dev/portrait-joint-representatives-139/preflight.json>) · [单区点位叠加预检](<F:/Data/Build/visual-analysis-dev/portrait-joint-representatives-139/basis-preflight.json>)
+
+完整代表集的贪心选择在每步只扣除新覆盖列的计数。实测前 1,536 张的 819 张代表及其顺序与完整重算一致。三次比较的中位数为完整重算 5.03 秒、增量计数 0.123 秒。现有穷举测试的不同初始名单也逐项核对顺序，304 项仓库测试及 553 项子测试通过。[同库选图速度](<F:/Data/Build/visual-analysis-dev/portrait-joint-representatives-139/greedy-performance.json>)

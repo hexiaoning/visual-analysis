@@ -322,8 +322,11 @@ def certified_threshold_cover(neighbours, *, initial=()):
 
     covered = cover[list(fixed)].any(axis=0)
     uncovered = np.flatnonzero(~covered)
+    remaining = cover[:, uncovered]
     # The scarcest members are likely to require distinct representatives.
-    choices = cover[:, uncovered].sum(axis=0)
+    choices = remaining.sum(axis=0)
+    gains = remaining.sum(axis=1)
+    del remaining
     ordered = uncovered[np.argsort(choices, kind='stable')]
     witness = []
     used = np.zeros(count, dtype=bool)
@@ -335,9 +338,11 @@ def certified_threshold_cover(neighbours, *, initial=()):
 
     selected = list(fixed)
     while not covered.all():
-        candidate = int(np.argmax((cover & ~covered).sum(axis=1)))
+        candidate = int(np.argmax(gains))
         selected.append(candidate)
-        covered |= cover[candidate]
+        gained = cover[candidate] & ~covered
+        covered |= gained
+        gains -= cover[:, gained].sum(axis=1)
     return selected, witness
 
 
