@@ -8752,3 +8752,18 @@ Win11 实机用三个相同样式比较完整生成。CPU 和 Intel UHD 630 的�
 参考辅助组有两个右眼编辑通过原联合阈值，分别是向上 0.65 像素和向左 1.35 像素，外观余弦分别为 0.592 和 0.573。糊图信号选图在每个起点四个名额中保住向上编辑，覆盖选法未保住这两张。两张未平移的候选以 CPU 重新检测后均通过。向上编辑在九种半像素参考平移中通过五种，起点通过三种。追溯到此起点的供体已在早期盲排第 13 位，眼与嘴编辑也已在早期冻结库中，后续空间相机复测使用了参考辅助挑选的供体。放大对照仍可见下颌轮廓、眼形和肤色偏差。[两个过阈值的候选及放大图](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/curated-comparison.png>) · [半像素及 CPU 复核](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/curated-precision-check.json>) · [起点来源](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/curated-lineage.json>)
 
 十份盲选输入对十一份参考的最高外观余弦为 0.413，联合命中为零。历史完全盲选累计仍为独立照片 3/7、同一糊图的两份清晰原像 0/2，新增独立留出为 0/4。人眼同外观覆盖尚未验证。新增资料与成图均在 F 盘。203 项仓库测试与 546 项子测试通过。[逐图审计](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/audit.json>)
+
+
+### 用糊图的盲排前缀重建完整局部候选库
+
+沿用早期只读糊图冻结的前 16 个供体及各自四个眼部形态、八个嘴部形态，共 512 个起点。保留两个图库的全部条目。前次相机实验只处理过前缀中来自本地图库的八个供体，本轮核对并复用那八个已拟合相机。对其余八个外部供体，从四个相同散列的图库分片逐张取回原始照片，以同一模糊输入及盲定的姿态重构配准提案。按同一留出掩码、色彩通道与空间响应拟合共享空间相机。生成脚本从各自供体计算相机及颜色差，对该供体全部 32 种眼口组合统一应用。[供体、起点及相机输入](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/plan.json>) · [八张外部照片的来源](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/sources.json>)
+
+每个相机回放底图保留原位及八个右眼变体，在横纵正负方向各取 0.65 和 1.35 像素。右眼和两个幅度源于上一轮参考辅助试验，本轮属于同一糊图的回看复验。生成和这次选图只读糊图、既有盲选数据及固定模型。按预测外观、形态距离与预测外观的组合以及每供体一个位置三种规则冻结名次。先冻结整库及名次，再独立读取原片，检查两个曾靠参考辅助找到的成图能否在盲路中逐像素重现。独立的有理数回放用 351,744 个整数边界对照核验，含饱和端点及不可达读数。203 项仓库测试和 546 项子测试通过。[成图及排序脚本](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/materialize.py>) · [回放边界核对](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/threshold-controls.json>)
+
+另用每个底图与八个编辑构成的整组代表做覆盖排序。对所有未编辑底图，同时计算该组的最大外观余弦和底图眼口形态距离。以预测外观作软权重，在冻结的候选库上逐步增加代表，保留 16、64、128 个底图的名额。全部底图与其位移候选之间最低余弦的跨底图中位数为 0.993，表明许多位移属于同一底图上的细微变化。Windows 11 上外观推理实际用集显执行 103 个卷积，单图热运行中位为 0.113 秒，CPU 四张批次折算为单图 0.151 秒。所有生成数据放在 F 盘。[按组覆盖顺序](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/group-cover.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/generation-appearance-device.json>)
+
+另在冻结后给出原片的已知曝光 3/2，将两张复现图直接投影到该相机。两张外观余弦分别为 0.577 和 0.566，眼部仍越过阈值。按眼口优先级保住每块最多的可行像素前缀，40 组数值穷举通过，但实际两张外观余弦进一步降到 0.390 和 0.365。对两张直接投影结果各加 20 次单部位微调，40 张均在已知曝光下逐像素回放，联合命中仍为零。原片曝光下最接近候选的外观余弦为 0.575，左右眼误差分别为 4.024 和 4.052 像素，嘴部为 4.952。这个对照使用了已知曝光及既有两张图。[已知曝光与保护像素](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/known-camera-control.json>) · [精确回放后局部微调](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/known-camera-micro-audit.json>)
+
+512 个底图与 4,096 个右眼编辑共 4,608 张，整库像素散列互异。全部在各自拟合的相机下逐像素回放，4,096 个编辑的窗口外原像素逐张核对一致。换用已知的原片相机，完整盲库中精确回放为零。279 张达到外观阈值，两张同时通过双眼和嘴部阈值，分别为向上 0.65 像素和向左 1.35 像素，均逐像素复现上一轮参考辅助得到的版本。同属供体盲排第 13 位的同一个眼口底图，匹配的是同一份原片。[成图全量核对](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/audit.json>) · [逐像素复现](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/pixel-reproduction.json>)
+
+该底图在预测外观顺序中第 77 位，在结合点位的顺序中第 40 位。选前 16 个底图时四路均无联合命中。选前 64 个底图并保留每组的九张成图时，点位结合外观的方案收录两张，单用外观和按组覆盖的方案均无命中。到 128 个底图时，单用外观的方案收录两张，按组覆盖仍为零。每供体一个底图也没有保住该组。两张复现图仍有可见的肤色和面部轮廓差异。这次仅复查一张曾用于调试的输入，无法据此确认对未见照片或同观测多原像的人眼外观覆盖。[等预算结果](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/summary.json>) · [按组覆盖评分](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/group-audit.json>) · [糊图、两份成图与原片](<F:/Data/Build/visual-analysis-dev/portrait-blind-local-replay-84/comparison.png>)
