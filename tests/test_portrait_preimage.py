@@ -73,6 +73,57 @@ class BlockMeanCameraTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "divide the camera block size"):
                     camera.reorder_by_luminance(observed, sharp, sharp, subdivisions=invalid)
 
+    def test_gain_band_keeps_rgb8_preimage_exact_between_its_endpoints(self):
+        photo = np.arange(4 * 8 * 3, dtype=np.uint8).reshape(4, 8, 3) * 2
+        camera = BlockMeanCamera(2, Fraction(5, 4), 17)
+        observed = camera.forward(photo)
+        first, last = Fraction(11, 10), Fraction(27, 20)
+        intervals = list(camera.gain_band_intervals(observed, first, last))
+        for left, right, lower, upper in intervals:
+            self.assertEqual(left, first)
+            self.assertLess(left, right)
+            chosen = camera.project_sum_intervals(photo, lower, upper)
+            for g in (left, (left + right) / 2, (left + 255 * right) / 256):
+                replay = BlockMeanCamera(camera.scale, g, camera.offset)
+                np.testing.assert_array_equal(replay.forward(chosen), observed)
+            accepted = camera.positive_gain_interval(observed, chosen)
+            self.assertLessEqual(accepted[0], left)
+            self.assertTrue(accepted[1] is None or accepted[1] >= right)
+            first = right
+        self.assertEqual(first, last)
+
+    def test_gain_band_count_matches_exhaustive_tiny_cover(self):
+        observed = np.array([[[2, 4, 7]]], dtype=np.uint8)
+        first, stop = Fraction(3, 5), Fraction(1)
+        camera = BlockMeanCamera(1)
+        released = list(camera.gain_band_intervals(observed, first, stop))
+        ranges = []
+        for sums in itertools.product(range(1, 15), repeat=3):
+            lows = [Fraction(2*int(y) - 1, 2*s) for y, s in zip(observed.ravel(), sums, strict=True)]
+            highs = [Fraction(2*int(y) + 1, 2*s) for y, s in zip(observed.ravel(), sums, strict=True)]
+            lo, hi = max(first, *lows), min(stop, *highs)
+            if lo < hi:
+                ranges.append((lo, hi))
+        reachable = {first}
+        for step in range(1, len(released)+1):
+            reachable = {hi for frontier in reachable for lo, hi in ranges if lo <= frontier < hi}
+            if stop in reachable:
+                break
+        self.assertIn(stop, reachable)
+        self.assertEqual(step, len(released))
+
+    def test_gain_band_rejects_impossible_sectors_and_bad_types(self):
+        observed = np.full((1, 1, 3), 2, np.uint8)
+        camera = BlockMeanCamera(1)
+        with self.assertRaisesRegex(ValueError, "no RGB8 preimage"):
+            list(camera.gain_band_intervals(observed, Fraction(4, 3), Fraction(3, 2)))
+        with self.assertRaisesRegex(ValueError, "positive band"):
+            list(camera.gain_band_intervals(observed, 0.8, Fraction(1)))
+        saturated = np.full((1, 1, 3), 255, np.uint8)
+        only = list(camera.gain_band_intervals(saturated, 2, 3))
+        self.assertEqual(len(only), 1)
+        np.testing.assert_array_equal(only[0][3], saturated)
+
     def test_all_sums_and_output_codes_against_fraction_oracle(self):
         sums = np.arange(4 * 255 + 1, dtype=np.int64)
         # Each row realizes the corresponding 2x2 block sum exactly.

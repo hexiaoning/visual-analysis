@@ -178,6 +178,40 @@ class BlockMeanCamera:
                 hi = cut if hi is None else min(hi, cut)
         return None if hi is not None and lo >= hi else (lo, hi)
 
+    def gain_band_intervals(self, observation, start, stop):
+        """Cover the half-open positive gain band with exact integer sum intervals.
+
+        Each item is (left, right, lower_sums, upper_sums). Any image with
+        those sums replays the observation throughout [left, right). Choosing
+        minimum sums at left gives the farthest possible right endpoint, so
+        the greedy cover uses the fewest images for this camera band.
+        """
+        obs = _rgb8(observation)
+        if (isinstance(start, bool) or isinstance(stop, bool)
+                or not isinstance(start, Rational) or not isinstance(stop, Rational)
+                or not 0 < start < stop):
+            raise ValueError("Expected an increasing positive band of exact rational gains")
+        left, finish = Fraction(start), Fraction(stop)
+        area = self.scale ** 2
+        capacity = 255 * area
+        codes = [int(y) for y in np.unique(obs) if y < 255]
+        limits = {y: Fraction((2 * (y - self.offset) + 1) * area, 2) for y in codes}
+        while left < finish:
+            camera = BlockMeanCamera(self.scale, left, self.offset)
+            lower, upper = camera.bounds(obs)
+            if np.any(lower > upper):
+                raise ValueError("Gain band contains an exposure with no RGB8 preimage")
+            right = min((limits[y] / int(camera._lower[y]) for y in codes if camera._lower[y] > 0),
+                        default=finish)
+            right = min(right, finish)
+            # At the excluded right endpoint, a sum at the upper threshold
+            # is allowed. For every smaller gain that sum stays below it.
+            cap_by_code = np.full(256, capacity, dtype=np.int64)
+            for y, cutoff in limits.items():
+                cap_by_code[y] = min(capacity, math.floor(cutoff / right))
+            yield left, right, lower, cap_by_code[obs]
+            left = right
+
     def protected_low_gain_interval(self, observation, sharp, preserve):
         """Find gains below scale squared that allow editing only outside preserve.
 
