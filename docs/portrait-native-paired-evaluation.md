@@ -9503,3 +9503,7 @@ held-2396-16 的 0.540 纹理起点已纳入盲测，原样保留后三种同纹
 在上述冻结的单区纹理与几何库中，眼周及口颌各有四种选择，即原样、中心布局和两个对称方向。沿用此前四张糊图及每张图的完整纹理组合，直接交叉两个区域的布局。四种同步布局沿用旧图及其外观向量，独立枚举另外十二种组合，其中六种只改变一个区域。这次组合沿用先前确定的区域支持，逐区核对原采样块和值，再逐图核对整数回放。将交叉组和旧库合并，用基于糊图的纹理权重及清晰候选之间的外观覆盖选最多六张，入选配方在已有三档曝光下重建。新增数据均在 F 盘。[冻结成图流程](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/run137.py>) · [配对评分流程](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/audit137.py>)
 
 外观覆盖按最多 128 个候选一组计算余弦距离，仍按新增覆盖权重、平均距离减少量和原顺序选代表。旧库 2,115 个可选候选的实测中，现有完整矩阵法与分块法选出同样六张，覆盖权重逐项一致。两次测量的峰值 Python 跟踪分配为 111.0、8.3 MiB，分别用时 0.50、1.00 秒。[覆盖选图实现](../scripts/portrait_embedding_cover.py) · [同库内存对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/cover-benchmark.json>)
+
+首个冻结的库 shared-145097 包含 8,464 张互异图，其中 6,348 张为新增交叉组合，全部精确回放。另独立重建 208 个组合并核对像素散列，重读核验两个短名单的三档曝光共 33 张图。每张新增图和至少一张旧库图的外观余弦达到 0.92。外观推理集显与最快 CPU 为每图 0.120 和 0.161 秒，集显执行 103 个卷积。[首份独立复核](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/first-case-verification.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/appearance-device.json>)
+
+在该冻结库内，以余弦至少 0.92 作为代表关系，六张名单覆盖 1,127 张。176 个见证的潜在代表集合两两不交，任一完整代表集因此至少需要 176 张。实际构造并核对了 267 张的完整代表集。范围仅适用于该候选库及外观度量，五官与清晰参考的通过情况另行核对。[有限外观覆盖和见证集合](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/shared-145097-appearance-cover.json>)
