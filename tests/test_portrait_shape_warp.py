@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from portrait_shape_warp import (
-    portrait_landmark_displacement, supported_landmark_displacement, supported_translation_displacement,
+    portrait_landmark_displacement, supported_affine_displacement, supported_landmark_displacement, supported_translation_displacement,
     symmetric_layout_modes, warp_portrait_landmarks,
 )
 
@@ -54,6 +54,19 @@ class PortraitShapeWarpTests(unittest.TestCase):
         self.assertLessEqual(abs(int(moved[26, 26, 0]) - 23), 1)
         np.testing.assert_array_equal(moved[[0, -1]], image[[0, -1]])
         np.testing.assert_array_equal(moved[:, [0, -1]], image[:, [0, -1]])
+
+    def test_affine_displacement_inverts_scale_and_preserves_the_support(self):
+        support = np.ones((24, 24), dtype=np.float32)
+        matrix = [[1.25, 0., 2.], [0., 1., -1.]]
+        field, fraction = supported_affine_displacement(support, matrix)
+        self.assertEqual(fraction, 1.)
+        np.testing.assert_allclose(field[10, 12], [-4., 1.])
+        support[[0, -1]] = 0.
+        field, fraction = supported_affine_displacement(support, matrix)
+        self.assertLess(fraction, 1.)
+        np.testing.assert_array_equal(field[[0, -1]], 0.)
+        with self.assertRaisesRegex(ValueError, "orientation-preserving"):
+            supported_affine_displacement(support, [[-1., 0., 0.], [0., 1., 0.]])
 
     def test_derivative_limit_and_exact_identity(self):
         points = np.array([[25., 24.], [26., 24.], [32., 42.]])

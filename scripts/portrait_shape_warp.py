@@ -91,6 +91,21 @@ def supported_translation_displacement(support, offset):
     return _limit_displacement_gradient(-mask[..., None] * shift)
 
 
+def supported_affine_displacement(support, forward):
+    """Build a locally injective inverse warp for an affine update within a soft region."""
+    mask = np.asarray(support, dtype=np.float32)
+    matrix = np.asarray(forward, dtype=np.float64)
+    if (mask.ndim != 2 or matrix.shape != (2, 3) or not np.isfinite(matrix).all()
+            or np.linalg.det(matrix[:, :2]) <= 1.e-6):
+        raise ValueError("Expected a two-dimensional support and an orientation-preserving affine map")
+    mask = _unit_support(mask, mask.shape)
+    inverse = cv2.invertAffineTransform(matrix)
+    inverse[:, :2] -= np.eye(2)
+    y, x = np.indices(mask.shape, dtype=np.float32)
+    delta = cv2.transform(np.stack((x, y), axis=-1), inverse)
+    return _limit_displacement_gradient(delta * mask[..., None])
+
+
 def symmetric_layout_modes(layouts, active, *, reach=6.):
     """Return the median layout and two bounded directions from a set of estimates."""
     samples = np.asarray(layouts, dtype=np.float64)
