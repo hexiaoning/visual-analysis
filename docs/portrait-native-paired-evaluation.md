@@ -9144,3 +9144,18 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 对三份已知缺口另做参考辅助诊断。用清晰参考在全部 1,800 张未处理图库照片中查找外观得分最高的八张。三个图库最高分为 0.296、0.328 和 0.339。各八张按同一仅由糊图决定的取景流程成图，使用真实曝光逐像素回放，三个成图最高分为 0.352、0.411 和 0.306，联合评分均无通过。图中能看见镜框、眼周或脸颊叠影。清晰原片参与选图和提供核对曝光，这 24 张只计入诊断。[完整图库诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/reference-diagnostic.json>) · [诊断图与参考](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/comparison-reference-diagnostic.png>)
 
 三份实际输入用同一图库和相同的 25 个外观方向比较 CPU 与 Intel UHD 630。NumPy 矩阵乘为 1.73 至 2.17 毫秒。集显在显式 FP32 下为 18.09 至 23.72 毫秒，回执包含实际 MatMul，余弦数值最大差为 0.00000021，各方向的前六项完全相同。选供体继续用 CPU。256 项仓库测试和 549 项子测试通过，新增数据及临时文件均在 F 盘。[GPU 与 CPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/retrieval-device.json>)
+
+
+### 用外观与模糊结构的共同目标合成整脸样式
+
+沿用配对照片的外观预测及相似糊图的校准残差。从中心和两个经加权归并的误差模式得到三种外观描述。对每种描述，按外观向量及观察分辨率的灰度结构共同提名六个生成器样式。三路使用同一组六个起点和同样的候选预算。第一路用最接近起点，第二路平均样式，第三路拟合非负且和为一的权重，使两种描述的组合接近目标。随后对各样式独立跑完整生成器，用同一流程估计取景并按糊图选出三档曝光成图。[样式权重求解](../scripts/portrait_latent_blend.py) · [只读糊图的计划](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/plan.json>)
+
+在最多八个样式的单纯形内枚举支持面，各面用有正则的闭式解，保留可行且目标代价最低者。对 160 个随机或退化的控制问题，独立比较 274,144 个离散权重组合，同时验证内点梯度相等及边界梯度方向。最大一阶残差为 7.11×10⁻¹⁵。整脸生成测试复用三份已知漏例及同批其它照片。合成控制由训练样式范围之外的三个样式按 0.18、0.49、0.33 混合生成，候选计划仅读取其 32×32 观测和分档。[独立最优性核对](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/blend-controls.json>) · [留出合成控制](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/control-reference.json>)
+
+七份观测合计 189 个输出位，按输入去重为 174 张，均做独立整数回放。单起点、平均样式、拟合样式的线性目标代价中位数分别为 1.290、0.765、0.753，投影前相机误差中位数为 50.04、44.49、43.33 灰阶。按实际生成图重新提取外观和缩略图结构后，三路代价中位数分别为 1.278、1.258、1.279。拟合样式只在 21 个实际生成模式中的六个优于等权混合。依据这项盲测代价逐模式保留一条路线，分别选中单起点七次、等权九次、拟合五次。[逐图评分与投影误差](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/audit.json>) · [按实测成图挑选的独立记录](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/measured-audit.json>)
+
+同一 7/8 曝光下，合成控制的三个分支最佳外观余弦依次为 0.493、0.715、0.733，后两组各有一个候选同时通过几何和外观评分。实测成图重排保留了 0.733 的候选。清晰原像和生成图仍有可见的嘴形和牙齿差异。其它六份观测对应七份清晰参考，新增整脸路线和实测选择均未新增联合命中。共用糊图第一份的拟合样式外观最高 0.265，同曝光直接复原为 0.445。[合成控制对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/comparison-control.png>) · [共用糊图对比](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/comparison-shared.png>)
+
+补测将两个混合样式相对同一起点的图像差转入稳定的直接复原底图。先撤销两种生成图不同的取景，再按起点的双眼做共同配准。对眼周和下半脸加入差值的正负两向，固定 0.70 比例与 35 灰阶上限。四份观测生成 48 张不同候选，逐像素回放，支持区外共 8,618,544 个像素位保留底图。共用糊图两份参考的结果从各自底图的 0.445、0.378 改善至 0.464、0.483，仍低于历史最佳结果。唯一通过的参考此前已有命中。并排图中仍有部分眼周和嘴部叠影。[局部有符号差值成图](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/comparison-response.png>) · [回放及参考评分](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/response-audit.json>)
+
+三个相同样式端到端生成热运行中位数是 CPU 1.144 秒、Intel UHD 630 1.176 秒。集显三段记录 20、11、11 个卷积，与 CPU 的最大通道差一灰阶。本轮样式生成选 CPU，点位评分仍由 OpenVINO 集显实际执行 213 个卷积。258 项仓库测试和 549 项子测试通过，新增样本和日志位于 F 盘。[合成设备和卷积执行](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/synthesis-devices.json>)
