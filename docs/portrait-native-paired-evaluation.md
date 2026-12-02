@@ -9427,3 +9427,15 @@ Windows 11 的同一份分割输入，原生 CPU 和 DirectML 热运行中位数
 Windows 11 双图重采样时同一输入的 CPU 和 Intel UHD 630 OpenCL 热运行中位数为 55.3 和 54.5 毫秒，最大差一灰阶。本轮采用 OpenCL。外观编码的最快 CPU 与集显分别为每图 0.184 和 0.110 秒，集显有 103 个卷积。新增数据均在 F 盘。[重采样设备](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/warp-device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/appearance-device.json>)
 
 两套六张名单和全集在七份清晰参考中均通过同一份，和上轮量化区间组一致。三份长期漏例的新全集最佳外观分为 0.484、0.437、0.261，对应上轮同路全集为 0.484、0.435、0.261。累计自动匹配仍为 8/11。六份局部成图中，配准前后仍可见相近的镜框残边、眼周重影或供体已有变形。共保存 157 张核验成图，逐张从磁盘解码重新核对回放和散列。[局部同配方对照](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/transition-examples.png>) · [全图配对对照](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/comparison.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/audit.json>) · [成图索引](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/selected.json>)
+
+### 让窄接缝绕开眼周和口颌的冲突轮廓
+
+沿用六份糊图、四种底图、互不重叠的眼周和口颌支持区及三个冻结曝光。在第一档以两张提案的颜色差、亮度梯度和梯度差为网格边定价。过渡带内用整数最小割选择来源，保留供体核心并锁住支持区外。对照沿原羽化窗的等值轮廓取相同的供体像素面积。两组都用三像素距离羽化，再经同一平滑投影和量化余量分配精确回放。每对提案的两张遮罩在三档曝光复用，其他组合配方也相同。[接缝实现](../scripts/portrait_seam.py) · [冻结流程](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/render132.py>)
+
+两路全集保留每个底图的所有眼周和口颌搭配。固定六张沿用上轮量化区间的选择位置，重排六张依据接缝风险加权的外观覆盖距离确定。名单和成图数组冻结后，独立比对七份清晰参考的实际曝光。等面积对照和最小割首档单区成图也逐张重算，用各自选定接缝两侧的相邻像素色差量化投影后的断层。合成测试核对高代价边缘绕行、两路等面积、保护区域和梯度风险。Windows 11 风险图 CPU 和 OpenCL 热运行中位数为 28.7、31.1 毫秒，数值相同，选用 CPU。外观模型集显和最快 CPU 为每图 0.110、0.226 秒，集显实际执行 103 个卷积。新增数据均在 F 盘。[成图和配对核对](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/audit132.py>) · [风险计算设备](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/device.json>) · [外观设备](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/appearance-device.json>)
+
+18 个输入曝光批次测量 2,304 个位置，共 2,232 张不同像素成图，逐张通过独立的整数回放。144 对等供体面积的接缝中，最小割的逐边总风险全部下降。优化与对照的逐对总风险比中位数为 0.963，每条边的平均风险比中位数为 0.984。与原来宽羽化相比，优化接缝内两来源同时参与的像素比例中位数为 0.162。292 项仓库测试和 549 项子测试通过。[冻结目录和接缝测量](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/frozen.json>)
+
+实际投影后的 144 对单区成图中，32 对接缝色差下降，逐对色差比的中位数为 1.102。优化所用的接缝风险在投影前测量，投影过程中产生的颜色修复会改变实际断层。两组同配方在同曝光的外观余弦全部达到 0.92。合并目录后共有两张超出上轮同输入同曝光全集的这个外观半径。以仓库最终代码重算 144 对遮罩，结果与冻结版本逐值一致。[投影后色差及目录核对](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/seam-audit.json>) · [最终代码重算结果](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/mask-parity.json>)
+
+七份清晰参考上，两路各自的固定六张、重排六张与全集均通过同一份。三份长期漏例在两套全集的最高外观分为 0.486、0.429 和 0.261，累计自动匹配仍为 8/11。局部对照可见镜片开口处的亮边、残留镜框及供体本身的眼形扭曲。保存了 214 张实验成图，逐张从磁盘解码并核对回放和散列。[局部对比](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/seam-examples.png>) · [候选及清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/comparison.png>) · [参考评分](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/audit.json>) · [成图索引](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/selected.json>)

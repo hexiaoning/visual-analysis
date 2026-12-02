@@ -3,7 +3,7 @@ from itertools import product
 import numpy as np
 import pytest
 
-from portrait_codebook_coherence import _cut, coherent_codebook_labels
+from portrait_codebook_coherence import integer_min_cut, coherent_codebook_labels
 
 
 def test_cut_matches_full_enumeration_on_small_lattices():
@@ -16,7 +16,7 @@ def test_cut_matches_full_enumeration_on_small_lattices():
         energies = -(states @ benefits)
         for a, b, cost in edges:
             energies += (states[:, a] != states[:, b]) * cost
-        chosen = _cut(benefits, edges)
+        chosen = integer_min_cut(benefits, edges)
         assert np.sum(chosen * -benefits) + sum(cost for a, b, cost in edges if chosen[a] != chosen[b]) == energies.min()
 
 

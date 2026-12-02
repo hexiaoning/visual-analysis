@@ -6,7 +6,7 @@ from numbers import Integral
 import numpy as np
 
 
-def _cut(unary, edges):
+def integer_min_cut(unary, edges):
     """Return source-side sites of an integer-capacity minimum cut."""
     count = len(unary)
     source, sink = count, count + 1
@@ -84,7 +84,7 @@ def coherent_codebook_labels(benefit, allowed, horizontal, vertical, target):
     spread = 1 + int(np.abs(reward).max()) + 4 * max((x[2] for x in edges), default=0)
 
     def evaluate(bias):
-        labels = _cut(np.where(active, reward - bias, 0), edges)
+        labels = integer_min_cut(np.where(active, reward - bias, 0), edges)
         count = int(labels.sum())
         penalty = sum(cost for a, b, cost in edges if labels[a] != labels[b])
         return (abs(count - target), penalty - int(reward[labels].sum())), labels
