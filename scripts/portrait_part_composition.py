@@ -60,6 +60,60 @@ def apply_layered_texture(camera, anchor, layers, *, sigma, maximum_change=None)
     return corrected
 
 
+def transfer_texture_bands(camera, anchor, aligned, mask, *, include_amplitude=True, smooth=False):
+    """Compare signed detail with equal-energy contrast changes at fixed sensor sums.
+
+    Smooth repair distributes corrections across adjacent blocks before exact
+    integer projection, reducing boundaries left by per-block adjustment.
+    """
+    anchor, aligned = np.asarray(anchor), np.asarray(aligned)
+    weight = np.asarray(mask, dtype=np.float32)
+    if (anchor.ndim != 3 or anchor.shape[-1] != 3 or not anchor.size
+            or aligned.shape != anchor.shape or aligned.dtype != np.uint8 or anchor.dtype != np.uint8
+            or weight.shape != anchor.shape[:2] or not np.isfinite(weight).all()
+            or weight.min() < 0 or weight.max() > 1):
+        raise ValueError("Expected aligned BGR8 portraits and a unit spatial mask")
+
+    original = current = anchor.astype(np.float32)
+    donor = source = aligned.astype(np.float32)
+    signed = np.zeros_like(current)
+    amplitude = np.zeros_like(current) if include_amplitude else None
+    for blur, support, contribution in ((1., 4., 1.), (3.2, 9., 1.), (10., 21., .8)):
+        current_low = cv2.GaussianBlur(original, (0, 0), blur)
+        source_low = cv2.GaussianBlur(donor, (0, 0), blur)
+        current_detail, source_detail = current - current_low, source - source_low
+        signed += contribution * (source_detail - current_detail)
+        if amplitude is not None:
+            current_power = cv2.GaussianBlur(np.square(current_detail), (0, 0), support)
+            source_power = cv2.GaussianBlur(np.square(source_detail), (0, 0), support)
+            ratio = np.clip(np.sqrt((source_power + 4.) / (current_power + 4.)), .35, 2.8)
+            amplitude += contribution * current_detail * (ratio - 1.)
+        current, source = current_low, source_low
+
+    signed *= weight[..., None]
+    deltas = {"signed": signed}
+    if amplitude is not None:
+        amplitude *= weight[..., None]
+        signed_energy = float(np.linalg.norm(signed))
+        amplitude_energy = float(np.linalg.norm(amplitude))
+        common = min(signed_energy, amplitude_energy)
+        deltas["amplitude"] = amplitude * (common / max(amplitude_energy, 1.e-8))
+        deltas["equal-signed"] = signed * (common / max(signed_energy, 1.e-8))
+
+    preserve = weight == 0.
+    if smooth:
+        h, w = anchor.shape[:2]
+        sums = camera.blocks(anchor).sum(axis=1, dtype=np.int64).reshape(h // camera.scale, w // camera.scale, 3)
+    outputs = {}
+    for name, delta in deltas.items():
+        proposal = np.clip(np.floor(anchor + delta + .5), 0, 255).astype(np.uint8)
+        if smooth:
+            outputs[name] = camera.project_smooth_sum_intervals(proposal, sums, sums, preserve=preserve)
+        else:
+            outputs[name] = camera.project_matching_sums(proposal, anchor, preserve=preserve)
+    return outputs
+
+
 def limit_texture_change(camera, anchor, edited, maximum_change):
     """Limit pixel differences from an anchor while holding both images' common block sums."""
     first, second = np.asarray(anchor), np.asarray(edited)

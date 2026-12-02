@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, apply_layered_texture, apply_part_shift, apply_part_texture,
     disjoint_part_masks, limit_texture_change, paired_part_choices, part_combinations, replay_safe_part_edits,
-    replay_safe_part_shifts,
+    replay_safe_part_shifts, transfer_texture_bands,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
@@ -54,6 +54,37 @@ def test_layered_texture_identical_half_layers_match_one_full_layer():
     single = apply_part_texture(camera, anchor, donor, weight, sigma=2.)
     layers = ((donor, weight * .5), (donor, weight * .5))
     np.testing.assert_array_equal(apply_layered_texture(camera, anchor, layers, sigma=2.), single)
+
+
+def test_band_transfer_distinguishes_reversed_contrast_from_equal_energy():
+    camera = BlockMeanCamera(8, Fraction(7, 8))
+    y, x = np.indices((32, 48))
+    source = np.where((x + y) % 2, 88, 168).astype(np.uint8)
+    anchor = np.repeat(source[..., None], 3, axis=2)
+    reverse = (256 - anchor.astype(np.int16)).astype(np.uint8)
+    mask = np.ones(anchor.shape[:2], np.float32)
+    outputs = transfer_texture_bands(camera, anchor, reverse, mask)
+    np.testing.assert_array_equal(outputs["amplitude"], anchor)
+    np.testing.assert_array_equal(outputs["equal-signed"], anchor)
+    assert np.abs(outputs["signed"].astype(np.int16) - anchor).max() > 30
+
+
+@pytest.mark.parametrize("smooth", [False, True])
+def test_band_transfer_preserves_the_anchor_sums_and_protected_pixels(smooth):
+    camera = BlockMeanCamera(4, Fraction(3, 2), -11)
+    rng = np.random.default_rng(126)
+    anchor = rng.integers(55, 193, (24, 32, 3), np.uint8)
+    donor = rng.integers(24, 227, anchor.shape, np.uint8)
+    mask = np.zeros(anchor.shape[:2], np.float32)
+    mask[4:20, 3:28] = .8
+    outputs = transfer_texture_bands(camera, anchor, donor, mask, smooth=smooth)
+    for image in outputs.values():
+        np.testing.assert_array_equal(image[mask == 0], anchor[mask == 0])
+        np.testing.assert_array_equal(camera.blocks(image).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+        assert np.any(image != anchor)
+    signed = transfer_texture_bands(camera, anchor, donor, mask, include_amplitude=False, smooth=smooth)
+    assert list(signed) == ["signed"]
+    np.testing.assert_array_equal(signed["signed"], outputs["signed"])
 
 
 def test_mask_overlap_has_single_owner():

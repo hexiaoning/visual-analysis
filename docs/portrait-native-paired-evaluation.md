@@ -9335,3 +9335,19 @@ Windows 11 上用 C++ 和 OpenVINO 从 BGR 观测构建特征并运行本地 IR�
 在盲测冻结后，仅把清晰原片的点位交给同一变形流程做控制。held-2517-32 达到联合条件。held-2396-16 的左右眼和嘴部点位误差分别降到 0.41、0.26 和 0.40 像素，外观分仍为 0.414。held-2391-16 的点位过线，外观分最高 0.291。说明两份长期漏例即使有准确的目标点位，仍需要改变当前底图的外观内容。原片点位控制不计入盲测覆盖。[原片点位控制](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/landmark-control.json>) · [控制成图和清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/comparison-shape-control.png>)
 
 同一逆映射的 Windows CPU 和 Intel UHD 630 OpenCL 热运行中位数为 10.31 和 10.50 毫秒，最大偏差一灰阶，本轮用 CPU 重采样。集显点位推理执行 213 个卷积。外观评分的集显和最快 CPU 分别为每图 0.109 与 0.153 秒。281 项仓库测试和 549 项子测试通过。新增数据均在 F 盘。[逆映射设备](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/device.json>) · [外观设备](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/appearance-device.json>)
+
+### 在同一底图上比较细节强度和带符号纹理
+
+沿用配对点位档案中 128 张训练照、36 张选参照和 96 张测试照，两种尺寸对应相同照片。按双眼方向在双眼、嘴部与两侧面颊取局部视图，计算亮度、对手色和两个尺度的细节强度。仅用糊图描述预测清晰描述，比较单用糊图近邻和加入预测描述后的同预算三供体选择。16×16 输入的最佳标准化描述误差均值为 1.049 和 1.022，32×32 为 1.019 和 0.983。逐份改善的测试照分别为 42/96 和 44/96。此处比较的是清晰细节描述。[隔离配对及预测标定](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/fit.json>)
+
+复查六份原观测。选择供体后冻结照片编号及排序，并将每份供体通过有界全脸配准移到同一个底图。以三个高斯尺度分解局部残差。对同一供体比较完整带符号纹理、只按供体改变各频带强度，以及与强度组等能量的带符号替换。最后修复到原底图完全相同的每个整数块通道和值，保持掩膜外像素。第一组底图用前轮中心形态校正后的成图。四种比较使用原先冻结的三档曝光，先定供体和成图，再打开清晰参考评分。[细节处理实现](../scripts/portrait_part_composition.py) · [供体和成图冻结](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/frozen.json>) · [同一供体的三种处理](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/same-donor.png>)
+
+中心校正底图共生成 189 张互异成图，全部独立复核相同块和值以及逐像素回放。按实际曝光，强度与等能量替换的成图改动均方根中位数为 2.42 和 2.52 灰阶，五官相对底图的最大部位平均位移中位数分别为 0.47 和 0.83 像素。完整带符号替换的两项为 9.16 灰阶和 5.73 像素。可见示例中，完整替换出现眼镜、牙齿或块状叠影。小幅两路各保住底图已有的两份匹配，按糊图近邻和按学习描述的完整替换在七份参考上均未达联合条件。[逐图评分和回放](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/audit.json>) · [与清晰参考对照](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/comparison.png>)
+
+同一供体名单和处理参数在未变形的原生底图上复测，另生成并核验 189 张互异成图。小幅两路均保住该底图已有的一份匹配，完整替换仍无联合通过。对长期漏例 held-2396-16，原生底图的外观分 0.393 高于中心校正底图的 0.229。两种底图的最佳纹理结果分别为 0.400 和 0.257，仍未通过。所有仅用糊图的路线并入既有候选后，累计自动覆盖为 8/11。[相同供体的未变形底图复测](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/unwarped/audit.json>) · [未变形底图对照](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/unwarped/comparison.png>)
+
+用冻结的每张首位供体做平滑和值修复对照，保持同一未修复纹理和同一底图，按三个曝光分别生成。18 张新增成图仍逐像素回放，并保存相同整数块和值。掩膜内跨采样块边界的平均灰阶跳变，跨图中位数从 6.94 到 3.07，块内相邻像素变化从 3.03 到 3.17。18 张的边界跳变均下降。图中块状接缝减轻，错误眼镜和唇形仍可见。七份参考的外观分中位数从 0.362 到 0.328，两种修复都没有联合通过。仓库实现逐像素复现这 18 张平滑结果。两种底图和此对照共 396 张互异盲成图。[平滑修复逐图复核](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/smooth-audit.json>) · [接缝对照](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/comparison-smooth.png>) · [仓库平滑分支校验](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/smooth-core-verification.json>)
+
+另用清晰原片作供体，保持相同配准、底图及块和值。共用糊图第一份参考仅替换口颌纹理时通过联合条件，外观分 0.678，完整替换的 0.675 仍失于点位。held-2396-16 和 held-2391-16 的完整纹理外观分分别达到 0.594、0.704，点位均未同时过线。原片供体仅用于诊断，未纳入盲测覆盖。[参考供体成图及逐部位评分](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/control.json>) · [参考供体对照](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/comparison-control.png>)
+
+Windows 11 对同一底图的三个高斯尺度实测，CPU 与 OpenCV OpenCL 路径的预热中位数为 18.30 和 20.42 毫秒，返回张量逐值相同。本轮使用 CPU 做纹理处理。点位网络在集显执行 213 个卷积，外观评分集显与最快 CPU 分别为每图 0.116 和 0.159 秒。284 项仓库测试和 549 项子测试通过，新增数据在 F 盘。[高斯尺度设备记录](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/appearance-device.json>)
