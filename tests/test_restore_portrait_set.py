@@ -46,7 +46,7 @@ class RestorePortraitSetTest(unittest.TestCase):
                   patch("explore_portrait_preimage.eye_mouth_proposals", return_value=())):
                 report = portrait.save_set(photo, out, root, aligned=True, sensor_camera=BlockMeanCamera(32),
                                            sensor_proxy=proxy, sensor_gain_model=gain_model, sensor_mix=True,
-                                           sensor_split_mix=True, sensor_feather_mix=True)
+                                           sensor_split_mix=True, sensor_feather_mix=True, sensor_guarded_mix=True)
 
             index = out / report["sensor_preimage"]
             items = json.loads(index.read_bytes())["exposures"]
@@ -55,11 +55,13 @@ class RestorePortraitSetTest(unittest.TestCase):
             self.assertEqual(report["sensor_region_mixes"], 12)
             self.assertEqual(report["sensor_split_mixes"], 12)
             self.assertEqual(report["sensor_feather_mixes"], 12)
+            self.assertEqual(report["sensor_guarded_mixes"], 12)
             mixtures = {f"{primary}-{auxiliary}-mix-{region}"
                         for primary, auxiliary in (("gfpgan", "pcflow"), ("pcflow", "gfpgan"))
                         for region in ("eyes", "lower", "hair")}
             mixtures.update(f"{name}-split-{index}" for name in portrait.MODELS for index in range(1, 4))
             mixtures.update(f"{name}-feather-{index}" for name in portrait.MODELS for index in range(1, 4))
+            mixtures.update(f"{name}-guarded-{index}" for name in portrait.MODELS for index in range(1, 4))
             for tag, item in zip(seen, items, strict=True):
                 path = index.parent / item["file"]
                 camera, observed = load_set(path)

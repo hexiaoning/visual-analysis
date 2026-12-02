@@ -15,6 +15,7 @@ import math
 import tempfile
 from pathlib import Path
 from fractions import Fraction
+from functools import partial
 
 import cv2
 import numpy as np
@@ -205,7 +206,7 @@ def sensor_mixture_weights(side):
         yield name, np.rint(255 * ramp * ramp * (3 - 2 * ramp)).astype(np.uint8)
 
 
-def add_sensor_mixtures(sensor, guided_suffix, *, single, split, feather):
+def add_sensor_mixtures(sensor, guided_suffix, *, single, split, feather, guarded):
     from explore_portrait_preimage import read_raster
 
     recorded = {branch: sensor.folder / entry["file"] for entry in sensor.report["candidates"]
@@ -220,6 +221,8 @@ def add_sensor_mixtures(sensor, guided_suffix, *, single, split, feather):
         dual_modes.append(("split", sensor.camera.mix_preimage_regions))
     if feather:
         dual_modes.append(("feather", sensor.camera.feather_preimage_regions))
+    if guarded:
+        dual_modes.append(("guarded", partial(sensor.camera.feather_preimage_regions, guard_shadows=True)))
     for primary, auxiliary in (("gfpgan", "pcflow"), ("pcflow", "gfpgan")):
         base = guided[primary]
         if single:
@@ -237,7 +240,7 @@ def add_sensor_mixtures(sensor, guided_suffix, *, single, split, feather):
 
 def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camera=None, *,
              sensor_proxy=None, sensor_gain_model=None, sensor_exposures=3, sensor_mix=False,
-             sensor_split_mix=False, sensor_feather_mix=False):
+             sensor_split_mix=False, sensor_feather_mix=False, sensor_guarded_mix=False):
     if out.exists():
         raise ValueError(f"Choose a new output directory: {out}")
     raw = photo.read_bytes()
@@ -249,7 +252,8 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
     rank_digest = None
     cameras = {}
     exposure_crops = {}
-    if (sensor_mix or sensor_split_mix or sensor_feather_mix) and sensor_proxy is None:
+    has_mixtures = sensor_mix or sensor_split_mix or sensor_feather_mix or sensor_guarded_mix
+    if has_mixtures and sensor_proxy is None:
         raise ValueError("Sensor mixtures need a calibrated sensor proxy.")
     if sensor_gain_model is not None and (sensor_proxy is None or sensor_camera is None or sensor_camera.offset != 0):
         raise ValueError("Exposure ranking needs a calibrated sensor proxy and a zero-offset camera scale.")
@@ -349,10 +353,10 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
             report["candidates"].append(row)
             seen[key] = row
         for tag, sensor in sensors.items():
-            if sensor_mix or sensor_split_mix or sensor_feather_mix:
+            if has_mixtures:
                 suffix = f"-sensor-{tag}" if tag else "-sensor-proxy"
                 add_sensor_mixtures(sensor, suffix, single=sensor_mix, split=sensor_split_mix,
-                                    feather=sensor_feather_mix)
+                                    feather=sensor_feather_mix, guarded=sensor_guarded_mix)
             sensor.finish()
         if sensor_mix:
             report["sensor_region_mixes"] = 6 * len(sensors)
@@ -360,6 +364,8 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
             report["sensor_split_mixes"] = 6 * len(sensors)
         if sensor_feather_mix:
             report["sensor_feather_mixes"] = 6 * len(sensors)
+        if sensor_guarded_mix:
+            report["sensor_guarded_mixes"] = 6 * len(sensors)
         if cameras:
             index = [{"gain": str(sensor.camera.gain), "file": f"{tag}/set.json",
                       "count": len(sensor.seen)} for tag, sensor in sensors.items()]
@@ -393,6 +399,8 @@ if __name__ == "__main__":
                         help="Mix eyes and lower face from different sources in each exact sensor preview set.")
     parser.add_argument("--sensor-feather-mix", action="store_true",
                         help="Add exact dual-region mixtures with interpolated weights across sensor blocks.")
+    parser.add_argument("--sensor-guarded-mix", action="store_true",
+                        help="Add exact feathered mixtures with bounded corrections and protected shadows.")
     parser.add_argument("--sparse-prior", type=Path, nargs=3,
                         metavar=("SWINIR_DIR", "DICFACE_DIR", "DICFACE_WEIGHTS"),
                         help="Include DiffBIR SwinIR plus full and sparse DicFace detail codes.")
@@ -411,13 +419,13 @@ if __name__ == "__main__":
         parser.error("--sensor-gain-model requires --sensor-proxy and a ranked, zero-offset exposure.")
     if args.sensor_exposures is not None and (args.sensor_gain_model is None or args.sensor_exposures < 1):
         parser.error("--sensor-exposures requires --sensor-gain-model and a positive count.")
-    if (args.sensor_mix or args.sensor_split_mix or args.sensor_feather_mix) and args.sensor_proxy is None:
+    if any((args.sensor_mix, args.sensor_split_mix, args.sensor_feather_mix, args.sensor_guarded_mix)) and args.sensor_proxy is None:
         parser.error("Sensor mixtures require --sensor-proxy.")
     report = save_set(args.photo, args.out, args.models, args.aligned, args.sparse_prior, camera,
                       sensor_proxy=args.sensor_proxy, sensor_gain_model=args.sensor_gain_model,
                       sensor_exposures=3 if args.sensor_exposures is None else args.sensor_exposures,
                       sensor_mix=args.sensor_mix, sensor_split_mix=args.sensor_split_mix,
-                      sensor_feather_mix=args.sensor_feather_mix)
+                      sensor_feather_mix=args.sensor_feather_mix, sensor_guarded_mix=args.sensor_guarded_mix)
     print(f"{len(report['candidates'])} distinct portraits saved to {args.out}")
     if camera is not None:
         print(f"{report['sensor_preview_count']} camera-consistent previews; set description at "

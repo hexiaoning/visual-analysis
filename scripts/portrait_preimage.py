@@ -184,12 +184,22 @@ class BlockMeanCamera:
         pixels[rows[:, None], order] += use
         return self.image(pixels, obs.shape)
 
-    def feather_preimage_regions(self, observation, base, layers):
+    def feather_preimage_regions(self, observation, base, layers, *, guard_shadows=False):
         """Interpolate layer weights between block centers and retain exact replay.
 
         Every block whose weights stay constant retains its exact blockwise
         mixture. Only transition blocks can receive a color correction.
         """
+        draft, locked = self._feather_preimage_draft(observation, base, layers)
+        if locked.all():
+            return draft
+        smooth = self.project_smooth(observation, draft, preserve=locked)
+        if guard_shadows:
+            from portrait_guarded_preimage import limit_feather_correction
+            return limit_feather_correction(self, observation, draft, smooth, locked)
+        return smooth
+
+    def _feather_preimage_draft(self, observation, base, layers):
         import cv2
 
         obs = _rgb8(observation)
@@ -207,12 +217,12 @@ class BlockMeanCamera:
             transitions |= np.abs(alpha - block_weights) > 1.e-4
             blended += (alpha[..., None] / 255.) * (source - base_pixels)
         changing = transitions.reshape(h, n, w, n).any(axis=(1, 3))
-        if not changing.any():
-            return anchor
         locked = ~changing.repeat(n, axis=0).repeat(n, axis=1)
+        if locked.all():
+            return anchor, locked
         draft = np.clip(np.floor(blended + .5), 0, 255).astype(np.uint8)
         draft[locked] = anchor[locked]
-        return self.project_smooth(obs, draft, preserve=locked)
+        return draft, locked
 
     def positive_gain_interval(self, observation, sharp):
         """Return all positive gains able to produce observation from the unchanged sharp image.

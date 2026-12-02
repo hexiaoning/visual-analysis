@@ -8932,3 +8932,15 @@ GFPGAN 和 PCFlow 实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。评�
 对共用糊图的 64 张连续过渡结果再应用上一轮由糊图估计的布局。所有合成均精确回放。两原像在这一分支的最高外观分为 0.317、0.558，联合命中仍为 0/2。第二份最好候选的较差单眼和嘴部误差为 6.12、6.27 像素。块边缘梯度维持较低水平，部分暗区仍有彩色条纹。228 项仓库测试和 549 项子测试通过，新增数据均在 F 盘。[联合分支评分](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/compound-audit.json>) · [联合分支对照](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/compound-comparison.png>)
 
 本地用同一张 32×32 糊图启动 `--sensor-split-mix` 与 `--sensor-feather-mix`。36 张预览均通过独立回放，其中六张逐块混合与六张连续过渡的像素散列和对应冻结成图一致。新留出复原的两种模型分别在 OpenVINO 集显执行 95 和 270 个卷积。盲测外观编码集显每图 0.237 秒，CPU 最快路径 0.375 秒，最大余弦偏差低于 0.000001。[离线命令核对](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/cli-audit.json>) · [新留出模型设备](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/new-direct.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/appearance-device.json>)
+
+### 为连续过渡限制暗部色彩校正
+
+固定各块用于精确回放的最近通道和值。稳定块原样保留，剩余区域锁住最大通道值至多 24 的像素。只有替代像素的数值范围无法承载必要和值时，才解除该块的暗部锁定。每通道二分查找满足该和值的最小最大像素改动，再给已有平滑校正两级余量。最终整数修复限制在逐像素上下界内。[校正实现](../scripts/portrait_guarded_preimage.py)
+
+独立程序在 576 份小观测上枚举可达整数和值和必要像素改动，覆盖正、负和零增益。5,184 个通道块全部通过最近和值、暗部保护和两级修正余量核对。实际成图以同一连续草图为对照，在 64 对图库供体和 12 份直出观测逐对比较。直出观测中有四份本轮新留出，所有输出仍在 F 盘。[独立核对](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/independent-correction.json>) · [冻结成图](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/frozen.json>)
+
+64 张图库候选的暗部校正色差均方根中位数从 2.33 降到 0.11 灰阶，全部下降。暗像素受校正的次数从 1,459,603 降至 41,024，总计 7,052,879 个像素位。峰值暗部校正色差从 36 降到 4 灰阶。块边缘额外亮度梯度中位数由 0.122 升至 0.207 灰阶，仍远低于逐块混合的 3.017。共用糊图仍为 0/2，第二份最高外观分由 0.561 到 0.562。两份对照均保留明显的五官和供体外观差异。[逐候选评分和影像质量](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/gallery-audit.json>) · [同供体对照](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/gallery-comparison.png>)
+
+72 张直出混合图的暗部校正色差均方根中位数从 0.860 降至零，66 张下降。两种混合各用六个候选名额，命中同样的 6/13，要求实际曝光时均为 5/13。四张新留出均为 2/4，加回六张共同原输入直出后仍相同。136 张新增暗部保护图均逐像素回放。230 项仓库测试和 549 项子测试通过。外观评分实测集显每图 0.115 秒，CPU 最快路径每图 0.171 秒，最大设备余弦差低于 0.000001。[盲测及校正记录](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/audit.json>) · [四张新照片对照](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/comparison-new.png>) · [评分设备核对](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/appearance-device.json>)
+
+在离线命令上用同一张 32×32 糊图同时试用连续过渡与暗部保护。36 张预览全部独立回放一致，两分支各六张与冻结实验逐像素相同。四份新留出的复原由 GFPGAN 和 PCFlow 在 OpenVINO 集显执行 95 和 270 个卷积。[离线实跑校验](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/cli-audit.json>) · [新留出成图及设备](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/new-direct.json>)

@@ -9,6 +9,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_preimage import BlockMeanCamera, minimum_gain_cover
+from portrait_guarded_preimage import limit_feather_correction
 
 
 class BlockMeanCameraTest(unittest.TestCase):
@@ -81,6 +82,10 @@ class BlockMeanCameraTest(unittest.TestCase):
         np.testing.assert_array_equal(feathers[:, 16:], mouth[:, 16:])
         blocks = camera.mix_preimage_regions(observed, base, layers)
         self.assertFalse(np.array_equal(feathers[:, 8:16], blocks[:, 8:16]))
+        guarded = camera.feather_preimage_regions(observed, base, layers, guard_shadows=True)
+        np.testing.assert_array_equal(camera.forward(guarded), observed)
+        np.testing.assert_array_equal(guarded[:, :8], eye[:, :8])
+        np.testing.assert_array_equal(guarded[:, 16:], mouth[:, 16:])
         constant = ((mouth, np.full((2, 6), 77, np.uint8)),)
         np.testing.assert_array_equal(camera.feather_preimage_regions(observed, base, constant),
                                       camera.mix_preimage_regions(observed, base, constant))
@@ -98,6 +103,33 @@ class BlockMeanCameraTest(unittest.TestCase):
         increments = np.diff(feathered[0, :, 0].astype(np.int16))
         self.assertTrue((increments >= 0).all())
         self.assertLessEqual(increments.max(), 30)
+
+    def test_feather_correction_keeps_shadows_when_the_block_can_replay(self):
+        camera = BlockMeanCamera(2)
+        draft = np.zeros((2, 6, 3), dtype=np.uint8)
+        draft[0, 0] = 80
+        draft[:, 4:] = 33
+        observed = np.uint8([[[10] * 3, [1] * 3, [33] * 3]])
+        stable = np.zeros(draft.shape[:2], bool)
+        stable[:, 4:] = True
+        smooth = np.repeat(np.repeat(observed, 2, axis=0), 2, axis=1)
+        guarded = limit_feather_correction(camera, observed, draft, smooth, stable)
+        np.testing.assert_array_equal(camera.forward(guarded), observed)
+        np.testing.assert_array_equal(guarded[0, 0], np.uint8([41] * 3))
+        np.testing.assert_array_equal(guarded[0, 1], np.zeros(3))
+        np.testing.assert_array_equal(guarded[1, :2], np.zeros((2, 3)))
+        np.testing.assert_array_equal(guarded[:, 2:4].sum(axis=(0, 1)), np.array([2] * 3))
+        np.testing.assert_array_equal(guarded[stable], draft[stable])
+
+    def test_feather_correction_limits_changes_to_minimum_radius_plus_slack(self):
+        camera = BlockMeanCamera(2)
+        draft = np.full((2, 2, 3), 80, dtype=np.uint8)
+        observed = np.uint8([[[90] * 3]])
+        smooth = np.uint8([[[0] * 3, [120] * 3], [[120] * 3, [120] * 3]])
+        guarded = limit_feather_correction(camera, observed, draft, smooth, np.zeros((2, 2), bool))
+        np.testing.assert_array_equal(camera.forward(guarded), observed)
+        np.testing.assert_array_equal(guarded.sum(axis=(0, 1)), np.array([358] * 3))
+        self.assertLessEqual(np.abs(guarded.astype(np.int16) - draft).max(), 12)
 
     def test_tone_projection_preserves_order_through_brightness_changes(self):
         camera = BlockMeanCamera(4)
