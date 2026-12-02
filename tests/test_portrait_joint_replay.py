@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from portrait_joint_replay import joint_part_replay
-from portrait_replay_feedback import PARTS
+from portrait_replay_feedback import PARTS, compensation_field
 from portrait_spatial_camera import SpatialResponseCamera
 
 
@@ -43,3 +43,23 @@ class PortraitJointReplayTests(unittest.TestCase):
         raw[0, 0, 0] ^= 1
         with self.assertRaises(ValueError):
             joint_part_replay(self.camera, raw, self.face, self.points, self.points)
+
+    def test_aperture_can_change_without_scaling_the_eye_horizontally(self):
+        target = self.points.copy()
+        eye = PARTS[0]
+        center = self.points[eye].mean(axis=0)
+        target[eye, 1] = center[1] + 1.3 * (self.points[eye, 1] - center[1])
+        support = np.zeros((4, *self.face.shape[:2]), np.float32)
+        support[0] = 1.
+        classic = compensation_field(self.face.shape[:2], self.points, target, support, strength=1.)
+        aperture = compensation_field(self.face.shape[:2], self.points, target, support,
+                                      strength=1., anisotropic=True)
+
+        self.assertLess(aperture[62, 57, 1], classic[62, 57, 1] - .4)
+        self.assertAlmostEqual(aperture[58, 63, 0], 0., delta=.04)
+        image = joint_part_replay(self.camera, self.raw, self.face, self.points, target, anisotropic=True)
+        unedited = joint_part_replay(self.camera, self.raw, self.face, self.points, self.points, anisotropic=True)
+        self.assertFalse(np.array_equal(image, self.face))
+        np.testing.assert_array_equal(unedited, self.face)
+        np.testing.assert_array_equal(self.camera.forward(image), self.raw)
+        np.testing.assert_array_equal(image[104:], self.face[104:])

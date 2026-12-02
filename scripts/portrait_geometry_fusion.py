@@ -1,5 +1,7 @@
 """Calibrate a geometry blend from paired noisy and clear portrait landmarks."""
 
+from math import ceil
+
 import numpy as np
 
 
@@ -54,3 +56,25 @@ def fuse_portrait_landmarks(learned, detected, visibility, coefficients):
         raise ValueError('Expected two rows of finite region weights in [0, 1]')
     mixture = conditions @ weights
     return (left + (right - left) * mixture[..., None]).astype(np.float32)
+
+
+def calibrate_joint_radius(errors, scales, *, coverage):
+    """Calibrate a common multiplier using one maximum part error per photo.
+
+    Errors from an independent calibration split give marginal simultaneous
+    coverage of the listed parts under exchangeability. A requested level
+    above the finite rank resolution returns an unbounded radius.
+    """
+    measured = np.asarray(errors, dtype=np.float64)
+    expected = np.asarray(scales, dtype=np.float64)
+    if (measured.ndim != 2 or not measured.size
+            or expected.shape not in (measured.shape, measured.shape[1:])
+            or not np.isfinite(measured).all() or (measured < 0.).any()
+            or not np.isfinite(expected).all() or (expected <= 0.).any()
+            or not np.isfinite(coverage) or not 0. < coverage < 1.):
+        raise ValueError("Expected nonnegative part errors, positive scales and coverage between zero and one")
+    order = ceil((len(measured) + 1) * coverage)
+    if order > len(measured):
+        return float("inf")
+    scores = (measured / expected).max(axis=1)
+    return float(np.partition(scores, order - 1)[order - 1])
