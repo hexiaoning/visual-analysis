@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from portrait_embedding_cover import best_facility_pair, embedding_cover, weighted_facility_cover
+from portrait_embedding_cover import best_facility_pair, certified_threshold_cover, embedding_cover, weighted_facility_cover
 
 
 class EmbeddingCoverTest(unittest.TestCase):
@@ -58,6 +58,33 @@ class EmbeddingCoverTest(unittest.TestCase):
         self.assertEqual(greedy[0], 0)
         self.assertLess(scores[-1], 1.)
         self.assertEqual(best_facility_pair(affinity, [1.] * 4), ([1, 2], 1.))
+
+    def test_threshold_certificates_bound_the_exhaustive_optimum(self):
+        rng = np.random.default_rng(7741)
+        for prefix in ((), (3, 1), tuple(range(7))):
+            for _ in range(12):
+                permitted = rng.random((7, 7)) < .28
+                np.fill_diagonal(permitted, True)
+                picked, witness = certified_threshold_cover(permitted, initial=prefix)
+                rest = [i for i in range(7) if i not in prefix]
+                optimum = min(len(prefix) + len(more) for n in range(len(rest) + 1)
+                              for more in combinations(rest, n)
+                              if permitted[list(prefix + more)].any(axis=0).all())
+                self.assertEqual(picked[:len(prefix)], list(prefix))
+                self.assertEqual(len(picked), len(set(picked)))
+                self.assertTrue(permitted[picked].any(axis=0).all())
+                self.assertFalse(permitted[np.ix_(prefix, witness)].any())
+                self.assertTrue((permitted[:, witness].sum(axis=1) <= 1).all())
+                self.assertLessEqual(len(prefix) + len(witness), optimum)
+                self.assertLessEqual(optimum, len(picked))
+
+    def test_threshold_certificate_rejects_invalid_self_coverage(self):
+        with self.assertRaisesRegex(ValueError, 'self-coverage'):
+            certified_threshold_cover(np.zeros((2, 2), dtype=bool))
+        cover = np.eye(4, dtype=bool)
+        self.assertEqual(certified_threshold_cover(cover, initial=(2,)), ([2, 0, 1, 3], [0, 1, 3]))
+        with self.assertRaisesRegex(ValueError, 'distinct'):
+            certified_threshold_cover(cover, initial=(2, 2))
 
 
 if __name__ == "__main__":

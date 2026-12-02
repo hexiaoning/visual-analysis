@@ -85,6 +85,45 @@ def weighted_facility_cover(affinities, weights, budget, *, initial=()):
     return selected, objectives
 
 
+def certified_threshold_cover(neighbours, *, initial=()):
+    """Return a full finite cover and witnesses requiring separate representatives.
+
+    Rows are possible representatives and columns are bank members. Witnesses
+    lie outside the initial cover and have pairwise disjoint representative
+    sets. The initial prefix plus the witnesses lower-bound the budget; the
+    returned full cover supplies an upper bound.
+    """
+    cover = np.asarray(neighbours)
+    if (cover.ndim != 2 or not len(cover) or cover.shape[0] != cover.shape[1]
+            or cover.dtype != np.bool_ or not np.diag(cover).all()):
+        raise ValueError('Expected a square boolean cover with self-coverage')
+    count = len(cover)
+    fixed = tuple(initial)
+    if (any(isinstance(i, bool) or not isinstance(i, Integral) or not 0 <= i < count for i in fixed)
+            or len(set(fixed)) != len(fixed)):
+        raise ValueError('Expected distinct initial representatives from the same bank')
+
+    covered = cover[list(fixed)].any(axis=0)
+    uncovered = np.flatnonzero(~covered)
+    # The scarcest members are likely to require distinct representatives.
+    choices = cover[:, uncovered].sum(axis=0)
+    ordered = uncovered[np.argsort(choices, kind='stable')]
+    witness = []
+    used = np.zeros(count, dtype=bool)
+    for member in ordered:
+        support = cover[:, member]
+        if not np.any(used & support):
+            witness.append(int(member))
+            used |= support
+
+    selected = list(fixed)
+    while not covered.all():
+        candidate = int(np.argmax((cover & ~covered).sum(axis=1)))
+        selected.append(candidate)
+        covered |= cover[candidate]
+    return selected, witness
+
+
 def best_facility_pair(affinities, weights):
     """Return a pair that maximizes weighted maximum affinity over this bank."""
     values, mass = _facility_inputs(affinities, weights)
