@@ -8970,3 +8970,18 @@ GFPGAN 与 PCFlow 在 OpenVINO 集显分别执行 95 和 270 个卷积。外观�
 针对共用观测略超眼位门槛的问题，在保持已有局部点位估计的基础上，向四个轴向各移动双眼 2.4 像素并重新精确回放。坐标与候选来自糊图和冻结模型，探索步长固定。同一共用糊图的六张配准细节图各保留四种变化。两张候选通过第二份参考的自动联合门槛，按实际 3/4 曝光逐像素回放。两张外观分是 0.563、0.566，较差单眼误差是 3.83、3.76 像素。第一份仍未命中。四张独立照片用固定的宽取景样本验证，未新增过线原片。并排看，过线候选与原片的胡须分布、镜面反光和嘴形仍有差异。[56 张眼位成图及评分](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/positions-audit.json>) · [共用糊图的眼位候选](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/eye-positions-shared.png>)
 
 用仓库中的实现重算 88 张限幅图和 56 张眼位图，与各自冻结结果逐像素一致，并通过独立回放。新留出的三种取景仍使用两种模型在 OpenVINO 集显执行 95 和 270 个卷积，点位模型执行 213 个卷积。235 项仓库测试和 549 项子测试通过。新增数据在 F 盘。[实现复跑记录](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/core-verification.json>) · [新留出取景设备](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/framing-frozen.json>)
+
+
+### 按开口程度和嘴角形状搜索口颌候选
+
+用嘴角连线建立局部坐标，按嘴宽归一化内唇开口和外唇相对连线的平均有符号偏移。六个供体名额分别按局部观测误差排序和按口形分层选取。分层由图库开口的两个三分位点与外唇偏移中位数确定。以眼间方向和距离配准供体，再平移到估计的嘴部中心，保留供体唇形。融合区从眼睛下方平滑过渡到口颌，融合后仅在该区域做整数回放校正。[选样及配准实现](../scripts/portrait_mouth_hypotheses.py) · [候选成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/render100.py>)
+
+该轮沿用冻结的 1,800 张训练照片图库。复测八份糊图，另外为四张按原片编号隔离的新照片建立配对。候选每路共用六张原输入直出，再各加六张使用首档曝光的供体成图，与 12 张基线比较。共用观测另外保留上一轮的 24 张眼位微调图。清晰参考在候选冻结后才用于外观和区域点位评分。[新留出清单](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/held-inputs.json>) · [冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/frozen.json>)
+
+分层在全部 12 份糊图中都取到六种供体口形，按误差排序则取到一至五种。以嘴宽为单位，六张候选内开口跨度的中位数由 0.132 增至 0.194，外唇偏移跨度由 0.080 增至 0.092。共用糊图可见闭口、微张和露齿，部分候选同时带入供体的首饰、下颌边缘或局部高光。[同一糊图的两组完整候选](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/shared-mouth-shortlists.png>)
+
+109 张去重供体成图全部逐像素回放一致，融合区外保持底图。三路各使用 12 张候选，按外观及区域点位联合门槛命中同样的 6/13，四张新留出均为 1/4。所有命中均可按实际曝光回放。加大到基线与两路供体的并集也为 6/13。最近供体与分层两路提高了各参考最高外观分的中位数，分别从基线 0.603 升至 0.640 和 0.624。留出对照仍可见错接的嘴唇、发丝边缘及吸管遮挡。并排图按清晰参考评分挑出各路最高外观分成图供诊断。[逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/audit.json>) · [四份新留出对照](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/comparison-new.png>)
+
+共用糊图的第一份清晰参考，最好的新供体外观分为 0.347，12 张基线最高 0.412，联合命中仍为零。保留的 24 张眼位候选逐一回放一致，其中两张按实际曝光通过第二份参考的自动联合门槛。并排图中第二份候选仍可见嘴形、胡须以及镜面反光差异。当前证据只支持增加口形差异，尚未达到人眼外观覆盖目标。[共用糊图与两张清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/comparison-shared.png>)
+
+Windows 11 上离线完成。GFPGAN、PCFlow 和点位模型分别在 OpenVINO 集显执行 95、270 和 213 个卷积。外观编码在同轮探针上集显每图用时 0.340 秒，最快 CPU 路径为 0.412 秒，设备间最大余弦差低于 0.000001。237 项仓库测试和 549 项子测试通过。本轮保留为离线对照实验，新增图像、冻结记录和评测产物均在 F 盘。[成图设备记录](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/new-direct.json>) · [评分设备记录](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/appearance-device.json>)
