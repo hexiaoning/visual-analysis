@@ -307,6 +307,16 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 
 `compose_group_styles` 按顺序把每组样式广播到指定的合成层。校准时，`fit_layer_response` 从同一对起点和供体的整组替换及单组替换测量中，为外观、五官和低分辨率结构分别估计传递系数。可再用低维样式差拟合岭回归残差。同样式自替换的估计响应为零。候选筛选使用估计响应，输出还需完整合成并检验相机回放。[跨层组合及独立成图对照](portrait-native-paired-evaluation.md#从逐层实测响应生成不同五官的组合)
 
+### 用相容量化颜色作为单图复原输入
+
+`sensor_proxy_means` 从相机的整数和值区间为每个通道选一个可达均值。普通观测码取区间中央，裁剪码按给定比例在闭区间内取值。每个均值乘块面积后对应可回放的整数和值。可以为每个裁剪通道单独估计比例，也可以保留多个曝光或比例的输入。复原模型仍会修改像素。若输出需满足相机回放，须在完整恢复图上再做精确投影。[配对学习和实机成图](portrait-native-paired-evaluation.md#用相容量化颜色引导单图复原)
+
+对于已经对齐的 32×32 观测，可用对应尺寸的标定文件生成额外的复原输入。以下示例使用首选曝光为 `3/4` 的评测输入。16×16 输入用对应的标定文件和 `--sensor-scale 32`。命令将两个离线模型在原输入和引导输入上的复原结果及其传感器预览写入输出目录，并在清单记录标定文件的散列。新分支优先使用兼容的 OpenVINO 集显。
+
+```powershell
+python scripts/restore_portrait_set.py native.png candidates --models D:/Data/Build/visual-analysis-dev/models --aligned --sensor-scale 16 --sensor-gain 3/4 --sensor-proxy F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/proxy-32.npz
+```
+
 ### 用生成器前段拟合模糊观测
 
 `synthesis_prefix` 在 StyleGAN2 的指定分辨率处返回内部特征和累计 RGB，样式索引沿用上游共享规则。将前段特征拟合为完整人像在观测尺寸的像素估计后，可以在较小网格上拟合人像样式、视野和曝光。清晰候选由完整生成器产生，拟合经过的低分辨率近似仅用于提供搜索方向。每张成图用完整像素重新计算曝光及整数回放。[读出拟合与配对验证](portrait-native-paired-evaluation.md#由生成器前段特征拟合糊图)

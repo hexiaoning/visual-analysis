@@ -8838,3 +8838,21 @@ Windows 11 上，两个代表人像的带符号投影 CPU 热运行中位数为 
 10 份输入的 300 张成图全部像素互异，并通过独立逐像素回放。五张新图的三路均有按实际曝光精确回放的候选。三路的逐图最佳外观余弦中位数分别为 0.319、0.328、0.340。只考虑已知相机精确回放的成图时分别为 0.319、0.312、0.340。首位曝光下，四个候选两两外观余弦的跨图中位数由整组的 0.359 增至实测分段的 0.470，后者的外观差异较小。投影前的逐图最佳外观中位数分别为 0.186、0.144、0.194。[成图逐项核验](<F:/Data/Build/visual-analysis-dev/portrait-measured-style-groups-89/render-audit.json>) · [回放前评分](<F:/Data/Build/visual-analysis-dev/portrait-measured-style-groups-89/draft-audit.json>) · [五张新图对照](<F:/Data/Build/visual-analysis-dev/portrait-measured-style-groups-89/comparison-fresh.png>)
 
 用已经生成的清晰提案重新测量实际五官、外观和缩略图结构，按盲目标从全库选四张并保留共同首张。重新筛选在五张新照片上的最佳外观余弦中位数为 0.325。全部路线在五张新照片、三张旧照片、共用糊图的两张参考以及一个种子隔离的组合作用控制中，外观和点位联合门槛命中均为零。共同观测的两份参考以等权分段路线得到最高分 0.218、0.341，种子隔离控制的最高单张分为 0.543。对比仍可见眼口、发型及轮廓差异。此项成图评测尚未达到同一糊图的人眼外观覆盖目标。[盲重排及核验](<F:/Data/Build/visual-analysis-dev/portrait-measured-style-groups-89/post-audit.json>) · [共用观测对照](<F:/Data/Build/visual-analysis-dev/portrait-measured-style-groups-89/comparison-shared.png>) · [隔离种子对照](<F:/Data/Build/visual-analysis-dev/portrait-measured-style-groups-89/comparison-control.png>)
+
+### 用相容量化颜色引导单图复原
+
+沿用按照片编号隔离的 1,800 张拟合、360 张选参及 360 张留出照片。按照片抽取一档曝光并按整数相机生成 16×16 与 32×32 观测，分别拟合裁剪区真实块和值在区间中的位置。输入包括邻域的可见颜色、裁剪通道、像素位置及曝光，以裁剪区灰阶误差选择岭回归强度。输出按相机区间裁剪并取整。普通观测通道取区间中点。[配对模型及隔离划分](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/proxy-validation.json>)
+
+两种尺寸中含有裁剪的留出照片分别为 248、270 张。只信第一曝光候选时，学习值比区间中点的裁剪通道 RMS 中位数分别由 25.49 降至 20.14、由 24.44 降至 20.74 灰阶。已知实际曝光时，学习值的相应中位数为 15.14 和 13.59。等三个颜色候选下，第一曝光的三个合法颜色比单一颜色有改善，分别为 17.13 和 17.05。把三份名额用在三个曝光且各保留一个学习颜色时为 15.54 和 14.76。三曝光与三位置的 4,662 个组合全部用有理数独立核对为相容块和值。这些是块均值误差，清晰人像另按实际模型成图评估。[等预算粗颜色核验](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/proxy-candidate-audit.json>)
+
+复查上轮全部 10 份输入，另固定此前未用的四张照片，为两种复原模型分别生成三种输入。三种输入为原观测、按首位曝光取区间中点、首位曝光下按邻域估计裁剪值。后两种用同一曝光确定合法颜色。模型直出另存，随后采用与上轮相同的配准及三曝光投影。比较两张原观测直出加两张扩展输入的四样式预算，以及两种直出加两张旧生成器候选的混合预算。排序和成图均先冻结。[原始输入清单](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/inputs.json>) · [三种网络输入](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/guide.json>) · [完整成图冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/frozen.json>) · [GFPGAN 上游](https://github.com/TencentARC/GFPGAN)
+
+Windows 11 上对同三份输入实测本地 ONNX 模型。GFPGAN 的 CPU 和 Intel 集显热运行中位数为 7.73 秒和 1.89 秒，PCFlow 为 9.45 秒和 2.27 秒。两模型的最大设备通道差都是一灰阶，集显分别执行 95、270 个卷积。全部成图使用选出的集显路径。220 项仓库测试和 546 项子测试通过。新增数据在 F 盘。[离线设备与权重哈希](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/devices.json>)
+
+14 份输入的 252 个输出位，经像素去重共有 216 张，全部通过各自曝光下的独立逐像素回放。对上一轮五张留出照片，同预算的旧分层生成、两种原输入加两种中点引导、两种原输入加两种学习引导，联合命中分别为 0/5、1/5、3/5，最佳外观余弦的跨图中位数分别为 0.340、0.520、0.557。学习引导覆盖的三份原片在实际曝光下也通过回放和两个门槛。四个新留出中，两种原输入加学习引导联合命中 2/4，两份在实际曝光下也通过。四份中三份有实际曝光的相容候选。直接路线和旧生成器各留两个的混合预算，在上轮五张中命中 1/5。[逐图自动评分](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/audit.json>) · [同批五张照片对比](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/comparison-fresh.png>) · [四张独立新照片](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/comparison-prospective.png>)
+
+其余三张复查照片的直出加学习引导命中 1/3，命中的图使用另一相容曝光。隔离合成的三段样式原片命中 1/1，按实际曝光的最高外观分为 0.754。共同观测的两份原像仍为 0/2，学习路线最高外观分为 0.404 和 0.399。14 份输入对应 15 份清晰参考，直接色彩路线的并集有 7 份达到联合门槛，其中 6 份可按实际曝光精确回放。保留模型直出的五官位置进行整数投影，84 张逐张回放通过，原输入路线在各组的命中数量与统一配准的对应路线相同。[共用糊图](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/comparison-shared.png>) · [无配准对照](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/unregistered-audit.json>)
+
+对数值过线的结果按模型及输入分支保留每组一张，优先保留能按实际曝光回放者。两候选互相外观余弦至多 0.92 且有至少一个眼或嘴区域平均点位相差两像素时，记为可区分的候选对。三份参考存在这样的成对结果，两份在实际曝光下仍同时成立。新照片 `new-2258-32` 的选中示例中，两张图在实际 5/8 曝光下都精确回放，分别与参考的外观余弦为 0.553、0.567，两张之间为 0.624，左眼区域平均相差 4.30 像素。并排图可见眼、口及下颌差别，也保留了与清晰参考可见的差异。这些结果增加了已知参考的数值覆盖，所有可能人像的人眼同外观仍未证实。[两张可区分候选与原片](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/two-distinct-candidates.png>) · [逐候选及配对评分](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/positive-witnesses.json>)
+
+标定输入已经接入本地 `--sensor-proxy` 入口。在一张 32×32 的复测中，该入口输出 18 张不同清晰提案和 26 张传感器预览，26 张均经独立计算逐像素回放。两模型的原输入和引导输入四幅直出与已冻结的实验成图逐像素相同。[实测命令的输出清单](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/cli-proxy/manifest.json>) · [入口独立核对](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/cli-audit.json>)

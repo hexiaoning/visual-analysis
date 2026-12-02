@@ -70,12 +70,13 @@ def eye_mouth_proposals(face):
 
 
 class CameraPreviews:
-    def __init__(self, folder, camera, observation, alignment):
+    def __init__(self, folder, camera, observation, alignment, *, smooth=False):
         lower, upper = camera.bounds(observation)
         self.empty = bool(np.any(lower > upper))
         folder.mkdir()
         self.folder, self.camera = folder, camera
         self.observation, self.alignment = observation, alignment
+        self.smooth = smooth
         self.seen = {}
         self.anchor = None
         self.report = {
@@ -94,7 +95,8 @@ class CameraPreviews:
         if branch == "gfpgan-exposure" or (branch == "gfpgan" and self.anchor is None):
             self.anchor = (branch, pixels)
         proposal = raster_proposal(pixels, self.observation, self.camera, self.alignment)
-        result = self.camera.project(self.observation, proposal)
+        project = self.camera.project_smooth if self.smooth else self.camera.project
+        result = project(self.observation, proposal)
         if not np.array_equal(self.camera.forward(result), self.observation):
             raise ArithmeticError("Projected portrait failed the decoded-pixel replay.")
         key = sha256(result.tobytes()).hexdigest()

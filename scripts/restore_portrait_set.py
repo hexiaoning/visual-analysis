@@ -9,6 +9,7 @@ generated image, including hypotheses with poor low-frequency agreement.
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import tempfile
@@ -71,11 +72,43 @@ def align(image, models):
 
 def restore(net, crop):
     blob = cv2.dnn.blobFromImage(crop, 1 / 127.5, mean=(127.5,) * 3, swapRB=True)
-    predicted = session_run(net, blob)[0]
+    return restored_pixels(session_run(net, blob)[0])
+
+
+def restored_pixels(predicted):
     if predicted.shape != (1, 3, 512, 512) or not np.isfinite(predicted).all():
         raise ValueError("Restorer returned invalid face pixels.")
     return np.clip(np.rint((predicted[0, ::-1].transpose(1, 2, 0) + 1) * 127.5),
                    0, 255).astype(np.uint8)
+
+
+def restoration_runner(path, prefer_gpu):
+    if prefer_gpu:
+        try:
+            import openvino
+            core = openvino.Core()
+            compiled = core.compile_model(str(path), "GPU", {
+                "PERFORMANCE_HINT": "LATENCY", "INFERENCE_PRECISION_HINT": "f32"})
+            request = compiled.create_infer_request()
+        except (ImportError, RuntimeError):
+            request = None
+    else:
+        request = None
+    cpu = None
+
+    def process(crop):
+        nonlocal request, cpu
+        if request is not None:
+            blob = cv2.dnn.blobFromImage(crop, 1 / 127.5, mean=(127.5,) * 3, swapRB=True)
+            try:
+                return restored_pixels(request.infer([blob])[compiled.output(0)])
+            except RuntimeError:
+                request = None
+        if cpu is None:
+            cpu = session(path)
+        return restore(cpu, crop)
+
+    return process
 
 
 def flow(first, second):
@@ -136,33 +169,54 @@ def exposure_hypothesis(crop):
                    0, 255).astype(np.uint8)
 
 
-def generate(crop, models):
+def generate(crop, models, *, sensor_crop=None):
     priors = {}
     bright = exposure_hypothesis(crop)
     for name, filename in MODELS.items():
-        net = session(models / filename)
-        priors[name] = restore(net, crop)
+        render = restoration_runner(models / filename, prefer_gpu=sensor_crop is not None)
+        priors[name] = render(crop)
         yield name, priors[name]
-        yield name + "-mirror", cv2.flip(restore(net, cv2.flip(crop, 1)), 1)
+        yield name + "-mirror", cv2.flip(render(cv2.flip(crop, 1)), 1)
         if bright is not None:
-            yield name + "-exposure", restore(net, bright)
-        del net
+            yield name + "-exposure", render(bright)
+        if sensor_crop is not None:
+            yield name + "-sensor-proxy", render(sensor_crop)
+        del render
     for name, other in (("gfpgan", "pcflow"), ("pcflow", "gfpgan")):
         for direction, pixels in shape_branches(priors[name], priors[other]):
             yield name + "-" + direction, pixels
 
 
-def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camera=None):
+def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camera=None, *, sensor_proxy=None):
     if out.exists():
         raise ValueError(f"Choose a new output directory: {out}")
     raw = photo.read_bytes()
     image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         raise ValueError(f"Cannot decode image: {photo}")
+    sensor_crop = None
+    proxy_digest = None
+    if sensor_proxy is not None:
+        if (not aligned or sensor_camera is None or image.shape[:2] not in ((16, 16), (32, 32))
+                or image.shape[0] * sensor_camera.scale != 512 or sensor_camera.gain <= 0):
+            raise ValueError("The calibrated sensor proxy needs a positive camera and an aligned 16 or 32 pixel input.")
+        from portrait_sensor_proxy import learned_clipping_fractions, sensor_proxy_means
+        parameters = sensor_proxy.read_bytes()
+        proxy_digest = hashlib.sha256(parameters).hexdigest()
+        with np.load(io.BytesIO(parameters), allow_pickle=False) as model:
+            fractions = learned_clipping_fractions(image, sensor_camera.gain, model["centers"], model["coefs"])
+        means = sensor_proxy_means(sensor_camera, image, fractions).astype(np.float32)
+        resized = cv2.resize(means, (512, 512), interpolation=cv2.INTER_CUBIC)
+        sensor_crop = np.clip(np.rint(resized), 0, 255).astype(np.uint8)
     if aligned:
         if image.shape[0] != image.shape[1]:
             raise ValueError("--aligned requires a square FFHQ-aligned face crop.")
-        crop, alignment = cv2.resize(image, (512, 512)), {"provided_aligned": True}
+        if sensor_crop is None:
+            crop = cv2.resize(image, (512, 512))
+        else:
+            resized = cv2.resize(image.astype(np.float32), (512, 512), interpolation=cv2.INTER_CUBIC)
+            crop = np.clip(np.rint(resized), 0, 255).astype(np.uint8)
+        alignment = {"provided_aligned": True}
     else:
         crop, alignment = align(image, models)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -171,6 +225,8 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
                                   "parameter_interval": [-.65, .65],
                                   "nearest_map_displacement_bound_px": 1.},
               "candidates": [], "open_world_coverage": "unverified"}
+    if proxy_digest is not None:
+        report["sensor_proxy_sha256"] = proxy_digest
     coarse = cv2.resize(crop, (16, 16), interpolation=cv2.INTER_AREA).astype(float)
     seen = {}
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
@@ -179,9 +235,13 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
         sensor = None
         if sensor_camera is not None:
             from explore_portrait_preimage import CameraPreviews
-            sensor = CameraPreviews(stage / "sensor-preimage", sensor_camera, image, alignment)
+            sensor = CameraPreviews(stage / "sensor-preimage", sensor_camera, image, alignment,
+                                    smooth=sensor_crop is not None)
         def branches():
-            yield from generate(crop, models)
+            if sensor_crop is None:
+                yield from generate(crop, models)
+            else:
+                yield from generate(crop, models, sensor_crop=sensor_crop)
             if sparse_assets is not None:
                 # Release the ONNX sessions before loading the optional weights.
                 import torch
@@ -226,6 +286,7 @@ if __name__ == "__main__":
     parser.add_argument("--sensor-scale", type=int, help="Also explore an integer block-average camera at this upscale factor.")
     parser.add_argument("--sensor-gain", type=Fraction, help="Rational exposure gain of the block-average camera (default 1).")
     parser.add_argument("--sensor-offset", type=int, help="Integer channel offset of this camera (default 0).")
+    parser.add_argument("--sensor-proxy", type=Path, help="Matching offline clipping-regression NPZ for an aligned sensor input.")
     parser.add_argument("--sparse-prior", type=Path, nargs=3,
                         metavar=("SWINIR_DIR", "DICFACE_DIR", "DICFACE_WEIGHTS"),
                         help="Include DiffBIR SwinIR plus full and sparse DicFace detail codes.")
@@ -237,7 +298,10 @@ if __name__ == "__main__":
                                  args.sensor_offset or 0)
     elif args.sensor_gain is not None or args.sensor_offset is not None:
         parser.error("Exposure parameters require --sensor-scale.")
-    report = save_set(args.photo, args.out, args.models, args.aligned, args.sparse_prior, camera)
+    if args.sensor_proxy is not None and not (args.aligned and camera is not None):
+        parser.error("--sensor-proxy requires --aligned and --sensor-scale.")
+    report = save_set(args.photo, args.out, args.models, args.aligned, args.sparse_prior, camera,
+                      sensor_proxy=args.sensor_proxy)
     print(f"{len(report['candidates'])} distinct portraits saved to {args.out}")
     if camera is not None:
         print(f"{report['sensor_preview_count']} camera-consistent previews; set description at "
