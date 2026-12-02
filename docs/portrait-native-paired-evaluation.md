@@ -9512,6 +9512,8 @@ held-2396-16 的 0.540 纹理起点已纳入盲测，原样保留后三种同纹
 
 两个首档曝光库的完整外观代表集现已导出为 267 张和 458 张 PNG。每张导出图重读后核对像素散列及整数回放，共为 14,240 个库内候选逐项记录最近的代表和外观余弦。预览能看到眼部阴影、嘴角、下颌的变化，也能看到个别嘴唇和下颌的局部接缝。[第一份代表图索引](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/full-appearance-covers/shared-145097.json>) · [第二份代表图索引](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/full-appearance-covers/held-2396-16.json>) · [代表图预览](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/full-appearance-covers/preview.png>)
 
+用软区域外沿的灰度梯度增量衡量相对同一未变形单区纹理的接缝。只有备选代表与原代表负责的每个候选的余弦都达到 0.92，才按较低梯度增量替换。两份库各换 121 张和 190 张，仍各用 267 张和 458 张代表并覆盖完整目录。按每个库内候选分配给的代表计算，指标均值分别从 1.245 降至 1.201、从 1.336 降至 1.066。310 张新增 PNG 重读后均精确回放。配对预览中部分眼周亮暗过渡变化细微，嘴唇区域仍可见局部接缝。[替换规则及核对](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/seam-cover137.py>) · [第一份替换索引](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/full-appearance-covers/smoother/shared-145097.json>) · [第二份替换索引](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/full-appearance-covers/smoother/held-2396-16.json>) · [替换前后预览](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/full-appearance-covers/smoother/preview.png>)
+
 ### 保留各自纹理布局的相对位移
 
 在 held-2396-16 保留各纹理的起始布局，从同一软区域内试上下左右的相对位移。请求幅度取四分之一采样块和六像素两者较小，位移梯度的上界仍为 0.85。当前样本请求六像素，限幅系数在眼周为 0.456，在口颌为 0.506，之后还需乘像素所在位置的软区域权重。这条生成路径在任一阶段都只使用糊图和此前由糊图建立的纹理。[局部位移实现](../scripts/portrait_shape_warp.py) · [成图及选图流程](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/run138.py>)
