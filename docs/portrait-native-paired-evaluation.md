@@ -9131,3 +9131,16 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 首档六张布局对 held-2285-32 和 held-2208-32 均无实际曝光回放。每路补齐后分别有六张、三张同时通过实际曝光、外观和点位门槛。两份参考都已被直接复原组覆盖。按实际曝光，固定首档、平滑换档及整数最小改动三组的联合命中分别为 6/11、7/11、7/11。四份新留出的样本级结果均为 3/4。[原片曝光的配对对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/comparison-new.png>) · [旧诊断漏例的补档](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/comparison-diagnostic.png>)
 
 按观测散列对齐第 105 至 110 轮的完整评分组，另核对此前按眼位留存的候选。逐份重解码各组实际曝光下最好的候选并复算回放。11 份参考中直接复原的 12 张对照覆盖七份，较大候选池另覆盖共用糊图的第二份。它以前由保留的眼位候选通过，当前对照未收录。其余三份在汇总的已评分池中最高外观分为 0.503、0.344、0.474，均低于 0.55 门槛，扩大这些现有分支的输出数量无法补到这三份。0.566 的历史候选与清晰原片在胡须和唇形上仍有可见差别。合计只证明所核对候选池上的自动指标。255 项仓库测试和 549 项子测试通过，新增数据均在 F 盘。[逐个漏例及证据文件](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/pool-ledger.json>) · [合并候选与原片](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/comparison-pooled.png>)
+
+
+### 用相似糊图的配对预测误差选取不同整脸供体
+
+复用按照片编号隔离的 1,800 张训练图库和 360 张配对校准照片。外观预测使用既有配对训练的回归。每张校准照片分别从存档糊图及模拟糊图取预测外观，再减去预测，得到对应的清晰描述差。输入只有一张糊图，使用其跨模糊描述选 24 个相近误差，同一校准照片最多贡献一次。将误差以固定 0.70 系数加到中心预测并归一化。每种外观假设分别根据缩略图结构及预测余弦给图库排序，再按加权覆盖收益挑选六张，保留中心首选。用相同预算比较中心预测直接排序以及从同一校准集预先随机抽取的 24 个全局残差。三个分支使用原朝向照片。[供体组合实现](../scripts/portrait_posterior_retrieval.py) · [生成前冻结的选图清单](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/plan.json>)
+
+从原测试分组排除已登记在历次 held-references 清单的照片，剩 292 张。这些照片的清晰描述只用于统计入选图库是否有一张余弦达到 0.55。在 16×16 存档糊图上，中心、全局误差、条件误差依次是 3、5、4 份，32×32 依次是 7、8、4 份。在模拟糊图上，16×16 是 5、6、7 份，32×32 是 2、2、6 份。该表只核对取出的未成图供体，模拟糊图上的改善未在 32×32 存档糊图复现。[四组供体统计](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/descriptor-test.json>)
+
+六份糊图的三个固定预算组按输入去重，共有 66 个整脸供体位，分别按由糊图确定的三档曝光成图。每个供体以相同的缩略图结构估计相似变换，再按同一方式投影回原糊图。198 张成图均经独立逐像素回放。七份清晰参考中，直接复原对照仍命中三份，三个整脸供体组及其并集均无实际曝光的联合命中。共用糊图第二份参考的条件误差组最高 0.508，中心组为 0.423。新候选仍有明显眼镜叠影和脸部边缘差异，历史自动覆盖未增加。[逐份评分](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/audit.json>) · [共用糊图的实际成图](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/comparison-shared.png>) · [四份复看对照](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/comparison-new.png>)
+
+对三份已知缺口另做参考辅助诊断。用清晰参考在全部 1,800 张未处理图库照片中查找外观得分最高的八张。三个图库最高分为 0.296、0.328 和 0.339。各八张按同一仅由糊图决定的取景流程成图，使用真实曝光逐像素回放，三个成图最高分为 0.352、0.411 和 0.306，联合评分均无通过。图中能看见镜框、眼周或脸颊叠影。清晰原片参与选图和提供核对曝光，这 24 张只计入诊断。[完整图库诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/reference-diagnostic.json>) · [诊断图与参考](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/comparison-reference-diagnostic.png>)
+
+三份实际输入用同一图库和相同的 25 个外观方向比较 CPU 与 Intel UHD 630。NumPy 矩阵乘为 1.73 至 2.17 毫秒。集显在显式 FP32 下为 18.09 至 23.72 毫秒，回执包含实际 MatMul，余弦数值最大差为 0.00000021，各方向的前六项完全相同。选供体继续用 CPU。256 项仓库测试和 549 项子测试通过，新增数据及临时文件均在 F 盘。[GPU 与 CPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-conditional-donor-111/retrieval-device.json>)
