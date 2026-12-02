@@ -171,6 +171,52 @@ def weighted_facility_cover(affinities, weights, budget, *, initial=(), groups=N
     return selected, objectives
 
 
+def weighted_threshold_cover(distances, weights, budget, *, radius, conflicts, start=0):
+    """Greedily cover weighted members within a fixed joint distance.
+
+    Each row represents a selectable candidate and each column a member of
+    the bank. The symmetric conflict matrix excludes near-duplicate choices.
+    Ties in newly covered mass prefer reduced mean distance, then row order.
+    """
+    costs = np.asarray(distances, dtype=np.float64)
+    mass = np.asarray(weights, dtype=np.float64)
+    blocked = np.asarray(conflicts)
+    if (costs.ndim != 2 or not all(costs.shape) or not np.isfinite(costs).all()
+            or np.any(costs < 0) or mass.shape != (costs.shape[1],) or not np.isfinite(mass).all()
+            or np.any(mass < 0) or not np.isfinite(mass.sum()) or mass.sum() <= 0):
+        raise ValueError("Expected nonnegative distances and finite weights with positive total mass")
+    if (blocked.shape != (len(costs), len(costs)) or blocked.dtype != np.bool_
+            or not np.array_equal(blocked, blocked.T)):
+        raise ValueError("Expected a symmetric boolean conflict matrix for the candidates")
+    if (isinstance(budget, bool) or not isinstance(budget, Integral) or budget < 1
+            or isinstance(start, bool) or not isinstance(start, Integral) or not 0 <= start < len(costs)
+            or not np.isfinite(radius) or radius < 0):
+        raise ValueError("Expected a positive budget, an in-range start and a nonnegative radius")
+
+    mass = mass / mass.sum()
+    within = costs <= radius
+    available = np.ones(len(costs), dtype=bool)
+    nearest = np.full(costs.shape[1], np.inf)
+    covered = np.zeros(costs.shape[1], dtype=bool)
+    selected, objectives = [], []
+    index = int(start)
+    for _ in range(min(budget, len(costs))):
+        selected.append(index)
+        available[index] = False
+        available &= ~blocked[index]
+        np.minimum(nearest, costs[index], out=nearest)
+        covered |= within[index]
+        objectives.append(float(covered @ mass))
+        eligible = np.flatnonzero(available)
+        if not len(eligible) or len(selected) == budget:
+            break
+        new_mass = within[:, ~covered] @ mass[~covered]
+        distance_gain = np.maximum(nearest - costs, 0.) @ mass
+        order = np.lexsort((eligible, -distance_gain[eligible], -new_mass[eligible]))
+        index = int(eligible[order[0]])
+    return selected, objectives
+
+
 def certified_threshold_cover(neighbours, *, initial=()):
     """Return a full finite cover and witnesses requiring separate representatives.
 

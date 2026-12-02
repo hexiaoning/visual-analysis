@@ -9319,3 +9319,19 @@ Windows 11 上用 C++ 和 OpenVINO 从 BGR 观测构建特征并运行本地 IR�
 24 次 DirectML 解码的单张中位数为 4.43 秒。独立整数前向计算核对了 24 份引导和 72 张互异成图，均按记录像素级复现输入。七份清晰参考都有相应的已知曝光成图。固定原始码场的基线、新中心和多候选池都只通过 held-2285-32。三个长期漏例中，最佳新外观分分别为 0.471、0.436、0.257，均未达到外观与五官形状的联合门槛。held-2466-32 和 held-2517-32 的外观分比相同码场基线高，五官误差仍未通过。两份的首档和实际曝光均为 5/8，低于训练所用的五档。累计自动覆盖为 8/11。[冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/frozen.json>) · [逐图审核](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/audit.json>)
 
 六份输入在实际曝光下各有六对新方案，36 对的外观余弦中位数为 0.993，较差侧眼周平均位移的中位数为 0.15 像素，口部为 0.17 像素。没有一对同时达到外观余弦不高于 0.92 和至少一个部位平均位移达到两像素的备选保留条件。训练让引导更接近配对照片，现有损失仍给不出明显不同的五官。训练依赖、模型、数据和成图均在 F 盘。[糊图、原基线、四种新候选和参考](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/comparison.png>)
+
+### 直接覆盖五官形态并校正回放后的实际点位
+
+沿用 128 份配对拟合的点位残差库和相同的三视图中心估计。每张只用糊图为最近的 48 组训练残差加权，保留双眼、鼻和嘴的联合位移。从中心、缩放后的残差和邻近形态的中点构造可选目标。逐个添加能覆盖最多尚未覆盖权重的目标，相同覆盖量时优先降低最近目标的加权距离，同时排除点位过近的候选。候选的覆盖以双眼各 4 像素和嘴部 5 像素的联合误差衡量。用 36 张选参图比较覆盖半径，两种尺寸均选择 1 倍门槛。随后在相同的 96 张既有测试图上与平滑距离的加权选取比较。[联合覆盖选择实现](../scripts/portrait_embedding_cover.py) · [标定与点位评测](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/geometry-repo.json>)
+
+两路各保留五种形态时，16×16 输入的点位联合通过从 11/96 到 13/96，32×32 从 44/96 到 51/96。各保留九种时分别从 14/96 到 16/96、从 47/96 到 55/96。此处评价的是点位提案。六份成图输入另行按照片编号和清晰图散列与用于拟合及标定的配对隔离。[成图输入和目标](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/frozen.json>)
+
+成图给每份糊图使用相同的原生首选底图和五种形态。用已冻结的首档曝光生成第一步局部位移，投影后重测五官，从目标误差修正位移，最多评估三次。每次从同一清晰底图重采样，选择测得的联合点位误差最低的一步。第一步与选中步都按原先三个曝光重新生成并核对回放，移位区域以外复用底图的原像素。各步骤先冻结，不接触留出原片。[候选和迭代回执](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/frozen.json>)
+
+六份糊图的 180 个曝光成图位置共有 147 张不同像素图。全部从 PNG 重新散列并用另一套整数前向计算逐像素验证。实际曝光对应的六份观测中，反馈分支 60 对候选有 26 对同时达到至少一个五官区域平均位移两像素及外观余弦不高于 0.92，涉及三份观测。30 个目标中有 19 个在首轮后进一步降低点位误差。按双眼和嘴的门槛归一化后，目标误差中位数从 0.615 到 0.542。[逐图回放和差异](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/audit.json>) · [可区分候选](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/different-candidates.png>)
+
+实际曝光下，固定首选底图通过七份原片中的一份。单次变形和回放反馈各通过两份，均补回当前底图没通过的 held-2466-32。在该样本上，达到联合条件的候选从单次变形的两张到反馈的三张。此样本已在早期候选池覆盖。三份长期漏例均未通过，共用糊图第一份参考从底图的 0.462 到反馈候选的 0.503。累计自动覆盖为 8/11。[原图与各路最佳成图](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/comparison.png>)
+
+在盲测冻结后，仅把清晰原片的点位交给同一变形流程做控制。held-2517-32 达到联合条件。held-2396-16 的左右眼和嘴部点位误差分别降到 0.41、0.26 和 0.40 像素，外观分仍为 0.414。held-2391-16 的点位过线，外观分最高 0.291。说明两份长期漏例即使有准确的目标点位，仍需要改变当前底图的外观内容。原片点位控制不计入盲测覆盖。[原片点位控制](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/landmark-control.json>) · [控制成图和清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/comparison-shape-control.png>)
+
+同一逆映射的 Windows CPU 和 Intel UHD 630 OpenCL 热运行中位数为 10.31 和 10.50 毫秒，最大偏差一灰阶，本轮用 CPU 重采样。集显点位推理执行 213 个卷积。外观评分的集显和最快 CPU 分别为每图 0.109 与 0.153 秒。281 项仓库测试和 549 项子测试通过。新增数据均在 F 盘。[逆映射设备](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/device.json>) · [外观设备](<F:/Data/Build/visual-analysis-dev/portrait-structured-modes-125/appearance-device.json>)

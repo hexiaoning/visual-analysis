@@ -8,7 +8,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_embedding_cover import (best_facility_pair, certified_threshold_cover, embedding_cover,
                                       portrait_appearance_distances, stratified_minimax_cover,
-                                      weighted_facility_cover)
+                                      weighted_facility_cover, weighted_threshold_cover)
 
 
 class EmbeddingCoverTest(unittest.TestCase):
@@ -106,6 +106,26 @@ class EmbeddingCoverTest(unittest.TestCase):
         np.testing.assert_allclose(utility, [.5, .9, .9])
         with self.assertRaises(ValueError):
             weighted_facility_cover(affinity, [1., 1.], 4, initial=(0, 1), groups=[20, 20, 35, 47])
+
+    def test_threshold_cover_prefers_new_coverage_and_excludes_near_duplicates(self):
+        distances = [[.7, 1.1, 2.8], [.4, .6, 1.8], [.1, 1.01, 1.01], [1.9, 1.5, .7]]
+        conflicts = np.eye(4, dtype=bool)
+        conflicts[1, 2] = conflicts[2, 1] = True
+        weights = np.array([1., 3., 2.])
+        selected, coverage = weighted_threshold_cover(distances, weights, 4, radius=1., conflicts=conflicts)
+        self.assertEqual(selected, [0, 1, 3])
+        np.testing.assert_allclose(coverage, [1./6., 4./6., 1.])
+        matrix = np.asarray(distances)
+        for count, reported in enumerate(coverage, 1):
+            actual = (matrix[selected[:count]].min(axis=0) <= 1.) @ weights / weights.sum()
+            self.assertAlmostEqual(actual, reported)
+
+    def test_threshold_cover_breaks_ties_by_improvement_then_bank_order(self):
+        distances = [[1., 3.], [1., 2.], [.8, 1.5], [.8, 1.5]]
+        chosen, coverage = weighted_threshold_cover(distances, [1., 1.], 2, radius=1.,
+                                                     conflicts=np.eye(4, dtype=bool))
+        self.assertEqual(chosen, [0, 2])
+        self.assertEqual(coverage, [.5, .5])
 
     def test_pair_search_recovers_best_joint_pair_when_greedy_is_suboptimal(self):
         affinity = np.array([[.6, .6, .6, .6], [1., 1., 0., 0.], [0., 0., 1., 1.]])
