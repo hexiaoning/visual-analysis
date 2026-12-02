@@ -8675,3 +8675,18 @@ Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 
 四个分片分别解码 4,667、4,667、4,667 和 4,500 张，共 18,501 张。全部通过完全重复筛查。六个样例的 432 个提名位置对应 422 个不同供体，209 个位置采用镜像方向。两路全候选并集产生 406 张照片。实测向量采用 Windows 11 集显，逐张暖态中位 0.117 秒，运行记录包含 103 个实际执行的外观卷积。200 项仓库测试及 542 项子测试通过。[盲提名和取景清单](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/nominations.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/appearance-device.json>)
 
 406 张成图的文件散列互异。独立审计使用各自拟合的相机参数逐像素回放，全部与输入一致，使用参考图的已知相机参数时有一张精确回放。对七张清晰参考的近重复检查均未发现可疑供体。相较上一轮图库，两份清晰参考的最高外观分分别从 0.425 升至 0.454、从 0.324 升至 0.396。等预算下，实测外观重排使一份参考最高分上升、两份下降、四份持平。对照图仍可见眼镜、脸部轮廓和五官差异，本轮没有新增外观与五官联合命中。累计独立照片 3/7、共用糊图的两个清晰版本 0/2。新增实验数据和成图保存在 F 盘。[独立回放与评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/audit.json>) · [等预算配对汇总](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/summary.json>) · [清晰原片与候选对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/comparison.png>)
+
+
+### 补齐入围图库并追踪取景、排序和回放的误差
+
+重新从四个已核对散列的分片取回冻结名次中的全部供体。保留每个提名按原规则对齐后的清晰提案，补做上轮两种选择都未采用的提案。所有提案分别用单曝光、共享反向响应精确成图。对齐的增益、取景参数及传感器误差与前次有对应记录的提案逐项比对。清晰参考只在生成清单冻结后读取。[提名与供体文件](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/sources.json>) · [冻结成图清单](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/frozen.json>)
+
+每个分片仍保留六个选图名额，其中前两个和原排序相同。新一路按取景后提案的双眼和嘴部实测点位，与糊图估计点位的差值排序，合并同一提案的预测外观、缩略图相似度和投影前拟合误差。四个后续名额依次兼顾五项、偏重两眼、偏重嘴部、再兼顾五项。使用固定的分项名次权重，排序不依赖量纲，并核对共同前缀和名额互异性。对同一提案的回放前后评分，分别统计外观过线、几何过线和两项联合过线。[试验实现](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/regional_experiment.py>) · [排序对照](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/controls.json>)
+
+六份输入共复现 432 个提案，来自 422 张不同供体。五官重排选了 30 个旧两路均未入选的提案。每份输入的三路比较都各选 24 个提案并使用相同的两种回放。在 Win11 实机，取景后外观推理选用集显，逐张热运行中位 0.111 秒，CPU 对照为 0.205 秒，两设备余弦差小于 0.000001。集显执行 103 个外观卷积和 213 个点位卷积。200 项仓库测试及 542 项子测试通过。[成图设备对照](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/generation-appearance-device.json>)
+
+对各路后续 16 个自由名额，先在每份输入内取中位数，再在六份输入间取中位数。缩略图路、外观重排路和五官重排路的较差眼部误差分别为 7.92、8.99、5.99 像素，嘴部分别为 10.22、12.01、7.81 像素。该误差以糊图估计点位为准。用全部 24 个选项测得的成对外观余弦中位数分别为 0.077、0.095、0.078。[选图阶段的分项记录](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/selection-diagnostics.json>)
+
+独立核对全部 864 张成图，其中 458 张为本轮新增，文件散列均不同，并各自逐像素复现糊图。若换成清晰参考的已知成像参数，只有一张仍精确回放。七份清晰参考共核对 504 个提案配对。取景前、取景后、单曝光回放和反向响应回放四个阶段均无外观余弦达到 0.55。单独几何达标数分别为 2、2、2、1。取景前后外观分的配对中位变化为 −0.0013。单曝光回放相对取景后有 460 对上升超过 0.001，中位上升 0.0867。反向响应相比单曝光有 418 对下降超过 0.001，中位下降 0.0361。[同一提案各阶段的对照](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/same-proposal.png>) · [可核对的成对统计](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/reconciled.json>)
+
+与缩略图排序相比，五官重排在一份参考上取得更高最佳外观分，两份降低，四份变化不超过 0.001。与实测外观排序相比，两份升高、两份降低、三份变化不超过 0.001。取消名额限制后，七份参考仍均无联合命中。该批入围库在取景及筛选之前就缺少达到外观门槛的提案。回放即使提高评分，眼部轮廓、脸型和发型仍有可见差异。累计自动覆盖为独立照片 3/7、共用糊图的清晰原像 0/2。新增数据、代码和对照均在 F 盘，试验排序用于离线评估。[原片与各路最佳候选对照](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/comparison.png>) · [逐图审核](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/audit.json>)
