@@ -9172,3 +9172,14 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 冻结后，七份清晰原片的关键点距最近盲布局均大于两像素，按区域等权的均方根距离为 2.37 至 8.17 像素。因此两像素余量只用于对照的变形目标。另用三份漏例的实际清晰点位驱动同一生成提案，并按实际曝光精确回放九张图。三份最高外观分为 0.290、0.241 和 0.158，未通过联合门槛。这组读取原片，仅计入几何诊断。[清晰参考范围和诊断数据](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/known-layout-audit.json>) · [用原片点位的图像对照](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/comparison-known-layout.png>)
 
 在 Windows 11 用相同的三组实际位移图复核重采样。CPU 热运行中位数为 3.05 至 7.35 毫秒，Intel UHD 630 使用 OpenCL 并计入上传和读回为 17.96 至 34.71 毫秒，最大通道差一灰阶。整批用 CPU 做图像重采样，关键点模型在集显实际执行 213 个卷积。261 项仓库测试和 549 项子测试通过。新增数据及临时文件存于 F 盘。[重采样、求解及设备记录](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/layout-device.json>)
+
+
+### 让眼口码本格按共同方向产生不同清晰候选
+
+使用 MaDENN 的两段原生 ONNX 模型。编码器读取输入代理图，为 16×16 个位置输出码本评分。用同一糊图的初始成图定位眼周与下半脸，只在这些位置的前五个编码间搜索。以最高分编码为基准，用其他编码的嵌入差和分差拟合两个主要变化方向。每个方向的正负各成一张，优先挑选嵌入变化同向且分差小的位置。对照取最高分与次高分最接近的 12 个位置。两路同样只允许改 12 格，另保留逐格取最高分的成图。所有候选使用相同的三个盲选曝光，并在读取清晰参考之前冻结。[码本方向求解](../scripts/portrait_codebook_directions.py) · [输入和编码冻结](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/codes-frozen.json>) · [成图冻结](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/frozen.json>)
+
+六份糊图共生成 108 张互异候选，解码后逐张验证了整数回放。最小分差路线和同向路线的嵌入变化一致度中位数为 0.305 和 0.834，模型评分总代价中位数为 0.285 和 2.726。成图相对同曝光底图的外观余弦中位数从 0.973 降至 0.963，最大部位的平均点位差中位数为 1.21 和 1.15 像素。有 9/72 张同向成图同时达到外观余弦不高于 0.92、部位差不小于两像素的筛选标准。最小分差路线为 0/18。按原片的实际曝光，七份清晰参考中三路各自只命中同一份，历史并集仍为 8/11。[逐项评分与回放](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/audit.json>) · [同一糊图的两份清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/comparison-shared.png>)
+
+额外对照在同一眼口区域与前五个编码中抽样，保持 12 格改动，并逐图接近同向方案的评分总代价中位数。匹配误差中位数为 0.00049，18 张全部精确回放，也只命中已经覆盖的同一份清晰参考。再对三份长期漏例使用第一方向的正负两向，各把改动扩大到 36 格并保留原有 12 格，生成 18 张。三份在原片实际曝光下的最高外观余弦分别由 0.469、0.397、0.229 变为 0.462、0.473、0.276。三份均未达到外观和点位联合门槛。并排图中眼口和下巴局部有变化，参考图的脸型及神态差异仍未覆盖。[同评分代价对照](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/matched-audit.json>) · [12 格与 36 格成图对照](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/comparison-extended.png>) · [扩大改动的复测](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/extended-audit.json>)
+
+Windows 11 的 ONNX Runtime 记录确认 DirectML 执行编码和解码。同两份输入的编码 GPU 用时为 1.46 至 1.73 秒，CPU 为 6.72 至 9.62 秒。同三组清晰提案解码的 GPU 和 CPU 中位数为 5.34 秒和 48.10 秒。CPU 计时期间还有复测任务。两份输入所有格的最高分码一致，解码像素最大通道差一灰阶。关键点评分集显执行 213 个卷积，外观评分的集显与最快 CPU 计时分别为每图 0.121 和 0.398 秒。262 项仓库测试和 549 项子测试通过。新增实验数据均在 F 盘。[设备回执](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/cpu-device.json>) · [外观模型设备记录](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/appearance-device.json>)
