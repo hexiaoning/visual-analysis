@@ -8690,3 +8690,20 @@ Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 
 独立核对全部 864 张成图，其中 458 张为本轮新增，文件散列均不同，并各自逐像素复现糊图。若换成清晰参考的已知成像参数，只有一张仍精确回放。七份清晰参考共核对 504 个提案配对。取景前、取景后、单曝光回放和反向响应回放四个阶段均无外观余弦达到 0.55。单独几何达标数分别为 2、2、2、1。取景前后外观分的配对中位变化为 −0.0013。单曝光回放相对取景后有 460 对上升超过 0.001，中位上升 0.0867。反向响应相比单曝光有 418 对下降超过 0.001，中位下降 0.0361。[同一提案各阶段的对照](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/same-proposal.png>) · [可核对的成对统计](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/reconciled.json>)
 
 与缩略图排序相比，五官重排在一份参考上取得更高最佳外观分，两份降低，四份变化不超过 0.001。与实测外观排序相比，两份升高、两份降低、三份变化不超过 0.001。取消名额限制后，七份参考仍均无联合命中。该批入围库在取景及筛选之前就缺少达到外观门槛的提案。回放即使提高评分，眼部轮廓、脸型和发型仍有可见差异。累计自动覆盖为独立照片 3/7、共用糊图的清晰原像 0/2。新增数据、代码和对照均在 F 盘，试验排序用于离线评估。[原片与各路最佳候选对照](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/comparison.png>) · [逐图审核](<F:/Data/Build/visual-analysis-dev/portrait-regional-rerank-79/audit.json>)
+
+
+### 在完整生成和精确回放后测量样式方向的外观响应
+
+沿用上一轮六份固定糊图及由隔离的清晰模糊照片学得的外观预测。对每份糊图从既有生成先验取两个共用起点。用生成样式到实测外观的岭回归、原样式调整和同一糊图附近的样式方向组成四个彼此正交的探针。每个起点的正负探针都完成 512 像素生成、取景、曝光拟合、整数回放，并测量回放前后外观。正负偏移的样式均方根均为 0.19。清晰参考留到冻结结果后再读取。[成图实现](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/response_search.py>)
+
+两路共用起点和八个探针，分别用实测中央差分拟合一个有界组合步。成像路线只用投影前到量化区间的差距及投影改动量。外观路线另计回放前、回放后实测外观向量与糊图预测的距离，偏重回放后。两个候选步都重新完整实测。每路以自己的实际代价从八个探针和本路组合步中再选一个。每份糊图有两个原起点和两个选中编辑的同预算对照。小规模有界求解在 48 组独立数值输入与每组 14,641 个格点上复核，最优条件残差最大 3.8×10⁻¹⁵。200 项仓库测试和 542 项子测试通过。[有界求解对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/optimizer-controls.json>)
+
+第三条路线从外观路线的同九个编辑中，仅保留成像代价不高于起点的候选，再选回放后预测外观分最高的一张。12 个起点均有满足约束的编辑。相对各自起点，直接按成像代价、混合代价、成像门槛后选外观三条路线的预测外观余弦增量中位数分别为 −0.0013、−0.0188、0.0281。这些分数用的是由糊图预测的外观向量。双参考样例的源种子 145097 不在起点图库。[冻结生成清单](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/frozen.json>) · [第三路冻结选择](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/gated-selection.json>)
+
+Win11 实机用三个相同样式比较完整生成。CPU 和 Intel UHD 630 的热运行中位数分别为 1.061、0.841 秒，两者最大像素差为一灰阶。全批用集显生成，三段分别执行 20、11、11 个卷积。外观测量用同机集显，热运行中位为 0.112 秒，实际执行 103 个卷积。[生成设备复核](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/synthesis-devices.json>) · [外观设备复核](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/generation-appearance-device.json>)
+
+独立读取 132 张完整成图，文件散列互异，使用各自的拟合相机均逐像素复现糊图。换用清晰参考的已知相机时无精确回放。成像、混合代价两条路线的有界组合步分别在 11、12 个起点降低了各自的实际代价，组合步最终入选分别为 9、7 个。两路在 12 个起点中有 3 个选中同一个编辑。12 对编辑与各自起点在回放后的外观余弦中位数分别为 0.663 和 0.648。[逐图回放及评分](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/audit.json>)
+
+按每份参考在四张同预算候选中的最高外观余弦汇总，成像与混合代价两路线的中位数均为 0.271，先过成像门槛的路线为 0.306。把全部探针及组合步保留后，中位数为 0.360。与前轮的完整照片池比较，fresh-2753 和 fresh-2999 分别从 0.328、0.344 提到 0.388、0.372，两个峰值均未入选四张预算。140 个编辑与清晰参考的配对中，预测外观增量与实测原片增量的等级相关为 0.421，单用成像代价降幅为 0.166。七份参考的单独等级相关中位数分别为 0.459 和 0.188。这些结果表明本批预测外观能提供部分排序信息，尚未补出足够相似的候选。[第三路评分](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/gated-audit.json>) · [编辑排序关联](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/forecast-check.json>)
+
+全部生成候选在七份参考上的外观与五官联合命中为零。对照中仍可见眼镜轮廓、面颊、发际及表情差异。累计独立照片 3/7、共用糊图的两份原像 0/2，人眼外观覆盖未通过验证。新增实验资料与对照均在 F 盘。[清晰原片、起点与成图](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/comparison.png>) · [等预算及全量比较](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/summary.json>)
