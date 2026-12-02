@@ -9455,3 +9455,15 @@ Windows 11 双图重采样时同一输入的 CPU 和 Intel UHD 630 OpenCL 热运
 七份参考在实际曝光下，原四张、扩库后外观四张各通过同一份，质量四张通过三份。扩库前的全集、扩库后的全集、最多 281 个代表的各库覆盖合计也通过这三份。故两份是原四张已经可以从原库选回的漏例。三份长期漏例的扩库全集最佳外观分为 0.484、0.469、0.344，仍低于 0.55，累计自动匹配为 8/11。按每张图等权和仅按来源均分的四张也均通过相同三份。[逐参考评分](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/audit.json>) · [整脸库候选和清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/inventory-comparison.png>)
 
 RestoreFormer++ 三路在六份输入各推理一次，补齐曝光后保存并独立核验 54 张互异成图。51 张与库内同曝光候选的最高外观余弦低于 0.92。直接生成、扩库外观引导和质量引导分别匹配两份、零份、三份清晰参考，均属此前已有覆盖的参考。质量选法的第二张在六份输入上都来自 CodeFormer。其成图在部分样本的镜框与局部纹理上比直出连贯，三份长期漏例的外观仍有差异。相同输入的 DirectML 与 CPU 热运行分别为 4.64 和 11.36 秒，最大通道差一灰阶。DirectML 实际执行 19 次含预热的整图推理，18 次正式推理的中位数为 4.58 秒。[新成图](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/generated.json>) · [原生生成与参考对照](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/native-comparison.png>) · [新成图独立核对](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/generation-verification.json>) · [原生设备及运行记录](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/generator-device.json>)
+
+### 用糊图候选的双眼位置推算整脸生成取景
+
+复测三份长期漏例所在的三张糊图和一张已有匹配的对照。以此前同糊图整脸库里的候选双眼为来源，求使眼间方向、距离及眼中心靠近同一原生底图的相似变换。平移限制在 24 个像素，旋转限制在六度，缩放限制在 0.86 至 1.16。从 CodeFormer 引导对应的布局起步，再按取景参数的像素尺度距离和事先测得的质量分选两个不同布局。[双眼取景实现](../scripts/portrait_restoration_frames.py) · [输入与推理流程](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/run134.py>)
+
+沿用上一轮原生 RestoreFormer++ 和 CodeFormer 引导。分别试三种固定取景、三种从双眼推算的取景，以及同样三种双眼取景改用对应整脸提案做引导。生成结果逆变换，边界用原取景生成结果补齐，再按原糊图独立补齐三个曝光。另在原取景成图上直接做相同的正逆取景，核对单纯插值的影响。冻结所有成图后，按投影改动均方根与三档外观覆盖从九张生成结果选三张，之后才和清晰参考比较。297 项仓库测试及 549 项子测试通过，新增数据在 F 盘。[全局成图、选图及评分](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/audit134.py>)
+
+36 个生成配方得到 32 个互异网络输入，四个重复来自两种引导共享同一 CodeFormer 来源。两类插值对照与生成组共保存 180 个位置、168 张互异图，重读后逐像素精确回放。固定与双眼取景相对各自的插值对照，首档分别有 7/12、6/12 对同时满足外观余弦至多 0.92 和至少一个面部区域平均点位变化两像素。共同双眼取景下换引导有 8/12 对满足同一差异条件。生成组 108 个曝光位置中，105 个与上一轮整脸库同曝光候选的最高余弦低于 0.92。[冻结取景](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/plan.json>) · [全部成图](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/frozen.json>) · [独立回放与外观变化](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/verification.json>) · [同取景插值和生成](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/framing-effects.png>)
+
+五份清晰参考中，三组生成、原取景、插值对照及盲选三张都只匹配已有对照。新生成全集在三份长期漏例的最高外观分分别为 0.420、0.449、0.297，上轮整脸库对应为 0.503、0.469、0.344。累计自动匹配仍为 8/11。可见取景改变了镜面、眼神和嘴唇细节，长期漏例的五官外观仍与清晰参考有差异。[原片与各路候选](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/comparison.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/audit.json>)
+
+Windows 11 相同取景下的 DirectML 与 CPU 推理为 4.38、11.96 秒，最大差一灰阶。32 次正式 DirectML 推理的中位数为 4.38 秒，另有一次预热。外观推理集显与最快 CPU 为每图 0.112、0.200 秒，集显实际执行 103 个卷积。[原生生成设备](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/appearance-device.json>)

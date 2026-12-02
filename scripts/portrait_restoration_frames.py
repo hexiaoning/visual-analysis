@@ -14,6 +14,31 @@ RESTORATION_FRAMES = {
 }
 
 
+def eye_aligned_frame(source, target, *, max_shift=24., max_angle=6., scale_bounds=(.86, 1.16)):
+    """Put measured eye centers near a canonical pair using a bounded 512px frame."""
+    before, after = np.asarray(source, dtype=np.float64), np.asarray(target, dtype=np.float64)
+    scales = np.asarray(scale_bounds, dtype=np.float64)
+    if (before.shape != (2, 2) or after.shape != (2, 2)
+            or not np.isfinite(before).all() or not np.isfinite(after).all()
+            or scales.shape != (2,) or not np.isfinite(scales).all() or not 0. < scales[0] <= scales[1]
+            or not np.isfinite(max_shift) or max_shift < 0. or not np.isfinite(max_angle) or not 0. <= max_angle <= 180.):
+        raise ValueError("Expected two pairs of finite eye centers and valid framing bounds")
+    direction = before[1] - before[0]
+    desired = after[1] - after[0]
+    span, desired_span = np.linalg.norm(direction), np.linalg.norm(desired)
+    if min(span, desired_span) < 1.:
+        raise ValueError("Each pair must define a visible eye axis")
+    turn = np.degrees(np.arctan2(direction[1], direction[0]) - np.arctan2(desired[1], desired[0]))
+    turn = float(np.clip((turn + 180.) % 360. - 180., -max_angle, max_angle))
+    scale = float(np.clip(desired_span / span, *scales))
+    matrix = similarity_affine(512, (0., 0., turn, scale))
+    delta = after.mean(axis=0) - (matrix[:, :2] @ before.mean(axis=0) + matrix[:, 2])
+    length = float(np.linalg.norm(delta))
+    if length > max_shift:
+        delta *= max_shift / length
+    return float(delta[0] / 32.), float(delta[1] / 32.), turn, scale
+
+
 def frame_restoration_input(pixels, transform):
     image = np.asarray(pixels)
     state = np.asarray(transform, dtype=np.float64)
