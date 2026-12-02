@@ -41,6 +41,30 @@ class BlockMeanCameraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "uint8 mixture weight"):
             camera.mix_preimages(observed, first, first, np.array([[.5]]))
 
+    def test_mix_preimage_regions_rounds_all_layers_together(self):
+        random = np.random.default_rng(3175)
+        camera = BlockMeanCamera(3, Fraction(5, 4), -30)
+        base = random.integers(0, 256, (6, 6, 3), dtype=np.uint8)
+        observed = camera.forward(base)
+        eye, mouth = (camera.project(observed, random.integers(0, 256, base.shape, dtype=np.uint8))
+                      for _ in range(2))
+        eye_mask = np.uint8([[255, 96], [0, 0]])
+        mouth_mask = np.uint8([[0, 119], [255, 0]])
+        layers = ((eye, eye_mask), (mouth, mouth_mask))
+        result = camera.mix_preimage_regions(observed, base, layers)
+        np.testing.assert_array_equal(camera.forward(result), observed)
+        np.testing.assert_array_equal(result, camera.mix_preimage_regions(observed, base, reversed(layers)))
+        np.testing.assert_array_equal(result[:3, :3], eye[:3, :3])
+        np.testing.assert_array_equal(result[3:, :3], mouth[3:, :3])
+        np.testing.assert_array_equal(result[3:, 3:], base[3:, 3:])
+        numerator = 40 * base[:3, 3:].astype(np.int32) + 96 * eye[:3, 3:].astype(np.int32)
+        numerator += 119 * mouth[:3, 3:].astype(np.int32)
+        patch = result[:3, 3:].astype(np.int32)
+        np.testing.assert_array_equal(patch.sum(axis=(0, 1)), (numerator.sum(axis=(0, 1)) + 127) // 255)
+        self.assertTrue(np.all(np.abs(255 * patch - numerator) < 255))
+        with self.assertRaisesRegex(ValueError, "sum to at most 255"):
+            camera.mix_preimage_regions(observed, base, (layers[0], (mouth, np.ones_like(mouth_mask))))
+
     def test_tone_projection_preserves_order_through_brightness_changes(self):
         camera = BlockMeanCamera(4)
         pattern = np.tile([25, 75, 125, 175], (8, 2)).astype(np.uint8)

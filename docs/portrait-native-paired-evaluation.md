@@ -8892,3 +8892,17 @@ GFPGAN 和 PCFlow 实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。评�
 共同观测在盲测中仍为 0/2。补测用 1,800 张训练区照片，按整图或口颌区域的灰阶、色彩和相邻观测差分别选前八份供体。每份生成整图回放及三种区域混合，64 个结果均通过回放。用整图排序的供体替换鼻颊与口颌时，两参考最高分为 0.308、0.533。第二份高于同实际曝光的直接基线 0.416，仍未同时通过外观与点位门槛。对照可见供体表情、镜框和脸型的差异。[图库索引及成图](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/gallery-frozen.json>) · [逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/gallery-audit.json>)
 
 新增本地 `--sensor-mix` 入口。以新命中样本的一张 32×32 糊图运行三个曝光，产生 90 张传感器预览，全部经独立回放。每档含六个混合分支，首档的六幅混合图与冻结实验逐像素一致。四张新样本的两种复原模型在 OpenVINO `GPU.0` 分别执行 95、270 个卷积。225 项仓库测试及 549 项子测试通过。新增数据均在 F 盘。[两张新增命中的候选](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/new-hit.png>) · [离线命令清单和独立回放](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/cli-audit.json>)
+
+### 用独立来源组合眼周和口颌
+
+底图、眼周与口颌供体先分别按同一个相机回放。所有源像素按块权重叠加后才做一次平衡取整。因为所有源图的块和值均在同一闭区间内，权重和归一后的和值也在该区间内。同区间的最近整数保留回放，而且调换图层次序不改变结果。[多图层实现](../scripts/portrait_preimage.py)
+
+在前一轮 21 份观测上复测，另增加四份新留出。每个分支共用六张原观测候选及六张额外候选。同源和分开来源两路使用相同底图、眼周遮罩和口颌遮罩，供体从同一组原观测与曝光引导成图按固定顺序分配。补测复用上一轮的单区混合。四个分支的并集最多保留 30 张，清晰参考用于冻结后的评分。[生成及冻结脚本](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/render94.py>)
+
+在四组小块上枚举每组三份源图的全部 32,896 组权重，共 131,584 次合成。所有成图通过独立计算的相机回放，394,752 个通道的取整误差均与每个目标和值下的枚举最小平方差一致。226 项仓库测试与 549 项子测试通过。新留出的 GFPGAN 和 PCFlow 成图分别在 OpenVINO 集显实际执行 95 和 270 个卷积，外观评分在该机实测每图 0.125 秒，最快 CPU 路径每图 0.380 秒，设备间余弦差低于 0.000001。新增数据在 F 盘。[权重枚举回执](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/simplex-exhaustive.json>) · [模型成图和设备](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/frozen.json>)
+
+25 张糊图对应 26 份清晰参考。两种双区路线新增的 300 张成图逐张独立回放一致。同样 12 张预算，基线、单区混合、同源双区、分开来源双区的联合命中依次为 14/26、13/26、13/26、14/26。四路并集为 16/26，要求实际曝光下精确回放时为 14/26。四张新留出上，分开来源命中 3/4，其余三路均为 2/4。新增命中样本 `held-2217-32` 的最佳外观分由基线 0.502 提升到 0.570，并在实际 7/8 曝光下通过精确回放。眼周和笑容仍与原片有可见差异。[盲测评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/audit.json>) · [四张新留出对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/comparison-unseen.png>)
+
+共用糊图另将八份镜框供体与八份独立口颌供体交叉组合，并保留单部位对照，共 81 张逐像素回放通过。第二份原像的最高外观分从上一轮的 0.533 提升至 0.547，最高分候选的左眼和嘴区域点位平均误差分别为 6.30 和 7.76 像素。第一份原像在双区交叉时最高为 0.368，最好的单区候选为 0.429。两份原像在各路线仍均未达到联合门槛。[共同观测图像对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/gallery-comparison.png>) · [逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/gallery-audit.json>)
+
+用单张新增命中糊图实跑 `--sensor-split-mix` 和 `--sensor-mix`，由离线排序选定首档曝光。34 张预览全部经过独立逐像素回放，六张分开来源混合图和六张单区混合图与冻结实验逐像素相同。[离线命令校验](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/cli-audit.json>)

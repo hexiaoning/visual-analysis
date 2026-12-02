@@ -331,6 +331,10 @@ python scripts/restore_portrait_set.py native.png candidates --models D:/Data/Bu
 
 `BlockMeanCamera.mix_preimages` 对同一观测的两份清晰图逐块混合，同一块和不同颜色通道共用一个权重。非整数像素按最大余数分配取整，使每个通道的和值等于加权源和值的最近整数。两份源图的块和值都在同一闭区间内，取整后的和值仍位于区间内。每个像素通道偏离理想混合值不到一个灰阶。权重为零或满值的区域原样保留。[证明核对及成图对照](portrait-native-paired-evaluation.md#组合可回放的局部清晰外观)
 
+`BlockMeanCamera.mix_preimage_regions` 接受底图及若干组清晰图和块权重。所有输入图须按同一相机回放到同一观测，每块的图层权重和至多 255，底图补足剩余权重。眼周与口颌可由不同清晰图提供，覆盖重叠时也只对最终加权结果取整一次。现有的两图接口沿用同一实现。[不同来源的成对验证](portrait-native-paired-evaluation.md#用独立来源组合眼周和口颌)
+
+`--sensor-split-mix` 在每档曝光另生成六个双区混合分支，可和 `--sensor-mix` 同时使用。以一份曝光引导直出作为底图，供体依次为另一模型的原输入直出、另一模型的曝光引导直出、本模型的原输入直出。各分支从列表的相邻两份供体提供眼周和口颌，第三份的下一份是第一份。两模型分别作底图。分支名称后缀 `split-1` 至 `split-3` 对应眼周供体次序，总清单的 `sensor_split_mixes` 计入生成分支数。
+
 ### 用生成器前段拟合模糊观测
 
 `synthesis_prefix` 在 StyleGAN2 的指定分辨率处返回内部特征和累计 RGB，样式索引沿用上游共享规则。将前段特征拟合为完整人像在观测尺寸的像素估计后，可以在较小网格上拟合人像样式、视野和曝光。清晰候选由完整生成器产生，拟合经过的低分辨率近似仅用于提供搜索方向。每张成图用完整像素重新计算曝光及整数回放。[读出拟合与配对验证](portrait-native-paired-evaluation.md#由生成器前段特征拟合糊图)

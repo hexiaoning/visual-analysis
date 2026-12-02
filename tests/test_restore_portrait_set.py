@@ -45,16 +45,19 @@ class RestorePortraitSetTest(unittest.TestCase):
                   patch("portrait_sensor_proxy.learned_clipping_fractions", return_value=.5),
                   patch("explore_portrait_preimage.eye_mouth_proposals", return_value=())):
                 report = portrait.save_set(photo, out, root, aligned=True, sensor_camera=BlockMeanCamera(32),
-                                           sensor_proxy=proxy, sensor_gain_model=gain_model, sensor_mix=True)
+                                           sensor_proxy=proxy, sensor_gain_model=gain_model, sensor_mix=True,
+                                           sensor_split_mix=True)
 
             index = out / report["sensor_preimage"]
             items = json.loads(index.read_bytes())["exposures"]
             self.assertEqual([r["gain"] for r in items], ["1", "3/2"])
             self.assertEqual(seen, ["gain-01", "gain-02"])
             self.assertEqual(report["sensor_region_mixes"], 12)
+            self.assertEqual(report["sensor_split_mixes"], 12)
             mixtures = {f"{primary}-{auxiliary}-mix-{region}"
                         for primary, auxiliary in (("gfpgan", "pcflow"), ("pcflow", "gfpgan"))
                         for region in ("eyes", "lower", "hair")}
+            mixtures.update(f"{name}-split-{index}" for name in portrait.MODELS for index in range(1, 4))
             for tag, item in zip(seen, items, strict=True):
                 path = index.parent / item["file"]
                 camera, observed = load_set(path)

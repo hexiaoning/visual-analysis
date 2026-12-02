@@ -146,17 +146,34 @@ class BlockMeanCamera:
 
     def mix_preimages(self, observation, first, second, second_weight):
         """Blend two matching images with one uint8 weight per observation block."""
-        obs = _rgb8(observation)
-        weight = np.asarray(second_weight)
-        if weight.shape != obs.shape[:2] or weight.dtype != np.uint8:
-            raise ValueError("Expected one uint8 mixture weight per observation block")
-        if not self.contains(obs, first) or not self.contains(obs, second):
-            raise ValueError("Both mixture sources must reproduce the observation")
+        return self.mix_preimage_regions(observation, first, ((second, second_weight),))
 
-        alpha = np.repeat(weight.ravel(), 3).astype(np.int32)[:, None]
-        numerators = (255 - alpha) * self.blocks(first) + alpha * self.blocks(second)
+    def mix_preimage_regions(self, observation, base, layers):
+        """Blend compatible (image, uint8 block weights) layers in one rounding step.
+
+        The base supplies the remaining weight in each block. Layer weights
+        may overlap as long as their sum never exceeds 255.
+        """
+        obs = _rgb8(observation)
+        if not self.contains(obs, base):
+            raise ValueError("Mixture sources must reproduce the observation")
+        remaining = np.full((obs.size, 1), 255, dtype=np.int32)
+        numerators = np.zeros((obs.size, self.scale**2), dtype=np.int32)
+        for source, weight in layers:
+            weight = np.asarray(weight)
+            if weight.shape != obs.shape[:2] or weight.dtype != np.uint8:
+                raise ValueError("Expected one uint8 mixture weight per observation block")
+            if not self.contains(obs, source):
+                raise ValueError("Mixture sources must reproduce the observation")
+            alpha = np.repeat(weight.ravel(), 3)[:, None].astype(np.int32)
+            remaining -= alpha
+            if np.any(remaining < 0):
+                raise ValueError("Layer weights must sum to at most 255 in every block")
+            numerators += alpha * self.blocks(source)
+
+        numerators += remaining * self.blocks(base)
         pixels, fractions = np.divmod(numerators, 255)
-        # The weighted sum lies between the two valid integer source sums.
+        # The weighted sum lies between the valid integer source sums.
         # Round that sum once and use the largest fractional pixel remainders
         # to allocate the required units without shifting any integral pixels.
         targets = (numerators.sum(axis=1, dtype=np.int64) + 127) // 255
