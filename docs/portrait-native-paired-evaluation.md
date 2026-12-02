@@ -8985,3 +8985,18 @@ GFPGAN 与 PCFlow 在 OpenVINO 集显分别执行 95 和 270 个卷积。外观�
 共用糊图的第一份清晰参考，最好的新供体外观分为 0.347，12 张基线最高 0.412，联合命中仍为零。保留的 24 张眼位候选逐一回放一致，其中两张按实际曝光通过第二份参考的自动联合门槛。并排图中第二份候选仍可见嘴形、胡须以及镜面反光差异。当前证据只支持增加口形差异，尚未达到人眼外观覆盖目标。[共用糊图与两张清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/comparison-shared.png>)
 
 Windows 11 上离线完成。GFPGAN、PCFlow 和点位模型分别在 OpenVINO 集显执行 95、270 和 213 个卷积。外观编码在同轮探针上集显每图用时 0.340 秒，最快 CPU 路径为 0.412 秒，设备间最大余弦差低于 0.000001。237 项仓库测试和 549 项子测试通过。本轮保留为离线对照实验，新增图像、冻结记录和评测产物均在 F 盘。[成图设备记录](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/new-direct.json>) · [评分设备记录](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/appearance-device.json>)
+
+
+### 在同一糊图约束下串联两个整脸生成模型
+
+从首档曝光的既有整脸候选提取原观测块内的结构。三个预先固定的高斯尺度为观测块边长的 0.15、0.28 和 0.45 倍。各尺度减去自身方块均值的连续插值，将剩余细节加到只由糊图计算的曝光引导，重新投影成精确回放图。第二遍模型一次生成完整人脸，最终候选也在原糊图上精确投影。[第二遍输入的构造](../scripts/portrait_cascade_guide.py) · [离线成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/render101.py>)
+
+每个第二遍模型分别接收自身和另一模型第一遍的候选，各试三个尺度。两路各分配六张第二遍成图，均保留六张直接由糊图生成的候选。基线为原 12 张，并集检查是否有任何新增命中。评测使用八份复测观测与四份编号隔离的新观测。候选冻结后才读取配对清晰原像核对，整个过程使用本机模型与 F 盘数据。[独立新观测](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/held-inputs.json>) · [外观和回放评测脚本](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/audit101.py>)
+
+144 张二次成图和 144 张引导图逐张通过独立整数回放。在 72 对同模型与跨模型结果中，外观余弦中位数为 0.789，像素差均方根中位数为 12.32 灰阶。48 对外观余弦不高于 0.92，并且至少一个眼、口或颌区域的平均点位差达到两像素。共用糊图的整组对照可见 PCFlow 自串联放大了高反差斑块，GFPGAN 输出也会保留部分首遍镜框或胡须错误。[共用糊图的 12 张二次候选](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/cascade-shared-portfolio.png>)
+
+按外观与区域点位联合门槛，12 张基线在 13 份清晰参考上命中 5/13，同模型和跨模型串联各为 6/13，并集仍为 6/13。该次测试四张新留出分别是同样的 2/4。新增为复测照片 `held-2208-32`，同模型串联有三张过线，跨模型有两张，最高外观分由 0.647 升至 0.704。新增的五张都按首档曝光回放，原片实际曝光为 7/8，主批次要求实际曝光时各路都是 5/13。两种串联均未覆盖共用糊图的第一份原像，上一轮过线的两张眼位候选仍覆盖第二份的自动指标。并排看，复测新增的原片仍有可见眼形和眼神方向差异。[逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/audit.json>) · [复测对照](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/comparison-recheck.png>) · [四份新照片](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/comparison-new.png>) · [共用糊图和两份原像](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/comparison-shared.png>)
+
+Windows 11 上离线完成该批。二次模型 GFPGAN、PCFlow 和点位网络分别在 OpenVINO 集显执行 95、270、213 个卷积。同轮外观编码探针以 CPU 四图批次每图 0.233 秒最快，集显单图 0.456 秒，设备间余弦误差低于 0.000001。239 项仓库测试和 549 项子测试通过。新增数据均在 F 盘。[模型冻结](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/frozen.json>) · [评分设备核对](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/appearance-device.json>)
+
+定向补测在观察到首档曝光的漏例后另设。对 `held-2208-32` 和共用观测的 24 张二次成图，按首档与新档曝光之比变换像素，然后分别投影到各自另外两档已冻结的曝光，不读取清晰参考选取档位或候选。48 张补测图全部逐像素回放。前者有 10 张通过联合门槛，其中五张也按原片实际 7/8 曝光精确回放。最高合格外观分为 0.704，较差一侧眼位误差 3.76 像素，嘴部误差 2.72 像素。共用糊图两份仍未新增通过。该补测说明这一份已知漏例的增益可在实际曝光下保留，尚无独立留出支持多曝光串联的广泛收益。最好候选肉眼仍可见眼神、眉形与嘴角差异。[换档冻结](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/exposure-frozen.json>) · [实际曝光与清晰照片对照](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/exposure-comparison.png>) · [补测逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/exposure-audit.json>)
