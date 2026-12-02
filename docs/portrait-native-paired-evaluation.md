@@ -9369,3 +9369,17 @@ Windows 11 对同一底图的三个高斯尺度实测，CPU 与 OpenCV OpenCL �
 另在盲测冻结后用清晰原片作供体，以相同配准、修复和能量匹配做对照。在未变形底图上，held-2396-16 和 held-2391-16 的完整类别限制方案都通过联合门槛，外观分分别为 0.752 和 0.592。共用糊图第一份参考则只有中心校正底图的下半脸无类别限制组通过，外观分 0.666。诊断表明这一处理能保留两份长期漏例所需的纹理，且同类限制也可能阻挡另一份漏例所需的局部改动。原片供体结果未计入盲测覆盖。[已知纹理对照结果](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/known-detail.json>) · [已知纹理成图](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/comparison-known-detail.png>)
 
 独立外观评测在运行记录中使用集显执行 103 个卷积，每图热运行中位数为 0.110 秒，同机最快 CPU 为 0.161 秒。[外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/appearance-device.json>)
+
+### 用留出区块的颜色和边缘误差重排更大的供体库
+
+重新排序在已配准的供体均值图上进行。将模糊输入分成两组交错的 2×2 区块，从每组以外的可靠颜色通道拟合有界增益与偏置，再在该组内计算颜色和有向相邻差的误差。边缘的两个端点均在留出组中。眼周与下半脸各自评分。该评分在合成和精确投影之前计算，便于检测强制投影可能掩盖的局部差异。[留出区块评分实现](../scripts/portrait_local_evidence.py)
+
+校准让对应清晰原片进入候选库，与 128 张训练库照片同场比较，并对每张供体施加独立的颜色增益、偏置和小幅位移。用 36 张选择重排权重，在另 96 张测试。16×16 上，眼周从 75/96 提高到 95/96 首位找回对应原片，口颌从 93/96 到 95/96。32×32 上，眼周从 93/96 到 96/96，口颌均为 96/96。选参在本组条件下给颜色误差更高权重，四组均选择只用颜色误差作为新增重排项。原片在库内的测试用于核对排序行为。[排序校准与测试](<F:/Data/Build/visual-analysis-dev/portrait-local-evidence-search-128/calibration.json>)
+
+实际成图复查原先六份糊图。复用未变形的原生底图及冻结的曝光档。在已登记的四个离线分片共 18,668 张照片上，按整体、眼周、口颌分别用低频颜色与形状描述初筛，允许水平反射。共用糊图另复用先前对同一输入冻结的四份眼镜供体候选。留下 110 份配准候选。两种排序都用同一配准结果与眼镜条件，各保留三组供体组合。纹理迁移沿用前轮相同候选预算与块和值修复，并分别比较同类别限制和等改动量对照。参考照片在成图冻结后才读取。[冻结图库与初筛](<F:/Data/Build/visual-analysis-dev/portrait-local-evidence-search-128/shortlist.json>) · [本地供体配准与评分](<F:/Data/Build/visual-analysis-dev/portrait-local-evidence-search-128/aligned-plan.json>)
+
+两套排序在六份输入上均换了候选搭配。入选眼周供体的留出颜色误差中位数从 15.45 降到 11.99 灰阶，口颌从 12.64 降到 11.39。216 张不同成图均重读并独立核验了原底图整数块和值、保护区及逐像素回放。[冻结成图](<F:/Data/Build/visual-analysis-dev/portrait-local-evidence-search-128/frozen.json>) · [独立复核](<F:/Data/Build/visual-analysis-dev/portrait-local-evidence-search-128/audit.json>)
+
+按实际曝光对七份参考评分。在不加类别限制的组里，128 张小图库、扩库粗排和扩库重排的最佳外观分中位数是 0.485、0.480、0.472，三路均只命中同一份已有参考。held-2396-16 三路分别为 0.367、0.456、0.472。held-2391-16 三路为 0.251、0.417、0.339。两份都未联合通过。同类别限制组也无新增长期漏例，累计自动覆盖为 8/11。110 份配准供体在其七份对应参考上，直接比较整脸的最高外观分介于 0.161 与 0.301，均低于 0.55。对照缩到图库分辨率后未找到逐像素相同的图库供体。整脸评分只描述本次初筛库，局部合成已在部分样本提高相似度。[糊图、三路成图及参考](<F:/Data/Build/visual-analysis-dev/portrait-local-evidence-search-128/comparison.png>)
+
+Windows 11 的同一份分割输入，原生 CPU 和 DirectML 热运行中位数为 0.192 和 0.196 秒，两路最高类别逐像素一致。110 份实际已配准供体走 CPU；关键点网络在集显执行。外观评测实际选 CPU 0.195 秒每图，集显为 0.204 秒。288 项仓库测试和 549 项子测试通过。新增数据在 F 盘。[原生分割设备](<F:/Data/Build/visual-analysis-dev/portrait-local-evidence-search-128/parser-device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-local-evidence-search-128/appearance-device.json>)
