@@ -9060,3 +9060,18 @@ Windows 11 离线实测。GFPGAN、PCFlow 和点位网络分别在 OpenVINO 集�
 共用糊图的第一份原像在实际 3/4 曝光下，最接近的 CodeFormer 成图将外观分从基线 0.371 提高到 0.445，较差单眼的点位误差由 5.12 降到 1.08 像素，嘴部仍偏差 6.44 像素。将 CodeFormer 直接成图换到 3/2 可使外观分到 0.475，仍不过线。人眼可见嘴形、胡须、镜片及鼻部差别。第二份参考的自动命中仍来自之前保留的眼位候选。[同一糊图的两份参考](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/comparison-shared.png>)
 
 CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX Runtime DirectML 生成 30 张，中位推理为 4.954 与 5.022 秒。RestoreFormer++ 最初指向的旧导出因输出数不符而被原生工具拒绝，最终成图全部来自已核对的作者权重导出。各两张同输入 CPU 探针分别为 21.50 至 24.02 秒及 11.61 至 12.12 秒。投影前后各设备的最大像素差均为一灰阶，投影后最大 RGB 均方根差为 0.035 灰阶。原两模型与点位推理也实测在集显运行。246 项仓库测试和 549 项子测试通过，新增数据均在 F 盘。[CodeFormer 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/native-codeformer.json>) · [RestoreFormer++ 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/native-restoreformerpp.json>) · [精确投影后的设备偏差](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/device-projection-parity.json>)
+
+
+### 锁住眼周后用独立图库试探下半脸形状
+
+以 CodeFormer 在首档曝光下的直接成图作为底图。由该图的双眼和颏部决定可改区域，掩膜在眼周支持区外以距离变换平滑起效。沿用 1,800 张训练照片和独立关键点索引，只用眼中心相似变换配准供体。三档唇开口分别取相对眼轴更高或更低的嘴部布局，合计六个供体。每组按该区域对糊图量化区间和有符号结构的吻合评分确定供体。[眼轴配准与下半脸成图](../scripts/portrait_lower_face.py) · [供体和成图冻结](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/render106.py>)
+
+几何分支只把鼻底、内侧颌线和嘴部的点位向供体移动固定比例，最大位移 20 像素，再对底图做有界逆向形变。联合分支把供体也形变到相同的目标布局，按同一支持区补入供体纹理。对照只经眼轴配准直接混合下半脸。三个分支使用同一批六个供体，每张图定点保护掩膜外的全部原值，再作整数回放。与 12 张原基线及三档曝光的 CodeFormer/GFPGAN 直接成图比较，各组同样保留六张原输入成图。四张新留出按照片编号与训练和早期评测隔离。清晰原片仅在成图冻结后打开。[独立样本](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/held-inputs.json>) · [逐张回放和评分](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/audit106.py>)
+
+180 张下半脸成图逐张精确回放，掩膜外共 37,679,796 个像素位保留底图。纯几何成图相对 CodeFormer 底图的平均嘴部点位位移中位为 3.75 像素，两眼均约 0.06 像素。联合分支的嘴部位移中位为 5.69，直接移植是 7.81。相同供体的联合与纯几何成图之间，嘴部点位差中位为 3.60 像素，外观余弦中位为 0.818。逐图对照可见两种带供体纹理的分支易混入其他唇线、鼻部或颊缘。[共用糊图的十八张候选](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/lower-face-portfolio-shared.png>) · [位置及回放数据](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/audit.json>)
+
+按实际曝光、外观及点位联合判断，原基线为 6/11，使用 CodeFormer 的直接底图组为 7/11。三个下半脸试验分支均为 6/11，并集仍为 7/11。四张全新留出，各分支都命中同样三张。共用糊图的第一份原像，实际曝光下的 CodeFormer 外观分为 0.445，最佳纯几何候选为 0.465。后者的较差单眼和嘴部误差为 0.93、7.17 像素，底图为 1.08、6.44 像素。第二份原像有联合候选外观分 0.591，嘴部平均误差仍达 9.04 像素。两份仍缺新的联合匹配，第二份继续只有之前保留的两张通过自动评分。[两份清晰原像对照](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/comparison-shared.png>) · [四份新留出](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/comparison-new.png>)
+
+新的四张 CodeFormer 底图在 Windows 原生 DirectML 上完成，权重和工具与上轮 CPU/GPU 配对验证相同，暖态三张耗时约 5.43 至 5.47 秒。原两模型的基线分别在 OpenVINO 集显执行 95 和 270 个卷积，点位推理为 213 个。外观评分集显每图 0.123 秒，最快 CPU 路径每图 0.173 秒，设备余弦差低于 0.000001。248 项仓库测试和 549 项子测试通过，新增数据在 F 盘。[CodeFormer 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/native-codeformer.json>) · [外观评分设备核对](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/appearance-device.json>)
+
+成图初查后增加限幅补纹理的对照。使用原 60 张几何成图及同一批供体，以成图实测点位对齐供体，只取 2.4 像素高斯尺度以上的高频差，并把最大通道改动限制在 16 灰阶。60 张均保持各块的 RGB 整数和值和原先保护像素，独立精确回放。相对纯几何，限制纹理使嘴部点位额外变化中位为 0.35 像素，主对照中的宽纹理对应为 3.60 像素。重构后的成图函数对共用糊图一组相同供体重算三个主分支，全部逐像素等于前次冻结。纯几何与限幅均按实际曝光命中同样的 6/11，四张新留出均为 3/4。第一份共用原像在实际曝光下的最好外观分增至 0.480，嘴部仍偏 7.03 像素；第二份最高 0.553，嘴部偏 5.09 像素，均未通过联合门槛。人眼对照可见限幅减轻了唇线和颊缘伪影，脸型及胡须与原像仍有差别。[限幅冻结](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/limited-frozen.json>) · [同供体成图对照](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/limited-shared.png>) · [逐图复测](<F:/Data/Build/visual-analysis-dev/portrait-protected-lower-face-106/limited-audit.json>)
