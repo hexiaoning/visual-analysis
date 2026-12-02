@@ -9224,3 +9224,14 @@ Windows 11 同三组样式完整生成的 CPU 和集显热运行中位数分别�
 在三份长期漏例的九份草图上，另用实际 512 像素重采样和方块均值在拟合过程中逐次测量响应。沿用高阶位移形状与上限。9 份中 8 份通过交错复核，投影前相机误差相对近似拟合在 4 份下降，中位变化为 +0.049 灰阶。新增 27 张逐一复算并精确回放，与主实验共 135 张互异成图。清晰参考的三份长期漏例没有新增联合命中，累计仍为 8/11。[完整重采样对照](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/comparison-measured.png>) · [复测评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/measured-audit.json>)
 
 Windows 11 在三份实际位移图上比较 CPU 和 Intel UHD 630 OpenCL。CPU 热态重采样中位数为 8.31 至 12.55 毫秒，OpenCL 含上传回读为 9.20 至 10.64 毫秒，三份的最大通道差均为零。两路耗时在样本间交叉，主实验用 CPU。外观评分集显和最快 CPU 路径分别为每图 0.116 和 0.231 秒，点位网络集显实际执行 213 个卷积。270 项仓库测试和 549 项子测试通过，新增数据均位于 F 盘。[实机计时与像素核对](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/device.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/appearance-device.json>)
+
+
+### 用共同对比度保持块内颜色边缘
+
+取上一轮高阶配准后的三份草图，用各自平滑投影图的整数和值作为目标。每个区域对三个颜色通道共用一个非负对比度。先减去各通道自己的草图均值，再缩放并加上各自的目标均值。用像素极值与目标和值求不越界的最大系数，取 1/1024 为步长。平衡整数进位逐通道恢复原和值，每个像素通道相对仿射结果的误差小于一灰阶。成图保持每通道的非严格明暗次序。比较整相机块与每边四等分两路，同一糊图和同三档曝光，冻结图片后才打开清晰原片。[整数实现](../scripts/portrait_contrast_replay.py) · [冻结成图](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/frozen.json>)
+
+两路共 108 张不同成图，独立逐图核对原块的三个整数和值及回放，小块一路还保持每个子块和值。测试在 12 个小块穷举全部 1,025 个系数，并检查单通道排序和取整误差。用相同子块范围统计约 594 万处原草图强亮度边缘，平滑投影、整块和小块反转分别为 63,817、16、8,671 处。亮度用三通道共同度量，整数取整仍可使少量边缘反转。三路的相机块边界亮度梯度改动中位数为 1.19、14.79 和 5.92 灰阶。各路只命中同一份已有覆盖的清晰参考。[逐图结果](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/audit.json>) · [四份原片的成图对照](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/comparison-new.png>)
+
+在三份长期漏例上，将整块网格沿两个方向分别偏移半格，平均四份颜色图，再用平滑整数投影恢复原相机块和值。27 张新增成图均独立通过精确回放。相机块边界梯度改动中位数从同批整块方案的 16.28 降到 7.97 灰阶，仍高于平滑投影的 1.04。强边缘反转为 4,012 处，平滑投影为 9,831 处。并排可见块缝及眼口外观差异。三份漏例最佳外观分为 0.431、0.406 和 0.257，均未获联合命中，累计仍为 8/11。[错位网格的成图及原片](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/comparison-offset.png>) · [独立回放和评分](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/offset-audit.json>)
+
+在 Windows 11 用三组实际取整余数比较同样的稳定排序。NumPy CPU 热运行中位数为 6.23 至 20.20 毫秒，Intel UHD 630 的 OpenVINO TopK 为 45.42 至 773.81 毫秒，设备索引次序完全一致。主流程在 CPU 上执行。外观评分集显与最快 CPU 路径分别为每图 0.109 和 0.149 秒，集显点位网络实际执行 213 个卷积。272 项仓库测试和 549 项子测试通过，新增数据位于 F 盘。[排序实机回执](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/device.json>) · [外观推理计时](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/appearance-device.json>)
