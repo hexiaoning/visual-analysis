@@ -9000,3 +9000,20 @@ Windows 11 上离线完成。GFPGAN、PCFlow 和点位模型分别在 OpenVINO �
 Windows 11 上离线完成该批。二次模型 GFPGAN、PCFlow 和点位网络分别在 OpenVINO 集显执行 95、270、213 个卷积。同轮外观编码探针以 CPU 四图批次每图 0.233 秒最快，集显单图 0.456 秒，设备间余弦误差低于 0.000001。239 项仓库测试和 549 项子测试通过。新增数据均在 F 盘。[模型冻结](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/frozen.json>) · [评分设备核对](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/appearance-device.json>)
 
 定向补测在观察到首档曝光的漏例后另设。对 `held-2208-32` 和共用观测的 24 张二次成图，按首档与新档曝光之比变换像素，然后分别投影到各自另外两档已冻结的曝光，不读取清晰参考选取档位或候选。48 张补测图全部逐像素回放。前者有 10 张通过联合门槛，其中五张也按原片实际 7/8 曝光精确回放。最高合格外观分为 0.704，较差一侧眼位误差 3.76 像素，嘴部误差 2.72 像素。共用糊图两份仍未新增通过。该补测说明这一份已知漏例的增益可在实际曝光下保留，尚无独立留出支持多曝光串联的广泛收益。最好候选肉眼仍可见眼神、眉形与嘴角差异。[换档冻结](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/exposure-frozen.json>) · [实际曝光与清晰照片对照](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/exposure-comparison.png>) · [补测逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-model-cascade-101/exposure-audit.json>)
+
+
+### 等候选预算下比较五官变化和曝光换档
+
+对两种跨模型串联各生成三个固定尺度。比较时各路共用六张原输入直出，再分配六张候选。一组保留首档曝光下的全部尺度。另两组为每个方向选中间尺度，分别投影到三档由糊图排序的曝光。两组使用同一份清晰提案，一组直接平滑投影，另一组先按曝光比缩放 RGB，再校正至精确回放。曝光比例用有理数换算 256 档映射，最后应用整数投影。加宽的组遍历六种外观与三档曝光的组合。[曝光换档实现](../scripts/portrait_exposure_transfer.py) · [候选冻结脚本](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/render102.py>)
+
+复测四张上轮留出、共用糊图及上轮新增的已知命中。另外在模型推理前按照片编号筛出四张独立照片。初选最后一档落到之前已用的照片，首批推理未用于评分，重新选用后续首个未见照片并在重跑前核对编号。对照与新候选逐像素验证曝光回放，冻结后才以配对原像评分。另对同一初始候选的两种换档方法作配对比较，统计换算到捕获亮度单位后相邻 RGB 梯度的变化。[新糊图清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/held-inputs.json>) · [评测步骤](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/audit102.py>)
+
+对 10 份糊图实际校验 334 张按输入去重的基线、对照与新候选，另校验 60 个串联引导成图位。每份观测的两种换档方案有四个固定尺度成对对照，40 对的换算后梯度变化都较小，中位数从直接投影的 1.107 降至先按曝光比换算的 0.336 灰阶。相同曝光对比可见部分暗部边缘和面部高光保留得更连贯。[换档配对数据](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/audit.json>) · [同源且同曝光的三组对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/matched-exposure-detail.png>)
+
+11 份清晰参考上，基线命中 4/11，只试尺度为 6/11，固定中间尺度的两种换档都为 5/11。要求按原片实际曝光精确回放时，基线为 4/11，其余三组命中同样的 5/11。将全部六种跨模型外观各试三个曝光，计入六张原输入直出后为 24 张，按实际曝光命中 6/11。此前复测新增的 `held-2208-32` 在固定中间尺度下漏掉，扩大组合后有两张跨模型候选在实际曝光下通过。共用糊图只由已保留的上一轮眼位候选覆盖第二份的自动指标。第一份仍未命中。[共用糊图与两份清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/comparison-shared.png>)
+
+四张独立留出，基线为 2/4，三个相同 12 张总预算的试验分支都为 3/4。新增 `held-2434-32` 在首档曝光下已有两张 PCFlow 至 GFPGAN 的成图通过，外观分 0.557、0.555，均按实际 5/8 回放。较差一侧眼部误差为 2.99、2.60 像素，嘴部为 1.44、1.84 像素。并排仍可见眼妆、发带和细节差异。[四张新留出与清晰原像](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/comparison-new.png>)
+
+Windows 11 离线生成，GFPGAN 和 PCFlow 在 OpenVINO 集显运行 95 与 270 个卷积，点位模型为 213 个。主批评分的集显探针每图 0.108 秒，最快 CPU 路径每图 0.145 秒，余弦设备差低于 0.000001。241 项仓库测试和 549 项子测试通过，新增数据在 F 盘。[生成设备记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/fresh-cascades.json>) · [评分设备核对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/appearance-device.json>)
+
+追加宽预算同源对照，对所有外侧尺度各补两个直接投影，共 80 张新对照。加上已核验的中间尺度，120 对换档在同一相机下精确回放。逐对比过，先按曝光比换算的梯度变化均较小，中位数由 1.106 降到 0.335 灰阶。18 张宽预算的两组在 11 份参考上每份的联合命中数和实际曝光命中数分别相等，`held-2208-32` 两组都是两张按 7/8 曝光过线。保留更多外观尺度补到了中间尺度遗漏的原片，换算曝光比减少了换档改变的细节。[宽预算逐项核验](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/wide-control-audit.json>)
