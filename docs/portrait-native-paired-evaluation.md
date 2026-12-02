@@ -9045,3 +9045,18 @@ Windows 11 本机离线运行。GFPGAN、PCFlow 和点位模型分别在 OpenVIN
 11 份清晰参考上，基线、提前、更换成图区域与三档整体串联按实际曝光分别命中 4/11、5/11、5/11 和 6/11。两种区域生成命中的是同一批，四张新留出均为 2/4。三档整体串联为 3/4，新增 `held-2451-32` 来自 GFPGAN 引导到 PCFlow，外观分 0.561，较差一侧眼位误差 1.69 像素，按实际 5/8 曝光回放，仍有局部锐化伪影和嘴形差异。全部候选并集按各自曝光为 7/11，按实际曝光为 6/11。共用糊图的第一份原像仍未命中，第二份的自动命中由早期眼位候选保留。[新留出与清晰原片](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/comparison-new.png>) · [共用观测的原像核对](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/comparison-shared.png>)
 
 Windows 11 离线实测。GFPGAN、PCFlow 和点位网络分别在 OpenVINO 集显执行 95、270、213 个卷积。外观编码集显每图 0.113 秒，本轮最快 CPU 路径 0.175 秒，设备间最大余弦差低于 0.000001。245 项仓库测试和 549 项子测试通过。新增数据均在 F 盘。[成图模型与冻结](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/frozen.json>) · [外观模型设备核对](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/appearance-device.json>)
+
+
+### 用不同的整脸模型补充可回放的人像外观
+
+在同一张糊图的首档曝光下，向 GFPGAN、PCFlow、CodeFormer 与 RestoreFormer++ 提供相同的三种输入。第一种是糊图直接生成的曝光引导。另两种分别从 GFPGAN 和 PCFlow 的首遍成图提取中间尺度的块内细节，加回同一曝光引导再精确投影。四个生成器的清晰结果都重新投影。另将各模型的直接结果用已验证的曝光比例换算，补至其他两档曝光。两种替代模型的权重及原生推理工具通过已存哈希核对。[批次成图与设备验证](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/render105.py>)
+
+评测六份复测观测以及四份编号隔离的新观测。固定预算共同保留六张原输入直出，余下六张分别给原两模型、新两模型或四模型合选。另对两个模型组各用六张比较按曝光换档的直接成图。合选让每个模型至少出一张，并用已实现的最小最大距离选择六张，选择结果由独立穷举核对。模型间的距离沿用外观余弦与五官点位的共同定义，适用于对齐成图。成图及选择都在打开清晰原片之前冻结。[四模型候选距离](../scripts/portrait_embedding_cover.py) · [独立评测步骤](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/audit105.py>)
+
+10 份糊图的 360 个基础及试验输出位逐一回放，按输入去重得到 288 张图。同一曝光下，两种替代模型新增的 60 张里，有 51 张超出原两模型的外观半径一，匹配原候选的最近距离中位为 1.67。四模型合选的六张在每份糊图均经 594 种有效组合独立穷举核对。新的仓库距离实现还逐值复现上一轮 14 份距离矩阵及其选择。[同糊图的十二张成图](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/models-shared.png>) · [冻结选择](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/selection-frozen.json>) · [历史矩阵复算](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/metric-replay.json>)
+
+按实际曝光回放、外观和部位点位联合核对，11 份参考中，基线为 5/11，两个模型组的三种引导和四模型合选均为 6/11。直接成图尝试三档曝光的等预算两组由 5/11 到 7/11，新增均为已知复测例 `held-2451-32` 和 `held-2208-32`。所有候选的并集为同样的 7/11。四份独立新留出在各组均命中同样三份。[四份独立留出](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/comparison-new.png>) · [完整配对评分](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/audit.json>)
+
+共用糊图的第一份原像在实际 3/4 曝光下，最接近的 CodeFormer 成图将外观分从基线 0.371 提高到 0.445，较差单眼的点位误差由 5.12 降到 1.08 像素，嘴部仍偏差 6.44 像素。将 CodeFormer 直接成图换到 3/2 可使外观分到 0.475，仍不过线。人眼可见嘴形、胡须、镜片及鼻部差别。第二份参考的自动命中仍来自之前保留的眼位候选。[同一糊图的两份参考](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/comparison-shared.png>)
+
+CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX Runtime DirectML 生成 30 张，中位推理为 4.954 与 5.022 秒。RestoreFormer++ 最初指向的旧导出因输出数不符而被原生工具拒绝，最终成图全部来自已核对的作者权重导出。各两张同输入 CPU 探针分别为 21.50 至 24.02 秒及 11.61 至 12.12 秒。投影前后各设备的最大像素差均为一灰阶，投影后最大 RGB 均方根差为 0.035 灰阶。原两模型与点位推理也实测在集显运行。246 项仓库测试和 549 项子测试通过，新增数据均在 F 盘。[CodeFormer 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/native-codeformer.json>) · [RestoreFormer++ 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/native-restoreformerpp.json>) · [精确投影后的设备偏差](<F:/Data/Build/visual-analysis-dev/portrait-distinct-models-105/device-projection-parity.json>)

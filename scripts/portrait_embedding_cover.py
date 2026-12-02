@@ -6,6 +6,24 @@ from numbers import Integral
 import numpy as np
 
 
+def portrait_appearance_distances(landmarks, embeddings):
+    """Combine appearance cosine distance and registered facial landmark displacement."""
+    marks = np.asarray(landmarks, dtype=np.float64)
+    vectors = np.asarray(embeddings, dtype=np.float64)
+    if (marks.ndim != 3 or marks.shape[1:] != (98, 2) or not len(marks)
+            or not np.isfinite(marks).all() or vectors.ndim != 2 or not vectors.shape[1]
+            or len(vectors) != len(marks) or not np.isfinite(vectors).all()
+            or not np.allclose(np.linalg.norm(vectors, axis=1), 1., rtol=0., atol=1.e-5)):
+        raise ValueError("Expected 98 registered landmarks and one unit appearance vector per portrait")
+    cosine = np.clip(vectors @ vectors.T, -1., 1.)
+    movement = np.linalg.norm(marks[:, None] - marks[None, :], axis=-1)
+    areas = ((60, 68), (68, 76), (51, 60), (76, 96), (0, 33))
+    geometry = np.maximum.reduce([movement[:, :, start:end].mean(axis=-1) for start, end in areas])
+    distances = np.maximum((1. - cosine) / .08, geometry / 2.)
+    np.fill_diagonal(distances, 0.)
+    return distances
+
+
 def embedding_cover(embeddings, budget, start=0, radius=0.0):
     """Return farthest-first indices and worst bank distance after each addition.
 
