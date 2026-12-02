@@ -8739,3 +8739,16 @@ Win11 实机用三个相同样式比较完整生成。CPU 和 Intel UHD 630 的�
 三路共检查 540 张散列互异的新成图，均能用各自拟合的相机逐像素复现输入。每路在已知相机下的精确回放仍各为一张。Windows 11 上两份实际小块排序的 NumPy 用时为 39.7、45.3 毫秒，集显为 28.2、18.0 毫秒。整块排序使用 NumPy 较快。GPU 小块路线在 180 张成图上与 NumPy 逐像素一致，记录确认执行了 TopK 和 GatherElements。OpenVINO CPU 排序对照的输出存在像素差异。203 项仓库测试和 546 项子测试通过。[设备测速](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/tone-order-devices.json>) · [小块 GPU 的全量核验](<F:/Data/Build/visual-analysis-dev/portrait-tone-order-82/local-gpu-parity.json>)
 
 十一份清晰参考均无新增外观与五官联合命中。历史累计仍为独立照片 3/7、同一糊图的两份清晰原像 0/2，新增独立留出仍为 0/4。新增资料和成图均在 F 盘。
+
+
+### 在接近门槛的候选上分别试探小幅眼口位移
+
+复核早期联合位移评估。困难样例 fresh-2999 的旧候选组有 242 个候选位置达到 0.55 外观余弦门槛，均未通过眼口联合门槛。最接近的起点 eye-0-mouth-7 余弦为 0.585，左眼、右眼、嘴部平均点位误差分别为 3.84、4.12、4.84 像素，原阈值为 4、4、5。这组的起点来自此前参考辅助选出的近似供体。保留全部 16 个原起点复查。另从十份糊图的冻结四张候选中，只按糊图预测的外观分各选一个起点，其中四份是单独留出的照片观测。[早期近阈值记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-76/audit.json>) · [冻结起点及糊图](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/plan.json>)
+
+每个起点分别对左眼与右眼沿横纵正负方向各试 0.65、1.35 像素，嘴部试同方向的 1.35 像素，共 20 个变化。每张只改一个部位。用软椭圆渐变到原图，在受影响的相机块内重新精确量化，并锁定窗口外像素。对实际成图重新读点位。保留原图时比较两种四张预算的选择，分别以糊图预测点位的最大归一化误差和对实际形状变化的加权覆盖为依据。候选清单锁定后再读取清晰原片。[局部生成及选图脚本](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/micro_parts.py>) · [冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/frozen.json>)
+
+520 张新图的文件散列互异，全部通过独立逐像素回放，窗口外像素逐张与起点一致。换用原片的已知相机时精确回放为零。以重新检测的点位均值计算，盲选组与参考辅助组在指定方向上的移动中位数为 0.925、0.851 像素，未指定部位的最大位移中位数分别为 0.066、0.073 像素。Windows 11 实机三组端到端局部编辑中，CPU 中位为 22.38、6.99、22.93 毫秒，Intel UHD 630 的 OpenCL 重采样路线为 25.76、10.04、24.65 毫秒，最大像素差一灰阶，两路均精确回放。主生成使用 CPU 重采样。点位与外观模型分别记录集显执行 213、103 个卷积。[实际点位变化](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/landmark-response.json>) · [局部重采样设备对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/warp-device.json>)
+
+参考辅助组有两个右眼编辑通过原联合阈值，分别是向上 0.65 像素和向左 1.35 像素，外观余弦分别为 0.592 和 0.573。糊图信号选图在每个起点四个名额中保住向上编辑，覆盖选法未保住这两张。两张未平移的候选以 CPU 重新检测后均通过。向上编辑在九种半像素参考平移中通过五种，起点通过三种。追溯到此起点的供体已在早期盲排第 13 位，眼与嘴编辑也已在早期冻结库中，后续空间相机复测使用了参考辅助挑选的供体。放大对照仍可见下颌轮廓、眼形和肤色偏差。[两个过阈值的候选及放大图](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/curated-comparison.png>) · [半像素及 CPU 复核](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/curated-precision-check.json>) · [起点来源](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/curated-lineage.json>)
+
+十份盲选输入对十一份参考的最高外观余弦为 0.413，联合命中为零。历史完全盲选累计仍为独立照片 3/7、同一糊图的两份清晰原像 0/2，新增独立留出为 0/4。人眼同外观覆盖尚未验证。新增资料与成图均在 F 盘。203 项仓库测试与 546 项子测试通过。[逐图审计](<F:/Data/Build/visual-analysis-dev/portrait-shape-intersection-83/audit.json>)
