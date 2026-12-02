@@ -9507,3 +9507,11 @@ held-2396-16 的 0.540 纹理起点已纳入盲测，原样保留后三种同纹
 首个冻结的库 shared-145097 包含 8,464 张互异图，其中 6,348 张为新增交叉组合，全部精确回放。另独立重建 208 个组合并核对像素散列，重读核验两个短名单的三档曝光共 33 张图。每张新增图和至少一张旧库图的外观余弦达到 0.92。外观推理集显与最快 CPU 为每图 0.120 和 0.161 秒，集显执行 103 个卷积。[首份独立复核](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/first-case-verification.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/appearance-device.json>)
 
 在该冻结库内，以余弦至少 0.92 作为代表关系，六张名单覆盖 1,127 张。176 个见证的潜在代表集合两两不交，任一完整代表集因此至少需要 176 张。实际构造并核对了 267 张的完整代表集。范围仅适用于该候选库及外观度量，五官与清晰参考的通过情况另行核对。[有限外观覆盖和见证集合](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/shared-145097-appearance-cover.json>)
+
+第二个冻结库 held-2396-16 有 5,776 张互异图，其中 4,332 张为新的交叉组合。71 张和每张旧图的外观余弦都低于 0.92。独立重建 208 个组合并重读核对 33 张短名单成图。按同一外观度量，六张覆盖 468 张。全覆盖下界为 400 张，已核对一份 458 张的完整代表集。[第二份独立复核](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/second-case-verification.json>) · [有限覆盖证据](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/held-2396-16-appearance-cover.json>)
+
+### 保留各自纹理布局的相对位移
+
+在 held-2396-16 保留各纹理的起始布局，从同一软区域内试上下左右的相对位移。请求幅度取四分之一采样块和六像素两者较小，位移梯度的上界仍为 0.85。当前样本请求六像素，限幅系数在眼周为 0.456，在口颌为 0.506，之后还需乘像素所在位置的软区域权重。这条生成路径在任一阶段都只使用糊图和此前由糊图建立的纹理。[局部位移实现](../scripts/portrait_shape_warp.py) · [成图及选图流程](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/run138.py>)
+
+以全部 361 个纹理配方试八种单区域位移。另按糊图证据从低代价向高代价选 37 个配方，使每种单区纹理至少出现一次，对这些配方试 16 种双区域位移。首档曝光已冻结 190 张单区图和 3,480 个待组合位置，另对五个组合在各档共预检 15 张成图，逐像素回放一致。Windows 11 同一位移的 Intel UHD 630 OpenCL 与 CPU 热运行中位数为 18.25 和 25.81 毫秒，最大通道差一灰阶。302 项仓库测试和 553 项子测试通过，新增数据均在 F 盘。[冻结位移计划](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/plan.json>) · [三档曝光预检](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/preflight.json>) · [独立评分流程](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/audit138.py>)

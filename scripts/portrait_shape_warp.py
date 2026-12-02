@@ -10,6 +10,21 @@ def _radial_basis(queries, knots):
     return squared * np.log(np.maximum(squared, 1.e-12))
 
 
+def _limit_displacement_gradient(field):
+    dx = np.abs(np.diff(field, axis=1)).max(axis=(0, 1))
+    dy = np.abs(np.diff(field, axis=0)).max(axis=(0, 1))
+    fraction = min(1., .85 / max(float((dx + dy).max()), 1.e-9))
+    return field * fraction, fraction
+
+
+def _unit_support(support, shape):
+    mask = np.asarray(support, dtype=np.float32)
+    if (mask.shape != shape or min(shape) < 2 or not np.isfinite(mask).all()
+            or mask.min() < 0. or mask.max() > 1.):
+        raise ValueError("Expected an image-sized support with weights in [0, 1]")
+    return mask
+
+
 def portrait_landmark_displacement(shape, original, proposed, *, max_motion=24.):
     """Return an inverse displacement that keeps the image boundary fixed."""
     height, width = shape
@@ -54,24 +69,26 @@ def portrait_landmark_displacement(shape, original, proposed, *, max_motion=24.)
     distance = np.minimum(edge_x[None, :], edge_y[:, None])
     taper = np.minimum(1., distance / 18.).astype(np.float32)
     dense *= (taper * taper * (3. - 2. * taper))[..., None]
-    dx = np.abs(np.diff(dense, axis=1)).max(axis=(0, 1))
-    dy = np.abs(np.diff(dense, axis=0)).max(axis=(0, 1))
-    fraction = min(1., .85 / max(float((dx + dy).max()), 1.e-9))
-    return dense * fraction, fraction
+    return _limit_displacement_gradient(dense)
 
 
 def supported_landmark_displacement(shape, original, proposed, support, *, max_motion=12.):
     """Confine the inverse warp to a soft region while keeping it locally injective."""
-    mask = np.asarray(support, dtype=np.float32)
-    if (mask.shape != shape or not mask.size or not np.isfinite(mask).all()
-            or mask.min() < 0. or mask.max() > 1.):
-        raise ValueError("Expected an image-sized support with weights in [0, 1]")
+    mask = _unit_support(support, shape)
     field, fraction = portrait_landmark_displacement(shape, original, proposed, max_motion=max_motion)
     field *= mask[..., None]
-    dx = np.abs(np.diff(field, axis=1)).max(axis=(0, 1))
-    dy = np.abs(np.diff(field, axis=0)).max(axis=(0, 1))
-    remaining = min(1., .85 / max(float((dx + dy).max()), 1.e-9))
-    return field * remaining, fraction * remaining
+    bounded, remaining = _limit_displacement_gradient(field)
+    return bounded, fraction * remaining
+
+
+def supported_translation_displacement(support, offset):
+    """Make a bounded inverse field for a forward translation within a soft mask."""
+    mask = np.asarray(support, dtype=np.float32)
+    shift = np.asarray(offset, dtype=np.float32)
+    if mask.ndim != 2 or shift.shape != (2,) or not np.isfinite(shift).all():
+        raise ValueError("Expected a two-dimensional support and a finite x/y translation")
+    mask = _unit_support(mask, mask.shape)
+    return _limit_displacement_gradient(-mask[..., None] * shift)
 
 
 def symmetric_layout_modes(layouts, active, *, reach=6.):

@@ -3,7 +3,8 @@ import unittest
 import numpy as np
 
 from portrait_shape_warp import (
-    portrait_landmark_displacement, supported_landmark_displacement, symmetric_layout_modes, warp_portrait_landmarks,
+    portrait_landmark_displacement, supported_landmark_displacement, supported_translation_displacement,
+    symmetric_layout_modes, warp_portrait_landmarks,
 )
 
 
@@ -30,6 +31,18 @@ class PortraitShapeWarpTests(unittest.TestCase):
         x = np.abs(np.diff(field, axis=1)).max(axis=(0, 1))
         y = np.abs(np.diff(field, axis=0)).max(axis=(0, 1))
         self.assertLessEqual(float((x + y).max()), .851)
+
+    def test_supported_translation_keeps_inverse_direction_and_protects_the_mask_boundary(self):
+        mask = np.zeros((20, 28), dtype=np.float32)
+        mask[5:15, 7:21] = 1.
+        field, scale = supported_translation_displacement(mask, [6., -3.])
+        self.assertLess(scale, 1.)
+        np.testing.assert_array_equal(field[mask == 0.], 0.)
+        np.testing.assert_allclose(field[10, 12], [-6. * scale, 3. * scale])
+        x = np.abs(np.diff(field, axis=1)).max(axis=(0, 1))
+        y = np.abs(np.diff(field, axis=0)).max(axis=(0, 1))
+        self.assertLessEqual(float((x + y).max()), .851)
+        np.testing.assert_allclose(supported_translation_displacement(np.ones_like(mask), [3., 0.])[0][10, 12], [-3., 0.])
 
     def test_inverse_field_moves_inner_texture_and_preserves_boundary(self):
         points = np.array([[23., 26.], [40., 26.], [32., 42.]])
