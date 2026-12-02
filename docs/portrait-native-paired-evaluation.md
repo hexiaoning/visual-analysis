@@ -9278,3 +9278,18 @@ Windows 11 主实验实际使用 DirectML 编码和解码各 36 次。同一交�
 主实验 96 张与精确同强度对照新增的 45 张互异成图，全部逐张独立核对整数回放。按原片实际曝光，主实验的同强度和独立取值各有 7/16、9/16 张同时达到距每张旧候选的外观余弦不高于 0.92、最大部位平均点位差不少于两像素。两路及精确优化的同强度对照都只命中同一份已有覆盖的清晰参考。独立取值在这份参考的最佳外观分为 0.626，前轮为 0.611。三份漏例的独立路线最高分为 0.471、0.443、0.306，仍无联合匹配，累计为 8/11。[独立回放及外观测量](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/audit.json>) · [最优同强度、独立取值与原片](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/comparison-optimal.png>)
 
 Windows 11 记录了 DirectML 主实验 32 次和精确同强度对照 15 次解码。对同一独立强度的码场，集显与 CPU 解码分别为 4.66 和 20.72 秒，成图最大通道差一灰阶。外观推理最快 CPU 与集显分别为每图 0.197 和 0.233 秒，主评测选 CPU，关键点仍在集显实际执行 213 个卷积。277 项仓库测试和 549 项子测试通过，实验数据在 F 盘。[原生设备核对](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/device.json>) · [外观设备对照](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/appearance-device.json>)
+
+
+### 用独立解码探针预测双区组合的可见变化
+
+沿用四份糊图已经冻结的眼周与口颌编码强度网格。每个轴选择两个端点、接近中值的一点及两个按码格距离补充的探针，另一轴留在中值。每份输入共九张探针，在原先的首档曝光下实际解码和精确回放。提取整脸外观向量、双眼和嘴的点位。各轴在相邻实测探针之间按码格差插值，两个部位相对公共起点的响应相加，得到完整组合空间的预测。[插值实现](../scripts/portrait_measured_code_path.py) · [探针清单及精确回放](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/probe-frozen.json>)
+
+以当前十张旧候选在同一曝光的实测外观作起点，按预测的外观距离和两个部位的位置距离选最远状态，补足四张。对照复用上一轮在相同组合空间按码格差选出的四张。估计和选图先冻结，再实际解码、复核三个曝光并读取清晰原片。另在没有作为探针的完整组合上检查预测误差，与使用最近码格探针的预测比较。[冻结选图和预测](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/selection-plan.json>) · [完整成图](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/frozen.json>)
+
+30 个未用于拟合、按输入和码格搭配去重的实测组合中，叠加预估与真实成图的外观余弦中位数为 0.985，最近探针为 0.977。嘴部点位误差分别为 0.716、0.930 像素，眼周误差为 0.252、0.244 像素。两个组合同时被两路选中，复用原先的解码。实测选图共 48 个曝光位置，包含 42 个新成图，逐一通过整数回放。[无重复组合的预测与逐项评分](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/audit.json>)
+
+按真实曝光，与每个旧候选的外观余弦都不高于 0.92 且眼或嘴的最大部位平均差至少两像素，实测预测选图有 8/16 张达到，码格差选图为 7/16。两路都只命中先前已经覆盖的一份参考。对三份长期漏例，预测路线的最佳外观分分别为 0.454、0.439、0.299，低于码格差路线的 0.471、0.443、0.306，三份均未达联合匹配门槛。[糊图、两路候选与清晰原片](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/comparison.png>)
+
+Windows 11 实际执行 36 份探针和 14 份新组合的 DirectML 解码。同一探针用集显和 CPU 分别为 4.84 和 21.96 秒，最大通道差一灰阶。复核中的外观评分集显和最快 CPU 路径分别为每图 0.119 和 0.431 秒，点位推理集显实际执行 213 个卷积。279 项仓库测试和 549 项子测试通过，实验数据均存 F 盘。[原生设备对照](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/device.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/appearance-device.json>)
+
+在所有探针上补齐预先冻结的三个曝光，得到 108 个探针曝光位置。与实测预测选图合计 156 张不同成图，其中六张复用对照解码；全部独立核对逐像素回放。未筛选的探针池也只命中原有的同一份清晰参考。三份漏例最佳外观分为 0.459、0.449、0.288，仍未联合通过，累计为 8/11。[完整探针逐图复核](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/probe-pool-audit.json>) · [最接近的探针与清晰原片](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/comparison-probe-pool.png>)
