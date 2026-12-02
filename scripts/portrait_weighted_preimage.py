@@ -5,6 +5,11 @@ from numbers import Integral
 import cv2
 import numpy as np
 
+from portrait_preimage import BlockMeanCamera
+
+
+_LUMA = np.array([.114, .587, .299], np.float32)
+
 
 def _rows(image, side):
     height, width, channels = image.shape
@@ -155,3 +160,133 @@ def project_weighted_preimage(camera, proposal, matched, mask, *, weight, chroma
             < _energy(start-source, w, c, smoothness, transition)):
         return result
     return start.copy()
+
+
+def _structure_terms(source):
+    luminance = source @ _LUMA
+    terms = []
+    for axis in (1, 0):
+        detail = np.diff(luminance, axis=axis)
+        strength = np.abs(detail)
+        smooth = .20 + .80 * np.exp(-.5 * np.square(strength / 14.))
+        sign = np.where(strength >= 6., np.sign(detail), 0.)
+        # A surviving edge can change in magnitude without incurring a loss.
+        room = np.where(sign != 0., strength * .25, 0.)
+        terms.append((smooth[..., None], sign, room))
+    return terms
+
+
+def _contrast_deficit(change, sign, room):
+    return np.minimum(0., (change @ _LUMA) * sign + room)
+
+
+def _structure_gradient(delta, terms, smoothness, contrast_weight):
+    horizontal, vertical = np.diff(delta, axis=1), np.diff(delta, axis=0)
+    weighted = []
+    for change, (smooth, sign, room) in zip((horizontal, vertical), terms, strict=True):
+        update = smoothness * smooth * change
+        if contrast_weight:
+            gap = _contrast_deficit(change, sign, room)
+            update += (contrast_weight * gap * sign)[..., None] * _LUMA
+        weighted.append(update)
+    dx, dy = weighted
+    gradient = delta.copy()
+    gradient[:, 1:] += dx
+    gradient[:, :-1] -= dx
+    gradient[1:] += dy
+    gradient[:-1] -= dy
+    return gradient
+
+
+def _structure_energy(delta, terms, smoothness, contrast_weight):
+    energy = np.square(delta).sum(dtype=np.float64)
+    for axis, (smooth, sign, room) in zip((1, 0), terms, strict=True):
+        change = np.diff(delta, axis=axis)
+        energy += smoothness * (smooth * np.square(change)).sum(dtype=np.float64)
+        if contrast_weight:
+            energy += contrast_weight * np.square(_contrast_deficit(change, sign, room)).sum(dtype=np.float64)
+    return energy
+
+
+def project_structural_preimage(camera, observation, proposal, *, initial=None, smoothness=12.,
+                                contrast_weight=24., boundary_smoothness=None, iterations=36, device="auto"):
+    """Minimize correction texture and contrast loss within all valid sum bins.
+
+    Flat areas of the proposal penalize rapidly changing corrections. A
+    one-sided luminance term protects the sign and part of the amplitude of
+    reliable draft edges. The continuous iterations can choose any mean in
+    each camera bin. Final integer totals are enforced independently.
+    Boundary smoothness can set the penalty across sensor tile boundaries.
+    The automatic device uses a compatible GPU for portrait-size iterations.
+    """
+    base = np.asarray(proposal)
+    init = None if initial is None else np.asarray(initial)
+    lower, upper = camera.bounds(observation)
+    totals = camera.blocks(base).sum(axis=1, dtype=np.int64)
+    shape = (base.shape[0]//camera.scale, base.shape[1]//camera.scale, 3)
+    if (lower.shape != shape or np.any(lower > upper)
+            or not all(np.isfinite(v) and 0. <= v <= 1000. for v in (smoothness, contrast_weight))
+            or (boundary_smoothness is not None
+                and (not np.isfinite(boundary_smoothness) or not 0. <= boundary_smoothness <= 1000.))
+            or isinstance(iterations, (bool, np.bool_)) or not isinstance(iterations, Integral) or iterations < 1
+            or device not in ("auto", "cpu", "gpu")
+            or (init is not None and (init.shape != base.shape or not camera.contains(observation, init)))):
+        raise ValueError("Expected feasible camera bins, valid initial image, bounded weights and a valid device")
+    low, high = lower.ravel(), upper.ravel()
+    if np.all((totals >= low) & (totals <= high)):
+        return base.copy()
+    seed = camera.project_smooth(observation, base) if init is None else init
+    source = base.astype(np.float32)
+    terms = _structure_terms(source)
+    side = camera.scale
+    if boundary_smoothness is not None:
+        # Normalize all edge coefficients for the projected-gradient step bound.
+        maximum = max(1., smoothness, boundary_smoothness)
+        for axis, (weight, _, _) in zip((1, 0), terms, strict=True):
+            weight *= smoothness / maximum
+            border = [slice(None)] * weight.ndim
+            border[axis] = slice(side-1, None, side)
+            weight[tuple(border)] = boundary_smoothness / maximum
+        smoothness = maximum
+    accelerated = None
+    if device == "gpu" or (device == "auto" and min(source.shape[:2]) >= 256 and iterations >= 12):
+        try:
+            from portrait_structural_gpu import StructuralGpuGradient
+            accelerated = StructuralGpuGradient(source.shape, terms, smoothness, contrast_weight)
+        except (ImportError, RuntimeError, TypeError, AttributeError):
+            if device == "gpu":
+                raise
+    step = np.float32(1. / (1. + 8. * smoothness + 8. * contrast_weight * float(_LUMA @ _LUMA)))
+    current = seed.astype(np.float32)
+    extrapolated = current
+    for i in range(iterations):
+        offset = extrapolated-source
+        if accelerated is not None:
+            try:
+                gradient = accelerated(offset)
+            except RuntimeError:
+                if device == "gpu":
+                    raise
+                accelerated = None
+        if accelerated is None:
+            gradient = _structure_gradient(offset, terms, smoothness, contrast_weight)
+        stepped = _rows(extrapolated-step*gradient, side)
+        updated = np.clip(stepped, 0., 255.)
+        sums = updated.sum(axis=1, dtype=np.float64)
+        target = np.clip(sums, low, high)
+        repair = sums != target
+        if repair.any():
+            updated[repair] = _project_rows(stepped[repair], target[repair])
+        new = updated.reshape(*shape, side, side).transpose(0, 3, 1, 4, 2).reshape(base.shape)
+        extrapolated = new + (i/(i+3.))*(new-current)
+        current = new
+
+    continuous = np.clip(_rows(current, side), 0., 255.)
+    integers = np.clip(np.rint(continuous.sum(axis=1, dtype=np.float64)).astype(np.int64), low, high)
+    result = camera.image(_integer_rows(continuous, integers), shape)
+    if not camera.contains(observation, result):
+        result = BlockMeanCamera(side).project_sum_intervals(result, lower, upper)
+    if (_structure_energy(result.astype(np.float32)-source, terms, smoothness, contrast_weight)
+            < _structure_energy(seed-source, terms, smoothness, contrast_weight)):
+        return result
+    return seed.copy()
