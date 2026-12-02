@@ -8663,3 +8663,15 @@ Windows 11 上取排序第 1、96、166 位的原图比较关键点推理，CPU 
 把构造覆盖的 932 张代表重新逐像素回放，并保存图像路径、文件散列、相机及全库成员到代表的指派。取消固定前四张后，覆盖下界区间仍为 116 至 188 张。另从三条 12 张路线的并集复原 119 个原清晰供体。按固定取景、相同空间留出和两种颜色相机各重做一次，238 张新图散列互异，使用各自拟合的相机均精确回放。使用清晰参考的已知原相机时，没有新增精确回放。[可逐图复现的覆盖代表](<F:/Data/Build/visual-analysis-dev/portrait-diverse-geometry-77/proxy-cover-candidates.json>) · [独立回放与评分](<F:/Data/Build/visual-analysis-dev/portrait-diverse-geometry-77/audit.json>)
 
 在等预算、等相机的成图对照中，覆盖路线相较原深度排序有两份参考最高外观分上升、两份下降、三份相同。新成图没有新增外观与五官联合命中。共用糊图的第二份参考在余弦分较高的候选上，仍可见眼镜和脸部轮廓差异。累计独立照片 3/7、共用糊图 0/2，对所有可能清晰原像的人眼外观覆盖仍缺证据。200 项仓库测试及 542 项子测试通过。新增数据和成图均在 F 盘。[原片并排对照](<F:/Data/Build/visual-analysis-dev/portrait-diverse-geometry-77/comparison.png>) · [等预算配对汇总](<F:/Data/Build/visual-analysis-dev/portrait-diverse-geometry-77/summary.json>)
+
+
+### 先扩充独立照片分片，再用真实外观向量重排
+
+从同一公开图库镜像读取此前未使用的 0002、0003、0006、0009 四个分片。按发布目录字节数检查完整下载，并记录每份文件散列。在统一的 32×32 方块均值上同时比较正方向和镜像，筛掉旧外部图库与四个新分片之间完全重复的条目。沿用此前隔离训练的配对和外观预测模型，每份输入每个分片提名 18 个供体，其中 12 个由预测外观提名，6 个由典型相关提名。再对原供体应用同一取景拟合，测量其真实清晰外观向量。[FFHQ 数据说明](https://github.com/NVlabs/ffhq-dataset) · [分片及缩略图索引](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/enrollment.json>)
+
+两路每份糊图、每个分片各选六张，其中前两张共用。缩略图路线按初始预测顺序选取。另一条路线按实测外观向量、缩略图证据和投影前相机误差重排。两路的并集分别使用单曝光和共享反向响应生成整数回放候选。每组先冻结选图和成图文件，随后读取清晰参考，以先前校准的光度重复阈值核对新图库，并在评分时排除可疑重复。
+
+
+四个分片分别解码 4,667、4,667、4,667 和 4,500 张，共 18,501 张。全部通过完全重复筛查。六个样例的 432 个提名位置对应 422 个不同供体，209 个位置采用镜像方向。两路全候选并集产生 406 张照片。实测向量采用 Windows 11 集显，逐张暖态中位 0.117 秒，运行记录包含 103 个实际执行的外观卷积。200 项仓库测试及 542 项子测试通过。[盲提名和取景清单](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/nominations.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/appearance-device.json>)
+
+406 张成图的文件散列互异。独立审计使用各自拟合的相机参数逐像素回放，全部与输入一致，使用参考图的已知相机参数时有一张精确回放。对七张清晰参考的近重复检查均未发现可疑供体。相较上一轮图库，两份清晰参考的最高外观分分别从 0.425 升至 0.454、从 0.324 升至 0.396。等预算下，实测外观重排使一份参考最高分上升、两份下降、四份持平。对照图仍可见眼镜、脸部轮廓和五官差异，本轮没有新增外观与五官联合命中。累计独立照片 3/7、共用糊图的两个清晰版本 0/2。新增实验数据和成图保存在 F 盘。[独立回放与评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/audit.json>) · [等预算配对汇总](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/summary.json>) · [清晰原片与候选对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/comparison.png>)
