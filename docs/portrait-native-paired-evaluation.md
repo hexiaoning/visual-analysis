@@ -9305,3 +9305,17 @@ Windows C++ 解码器分别接收 16×16 的离散码及 512×512 的图像。�
 Windows 11 上，24 份盲测用 DirectML 解码，单张推理中位数为 4.93 秒。诊断中另执行 5 次原片编码和 15 次新交叉解码。对同一张盲测候选，集显和 CPU 图推理分别为 5.13 和 14.12 秒，含加载的单图进程分别为 35.30 和 15.44 秒。两路最大通道差一灰阶，重新投影后均可精确回放。外观评分使用集显每图 0.123 秒，最快 CPU 每图 0.457 秒。关键点网络在集显实际执行 213 个卷积。279 项仓库测试和 549 项子测试通过。新增实验数据和临时文件均存 F 盘。[同输入设备校验](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/device.json>) · [外观设备测量](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/appearance-device.json>)
 
 补测在同四份糊图上，复用此前仅凭糊图选定的四种眼周与口颌搭配。保持分区码场、曝光和候选数量一致，把每组已生成的相应局部引导传入解码器。16 次 DirectML 解码的中位数为 4.68 秒，经三档曝光新增 48 张互异成图。与前两路合计 72 张，均通过独立整数回放。对三份长期漏例，使用局部引导前后的最佳外观分对应为 0.468 和 0.475、0.434 和 0.360、0.285 和 0.268，均未联合通过。已覆盖的 held-2285-32 保住匹配，达到门槛的搭配从四组变为两组。共用糊图第二份参考本次仍未通过。累计自动覆盖为 8/11。清晰图像特征的对照表明跳接路径有能力改变外观，现有单图引导尚未得到足以覆盖这些漏例的结构。[冻结的局部引导成图](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/donor-frozen.json>) · [同码场的局部引导对照](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/comparison-donor.png>) · [独立回放及逐图得分](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/donor-audit.json>)
+
+### 从配对照片学习原生解码引导
+
+从本地清晰照片档案抽取 1,024 张，按编号和像素散列拆成 896 张训练、128 张选参，并排除八张已有留出图的档案编号。对每张清晰图分别生成 16×16 和 32×32 两种块平均观测，每种从五档曝光取一档。输入特征含每个颜色通道的整数区间中心和宽度、饱和标记、坐标和曝光。训练 60,120 参数的卷积网络，把估计上采样四倍，输出一个中心引导和三个细节备选。分支损失同时约束颜色和有符号边缘，采用每张图的最低备选损失并约束各头使用。训练过程记录数据散列。[配对划分](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/pairs.json>) · [训练与选参](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/fit.json>)
+
+第十轮获选。选参集的 16×16 输入上，双三次、中心和三备选中最好的加权误差分别为 0.061976、0.059246、0.058940。32×32 输入对应为 0.042629、0.040598、0.040246。另在同一选参集内选定中心和备选的差值倍率，随后固定再生成留出成图。清晰参考在成图冻结后用于比较，进一步核对所有参考的散列均与配对库无交集。[本地模型与倍率标定](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/guide-runtime.json>)
+
+标定后，16×16 和 32×32 的备选差值倍率分别是 1 和 1.5。六份留出输入沿用事先冻结的原模型码场。用首档未知曝光假设生成四个引导，映射到 512×512 并精确投影。原生解码保持码场不变，只改读入图像。成图再用原先冻结的三个曝光档分别投影。选择和生成阶段仅读取糊图、训练后的权重与冻结的盲测配置。[成图计划与设备记录](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/render-plan.json>)
+
+Windows 11 上用 C++ 和 OpenVINO 从 BGR 观测构建特征并运行本地 IR。先用含曝光边界的人工样本核对特征张量，两个尺寸都逐元素一致。实测相同输入的 16×16、32×32 引导推理，CPU 分别为 0.98 和 2.18 毫秒，集显分别为 1.89 和 3.64 毫秒。集显两种尺寸都执行 32 个已计时算子，输出和 CPU 最大浮点差小于 0.000001。引导选择 CPU，后续成图由既有原生 DirectML 解码器执行。PyTorch 用于训练和导出，本地 C++ 推理直接载入 IR。每个尺寸的权重加图定义约 281 KiB。[C++ 实验源文件](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/native124.cpp>)
+
+24 次 DirectML 解码的单张中位数为 4.43 秒。独立整数前向计算核对了 24 份引导和 72 张互异成图，均按记录像素级复现输入。七份清晰参考都有相应的已知曝光成图。固定原始码场的基线、新中心和多候选池都只通过 held-2285-32。三个长期漏例中，最佳新外观分分别为 0.471、0.436、0.257，均未达到外观与五官形状的联合门槛。held-2466-32 和 held-2517-32 的外观分比相同码场基线高，五官误差仍未通过。两份的首档和实际曝光均为 5/8，低于训练所用的五档。累计自动覆盖为 8/11。[冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/frozen.json>) · [逐图审核](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/audit.json>)
+
+六份输入在实际曝光下各有六对新方案，36 对的外观余弦中位数为 0.993，较差侧眼周平均位移的中位数为 0.15 像素，口部为 0.17 像素。没有一对同时达到外观余弦不高于 0.92 和至少一个部位平均位移达到两像素的备选保留条件。训练让引导更接近配对照片，现有损失仍给不出明显不同的五官。训练依赖、模型、数据和成图均在 F 盘。[糊图、原基线、四种新候选和参考](<F:/Data/Build/visual-analysis-dev/portrait-learned-skip-124/comparison.png>)
