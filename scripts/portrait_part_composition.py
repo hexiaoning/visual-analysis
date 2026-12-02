@@ -134,13 +134,18 @@ def semantic_texture_mask(anchor_labels, donor_labels, weight, *, feather=4.):
     return result
 
 
-def compare_semantic_texture(camera, anchor, labels, layers, *, sigma=10., feather=4.):
-    """Compare class-gated signed texture with a same-energy spatial control."""
+def compare_semantic_texture(camera, anchor, labels, layers, *, sigma=10., feather=4., mode=None):
+    """Compare class-gated signed texture with a same-energy spatial control.
+
+    Request one mode to project only that output while keeping energy matching.
+    """
     anchor = np.asarray(anchor)
     if anchor.ndim != 3 or anchor.shape[-1] != 3 or not anchor.size or anchor.dtype != np.uint8:
         raise ValueError("Expected a nonempty BGR8 portrait")
     if not np.isfinite(sigma) or sigma <= 0:
         raise ValueError("Expected a positive finite texture scale")
+    if mode not in (None, "control", "semantic"):
+        raise ValueError("Expected control, semantic, or both texture modes")
     spatial = np.zeros(anchor.shape[:2], np.float32)
     semantic = np.zeros_like(spatial)
     control = np.zeros(anchor.shape, np.float32)
@@ -166,6 +171,8 @@ def compare_semantic_texture(camera, anchor, labels, layers, *, sigma=10., feath
     output = {}
     for name, change, mask, norm in (("control", control, spatial, energy[0]),
                                      ("semantic", gated, semantic, energy[1])):
+        if mode is not None and name != mode:
+            continue
         scaled = change * (common / max(norm, 1.e-8))
         proposal = np.clip(np.floor(anchor + scaled + .5), 0, 255).astype(np.uint8)
         output[name] = camera.project_smooth_sum_intervals(proposal, sums, sums, preserve=mask == 0.)

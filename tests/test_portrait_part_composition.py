@@ -112,8 +112,11 @@ def test_semantic_texture_keeps_exact_sums_and_protects_mismatched_classes():
     assert np.any(results["semantic"][:, :24] != anchor[:, :24])
     assert np.any(results["control"][:, 24:] != anchor[:, 24:])
     sums = camera.blocks(anchor).sum(axis=1)
-    for image in results.values():
+    for mode, image in results.items():
         np.testing.assert_array_equal(camera.blocks(image).sum(axis=1), sums)
+        single = compare_semantic_texture(camera, anchor, base_labels, [(donor, donor_labels, area)], mode=mode)
+        assert set(single) == {mode}
+        np.testing.assert_array_equal(single[mode], image)
 
 
 def test_mask_overlap_has_single_owner():
