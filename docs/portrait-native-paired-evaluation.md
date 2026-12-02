@@ -9183,3 +9183,16 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 额外对照在同一眼口区域与前五个编码中抽样，保持 12 格改动，并逐图接近同向方案的评分总代价中位数。匹配误差中位数为 0.00049，18 张全部精确回放，也只命中已经覆盖的同一份清晰参考。再对三份长期漏例使用第一方向的正负两向，各把改动扩大到 36 格并保留原有 12 格，生成 18 张。三份在原片实际曝光下的最高外观余弦分别由 0.469、0.397、0.229 变为 0.462、0.473、0.276。三份均未达到外观和点位联合门槛。并排图中眼口和下巴局部有变化，参考图的脸型及神态差异仍未覆盖。[同评分代价对照](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/matched-audit.json>) · [12 格与 36 格成图对照](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/comparison-extended.png>) · [扩大改动的复测](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/extended-audit.json>)
 
 Windows 11 的 ONNX Runtime 记录确认 DirectML 执行编码和解码。同两份输入的编码 GPU 用时为 1.46 至 1.73 秒，CPU 为 6.72 至 9.62 秒。同三组清晰提案解码的 GPU 和 CPU 中位数为 5.34 秒和 48.10 秒。CPU 计时期间还有复测任务。两份输入所有格的最高分码一致，解码像素最大通道差一灰阶。关键点评分集显执行 213 个卷积，外观评分的集显与最快 CPU 计时分别为每图 0.121 和 0.398 秒。262 项仓库测试和 549 项子测试通过。新增实验数据均在 F 盘。[设备回执](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/cpu-device.json>) · [外观模型设备记录](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-114/appearance-device.json>)
+
+
+### 将不同整脸提案的码本按相邻区域接入解码器
+
+从配对图库的盲检索记录取前两个条件提名，按各自已经冻结的相似变换取景。两张整脸提案分别经原生 MaDENN 编码。新候选选择码本格的来源，解码时都以同一糊图提供原模型的跳接特征。对每格最高分原码和供体码，各在来源对应的模型评分里计算替换损失，再按两路分差的中位数归一化，得到选用供体的收益。[两份提案及编码](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/encoded.json>)
+
+三条路线分别采用整份供体码、逐格按收益取优、用最小割保留连续区域。最小割按相邻格的码本嵌入改变量计算来源切换代价。用同一偏置搜索接近三分之一的实际替换量，逐格路线使用最小割实际选中的相同数量。还对照原糊图直出，以及两张取景后的图库提案直接投影。所有新分支按相同的三档曝光精确回放，候选和编号在打开清晰参考前冻结。[最小割实现](../scripts/portrait_codebook_coherence.py) · [码本冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/codes-frozen.json>)
+
+六份糊图产生 108 个候选位及 105 张互异成图。独立重读 PNG，按各自的曝光与采样模型逐像素核对回放及散列。同替换量的 12 对方案中，最小割把相邻格切换来源的中位数从 167.5 降到 22.5。实际替换量为 0 至 131 格，中位 82.5。单一偏置会让整片格子同时变化，只有一对达到目标 85 格，有一对两路均保留底图。32 组小网格的最小割与各自 64 种分配的穷举最优值一致。[成图冻结](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/frozen.json>) · [独立回放和投影改动量](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/projection-cost.json>)
+
+按已知曝光，整份供体码、逐格和相邻区域三路的成图相对直出图，同时达到 0.92 外观余弦上限、两像素部位差下限的分别为 12/12、8/12、5/12。三路回放前的观测误差中位数分别为 24.06、15.80、17.37 灰阶，直接使用图库照片为 50.84。并排可见部分整脸成图叠加了眼镜或口唇轮廓。区域替换压住了部分叠影，外观变化也更小。七份清晰参考中，逐格和区域两路只命中原糊图直出已命中的同一份，整脸采用供体码和直接投影均为零。三份长期漏例均未补齐，累计仍为 8/11。[逐图外观与点位](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/audit.json>) · [四份留出的清晰原片对照](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/comparison-new.png>) · [共用糊图两份原片](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/comparison-shared.png>)
+
+Windows 11 的 DirectML 运行记录包含 12 次供体编码与 35 次解码。对同一供体和同一组选码，GPU 与 CPU 编码分别为 2.91、11.88 秒，解码分别为 7.68、25.41 秒。两设备最高分码一致，解码最大通道差一灰阶。CPU 最小割与组合计算每个供体中位 0.52 秒。关键点评分用集显实际执行 213 个卷积。265 项仓库测试和 549 项子测试通过，新增实验资料位于 F 盘。[设备及像素对照](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/cpu-parity.json>)
