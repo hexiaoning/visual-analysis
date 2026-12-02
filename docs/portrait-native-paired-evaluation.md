@@ -9439,3 +9439,19 @@ Windows 11 双图重采样时同一输入的 CPU 和 Intel UHD 630 OpenCL 热运
 实际投影后的 144 对单区成图中，32 对接缝色差下降，逐对色差比的中位数为 1.102。优化所用的接缝风险在投影前测量，投影过程中产生的颜色修复会改变实际断层。两组同配方在同曝光的外观余弦全部达到 0.92。合并目录后共有两张超出上轮同输入同曝光全集的这个外观半径。以仓库最终代码重算 144 对遮罩，结果与冻结版本逐值一致。[投影后色差及目录核对](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/seam-audit.json>) · [最终代码重算结果](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/mask-parity.json>)
 
 七份清晰参考上，两路各自的固定六张、重排六张与全集均通过同一份。三份长期漏例在两套全集的最高外观分为 0.486、0.429 和 0.261，累计自动匹配仍为 8/11。局部对照可见镜片开口处的亮边、残留镜框及供体本身的眼形扭曲。保存了 214 张实验成图，逐张从磁盘解码并核对回放和散列。[局部对比](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/seam-examples.png>) · [候选及清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/comparison.png>) · [参考评分](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/audit.json>) · [成图索引](<F:/Data/Build/visual-analysis-dev/portrait-content-seams-132/selected.json>)
+
+### 用完整整脸候选库区分生成缺失和底图筛选损失
+
+沿用六份糊图与三个冻结曝光。从此前整脸生成记录中读取具备完整曝光序列的候选，按文件散列和独立整数回放验收，按每个曝光的联合像素散列去重。整个资料库、上轮原四张、扩库后按外观距离选的四张，以及质量加权选的四张都将单独核对。质量信号来自采样块边缘相对两侧的亮度跳变、两次轻微平移复原坐标后的点位离散程度。生成来源按模型家族均分权重，选择始终保留同一原生底图，再按外观及五官点位的距离贪心补足。295 项仓库测试和 549 项子测试通过。[质量指标及选择逻辑](../scripts/portrait_candidate_quality.py) · [整脸库冻结流程](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/bank133.py>)
+
+另让 Windows 原生 RestoreFormer++ 在同一糊图上生成整脸。对照直接接收糊图放大的代理图，其他两路分别从扩库外观选法和质量选法取第二张，把经块尺度过滤的整脸细节带入同一代理图，再精确投影成引导。生成的整脸也补齐三个曝光。四张名单、全集及引导均在与清晰参考评分前冻结。外观推理集显与最快 CPU 为每张 0.116 和 0.187 秒，集显有 103 个实际卷积。新增实验数据均在 F 盘。[原生生成流程](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/gen133.py>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/appearance-device.json>)
+
+对完整整脸库另做有限覆盖核对。一个代表与另一配方在三个曝光的外观余弦须至少为 0.92，首档各部位的平均点位差须至多两像素。以选出的覆盖全集代表给出所需张数上界，以任何库内代表都不能同时覆盖的见证集合给出下界，再用同一判据核对三份四张名单。这里只检验测得的配方库。[有限目录覆盖流程](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/cover133.py>)
+
+可用配方从 216 个扩至 475 个。按三个曝光联合去重后有 437 个配方、1,311 个回放位置。原四张、扩库外观四张、质量四张在同一有限覆盖判据下合计覆盖 78、79、95 个配方。六份目录所需张数依次为 58、35、54、64、30 至 31、39，实际选 281 个配方覆盖这些目录。[冻结整脸库及四图选择](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/frozen.json>) · [有限覆盖和见证集合](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/inventory-cover.json>)
+
+独立重读 1,311 张互异图并核对散列和整数回放。按来源均分权重的四张，代表的来源家族中位数为四，原四张为一。格线跳变指标的中位数由原四张的 0.0072 升到 0.0156。取消质量因子后，六份中五份名单逐项一致，有限覆盖总数仍为 95。改为每张图等权、保留质量因子时覆盖 131 个配方。增加来源种类和扩大同一库的覆盖在此处是不同指标。[整脸库独立核对](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/bank-verification.json>) · [取消各项加权的对照](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/selection-ablation.json>)
+
+七份参考在实际曝光下，原四张、扩库后外观四张各通过同一份，质量四张通过三份。扩库前的全集、扩库后的全集、最多 281 个代表的各库覆盖合计也通过这三份。故两份是原四张已经可以从原库选回的漏例。三份长期漏例的扩库全集最佳外观分为 0.484、0.469、0.344，仍低于 0.55，累计自动匹配为 8/11。按每张图等权和仅按来源均分的四张也均通过相同三份。[逐参考评分](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/audit.json>) · [整脸库候选和清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/inventory-comparison.png>)
+
+RestoreFormer++ 三路在六份输入各推理一次，补齐曝光后保存并独立核验 54 张互异成图。51 张与库内同曝光候选的最高外观余弦低于 0.92。直接生成、扩库外观引导和质量引导分别匹配两份、零份、三份清晰参考，均属此前已有覆盖的参考。质量选法的第二张在六份输入上都来自 CodeFormer。其成图在部分样本的镜框与局部纹理上比直出连贯，三份长期漏例的外观仍有差异。相同输入的 DirectML 与 CPU 热运行分别为 4.64 和 11.36 秒，最大通道差一灰阶。DirectML 实际执行 19 次含预热的整图推理，18 次正式推理的中位数为 4.58 秒。[新成图](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/generated.json>) · [原生生成与参考对照](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/native-comparison.png>) · [新成图独立核对](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/generation-verification.json>) · [原生设备及运行记录](<F:/Data/Build/visual-analysis-dev/portrait-anchor-palette-133/generator-device.json>)
