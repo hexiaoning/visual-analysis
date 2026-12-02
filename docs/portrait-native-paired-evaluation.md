@@ -9017,3 +9017,16 @@ Windows 11 上离线完成该批。二次模型 GFPGAN、PCFlow 和点位网络�
 Windows 11 离线生成，GFPGAN 和 PCFlow 在 OpenVINO 集显运行 95 与 270 个卷积，点位模型为 213 个。主批评分的集显探针每图 0.108 秒，最快 CPU 路径每图 0.145 秒，余弦设备差低于 0.000001。241 项仓库测试和 549 项子测试通过，新增数据在 F 盘。[生成设备记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/fresh-cascades.json>) · [评分设备核对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/appearance-device.json>)
 
 追加宽预算同源对照，对所有外侧尺度各补两个直接投影，共 80 张新对照。加上已核验的中间尺度，120 对换档在同一相机下精确回放。逐对比过，先按曝光比换算的梯度变化均较小，中位数由 1.106 降到 0.335 灰阶。18 张宽预算的两组在 11 份参考上每份的联合命中数和实际曝光命中数分别相等，`held-2208-32` 两组都是两张按 7/8 曝光过线。保留更多外观尺度补到了中间尺度遗漏的原片，换算曝光比减少了换档改变的细节。[宽预算逐项核验](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-102/wide-control-audit.json>)
+
+
+### 为三档曝光选择覆盖范围最广的整脸候选
+
+每份观测沿用六种跨模型外观和三档曝光，形成 18 张候选。每档曝光内，两张图的距离取两个数中的较大值。一个是外观向量余弦差除以 0.08，另一个是眼、鼻、口、颌中最大的平均点位差除以两个像素。半径由候选到同档曝光最近代表的最大距离决定。固定中间尺度、每档最优两张及按糊图分配六张都使用同一候选库。分配先最小化最大距离，再最小化平均距离。另测半径不大于一时所需的最少代表数。[精确分层选择实现](../scripts/portrait_embedding_cover.py) · [仅用糊图选图](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/select103.py>)
+
+复测八份上两轮留出、同一糊图的两份原像及一个已知曝光敏感漏例，另加入四张编号隔离照片。固定预算的四条支路分别加入同一组六张原输入直出，扩展组也使用这六张。两种最优选择逐图用独立枚举核对全部可用组合。限制半径的一组通过逐档穷举验证所用候选数最少。选图及回放确认全部写入清单后才打开清晰原像。这里的距离界限只覆盖已生成的模型提案，用独立清晰原像另测其外观意义。[新留出输入](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/held-inputs.json>) · [独立枚举及清晰配对评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/audit103.py>)
+
+14 份观测的 420 个基线和候选位均按各自曝光独立回放。每份枚举 15,795 个满足至少一张每档的六张组合，以及 3,375 个每档两张的组合。两种最优选法在 14 份观测上逐图取到相同的六张，六份的最大距离较固定中间尺度下降。未改变的八份使三组最大距离的中位数均为 1.600。若要求每份原候选都由同档代表满足外观余弦至少 0.92、五个区域的平均点位差均至多两个像素，每份实际最少需 9 到 18 张，中位 15 张。这个界限在六张预算下没有一份达到。[冻结选图](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/selection-frozen.json>) · [限定半径的最少名额](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/radius-selection-frozen.json>) · [枚举和配对核验](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/audit.json>)
+
+按实际曝光回放、外观和区域点位联合核对，15 份清晰原像中，基线为 6/15，只试尺度和固定中间尺度均为 8/15，最优选法为 9/15。用全部 18 张备选或以指定半径选取同样命中这 9 份。四张新留出由基线 2/4 到各试验分支同样的 3/4。固定中间尺度漏掉的 `held-2208-32`，最优选法保留一张实际 7/8 曝光回放的候选，外观分 0.703，较差单眼误差 3.25 像素，嘴部误差 1.93 像素。视觉仍可见眼神与眉形差异。共用糊图第一份原像没有被 18 张候选或之前保存的眼位候选覆盖。第二份只在之前的眼位候选中通过自动评分。[复测漏例对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/comparison-diagnostic.png>) · [四张新留出](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/comparison-new.png>) · [同观测两份参考](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/comparison-shared.png>)
+
+Windows 11 本机离线运行。GFPGAN、PCFlow 和点位模型分别在 OpenVINO 集显执行 95、270 和 213 个卷积。外观编码每图集显 0.113 秒、最快 CPU 路径 0.196 秒，设备间余弦差低于 0.000001。243 项仓库测试和 549 项子测试通过，新增数据放在 F 盘。[成图设备](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/fresh-cascades.json>) · [评分设备](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/appearance-device.json>)

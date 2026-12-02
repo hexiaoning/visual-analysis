@@ -6,7 +6,8 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from portrait_embedding_cover import best_facility_pair, certified_threshold_cover, embedding_cover, weighted_facility_cover
+from portrait_embedding_cover import (best_facility_pair, certified_threshold_cover, embedding_cover,
+                                      stratified_minimax_cover, weighted_facility_cover)
 
 
 class EmbeddingCoverTest(unittest.TestCase):
@@ -35,6 +36,41 @@ class EmbeddingCoverTest(unittest.TestCase):
                 embedding_cover(points, 1)
         with self.assertRaisesRegex(ValueError, "starting index"):
             embedding_cover([[1., 0.]], 1, start=1)
+
+    def test_stratified_cover_matches_exhaustive_allocations_and_ties(self):
+        rng = np.random.default_rng(9137)
+        labels = np.array([0, 1, 0, 2, 1, 2, 0, 1])
+        for budget, minimum in ((5, 1), (6, 2), (8, 1)):
+            for _ in range(8):
+                distances = rng.integers(0, 12, (len(labels), len(labels)))
+                np.fill_diagonal(distances, 0)
+                oracle = []
+                for selected in combinations(range(len(labels)), budget):
+                    selected_labels = labels[list(selected)]
+                    if min(np.bincount(selected_labels, minlength=3)) < minimum:
+                        continue
+                    rows = np.where(selected_labels[:, None] == labels, distances[list(selected)], np.inf)
+                    nearest = rows.min(axis=0)
+                    oracle.append((nearest.max(), nearest.mean(), selected))
+                radius, mean, expected = min(oracle)
+                self.assertEqual(stratified_minimax_cover(distances, labels, budget,
+                                                          minimum_per_stratum=minimum),
+                                 (expected, radius, mean))
+
+    def test_stratified_cover_can_use_more_slots_for_the_more_dispersed_exposure(self):
+        distances = np.zeros((8, 8))
+        distances[:4, :4] = .5
+        position = np.array([0, 1, 10, 30])
+        distances[4:, 4:] = np.abs(position - position[:, None])
+        np.fill_diagonal(distances, 0)
+        strata = ["top"] * 4 + ["other"] * 4
+        picked, radius, _ = stratified_minimax_cover(distances, strata, 4)
+        self.assertEqual(picked, (0, 4, 6, 7))
+        self.assertEqual(radius, 1)
+        _, balanced, _ = stratified_minimax_cover(distances, strata, 4, minimum_per_stratum=2)
+        self.assertEqual(balanced, 9)
+        with self.assertRaisesRegex(ValueError, "budget"):
+            stratified_minimax_cover(distances, strata, 3, minimum_per_stratum=2)
 
     def test_facility_cover_balances_weighted_modes_and_recomputes_utility(self):
         affinity = np.array([[1., 1., 0.], [0., 0., 1.], [.4, .4, .4]])

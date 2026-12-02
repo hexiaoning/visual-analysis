@@ -1,5 +1,6 @@
 """Select representatives of a finite portrait bank in Euclidean embedding space."""
 
+from itertools import combinations, product
 from numbers import Integral
 
 import numpy as np
@@ -37,6 +38,60 @@ def embedding_cover(embeddings, budget, start=0, radius=0.0):
         if measured <= radius:
             break
     return selected, radii
+
+
+def stratified_minimax_cover(distances, strata, budget, *, minimum_per_stratum=1):
+    """Find the smallest worst distance to a representative in the same stratum.
+
+    Rows are selectable representatives and columns are members to cover.
+    This exact search is for small banks. Among equal radii it minimizes the
+    mean distance, then breaks ties by bank order.
+    """
+    values = np.asarray(distances, dtype=np.float64)
+    labels = np.asarray(strata)
+    if (values.ndim != 2 or not len(values) or values.shape[0] != values.shape[1]
+            or not np.isfinite(values).all() or np.any(values < 0)
+            or np.any(np.diag(values) != 0)):
+        raise ValueError("Expected a square nonnegative distance matrix with a zero diagonal")
+    size = len(values)
+    if labels.shape != (size,) or labels.dtype.kind not in "iuUS":
+        raise ValueError("Expected one integer or string stratum per bank member")
+    unique, membership = np.unique(labels, return_inverse=True)
+    groups = [np.flatnonzero(membership == i) for i in range(len(unique))]
+    if (isinstance(budget, bool) or not isinstance(budget, Integral)
+            or isinstance(minimum_per_stratum, bool) or not isinstance(minimum_per_stratum, Integral)
+            or minimum_per_stratum < 1 or budget > size or budget < minimum_per_stratum * len(groups)
+            or any(len(members) < minimum_per_stratum for members in groups)):
+        raise ValueError("The budget must allow the requested number of representatives in every stratum")
+
+    local = []
+    maximum = budget - minimum_per_stratum * (len(groups) - 1)
+    for members in groups:
+        block = values[np.ix_(members, members)]
+        by_count = {}
+        for count in range(minimum_per_stratum, min(len(members), maximum) + 1):
+            options = []
+            for centers in combinations(range(len(members)), count):
+                nearest = block[list(centers)].min(axis=0)
+                options.append((float(nearest.max()), float(nearest.sum()),
+                                tuple(int(members[i]) for i in centers)))
+            by_count[count] = options
+        local.append(by_count)
+
+    minima = [{count: min(option[0] for option in options) for count, options in group.items()}
+              for group in local]
+    allocations = [(max(group[count] for group, count in zip(minima, counts, strict=True)), counts)
+                   for counts in product(*minima) if sum(counts) == budget]
+    radius = min(value for value, _ in allocations)
+    best = []
+    for counts in (counts for bound, counts in allocations if bound == radius):
+        pieces = [min((amount, indices) for distance, amount, indices in group[count]
+                      if distance <= radius)
+                  for group, count in zip(local, counts, strict=True)]
+        best.append((sum(amount for amount, _ in pieces),
+                     tuple(sorted(index for _, indices in pieces for index in indices))))
+    total, chosen = min(best)
+    return chosen, radius, total / size
 
 
 def _facility_inputs(affinities, weights):
