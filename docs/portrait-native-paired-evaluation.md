@@ -8707,3 +8707,18 @@ Win11 实机用三个相同样式比较完整生成。CPU 和 Intel UHD 630 的�
 按每份参考在四张同预算候选中的最高外观余弦汇总，成像与混合代价两路线的中位数均为 0.271，先过成像门槛的路线为 0.306。把全部探针及组合步保留后，中位数为 0.360。与前轮的完整照片池比较，fresh-2753 和 fresh-2999 分别从 0.328、0.344 提到 0.388、0.372，两个峰值均未入选四张预算。140 个编辑与清晰参考的配对中，预测外观增量与实测原片增量的等级相关为 0.421，单用成像代价降幅为 0.166。七份参考的单独等级相关中位数分别为 0.459 和 0.188。这些结果表明本批预测外观能提供部分排序信息，尚未补出足够相似的候选。[第三路评分](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/gated-audit.json>) · [编辑排序关联](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/forecast-check.json>)
 
 全部生成候选在七份参考上的外观与五官联合命中为零。对照中仍可见眼镜轮廓、面颊、发际及表情差异。累计独立照片 3/7、共用糊图的两份原像 0/2，人眼外观覆盖未通过验证。新增实验资料与对照均在 F 盘。[清晰原片、起点与成图](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/comparison.png>) · [等预算及全量比较](<F:/Data/Build/visual-analysis-dev/portrait-appearance-response-80/summary.json>)
+
+
+### 沿正负外观方向扩大候选，并复核等预算覆盖
+
+先复核上一轮提高原片外观分的两张漏选候选。两张都是朝糊图预测外观的第一方向正移一个单位的探针，成像代价相对各自起点分别增加 0.086 和 0.523，因此都未通过成像门槛。本轮继续固定每份糊图的两个共用起点，每个样式沿同一方向在 −2、−1.5、−1、−0.5、0、0.5、1、1.5、2 处成图，单单位样式均方根为 0.19。六份旧输入逐起点重算正向一步的投影前图，并复用零和正负一步；新增步幅分别重拟合取景、曝光并精确回放。[方向成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/trajectory.py>)
+
+从外观回归的照片编号隔离测试段按四个预定位置取照片，排除历史样例，增加 16×16 和 32×32 各两张已知相机的留出观测。查询的预测外观与点位都只由输入糊图计算。成图从输入清单取糊图及其派生特征，原片在清单及成图散列冻结后用于审核。在每个输入保留两个起点、两个编辑的相同预算。四路分别按成像代价、预测外观、固定正向一步和双向覆盖选编辑。双向覆盖在两个起点各取一个异号编辑，按实际成图外观向量计算到最近代表的距离，兼顾加权平均和最远距离。成像及预测名次用作有限软权重。独立审计复算每张输入的 32 个符合方向规则的组合。[冻结输入](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/inputs.json>) · [新增留出及其相机](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/held-references.json>)
+
+十份输入各有 18 张，共 180 张成图，其中本轮新增 144 张。12 个旧起点的正向一步重生成图与保存的投影前 PNG 逐像素一致。选图程序通过分离簇、全相同、32 组随机外观向量的独立组合复核。Win11 实机用相同三个样式比较完整成图，CPU 与 Intel UHD 630 的热运行中位分别为 1.686 和 0.901 秒，最大像素差为一灰阶。成图选择集显，三段实际执行 20、11、11 个卷积。外观推理使用集显，复核执行 103 个卷积。200 项仓库测试和 542 项子测试通过。[冻结成图](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/frozen.json>) · [选图控制](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/selection-controls.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/synthesis-devices.json>)
+
+180 张成图文件散列互异，都能用各自拟合的相机逐像素复现糊图。换用清晰参考的已知相机后有一张仍精确回放。以归一化外观向量的欧氏距离计算，成像、预测外观、固定正向、双向覆盖四路的有限库最远距离中位数分别为 1.120、1.141、1.141、1.078。固定两个起点、不限制另外两张的方向时，逐输入穷举 120 种组合。双向路线有五份输入达到这种更自由选择的最小半径，十份的半径差中位数为 0.00011。以上半径覆盖的是已生成的 18 张成图。[独立覆盖核对](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/coverage-check.json>)
+
+历史七份参考中，扩大步幅后 fresh-2753 的最高外观余弦从 0.388 增至 0.472，新峰值是正向 1.5 步，按预测外观筛选的四张结果保住了它。fresh-2999 的历史峰值由正向固定选法保住。双向覆盖未保住这两份历史峰值。历史组的四路最佳外观分中位数分别为 0.308、0.340、0.323、0.287。四份独立留出的对应中位数为 0.338、0.333、0.318、0.326，全部 18 张的最高分中位数为 0.379。独立留出中最佳单张余弦为 0.408，出现在负向两步。[等预算与全量评分](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/summary.json>)
+
+十一份清晰参考均无外观与五官联合命中，其中新留出 0/4。历史累计仍为独立照片 3/7、同一糊图两份清晰原像 0/2。留出对照中仍可见表情、发际与脸部边缘偏差。新增资料与对照均在 F 盘。[糊图、各路成图与原片](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/comparison.png>) · [逐图独立审核](<F:/Data/Build/visual-analysis-dev/portrait-signed-trajectory-81/audit.json>)
