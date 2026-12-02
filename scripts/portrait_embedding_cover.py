@@ -6,8 +6,10 @@ from numbers import Integral
 import numpy as np
 
 
-def portrait_appearance_distances(landmarks, embeddings):
-    """Combine appearance cosine distance and registered facial landmark displacement."""
+_FACIAL_REGIONS = ((60, 68), (68, 76), (51, 60), (76, 96), (0, 33))
+
+
+def _portrait_arrays(landmarks, embeddings):
     marks = np.asarray(landmarks, dtype=np.float64)
     vectors = np.asarray(embeddings, dtype=np.float64)
     if (marks.ndim != 3 or marks.shape[1:] != (98, 2) or not len(marks)
@@ -15,13 +17,41 @@ def portrait_appearance_distances(landmarks, embeddings):
             or len(vectors) != len(marks) or not np.isfinite(vectors).all()
             or not np.allclose(np.linalg.norm(vectors, axis=1), 1., rtol=0., atol=1.e-5)):
         raise ValueError("Expected 98 registered landmarks and one unit appearance vector per portrait")
+    return marks, vectors
+
+
+def portrait_appearance_distances(landmarks, embeddings):
+    """Combine appearance cosine distance and registered facial landmark displacement."""
+    marks, vectors = _portrait_arrays(landmarks, embeddings)
     cosine = np.clip(vectors @ vectors.T, -1., 1.)
     movement = np.linalg.norm(marks[:, None] - marks[None, :], axis=-1)
-    areas = ((60, 68), (68, 76), (51, 60), (76, 96), (0, 33))
-    geometry = np.maximum.reduce([movement[:, :, start:end].mean(axis=-1) for start, end in areas])
+    geometry = np.maximum.reduce([movement[:, :, start:end].mean(axis=-1) for start, end in _FACIAL_REGIONS])
     distances = np.maximum((1. - cosine) / .08, geometry / 2.)
     np.fill_diagonal(distances, 0.)
     return distances
+
+
+def portrait_representative_graph(landmarks, embeddings, *, minimum_cosine=.92, max_landmark_motion=2.):
+    """Find pairs within the appearance threshold and every facial region's mean motion limit."""
+    marks, vectors = _portrait_arrays(landmarks, embeddings)
+    if (not np.isfinite(minimum_cosine) or not -1. <= minimum_cosine <= 1.
+            or not np.isfinite(max_landmark_motion) or max_landmark_motion < 0.):
+        raise ValueError("Expected a cosine in [-1, 1] and a finite nonnegative motion limit")
+
+    size = len(marks)
+    neighbours = np.eye(size, dtype=bool)
+    for start in range(0, size, 16):
+        cosine = np.clip(vectors[start:start + 16] @ vectors[start:].T, -1., 1.)
+        left, right = np.nonzero(np.triu(cosine >= minimum_cosine, k=1))
+        left += start
+        right += start
+        for first, last in _FACIAL_REGIONS:
+            movement = marks[left, first:last] - marks[right, first:last]
+            within = np.linalg.norm(movement, axis=-1).mean(axis=1) <= max_landmark_motion
+            left, right = left[within], right[within]
+        neighbours[left, right] = True
+        neighbours[right, left] = True
+    return neighbours
 
 
 def embedding_cover(embeddings, budget, start=0, radius=0.0):

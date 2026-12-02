@@ -7,7 +7,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_embedding_cover import (best_facility_pair, certified_threshold_cover, embedding_cover,
-                                      portrait_appearance_distances, stratified_minimax_cover,
+                                      portrait_appearance_distances, portrait_representative_graph, stratified_minimax_cover,
                                       weighted_embedding_cover, weighted_facility_cover, weighted_threshold_cover)
 
 
@@ -20,6 +20,29 @@ class EmbeddingCoverTest(unittest.TestCase):
         np.testing.assert_allclose(d, [[0., 1.5, 1.], [1.5, 0., 1.5], [1., 1.5, 0.]])
         with self.assertRaisesRegex(ValueError, "unit appearance"):
             portrait_appearance_distances(points, np.asarray(embeddings) / 2)
+
+    def test_representative_graph_matches_dense_joint_distances_across_tiles(self):
+        rng = np.random.default_rng(139)
+        marks = rng.normal(size=(39, 98, 2))
+        marks[17:32, 76:96, 1] += 2.5
+        points = rng.normal(scale=.13, size=(39, 9))
+        points[:, 0] += 1.
+        points /= np.linalg.norm(points, axis=1, keepdims=True)
+        expected = portrait_appearance_distances(marks, points) <= 1.
+        actual = portrait_representative_graph(marks, points)
+        self.assertTrue(expected[np.triu_indices(len(points),1)].any())
+        self.assertTrue((~expected).any())
+        np.testing.assert_array_equal(actual, expected)
+
+    def test_representative_graph_enforces_inclusive_cosine_and_each_region_limit(self):
+        marks = np.zeros((3, 98, 2))
+        marks[1:, 0:33, 0] = 2.
+        marks[2, 51:60, 0] = 2.1
+        points = [[1., 0.], [0., 1.], [0., 1.]]
+        np.testing.assert_array_equal(portrait_representative_graph(marks, points, minimum_cosine=0.),
+                                      [[True, True, False], [True, True, False], [False, False, True]])
+        with self.assertRaisesRegex(ValueError, "motion limit"):
+            portrait_representative_graph(marks, points, max_landmark_motion=-1.)
 
     def test_respects_budget_and_reports_true_nearest_distances(self):
         points = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]], np.float32)

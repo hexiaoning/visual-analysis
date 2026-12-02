@@ -9531,3 +9531,9 @@ held-2396-16 的 0.540 纹理起点已纳入盲测，原样保留后三种同纹
 同一清晰参考的最高外观分由交叉布局实验的 0.541 升至 0.552。只改眼周的一张和同时改眼周与口颌的一张分别以 0.552 和 0.551 通过外观和五官联合门槛，两张之间的外观余弦为 0.721。按原始对齐计，累计自动匹配达到 9/11。清晰参考用九种半像素对齐重测，两张分别通过五种和七种。两个六张名单均未选中这两张。[与清晰参考对照](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/comparison.png>) · [逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/audit.json>) · [半像素复核](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/sensitivity.json>)
 
 不区分位移方向时，以至少 0.92 和 0.96 的外观余弦覆盖整个现有库，分别找到 402 张和 1,488 张代表，两份目录均遗漏以上两张联合通过图。要求代表和被覆盖者采用相同眼周与口颌位移方向时，在 0.92 余弦下完整覆盖至少需要 2,123 张，实测 2,127 张即可覆盖且保留两张通过图。两份结果均先以成图间的相似度冻结代表名单，再用清晰参考的已冻结评分核对命中。[仅外观的代表评分](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/cover-audit.json>) · [同时保留位移方向的代表评分](<F:/Data/Build/visual-analysis-dev/portrait-relative-translation-138/directional-cover-audit.json>)
+
+### 用成图实测五官选择库内代表
+
+在相对位移实验的 3,841 张冻结候选上逐张重建、核对图像散列并检测 98 个点。按实际外观余弦与五处点位平均差建立两两代表关系。只对外观达到阈值的成对候选计算五官差，分块计算并存布尔关系。预定外观余弦 0.92 配合 1.5、2、3、4 像素的五官差容差，另测 0.96 配合 2 像素。每组验证完整库内覆盖与互不共享代表的见证，另核对从六张起逐级增加名额的覆盖。代表名单由候选间相似度冻结后，再用此前的配对评分核对命中。[分块代表关系实现](../scripts/portrait_embedding_cover.py) · [点位测量](<F:/Data/Build/visual-analysis-dev/portrait-joint-representatives-139/measure139.py>) · [分组覆盖与评分流程](<F:/Data/Build/visual-analysis-dev/portrait-joint-representatives-139/cover139.py>)
+
+用四张实际候选比较点位推理每图热耗时。Windows 11 的 ONNX Runtime CPU 与 Intel UHD 630 OpenVINO 各用 0.233、0.237 秒，检测点位最大通道差 0.0085 像素，集显实际执行 213 个卷积。四张批量在模型固定坐标张量处无法重新定形，本轮测量采用 CPU。304 项仓库测试及 553 项子测试通过，新增数据均在 F 盘。[运行设备及批量错误记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-representatives-139/landmark-device.json>)
