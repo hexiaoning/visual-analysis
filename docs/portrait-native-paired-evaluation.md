@@ -9088,3 +9088,18 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 464 张嘴部成图逐张精确回放，掩膜外共 104,614,474 个像素位保持底图。回放修正下界与实际平方修正代价的 Spearman 相关中位为 0.998，与清晰原像嘴部点位误差的相关中位为 0.355。共用糊图的六张最低代价候选都没有横向移动。完整网格中，两份原像的最佳外观分分别为 0.492 和 0.529，高于三组各六张候选所能达到的 0.480 和 0.494。第一份最佳候选的嘴部误差从 CodeFormer 的 6.44 像素降到 4.40 像素，两份仍未通过联合门槛。对照图可见两份候选的胡须分布、脸颊和唇部形态仍与清晰原像有差别。第二份仍有早先保留的两张通过自动评分。[共用糊图对照](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/comparison-shared.png>) · [逐项评测](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/audit.json>)
 
 按实际曝光、外观和点位联合评分，原基线命中 6/11，带 CodeFormer 的直接底图组命中 7/11，三个筛选组各命中 6/11，并集仍为 7/11。四张新留出的完整网格和基线命中相同三张。重度模糊的留出仍未命中，清晰原片的眼部、发际和胡须与所有局部成图均有可见差别。四张新 CodeFormer 底图均在 Windows 原生 DirectML 执行，暖态每张约 5.14 至 5.20 秒。250 项仓库测试和 549 项子测试通过。新增实验数据均存 F 盘。[新留出对照](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/comparison-new.png>) · [DirectML 推理记录](<F:/Data/Build/visual-analysis-dev/portrait-mouth-observation-grid-107/native-codeformer.json>)
+
+
+### 保持唇线和颜色差，分别试探三个区域的纹理
+
+以嘴角坐标划分上唇周围、下巴和两侧脸颊。用实测脸轮廓与唇外轮廓限定支持区，三个区域内部渐变、支持互斥，眼部和唇线像素保留。用形态学闭运算与亮度图的差获得较细的暗纹。每个区域单独给 RGB 三通道同加一个整数场，逐块中心化，再在通道动态范围和 44 灰阶的限度内修整至零和值。增减暗纹沿用同一整数场的两个符号，区域独立组合。160 个 2×2 方块逐一枚举，验证修整量的平方代价达到整数种子条件下的最小值。[暗纹和支持区实现](../scripts/portrait_surface_detail.py) · [整数及设备核对](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/controls.json>)
+
+同一组纹理变化分别从 CodeFormer 底图及嘴形搜索的低回放代价候选生成。对三个部位各取增减各一张，同六张嘴形变化和直接成图作等预算比较，各组另外共用六张原输入直出。共用糊图和四张编号隔离的留出对两份底图各试完 26 种非零组合。输出和候选顺序在读取清晰参考前冻结。[冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/frozen.json>) · [四张新留出](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/held-inputs.json>)
+
+平滑对照把方块均值补偿改成双线性连续场，在观测块上迭代至多 24 次，再做相同的整数收尾。选三个部位的单独增减及全部增减共八组，分别重算两个底图的五份观测。80 对成图各自保持原始块和值以及色彩通道差，支持区外原值保留。补偿量跨块边界的平均跳变在全部 80 对下降，中位数由 2.367 降至 0.645 灰阶。距边界一至三像素的平均变化中位数由 0.454 到 0.550。放大可见部分减淡后的方块边缘减弱。[成对冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/smooth-frozen.json>) · [同一组胡须调整的局部对照](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/surface-smoothing-closeup.png>)
+
+320 张纹理成图按输入去重均互异，全部独立通过回放、通道差、零块和值、区域可加性和正负对称验证。改动区内的 RMS 中位为 3.05 灰阶。已知曝光下，纹理、嘴形和联合的等预算组各命中 6/11，直接底图组和全量并集均为 7/11。四份新留出的各路线均为 3/4。共用糊图的两份原像在新路线均未过线，第二份仍由此前保留的候选命中。平滑子集和同设置的原版子集均命中六份参考中的相同两份。[成图评测](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/audit.json>) · [四张新留出成图](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/comparison-new.png>) · [平滑对照评分](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/smooth-audit.json>)
+
+冻结后另读取清晰原片，按相同曝光将实际参考的暗纹或不同区域混入 CodeFormer 底图，再核对逐像素回放。此项只用于定位遗漏。共用糊图两份原像仅借用细纹时的外观分为 0.449、0.375，借用相同区域的完整颜色和轮廓后是 0.523、0.531。扩大到鼻底、嘴和脸颊等下半脸支持区时是 0.782、0.769，且两份均通过联合评分。最重度的新留出单独借用眼周或下半脸时均未达联合门槛，两处合用才达到 0.875 并通过联合评分。诊断表明这些漏例对更大范围的形状和明暗关系敏感。[使用原片的诊断及成图](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/reference-audit.json>) · [区域对照图](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/comparison-reference-only.png>)
+
+实测三个 512 像素输入的灰度转换和暗纹滤波在 CPU 耗时 5.01 至 5.16 毫秒。Intel UHD 630 的 OpenCL 路径计入上传及读回耗时 5.37 至 5.82 毫秒，最大浮点差 0.000062 灰阶。纹理生成使用 CPU。四张新 CodeFormer 底图均经 Windows 原生 DirectML 推理，预热后约 4.34 至 4.38 秒。252 项仓库测试和 549 项子测试通过。样本、候选和临时数据均在 F 盘。[推理设备回执](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/native-codeformer.json>) · [滤波设备对照](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/controls.json>)

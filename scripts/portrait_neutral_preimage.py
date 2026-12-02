@@ -56,6 +56,50 @@ def _balance_rows(seed, lower, upper, target):
     return prior + moves * direction
 
 
+def symmetric_neutral_offset(camera, image, draft, weight, *, limit, smoothing=0):
+    """Fit a shared signed RGB offset valid in either direction with zero block sums."""
+    image = np.asarray(image)
+    draft = np.asarray(draft, dtype=np.float32)
+    weight = np.asarray(weight, dtype=np.float32)
+    side = camera.scale
+    if (image.ndim != 3 or not image.size or image.shape[-1] != 3 or image.dtype != np.uint8
+            or any(size % side for size in image.shape[:2])
+            or draft.shape != image.shape[:2] or weight.shape != draft.shape
+            or not np.isfinite(draft).all() or not np.isfinite(weight).all()
+            or weight.min() < 0. or weight.max() > 1.
+            or isinstance(limit, (bool, np.bool_)) or not isinstance(limit, Integral) or not 0 <= limit <= 127
+            or isinstance(smoothing, (bool, np.bool_)) or not isinstance(smoothing, Integral) or smoothing < 0):
+        raise ValueError("Expected a block-aligned BGR8 image, finite field, unit weights and limit in [0, 127]")
+
+    headroom = np.minimum(image.min(axis=2), 255 - image.max(axis=2))
+    headroom = np.minimum(headroom, np.ceil(weight * int(limit))).astype(np.int16)
+    capacity = _tiles(headroom, side)
+    weights = _tiles(weight, side)
+    wanted = np.clip(draft, -255., 255.) * weight
+    total = weights.sum(axis=1, keepdims=True)
+    mean = np.divide(_tiles(wanted, side).sum(axis=1, keepdims=True), total,
+                     out=np.zeros_like(total), where=total > 0.)
+    height, width = draft.shape
+    if smoothing:
+        small = (height//side, width//side)
+        density = total.reshape(small) / side**2
+        field = mean.reshape(small)
+        for _ in range(smoothing):
+            blurred = cv2.resize(field, (width, height), interpolation=cv2.INTER_LINEAR)
+            floating = np.clip(wanted - weight * blurred, -headroom, headroom)
+            error = floating.reshape(small[0], side, small[1], side).mean(axis=(1, 3))
+            correction = np.divide(error, density, out=np.zeros_like(error), where=density > 0.)
+            if np.max(np.abs(error)) < .02:
+                break
+            field = np.clip(field + .75 * correction, -255., 255.)
+        before_repair = _tiles(floating, side)
+    else:
+        before_repair = _tiles(wanted, side) - weights * mean
+    seed = np.clip(np.rint(before_repair), -capacity, capacity).astype(np.int16)
+    offsets = _balance_rows(seed, -capacity, capacity, np.zeros(len(seed), dtype=np.int64))
+    return offsets.reshape(height//side, width//side, side, side).transpose(0, 2, 1, 3).reshape(draft.shape)
+
+
 def project_neutral_first(camera, observation, proposal, *, iterations=32):
     """Return the exact preimage and the intermediate color-preserving raster.
 
