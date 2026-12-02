@@ -9497,3 +9497,9 @@ Windows 11 同一局部重采样的 Intel UHD 630 OpenCL 与 CPU 热运行中位
 五份参考中，新全集与两份六图名单均只通过已有匹配的对照。对照在旧库有三张通过联合阈值，加入新图后有 173 张，最高联合通过分由 0.608 升至 0.650。三份长期漏例的累计匹配状态保持不变，整组自动匹配为 8/11。shared-145097 的第一份参考从 0.529 升至 0.562，最高分图超过 0.55 的外观阈值，右眼、鼻和下颌仍未通过五官容差。这张图未被任何六图名单选中。held-2391-16 的外观最高分从 0.383 升至 0.392。[清晰参考与候选](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/comparison.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/audit.json>)
 
 held-2396-16 的 0.540 纹理起点已纳入盲测，原样保留后三种同纹理变形分为 0.414、0.422、0.419。新变形全库最高分为 0.496。shared-145097 的第一份参考用同样方式比较旧库最佳纹理，变形后最高为 0.544。部分结果仍有眼周或下颌过渡的色差，精确回放与外观分都不足以确认人眼所见的五官一致。[同一纹理四种布局](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/same-texture-comparison.png>)
+
+### 分别选择眼周和口颌的布局
+
+在上述冻结的单区纹理与几何库中，眼周及口颌各有四种选择，即原样、中心布局和两个对称方向。沿用此前四张糊图及每张图的完整纹理组合，直接交叉两个区域的布局。四种同步布局沿用旧图及其外观向量，独立枚举另外十二种组合，其中六种只改变一个区域。这次组合沿用先前确定的区域支持，逐区核对原采样块和值，再逐图核对整数回放。将交叉组和旧库合并，用基于糊图的纹理权重及清晰候选之间的外观覆盖选最多六张，入选配方在已有三档曝光下重建。新增数据均在 F 盘。[冻结成图流程](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/run137.py>) · [配对评分流程](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/audit137.py>)
+
+外观覆盖按最多 128 个候选一组计算余弦距离，仍按新增覆盖权重、平均距离减少量和原顺序选代表。旧库 2,115 个可选候选的实测中，现有完整矩阵法与分块法选出同样六张，覆盖权重逐项一致。两次测量的峰值 Python 跟踪分配为 111.0、8.3 MiB，分别用时 0.50、1.00 秒。[覆盖选图实现](../scripts/portrait_embedding_cover.py) · [同库内存对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-part-layout-137/cover-benchmark.json>)

@@ -217,6 +217,61 @@ def weighted_threshold_cover(distances, weights, budget, *, radius, conflicts, s
     return selected, objectives
 
 
+def weighted_embedding_cover(embeddings, weights, budget, *, radius, start=0):
+    """Select cosine-separated representatives without a square float matrix.
+
+    At the radius boundary, a candidate can represent another member and can
+    still be chosen separately. Ties favor distance reduction and bank order.
+    """
+    points = np.asarray(embeddings, dtype=np.float64)
+    mass = np.asarray(weights, dtype=np.float64)
+    if (points.ndim != 2 or not all(points.shape) or not np.isfinite(points).all()
+            or not np.allclose(np.linalg.norm(points, axis=1), 1., atol=1.e-5, rtol=0.)):
+        raise ValueError("Expected a nonempty matrix of unit-length portrait embeddings")
+    total = mass.sum()
+    if (mass.shape != (len(points),) or np.any(mass < 0) or not np.isfinite(mass).all()
+            or not np.isfinite(total) or total <= 0):
+        raise ValueError("Expected nonnegative member weights with a positive finite sum")
+    if (isinstance(budget, bool) or not isinstance(budget, Integral) or budget < 1
+            or isinstance(start, bool) or not isinstance(start, Integral) or not 0 <= start < len(points)
+            or not np.isfinite(radius) or radius < 0):
+        raise ValueError("Expected a positive budget, a valid starting index, and a nonnegative radius")
+
+    mass = mass / total
+    nearest = np.full(len(points), np.inf)
+    available = np.ones(len(points), dtype=bool)
+    covered = np.zeros(len(points), dtype=bool)
+    selected, objectives = [], []
+    index = int(start)
+    for _ in range(min(budget, len(points))):
+        distance = np.clip(1. - (points[index:index + 1] @ points.T)[0], 0., 2.)
+        distance[index] = 0.
+        selected.append(index)
+        available &= distance >= radius
+        available[index] = False
+        np.minimum(nearest, distance, out=nearest)
+        covered |= distance <= radius
+        objectives.append(float(covered @ mass))
+        eligible = np.flatnonzero(available)
+        if not len(eligible) or len(selected) == budget:
+            break
+
+        uncovered_mass = mass[~covered]
+        best = (-np.inf, -np.inf, -len(points))
+        for offset in range(0, len(eligible), 128):
+            rows = eligible[offset:offset + 128]
+            costs = np.clip(1. - points[rows] @ points.T, 0., 2.)
+            costs[np.arange(len(rows)), rows] = 0.
+            gain = (costs[:, ~covered] <= radius) @ uncovered_mass
+            contenders = np.flatnonzero(gain == gain.max())
+            reduction = np.maximum(nearest - costs[contenders], 0.) @ mass
+            winner = int(np.argmax(reduction))
+            row = int(contenders[winner])
+            best = max(best, (gain[row], reduction[winner], -int(rows[row])))
+        index = -best[2]
+    return selected, objectives
+
+
 def certified_threshold_cover(neighbours, *, initial=()):
     """Return a full finite cover and witnesses requiring separate representatives.
 

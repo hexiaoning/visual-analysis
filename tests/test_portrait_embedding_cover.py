@@ -8,7 +8,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_embedding_cover import (best_facility_pair, certified_threshold_cover, embedding_cover,
                                       portrait_appearance_distances, stratified_minimax_cover,
-                                      weighted_facility_cover, weighted_threshold_cover)
+                                      weighted_embedding_cover, weighted_facility_cover, weighted_threshold_cover)
 
 
 class EmbeddingCoverTest(unittest.TestCase):
@@ -126,6 +126,29 @@ class EmbeddingCoverTest(unittest.TestCase):
                                                      conflicts=np.eye(4, dtype=bool))
         self.assertEqual(chosen, [0, 2])
         self.assertEqual(coverage, [.5, .5])
+
+    def test_tiled_embedding_cover_matches_dense_cover_across_blocks(self):
+        rng = np.random.default_rng(137)
+        points = rng.normal(size=(291, 9))
+        points /= np.linalg.norm(points, axis=1, keepdims=True)
+        points[270] = points[0]
+        weights = rng.random(len(points))
+        distance = np.clip(1. - points @ points.T, 0., 2.)
+        np.fill_diagonal(distance, 0.)
+        for radius in (0., .12, .8, 2.):
+            with self.subTest(radius=radius):
+                conflicts = distance < radius
+                np.fill_diagonal(conflicts, True)
+                want, mass = weighted_threshold_cover(distance, weights, 8, radius=radius,
+                                                      conflicts=conflicts, start=158)
+                actual, objective = weighted_embedding_cover(points, weights, 8, radius=radius, start=158)
+                self.assertEqual(actual, want)
+                np.testing.assert_allclose(objective, mass)
+
+    def test_tiled_embedding_cover_allows_two_points_at_the_radius_boundary(self):
+        chosen, mass = weighted_embedding_cover([[1., 0.], [0., 1.]], [1., 1.], 3, radius=1.)
+        self.assertEqual(chosen, [0, 1])
+        self.assertEqual(mass, [1., 1.])
 
     def test_pair_search_recovers_best_joint_pair_when_greedy_is_suboptimal(self):
         affinity = np.array([[.6, .6, .6, .6], [1., 1., 0., 0.], [0., 0., 1., 1.]])
