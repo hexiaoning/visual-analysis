@@ -9196,3 +9196,18 @@ Windows 11 的 ONNX Runtime 记录确认 DirectML 执行编码和解码。同两
 按已知曝光，整份供体码、逐格和相邻区域三路的成图相对直出图，同时达到 0.92 外观余弦上限、两像素部位差下限的分别为 12/12、8/12、5/12。三路回放前的观测误差中位数分别为 24.06、15.80、17.37 灰阶，直接使用图库照片为 50.84。并排可见部分整脸成图叠加了眼镜或口唇轮廓。区域替换压住了部分叠影，外观变化也更小。七份清晰参考中，逐格和区域两路只命中原糊图直出已命中的同一份，整脸采用供体码和直接投影均为零。三份长期漏例均未补齐，累计仍为 8/11。[逐图外观与点位](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/audit.json>) · [四份留出的清晰原片对照](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/comparison-new.png>) · [共用糊图两份原片](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/comparison-shared.png>)
 
 Windows 11 的 DirectML 运行记录包含 12 次供体编码与 35 次解码。对同一供体和同一组选码，GPU 与 CPU 编码分别为 2.91、11.88 秒，解码分别为 7.68、25.41 秒。两设备最高分码一致，解码最大通道差一灰阶。CPU 最小割与组合计算每个供体中位 0.52 秒。关键点评分用集显实际执行 213 个卷积。265 项仓库测试和 549 项子测试通过，新增实验资料位于 F 盘。[设备及像素对照](<F:/Data/Build/visual-analysis-dev/portrait-codebook-modes-115/cpu-parity.json>)
+
+
+### 在生成器里测量外观变化与糊图响应的比值
+
+从每份糊图已有的九个完整样式成图中，按三档曝光的量化区间距离中位数选一个起点。固定上轮由糊图估计的取景。从同一输入的三个样式邻域取前五个正交变化方向。每个方向按样式均方根 0.11 正负各生成一次。传感器响应由未投影成图在三档曝光下的预期读数变化测得。外观响应则对第一档已逐像素回放的成图重新提取特征。两个响应都由正、负样本的中央差分得到。[输入及样式基冻结](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/inputs.json>) · [探针和响应](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/responses.json>)
+
+比较外观变化最大、传感器变化最小、以及外观与带正则传感器响应之比最大三条路线。第三路用传感器格拉姆矩阵加平均对角能量的四分之一作为约束，白化后解对称特征值问题。三路各取一个单位方向，用样式均方根 0.23 的正负步重新生成。按相同三档曝光逐张核对回放。冻结所有成图后才打开清晰参考。[方向求解](../scripts/portrait_response_directions.py) · [完整成图冻结](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/frozen.json>)
+
+128 个独立数值问题包含零响应和共线响应。比值解的最大相对驻点残差为 1.64×10⁻¹⁵，分别比较的 524,288 个随机方向均未超过求解结果。六份人像共输出 108 张互异候选和 60 张探针回放，逐一重读并核对整数回放。[独立数值核对](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/quotient-control.json>) · [逐图评分与回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/audit.json>)
+
+小步模型中，外观优先、传感器优先和比值路线预测的正则响应比中位数为 8.94、7.94、9.99。在实际 0.23 步幅成图上，分别为 5.90、6.39、6.29。按真实曝光，三路相对同一生成起点的最大部位点位差中位数分别为 17.09、5.79、8.54 像素。三路都有明显外观变化，投影前观测误差中位数仍为 40.27、36.29、38.33 灰阶。部分成图保留眼口重影。七份清晰参考上三路均没有外观与点位联合命中，已有 MaDENN 直出命中的一份此前已覆盖。[共用糊图两份原片](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/comparison-shared.png>) · [四张复测及原片](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/comparison-new.png>)
+
+三份长期漏例另试等糊图响应。从原输入派生的草图计算每个符号下外观优先路线造成的传感器变动，用它匹配比值路线的步幅。所选样式均方根中位为 0.373，传感器变动差中位从 0.03005 降到 0.00262。18 张成图均通过精确回放。三份漏例的匹配后最佳外观分为 0.319、0.271、0.116，没有超过历史最佳或达到联合门槛。累计仍为 8/11。[等响应成图和原片](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/comparison-matched.png>) · [冻结选图和评分](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/matched-audit.json>)
+
+Windows 11 同三组样式完整生成的 CPU 和集显热运行中位数分别为 1.08 和 0.84 秒，最大通道差一灰阶。主实验选择集显，三段分别执行 20、11、11 个卷积。等响应加测在 CPU 执行。关键点集显实际执行 213 个卷积，外观评分 GPU 和最快 CPU 路径分别为每图 0.120 和 0.170 秒。267 项仓库测试和 549 项子测试通过，新增数据均存 F 盘。[生成设备实测](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/synthesis-devices.json>) · [外观模型实测](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/appearance-device.json>)
