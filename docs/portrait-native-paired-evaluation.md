@@ -9467,3 +9467,19 @@ RestoreFormer++ 三路在六份输入各推理一次，补齐曝光后保存并�
 五份清晰参考中，三组生成、原取景、插值对照及盲选三张都只匹配已有对照。新生成全集在三份长期漏例的最高外观分分别为 0.420、0.449、0.297，上轮整脸库对应为 0.503、0.469、0.344。累计自动匹配仍为 8/11。可见取景改变了镜面、眼神和嘴唇细节，长期漏例的五官外观仍与清晰参考有差异。[原片与各路候选](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/comparison.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/audit.json>)
 
 Windows 11 相同取景下的 DirectML 与 CPU 推理为 4.38、11.96 秒，最大差一灰阶。32 次正式 DirectML 推理的中位数为 4.38 秒，另有一次预热。外观推理集显与最快 CPU 为每图 0.112、0.200 秒，集显实际执行 103 个卷积。[原生生成设备](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-measured-framing-134/appearance-device.json>)
+
+### 在多份既有纹理上独立组合眼周与口颌布局
+
+沿用三份长期漏例及一个已有匹配对照。每个糊图保留两份整脸底图，再取四份以前按糊图选中的纹理候选，共六个起点。区域布局候选来自此前用配对点位残差和同一糊图推算的五种布局。每个底图对眼周、口颌分别保留最接近布局及两种远离已选的布局，各加原样，枚举 16 组形态。位移由同一底图的薄板样条重采样形成，限制点位单次请求不超过 12 像素，软区域外像素逐值固定，并重新校验位移场的导数上界。[仿射以外的局部位移实现](../scripts/portrait_shape_warp.py) · [布局与成图流程](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/run135.py>)
+
+两组使用相同的位移场、底图和区域。一组固定底图的每块整数通道和值，另一组允许值在量化区间内调整。两组都让眼周和口颌在其量化约束下可组合，逐图核对整数回放。六张名单依据三个曝光的实际成图和相对底图的像素改动选择。先冻结候选再打开参考评分。298 项仓库测试和 549 项子测试通过，新增数据均在 F 盘。[组合投影实现](../scripts/portrait_part_composition.py) · [冻结配对评分流程](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/audit135.py>)
+
+Windows 11 同一局部位移的 CPU 与 Intel UHD 630 OpenCL 热运行中位数为 10.29、11.65 毫秒，两者最大差一灰阶，本轮采用 CPU 重采样。外观提取集显及最快 CPU 为每图 0.113、0.202 秒，集显实际执行 103 个卷积。[重采样设备](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/warp-device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/appearance-device.json>)
+
+12 个输入曝光批次共 2,304 个组合位置，去重后为 2,232 张，全部独立精确回放。单组两处均变的 648 个位置中，501 个来自不同布局的眼周与口颌。两种量化方法的同配方外观余弦中位数为 0.950，360 对低于 0.92。与同曝光六个底图相比，1,787 张对每张底图的余弦都低于 0.92。与已有同曝光整脸库比较有 2,068 张低于这一门槛。[冻结网格](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/frozen.json>) · [重复、组间差异及目录核对](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/grid-verification.json>)
+
+五份清晰参考的盲测中，六个起点、两份六张名单、两路全集及交叉布局组都只通过已有对照。三份长期漏例的本轮最高外观分为 0.462、0.525、0.301，累计自动匹配仍为 8/11。在已有对照上，交叉布局的外观分最高为 0.723，比同一布局组的 0.704 高。部分变形在口颌或眼周出现接缝色差。保存了 125 张盲测成图，重读核对散列和逐像素回放。[盲测配对图](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/comparison.png>) · [相同布局两种量化方式](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/same-layout-comparison.png>) · [盲测评分](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/audit.json>) · [成图索引](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/selected.json>)
+
+盲测冻结后，用清晰参考测得的点位诊断几何与纹理的差距。每份长期漏例从先前最接近的局部纹理和整脸各取一个起点，同一底图最多三次按点位反馈变形，两种量化约束共得到 36 个诊断位置。held-2396-16 的局部纹理起点为 0.540，固定块和值的两张变形图分别以 0.567、0.571 通过外观与五官联合评分，并精确回放。另两份长期漏例在此实验中仍未通过。这里的两张通过图使用了清晰参考点位，盲测计数仍为 8/11。[参考点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/reference-landmark-check.json>) · [原片点位诊断成图](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/reference-landmark-check.png>)
+
+对 held-2396-16 的两张诊断图分别用九种半像素参考平移复核联合阈值，通过次数为七次和九次。该诊断的局部纹理起点不在六张冻结盲测底图中，像素散列已逐一核对。五个由糊图估计的布局中，左眼、右眼、嘴部各自最近参考的平均点位差为 4.51、4.59、4.78 像素。现有盲测同时存在底图筛选和几何提案差距。[点位和半像素复核](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/reference-sensitivity.json>)

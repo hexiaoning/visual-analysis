@@ -369,9 +369,12 @@ def replay_safe_part_shifts(camera, observation, anchor, masks, shifts, *, prote
     return _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core)
 
 
-def replay_safe_part_edits(camera, observation, anchor, masks, families, *, protect_core=.65, smooth=False):
+def replay_safe_part_edits(camera, observation, anchor, masks, families, *, protect_core=.65, smooth=False,
+                           use_quantizer_slack=True):
     """Project arbitrary disjoint part edits into independently composable replay intervals."""
     anchor, masks, totals, lower, upper = _part_replay_inputs(camera, observation, anchor, masks, protect_core)
+    if not use_quantizer_slack:
+        lower = upper = totals
     proposals = []
     for mask, choices in zip(masks, families, strict=True):
         outside = mask == 0

@@ -2,10 +2,23 @@ import unittest
 
 import numpy as np
 
-from portrait_shape_warp import portrait_landmark_displacement, warp_portrait_landmarks
+from portrait_shape_warp import portrait_landmark_displacement, supported_landmark_displacement, warp_portrait_landmarks
 
 
 class PortraitShapeWarpTests(unittest.TestCase):
+    def test_supported_field_reapplies_the_derivative_bound_at_the_mask_edge(self):
+        points = np.array([[23., 26.], [40., 26.], [32., 42.]])
+        shifted = points + [9., 0.]
+        mask = np.zeros((65, 65), dtype=np.float32)
+        mask[20:48, 18:46] = 1.
+        field, scale = supported_landmark_displacement(mask.shape, points, shifted, mask)
+        np.testing.assert_array_equal(field[mask == 0.], 0.)
+        self.assertTrue(np.any(field[mask == 1.] != 0.))
+        self.assertLess(scale, 1.)
+        x = np.abs(np.diff(field, axis=1)).max(axis=(0, 1))
+        y = np.abs(np.diff(field, axis=0)).max(axis=(0, 1))
+        self.assertLessEqual(float((x + y).max()), .851)
+
     def test_inverse_field_moves_inner_texture_and_preserves_boundary(self):
         points = np.array([[23., 26.], [40., 26.], [32., 42.]])
         shifted = points + [3., 0.]

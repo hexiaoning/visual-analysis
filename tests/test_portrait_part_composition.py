@@ -380,5 +380,10 @@ def test_arbitrary_part_edits_are_composable_and_confined_to_their_masks():
     frames = list(part_combinations(camera, anchor, families, observation=raw))
     assert len(frames)==4 and all(camera.contains(raw, img) for _, img in frames)
     assert not np.array_equal(frames[-1][1], anchor)
+    fixed, _, _ = replay_safe_part_edits(camera, raw, anchor, masks, [(moved[0],), (moved[1],)],
+                                        smooth=True, use_quantizer_slack=False)
+    equal_sums = list(part_combinations(camera, anchor, fixed))
+    assert len(equal_sums) == 4 and all(camera.contains(raw, img) for _, img in equal_sums)
+    np.testing.assert_array_equal(camera.blocks(equal_sums[-1][1]).sum(axis=1), camera.blocks(anchor).sum(axis=1))
     with pytest.raises(ValueError, match='confined to its part'):
         replay_safe_part_edits(camera, raw, anchor, masks, [(moved[1],), (moved[0],)])

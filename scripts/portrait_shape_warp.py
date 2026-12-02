@@ -60,6 +60,20 @@ def portrait_landmark_displacement(shape, original, proposed, *, max_motion=24.)
     return dense * fraction, fraction
 
 
+def supported_landmark_displacement(shape, original, proposed, support, *, max_motion=12.):
+    """Confine the inverse warp to a soft region while keeping it locally injective."""
+    mask = np.asarray(support, dtype=np.float32)
+    if (mask.shape != shape or not mask.size or not np.isfinite(mask).all()
+            or mask.min() < 0. or mask.max() > 1.):
+        raise ValueError("Expected an image-sized support with weights in [0, 1]")
+    field, fraction = portrait_landmark_displacement(shape, original, proposed, max_motion=max_motion)
+    field *= mask[..., None]
+    dx = np.abs(np.diff(field, axis=1)).max(axis=(0, 1))
+    dy = np.abs(np.diff(field, axis=0)).max(axis=(0, 1))
+    remaining = min(1., .85 / max(float((dx + dy).max()), 1.e-9))
+    return field * remaining, fraction * remaining
+
+
 def warp_portrait_landmarks(image, original, proposed, *, max_motion=24.):
     """Resample a portrait using the inverse landmark displacement."""
     photo = np.asarray(image)
