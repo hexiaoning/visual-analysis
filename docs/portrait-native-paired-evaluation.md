@@ -9235,3 +9235,18 @@ Windows 11 在三份实际位移图上比较 CPU 和 Intel UHD 630 OpenCL。CPU 
 在三份长期漏例上，将整块网格沿两个方向分别偏移半格，平均四份颜色图，再用平滑整数投影恢复原相机块和值。27 张新增成图均独立通过精确回放。相机块边界梯度改动中位数从同批整块方案的 16.28 降到 7.97 灰阶，仍高于平滑投影的 1.04。强边缘反转为 4,012 处，平滑投影为 9,831 处。并排可见块缝及眼口外观差异。三份漏例最佳外观分为 0.431、0.406 和 0.257，均未获联合命中，累计仍为 8/11。[错位网格的成图及原片](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/comparison-offset.png>) · [独立回放和评分](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/offset-audit.json>)
 
 在 Windows 11 用三组实际取整余数比较同样的稳定排序。NumPy CPU 热运行中位数为 6.23 至 20.20 毫秒，Intel UHD 630 的 OpenVINO TopK 为 45.42 至 773.81 毫秒，设备索引次序完全一致。主流程在 CPU 上执行。外观评分集显与最快 CPU 路径分别为每图 0.109 和 0.149 秒，集显点位网络实际执行 213 个卷积。272 项仓库测试和 549 项子测试通过，新增数据位于 F 盘。[排序实机回执](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/device.json>) · [外观推理计时](<F:/Data/Build/visual-analysis-dev/portrait-contrast-replay-118/appearance-device.json>)
+
+
+### 用眼周与下半脸的独立配对检索引导原生解码
+
+从现有配对库按编号隔离取 1,800 张训练照和 360 张测试照。在 16 与 32 像素观测上分别提取眼周和下半脸的有符号梯度、相对全图的亮度和低频色差。用同一位置的配对清晰图、档案糊图和固定模拟曝光学习局部跨退化投影。按局部分数加权整脸结构选择两个部位的供体。对照两处共用已冻结的整脸条件检索第一供体。[局部特征](../scripts/portrait_paired_parts.py) · [编号隔离的检索核对](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/held-descriptor-test.json>)
+
+两路用同一相似配准和有界局部平移，把供体可见结构放进原模糊输入的引导图，首档曝光回放保持逐像素一致。两路都用同一位置权重，把引导图的码本评分局部混入 MaDENN 的原输入评分。解码跳接继续读取原输入，支持区之外的编码保持。生成后沿用同三档曝光精确回放。输出、曝光和编码在读取清晰参考前冻结。[供体和引导图](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/input-plan.json>) · [编码冻结](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/codes-frozen.json>) · [成图冻结](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/frozen.json>)
+
+在独立测试照片的档案糊图及模拟相机两类输入上，对两个分辨率和两个部位共作八组检索检查。每个输入的前五个不同训练供体中，最佳局部清晰描述的平均相似度八组均提高，增量约为 0.011 至 0.028。模拟相机下同一照片能排入前五的次数在四组中有三组下降。六份成图复测的眼周与下半脸均选到两个不同供体。补图目标是增加可能的局部外观，检索描述的相似度由独立成图及原片另外核对。[局部检索统计](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/held-descriptor-test.json>)
+
+36 张新成图互异且逐张精确回放。共同供体和两个局部供体的改码数中位数为 51 和 49.5，最大部位平均位移中位数为 3.91 和 5.03 像素。以七份原片计，MaDENN 直出、共同供体和局部供体分别达到 1、2 和 1 份联合匹配，均在先前已有覆盖中。held-2396-16 的局部引导外观余弦为 0.425，直出为 0.393。三份长期漏例在各路仍未通过，累计为 8/11。[逐图独立评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/audit.json>) · [四份复测原片对照](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/comparison-new.png>)
+
+无供体对照沿用首档精确预处理、相同评分混合权重和原输入跳接。只做预处理时，相对原模型代理图改变的颜色通道值中位数为 563,234，改码中位数为 15。18 张对照与主实验共 54 张互异成图，均逐像素核对回放。held-2396-16 的无供体分为 0.414，局部供体为 0.425，两者均未通过联合门槛。共用糊图的第二份清晰参考从无供体的 0.195 到局部供体的 0.293，第一份从 0.448 到 0.439。对照保住此前已有覆盖的一份。放大对照中局部引导改变了嘴部开合，但仍有与清晰原片不一致的唇形和镜框。[无供体成图、供体成图和原片](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/comparison-null.png>) · [独立回放与配对评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/null-audit.json>)
+
+Windows 11 主实验的 DirectML 记录包括 12 次编码和 12 次解码。同一局部引导的 GPU 和 CPU 编码分别为 1.41、5.74 秒，解码分别为 4.15、22.94 秒。两设备按相同评分混合选择的编码完全一致，解码最大通道差一灰阶。外观评分的集显和最快 CPU 路径分别为每图 0.119 和 0.396 秒，关键点在集显实际执行 213 个卷积。273 项仓库测试和 549 项子测试通过，新增数据均位于 F 盘。[原生设备核对](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/device.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/appearance-device.json>)
