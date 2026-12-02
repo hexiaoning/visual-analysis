@@ -9159,3 +9159,16 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 补测将两个混合样式相对同一起点的图像差转入稳定的直接复原底图。先撤销两种生成图不同的取景，再按起点的双眼做共同配准。对眼周和下半脸加入差值的正负两向，固定 0.70 比例与 35 灰阶上限。四份观测生成 48 张不同候选，逐像素回放，支持区外共 8,618,544 个像素位保留底图。共用糊图两份参考的结果从各自底图的 0.445、0.378 改善至 0.464、0.483，仍低于历史最佳结果。唯一通过的参考此前已有命中。并排图中仍有部分眼周和嘴部叠影。[局部有符号差值成图](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/comparison-response.png>) · [回放及参考评分](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/response-audit.json>)
 
 三个相同样式端到端生成热运行中位数是 CPU 1.144 秒、Intel UHD 630 1.176 秒。集显三段记录 20、11、11 个卷积，与 CPU 的最大通道差一灰阶。本轮样式生成选 CPU，点位评分仍由 OpenVINO 集显实际执行 213 个卷积。258 项仓库测试和 549 项子测试通过，新增样本和日志位于 F 盘。[合成设备和卷积执行](<F:/Data/Build/visual-analysis-dev/portrait-latent-blend-112/synthesis-devices.json>)
+
+
+### 分开核对生成差距和多模型五官布局约束
+
+重读上轮相同样式、相同取景的清晰提案，并在每份清晰参考的实际曝光下配对核对回放结果。六份糊图对应七份照片参考的 63 个候选位，49 个外观分上升，配对增量中位为 0.103，投影前后均没有联合命中。三个长期漏例的提案最高分为 0.241、0.216、0.142，回放后最高为 0.265、0.238、0.225。分数增量没有补齐生成时已经存在的外观差距。[相同提案前后核对](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/draft-audit.json>) · [原片与投影前后对照](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/draft-gap.png>)
+
+用同一糊图生成的三档 CodeFormer、三档 GFPGAN 和首档 PCFlow 成图实际测得七组点位。对颌线、双眼、鼻和嘴的点位向量按部位等权，取最近的完整布局凸组合。每份生成提案的加权位置在最近布局外保留两像素余量，只改超出余量的部分。以同一提案移动到各模型点位均值作为对照，两路用相同薄板样条及同一精确回放。各路使用相同三份拟合样式提案和三个由糊图确定的曝光。[保留布局差异的实现](../scripts/portrait_landmark_envelope.py) · [盲成图冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/frozen.json>)
+
+108 张新增图互异并全部逐像素回放。固定均值和保留余量两路的计划位移中位数分别为 12.65、10.31 像素。防折叠缩放后，在回放前重新检测到的位移中位数分别为 4.94、4.36 像素。按实际曝光，原成图、固定均值及保留余量分别有 0、3、2 张达到点位门槛，三路均无外观和点位联合命中。两处变化较明显的留出中，均值路线把一份原片的最佳外观分从 0.543 提高到 0.625，余量路线把另一份从 0.354 提高到 0.533。三份主要漏例仍低于已有最好结果。[逐图评分及变形幅度](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/audit.json>) · [四张成图和清晰原片](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/comparison-new.png>)
+
+冻结后，七份清晰原片的关键点距最近盲布局均大于两像素，按区域等权的均方根距离为 2.37 至 8.17 像素。因此两像素余量只用于对照的变形目标。另用三份漏例的实际清晰点位驱动同一生成提案，并按实际曝光精确回放九张图。三份最高外观分为 0.290、0.241 和 0.158，未通过联合门槛。这组读取原片，仅计入几何诊断。[清晰参考范围和诊断数据](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/known-layout-audit.json>) · [用原片点位的图像对照](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/comparison-known-layout.png>)
+
+在 Windows 11 用相同的三组实际位移图复核重采样。CPU 热运行中位数为 3.05 至 7.35 毫秒，Intel UHD 630 使用 OpenCL 并计入上传和读回为 17.96 至 34.71 毫秒，最大通道差一灰阶。整批用 CPU 做图像重采样，关键点模型在集显实际执行 213 个卷积。261 项仓库测试和 549 项子测试通过。新增数据及临时文件存于 F 盘。[重采样、求解及设备记录](<F:/Data/Build/visual-analysis-dev/portrait-draft-gap-113/layout-device.json>)
