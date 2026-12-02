@@ -14,9 +14,29 @@ import restore_portrait_set as portrait
 from explore_portrait_preimage import load_set, read_raster
 from portrait_exposure_rank import exposure_features
 from portrait_preimage import BlockMeanCamera
+from portrait_restoration_frames import RESTORATION_FRAMES, frame_restoration_input, unframe_restoration
 
 
 class RestorePortraitSetTest(unittest.TestCase):
+    def test_restoration_frames_return_visible_content_to_its_observed_position(self):
+        image = np.zeros((512, 512, 3), dtype=np.uint8)
+        image[240:260, 244:268] = (220, 30, 100)
+        shifted, matrix = frame_restoration_input(image, RESTORATION_FRAMES["shifted"])
+        np.testing.assert_array_equal(shifted[228:248, 260:284], image[240:260, 244:268])
+        restored = unframe_restoration(shifted, matrix, image)
+        np.testing.assert_array_equal(restored, image)
+
+    def test_restoration_frames_fall_back_in_regions_cropped_out_of_a_tight_frame(self):
+        original = np.full((512, 512, 3), 90, dtype=np.uint8)
+        framed, matrix = frame_restoration_input(original, RESTORATION_FRAMES["tight"])
+        network_output = np.full_like(framed, 210)
+        result = unframe_restoration(network_output, matrix, original)
+        np.testing.assert_array_equal(result[:16, :16], original[:16, :16])
+        np.testing.assert_array_equal(result[180:332, 180:332], network_output[180:332, 180:332])
+        self.assertTrue(np.any((result > 90) & (result < 210)))
+        with self.assertRaisesRegex(ValueError, "invertible"):
+            unframe_restoration(network_output, np.zeros((2, 3)), original)
+
     def test_exposure_conditioned_proposals_keep_their_camera(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

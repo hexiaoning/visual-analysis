@@ -8944,3 +8944,15 @@ GFPGAN 和 PCFlow 实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。评�
 72 张直出混合图的暗部校正色差均方根中位数从 0.860 降至零，66 张下降。两种混合各用六个候选名额，命中同样的 6/13，要求实际曝光时均为 5/13。四张新留出均为 2/4，加回六张共同原输入直出后仍相同。136 张新增暗部保护图均逐像素回放。230 项仓库测试和 549 项子测试通过。外观评分实测集显每图 0.115 秒，CPU 最快路径每图 0.171 秒，最大设备余弦差低于 0.000001。[盲测及校正记录](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/audit.json>) · [四张新照片对照](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/comparison-new.png>) · [评分设备核对](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/appearance-device.json>)
 
 在离线命令上用同一张 32×32 糊图同时试用连续过渡与暗部保护。36 张预览全部独立回放一致，两分支各六张与冻结实验逐像素相同。四份新留出的复原由 GFPGAN 和 PCFlow 在 OpenVINO 集显执行 95 和 270 个卷积。[离线实跑校验](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/cli-audit.json>) · [新留出成图及设备](<F:/Data/Build/visual-analysis-dev/portrait-guarded-feather-97/new-direct.json>)
+
+### 改变复原网络取景并恢复到原坐标
+
+对首档曝光的网络输入分别生成宽取景、紧取景和平移三种视图，尺度依次为 0.86、1.16、1。每种视图由完整复原模型重新推理，逆变换回原坐标。靠近新视图边缘时渐变接回原取景的候选，裁掉的区域复用原候选。对照在原取景的已成图上执行相同的正逆变换。两路均用同一原观测和相机做平滑整数投影。[取景实现](../scripts/portrait_restoration_frames.py) · [冻结输入和取景参数](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/input-plan.json>)
+
+在八份复测输入和四份编号隔离的新观测上实跑。基线用两个复原模型以原观测或首档曝光引导成图，各在三档曝光下回放。取景和插值对照共用六张原观测直出，另外各有六个成图位。取景分支的六张也与 12 张基线做并集分析。清晰原片仅在成图冻结后用于核验。[成图冻结](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/frozen.json>)
+
+144 张取景和插值对照图均经过独立逐像素回放。每份观测的六张重新推理图均互异，24 张整数平移对照与平移前的原候选逐像素一致。相同变换的 72 对图之间，外观余弦中位数为 0.592，RGB 差异均方根中位数为 14.97 灰阶。72 对图均满足外观余弦不高于 0.92 且至少一个眼、口或颌区域的平均点位差达两像素。这些差异用于衡量重新推理的变化。[平移对照及像素核对](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/resampling-audit.json>) · [逐对位置与外观测量](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/audit.json>)
+
+13 份清晰参考上，三个等 12 张预算的分支分别命中同样的 5 份，要求实际曝光时结果相同。基线加重新取景的并集仍为 5/13。四张新留出，各路均为 3/4。共用观测的两份原像仍是 0/2。第二份从直接基线的 0.416 提高到重新取景的 0.499，最高分候选的较差单眼和嘴部平均点位误差分别为 11.47、7.73 像素。对照还可见眼镜附近和面部部分区域的变形。[四张新留出对照](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/comparison-new.png>) · [与共用糊图对应的两份原像](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/comparison-shared.png>)
+
+GFPGAN 与 PCFlow 在 OpenVINO 集显分别执行 95 和 270 个卷积。外观编码集显每图 0.235 秒，同轮最快 CPU 路径每图 0.264 秒，设备间核对差低于 0.000001。232 项仓库测试和 549 项子测试通过。本轮作为离线对照实验，新增数据在 F 盘。[GFPGAN 运行记录](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/model-gfpgan.json>) · [PCFlow 运行记录](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/model-pcflow.json>) · [评分设备](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/appearance-device.json>)
