@@ -9103,3 +9103,18 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 冻结后另读取清晰原片，按相同曝光将实际参考的暗纹或不同区域混入 CodeFormer 底图，再核对逐像素回放。此项只用于定位遗漏。共用糊图两份原像仅借用细纹时的外观分为 0.449、0.375，借用相同区域的完整颜色和轮廓后是 0.523、0.531。扩大到鼻底、嘴和脸颊等下半脸支持区时是 0.782、0.769，且两份均通过联合评分。最重度的新留出单独借用眼周或下半脸时均未达联合门槛，两处合用才达到 0.875 并通过联合评分。诊断表明这些漏例对更大范围的形状和明暗关系敏感。[使用原片的诊断及成图](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/reference-audit.json>) · [区域对照图](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/comparison-reference-only.png>)
 
 实测三个 512 像素输入的灰度转换和暗纹滤波在 CPU 耗时 5.01 至 5.16 毫秒。Intel UHD 630 的 OpenCL 路径计入上传及读回耗时 5.37 至 5.82 毫秒，最大浮点差 0.000062 灰阶。纹理生成使用 CPU。四张新 CodeFormer 底图均经 Windows 原生 DirectML 推理，预热后约 4.34 至 4.38 秒。252 项仓库测试和 549 项子测试通过。样本、候选和临时数据均在 F 盘。[推理设备回执](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/native-codeformer.json>) · [滤波设备对照](<F:/Data/Build/visual-analysis-dev/portrait-neutral-surface-108/controls.json>)
+
+
+### 将眼周和下半脸的两份清晰提案移动到共同布局
+
+同一张糊图分别生成 CodeFormer 底图及 GFPGAN、PCFlow 提案。每次用底图和一份提案的实测点位决定目标布局。只对眼周、下半脸或两区并集内的点位插值，其他点位以底图为准。两张图各自向同一布局做受限薄板样条重采样，再以同一比例混合颜色和细节。软支持区边界过渡到原底图，支持区外原值锁定，最后精确回放。[共同布局和成图实现](../scripts/portrait_joint_transport.py) · [冻结流程](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/render109.py>)
+
+四个布局位置固定为 0、0.65、−0.45 和 1.45。位置 0 是按底图形状配准后再换纹理的对照。另三路从两个提案之间、越过底图一端和越过另一提案一端取样。每路各用两份提案乘三区域共六张，并共用六张原输入直出。沿用同一实际曝光、点位和外观的联合门槛，另记实测点位在提案方向上的跨度。四张照片按档案编号隔离，拟合、生成和候选冻结先于清晰参考评分。[新留出输入](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/held-inputs.json>) · [逐张核验步骤](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/audit109.py>)
+
+240 张联合布局成图按输入去重均互异，全部逐张独立回放一致，掩膜外累计 49,949,600 个像素位保持底图。由成图重新定位点位，60 组提案及区域的方向跨度中位数从内插组的 1.00 像素增至两端外推的 2.20 像素，其中 18 组增幅至少两像素。共同观测的 GFPGAN 下半脸跨度从 2.43 到 6.61 像素，眼周跨度只保持在 0.45。肉眼可见口颌差异及部分软化，来自 PCFlow 的一些结果有明显色斑。[四档位移的全量成图](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/morph-spread-shared.png>) · [独立回放和点位记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/audit.json>)
+
+按实际曝光，四个等预算布局组的联合命中均为 6/11，直接底图组及并集均为 7/11。四份新留出仍命中同样三份。共用糊图的第一份清晰原像，偏向底图外侧的下半脸候选在同曝光的外观分为 0.503，直接底图为 0.445。新候选的嘴部平均误差是 6.35 像素，两份原像仍未新增命中。最糊的新照片在相同曝光下从直接底图的 0.446 提高到 0.474，仍未过线。第一份新留出原片使用 7/8 曝光，对应新布局在首档 1 成图。[两份共用糊图的同曝光比较](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/same-exposure-shared.png>) · [四张新留出同曝光比较](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/same-exposure-new.png>)
+
+用 RestoreFormer++ 作为第三种来源，对共用图和四张新留出加测同样的四档、三区域，共 60 张成图，全部逐像素回放。共用图的部分新成图减轻了粗大色斑，两份最高分为 0.403 和 0.398，均未通过；新留出中两份通过，两份均已被主组覆盖。合并三种来源后，四份新留出的联合覆盖仍为 3/4，总覆盖仍为 7/11。[第三种来源的比较](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/comparison-third.png>) · [覆盖合并记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/combined-audit.json>)
+
+同一批三张 512 像素图使用相同位移映射比较 CPU 和 Intel UHD 630 的 OpenCL 重采样。CPU 为 2.53 至 2.80 毫秒，集显计入上传和读回为 4.04 至 11.83 毫秒。缓存核对包含实际 OpenCL 重采样内核，图像的最大通道差为一灰阶。全批成图用 CPU 重采样。新留出的 CodeFormer 和 RestoreFormer++ 分别在 Windows 原生 DirectML 上完成四张，点位检测在 OpenVINO 集显执行 213 个卷积。253 项仓库测试和 549 项子测试通过。候选图、模型运行日志和临时数据均在 F 盘。[CPU 与 OpenCL 对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/transport-device.json>) · [CodeFormer 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/native-codeformer.json>) · [RestoreFormer++ 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/native-restoreformerpp.json>)
