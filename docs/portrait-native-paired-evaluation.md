@@ -8906,3 +8906,15 @@ GFPGAN 和 PCFlow 实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。评�
 共用糊图另将八份镜框供体与八份独立口颌供体交叉组合，并保留单部位对照，共 81 张逐像素回放通过。第二份原像的最高外观分从上一轮的 0.533 提升至 0.547，最高分候选的左眼和嘴区域点位平均误差分别为 6.30 和 7.76 像素。第一份原像在双区交叉时最高为 0.368，最好的单区候选为 0.429。两份原像在各路线仍均未达到联合门槛。[共同观测图像对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/gallery-comparison.png>) · [逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/gallery-audit.json>)
 
 用单张新增命中糊图实跑 `--sensor-split-mix` 和 `--sensor-mix`，由离线排序选定首档曝光。34 张预览全部经过独立逐像素回放，六张分开来源混合图和六张单区混合图与冻结实验逐像素相同。[离线命令校验](<F:/Data/Build/visual-analysis-dev/portrait-independent-regions-94/cli-audit.json>)
+
+### 在混合眼周和口颌时校准各部位位置
+
+从同一份观测构造三个低清视图，用已冻结的成对照片校准模型从点位和局部信号预测三份可行布局。每套布局带一组完整点位，保留校准残差中的部位间相关性。基线沿用此前固定的独立来源组合。混合前配准分别对眼周供体和口颌供体做局部双轴形变和精确回放，再混合。混合后配准使用同一套预测点位，在未配准混合图上调整同样的部位。每个对照组合使用同一个预测布局，最大中心位移随局部支持受限。两个配准分支均独立核对回放。[布局校准参数](<F:/Data/Build/visual-analysis-dev/portrait-geometry-reliability-86/fit.json>) · [独立分支成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/align95.py>)
+
+直出复原对照覆盖八份复测观测及四份编号隔离的新观测。各混合分支只保留六张额外候选，和六张共同的原观测直出一并计分。共用糊图另用上一轮所有 64 对镜框和口颌供体，逐对比较三种输出。清晰参考在成图冻结后读入评分。[单图成图冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/frozen.json>) · [图库成图冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/gallery-frozen.json>)
+
+共用糊图的两份原像在三路均未通过联合门槛。第一份的最高外观分依次为 0.368、0.330、0.341，第二份为 0.547、0.538、0.543。64 对供体中，相对于输入估计布局的归一化点位误差中位数从 5.63 降至 5.05 或 5.31。混合后配准的脸区块边缘梯度相对于邻近梯度的中位差从 3.02 降到 2.41 灰阶，混合前配准为 3.09。并排图仍可见镜框、胡须和嘴部差异。[盲测逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/gallery-audit.json>) · [图库对照图](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/gallery-comparison.png>) · [块边缘测量](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/grid-audit.json>)
+
+另以清晰原片的点位驱动两次局部配准，诊断盲测漏例。供体仍取冻结的原组合，不取原片像素。按原外观分和点位误差挑选 13 组候选，26 张新图全部精确回放。第一份的最高自动外观分由 0.368 降至 0.350，最佳点位误差有所减少，五官联合门槛仍未达成。第二份最高外观分到 0.588，其对应候选的较差单眼和嘴部误差仍为 4.54 和 6.93 像素。两份仍为零命中。这组原片点位诊断用于分辨配准限制与外观差异，其结果单独报告。[原片点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/known-layout-audit.json>) · [诊断并排图](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/known-layout-comparison.png>)
+
+12 份直出观测的 144 张新增配准图和图库的 128 张新增配准图均通过独立逐像素回放。13 份参考中，直接复原基线命中 4 份，未配准混合、混合前配准和混合后配准均命中同样的 6 份，6 份均在实际曝光可回放。四张新留出在各路均命中 2/4。两种配准降低了混合图与预测布局的误差，也改善了部分已命中照片的相似度，未补上未命中原片。点位模型在 OpenVINO 集显执行 213 个卷积，外观评分集显每图 0.183 秒，同轮最快 CPU 路径 0.215 秒。226 项仓库测试及 549 项子测试通过。实验数据均在 F 盘。[逐图盲测及点位偏差](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/audit.json>) · [四份新留出对照](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/comparison-latest.png>) · [评分设备](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/appearance-device.json>)
