@@ -9265,3 +9265,16 @@ Windows 11 主实验的 DirectML 记录包括 12 次编码和 12 次解码。同
 在三份漏例的四种搭配中，按相对无供体编码的改动数对齐两路预算。每组取较小数量，将改得更多的一路按与无供体码的评分差择优缩到同数，范围 40 至 57 格。按相同曝光核验后，只换眼周时联合与分区路线的目标位移中位数为 1.68 和 1.64 像素，口部连带位移为 1.99 和 0.42。只换口颌时目标位移为 8.37 和 7.27，眼周连带位移为 1.33 和 0.62。新增 36 张均逐一精确回放，和主实验合计 144 张不同成图。三份漏例在等预算下仍无联合匹配。[等改码数冻结和评测](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/matched-audit.json>) · [等改码数成图与原片](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/comparison-matched.png>)
 
 Windows 11 主实验实际使用 DirectML 编码和解码各 36 次。同一交叉引导 GPU 与 CPU 编码分别为 1.63 和 4.20 秒，解码为 4.57 和 19.39 秒。两设备的选码完全一致，解码最大通道偏差一灰阶。外观评分集显和最快 CPU 路径分别为每图 0.111 和 0.170 秒，点位网络在集显执行 213 个卷积。275 项仓库测试和 549 项子测试通过，新增数据位于 F 盘。[原生设备与数值对照](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/device.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/appearance-device.json>)
+
+
+### 在独立强度网格上枚举码本状态并比较同强度最优覆盖
+
+从前轮眼周和口颌的单部位引导评分取两类供体之间的差。每个有支持的码格归权重较大的部位，保留另一部位在起点的贡献。把截距和斜率量化至 1/4096 评分单位，两处各在 −0.25 到 1.25 取 193 个强度。码格两个端点的获胜码相同时，任何另外一码与它的分差都是仿射的，两端满足大小及同分顺序约束就能复用整个区间。四份输入所有轴的整数搜索均与逐格穷举一致。[整数枚举和测试](../scripts/portrait_code_strength.py) · [状态和成图计划](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/code-plan.json>)
+
+四份输入的同强度路径有 90、96、95、115 个不同状态，两处独立取值的组合数分别为 1,824、2,204、1,920、2,987。以 10 个已有编码阵列为起点，两路都依距最近已选候选的码格差数选最远状态，补四张。回到两处独立取值的全集计算最坏码格差，起点为 31、31、34、41，同强度补图后为 21、22、21、26，独立取值试选为 18、19、21、24。[相同份额的成图](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/frozen.json>)
+
+进一步按给定半径去掉已有候选覆盖的状态，每次在未覆盖点上穷举可选的同强度代表。验证四张名额的精确最优半径为 19、19、19、24，低一格的四个问题均穷尽无解。允许独立强度时相同半径的可行上界为 18、19、19、24。每份输入又针对上界低一格尝试搜索，均达到 2,000 个节点预算且尚未确认可行性。这里的最坏距离按固定模型的码格差数计算。[同强度的精确解和不可行证明](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/optimal-tied.json>) · [独立取值的有界搜索](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/optimal-separate.json>)
+
+主实验 96 张与精确同强度对照新增的 45 张互异成图，全部逐张独立核对整数回放。按原片实际曝光，主实验的同强度和独立取值各有 7/16、9/16 张同时达到距每张旧候选的外观余弦不高于 0.92、最大部位平均点位差不少于两像素。两路及精确优化的同强度对照都只命中同一份已有覆盖的清晰参考。独立取值在这份参考的最佳外观分为 0.626，前轮为 0.611。三份漏例的独立路线最高分为 0.471、0.443、0.306，仍无联合匹配，累计为 8/11。[独立回放及外观测量](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/audit.json>) · [最优同强度、独立取值与原片](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/comparison-optimal.png>)
+
+Windows 11 记录了 DirectML 主实验 32 次和精确同强度对照 15 次解码。对同一独立强度的码场，集显与 CPU 解码分别为 4.66 和 20.72 秒，成图最大通道差一灰阶。外观推理最快 CPU 与集显分别为每图 0.197 和 0.233 秒，主评测选 CPU，关键点仍在集显实际执行 213 个卷积。277 项仓库测试和 549 项子测试通过，实验数据在 F 盘。[原生设备核对](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/device.json>) · [外观设备对照](<F:/Data/Build/visual-analysis-dev/portrait-code-strength-grid-121/appearance-device.json>)
