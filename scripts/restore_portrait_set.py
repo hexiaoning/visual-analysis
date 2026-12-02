@@ -169,11 +169,11 @@ def exposure_hypothesis(crop):
                    0, 255).astype(np.uint8)
 
 
-def generate(crop, models, *, sensor_crop=None):
+def generate(crop, models, *, sensor_crop=None, exposure_crops=None):
     priors = {}
     bright = exposure_hypothesis(crop)
     for name, filename in MODELS.items():
-        render = restoration_runner(models / filename, prefer_gpu=sensor_crop is not None)
+        render = restoration_runner(models / filename, prefer_gpu=sensor_crop is not None or bool(exposure_crops))
         priors[name] = render(crop)
         yield name, priors[name]
         yield name + "-mirror", cv2.flip(render(cv2.flip(crop, 1)), 1)
@@ -181,13 +181,21 @@ def generate(crop, models, *, sensor_crop=None):
             yield name + "-exposure", render(bright)
         if sensor_crop is not None:
             yield name + "-sensor-proxy", render(sensor_crop)
+        for tag, conditioned in (exposure_crops or {}).items():
+            yield f"{name}-sensor-{tag}", render(conditioned)
         del render
     for name, other in (("gfpgan", "pcflow"), ("pcflow", "gfpgan")):
         for direction, pixels in shape_branches(priors[name], priors[other]):
             yield name + "-" + direction, pixels
 
 
-def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camera=None, *, sensor_proxy=None):
+def sensor_upscale(image):
+    resized = cv2.resize(image.astype(np.float32), (512, 512), interpolation=cv2.INTER_CUBIC)
+    return np.clip(np.rint(resized), 0, 255).astype(np.uint8)
+
+
+def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camera=None, *,
+             sensor_proxy=None, sensor_gain_model=None, sensor_exposures=3):
     if out.exists():
         raise ValueError(f"Choose a new output directory: {out}")
     raw = photo.read_bytes()
@@ -196,6 +204,11 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
         raise ValueError(f"Cannot decode image: {photo}")
     sensor_crop = None
     proxy_digest = None
+    rank_digest = None
+    cameras = {}
+    exposure_crops = {}
+    if sensor_gain_model is not None and (sensor_proxy is None or sensor_camera is None or sensor_camera.offset != 0):
+        raise ValueError("Exposure ranking needs a calibrated sensor proxy and a zero-offset camera scale.")
     if sensor_proxy is not None:
         if (not aligned or sensor_camera is None or image.shape[:2] not in ((16, 16), (32, 32))
                 or image.shape[0] * sensor_camera.scale != 512 or sensor_camera.gain <= 0):
@@ -204,18 +217,29 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
         parameters = sensor_proxy.read_bytes()
         proxy_digest = hashlib.sha256(parameters).hexdigest()
         with np.load(io.BytesIO(parameters), allow_pickle=False) as model:
-            fractions = learned_clipping_fractions(image, sensor_camera.gain, model["centers"], model["coefs"])
-        means = sensor_proxy_means(sensor_camera, image, fractions).astype(np.float32)
-        resized = cv2.resize(means, (512, 512), interpolation=cv2.INTER_CUBIC)
-        sensor_crop = np.clip(np.rint(resized), 0, 255).astype(np.uint8)
+            centers, coefs = model["centers"], model["coefs"]
+
+        def conditioned_crop(camera):
+            fractions = learned_clipping_fractions(image, camera.gain, centers, coefs)
+            return sensor_upscale(sensor_proxy_means(camera, image, fractions))
+
+        if sensor_gain_model is None:
+            sensor_crop = conditioned_crop(sensor_camera)
+        else:
+            from portrait_exposure_rank import rank_exposure_cameras
+            parameters = sensor_gain_model.read_bytes()
+            rank_digest = hashlib.sha256(parameters).hexdigest()
+            with np.load(io.BytesIO(parameters), allow_pickle=False) as model:
+                if model["side"].item() != len(image):
+                    raise ValueError("Exposure model input size does not match the observation.")
+                ranked = rank_exposure_cameras(image, sensor_camera.scale, model["gains"],
+                                               model["offset"], model["slopes"], limit=sensor_exposures)
+            cameras = {f"gain-{rank:02d}": camera for rank, camera in enumerate(ranked, 1)}
+            exposure_crops = {tag: conditioned_crop(camera) for tag, camera in cameras.items()}
     if aligned:
         if image.shape[0] != image.shape[1]:
             raise ValueError("--aligned requires a square FFHQ-aligned face crop.")
-        if sensor_crop is None:
-            crop = cv2.resize(image, (512, 512))
-        else:
-            resized = cv2.resize(image.astype(np.float32), (512, 512), interpolation=cv2.INTER_CUBIC)
-            crop = np.clip(np.rint(resized), 0, 255).astype(np.uint8)
+        crop = sensor_upscale(image) if proxy_digest else cv2.resize(image, (512, 512))
         alignment = {"provided_aligned": True}
     else:
         crop, alignment = align(image, models)
@@ -227,21 +251,33 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
               "candidates": [], "open_world_coverage": "unverified"}
     if proxy_digest is not None:
         report["sensor_proxy_sha256"] = proxy_digest
+    if rank_digest is not None:
+        report["sensor_gain_model_sha256"] = rank_digest
     coarse = cv2.resize(crop, (16, 16), interpolation=cv2.INTER_AREA).astype(float)
     seen = {}
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         stage = Path(tmp) / "set"
         stage.mkdir()
-        sensor = None
+        sensors = {}
+        routes = {}
         if sensor_camera is not None:
             from explore_portrait_preimage import CameraPreviews
-            sensor = CameraPreviews(stage / "sensor-preimage", sensor_camera, image, alignment,
-                                    smooth=sensor_crop is not None)
-        def branches():
-            if sensor_crop is None:
-                yield from generate(crop, models)
+            folder = stage / "sensor-preimage"
+            if cameras:
+                folder.mkdir()
+                sensors = {tag: CameraPreviews(folder / tag, camera, image, alignment, smooth=True)
+                           for tag, camera in cameras.items()}
+                routes = {f"{name}-sensor-{tag}": tag for name in MODELS for tag in cameras}
             else:
+                sensors[""] = CameraPreviews(folder, sensor_camera, image, alignment, smooth=sensor_crop is not None)
+
+        def branches():
+            if exposure_crops:
+                yield from generate(crop, models, exposure_crops=exposure_crops)
+            elif sensor_crop is not None:
                 yield from generate(crop, models, sensor_crop=sensor_crop)
+            else:
+                yield from generate(crop, models)
             if sparse_assets is not None:
                 # Release the ONNX sessions before loading the optional weights.
                 import torch
@@ -250,7 +286,8 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
                 yield from SparsePortraitPrior(*sparse_assets).generate(crop).items()
 
         for branch, pixels in branches():
-            if sensor is not None:
+            previews = (sensors[routes[branch]],) if branch in routes else sensors.values()
+            for sensor in previews:
                 sensor.add(branch, pixels)
             key = hashlib.sha256(pixels.tobytes()).hexdigest()
             if key in seen:
@@ -267,10 +304,17 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
                    "coarse_rgb_rmse_255": float(np.sqrt(np.mean((small - coarse) ** 2)))}
             report["candidates"].append(row)
             seen[key] = row
-        if sensor is not None:
+        for sensor in sensors.values():
             sensor.finish()
+        if cameras:
+            index = [{"gain": str(sensor.camera.gain), "file": f"{tag}/set.json",
+                      "count": len(sensor.seen)} for tag, sensor in sensors.items()]
+            (folder / "index.json").write_text(json.dumps({"exposures": index}, indent=2), encoding="utf-8")
+            report["sensor_preimage"] = "sensor-preimage/index.json"
+        elif sensors:
             report["sensor_preimage"] = "sensor-preimage/set.json"
-            report["sensor_preview_count"] = len(sensor.seen)
+        if sensors:
+            report["sensor_preview_count"] = sum(len(sensor.seen) for sensor in sensors.values())
         (stage / "manifest.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         stage.rename(out)
     return report
@@ -287,6 +331,8 @@ if __name__ == "__main__":
     parser.add_argument("--sensor-gain", type=Fraction, help="Rational exposure gain of the block-average camera (default 1).")
     parser.add_argument("--sensor-offset", type=int, help="Integer channel offset of this camera (default 0).")
     parser.add_argument("--sensor-proxy", type=Path, help="Matching offline clipping-regression NPZ for an aligned sensor input.")
+    parser.add_argument("--sensor-gain-model", type=Path, help="Offline exposure ranker NPZ for the observation size.")
+    parser.add_argument("--sensor-exposures", type=int, help="Maximum feasible ranked exposures to try (default 3).")
     parser.add_argument("--sparse-prior", type=Path, nargs=3,
                         metavar=("SWINIR_DIR", "DICFACE_DIR", "DICFACE_WEIGHTS"),
                         help="Include DiffBIR SwinIR plus full and sparse DicFace detail codes.")
@@ -300,8 +346,14 @@ if __name__ == "__main__":
         parser.error("Exposure parameters require --sensor-scale.")
     if args.sensor_proxy is not None and not (args.aligned and camera is not None):
         parser.error("--sensor-proxy requires --aligned and --sensor-scale.")
+    if args.sensor_gain_model is not None and (args.sensor_proxy is None or args.sensor_gain is not None
+                                                or args.sensor_offset not in (None, 0)):
+        parser.error("--sensor-gain-model requires --sensor-proxy and a ranked, zero-offset exposure.")
+    if args.sensor_exposures is not None and (args.sensor_gain_model is None or args.sensor_exposures < 1):
+        parser.error("--sensor-exposures requires --sensor-gain-model and a positive count.")
     report = save_set(args.photo, args.out, args.models, args.aligned, args.sparse_prior, camera,
-                      sensor_proxy=args.sensor_proxy)
+                      sensor_proxy=args.sensor_proxy, sensor_gain_model=args.sensor_gain_model,
+                      sensor_exposures=3 if args.sensor_exposures is None else args.sensor_exposures)
     print(f"{len(report['candidates'])} distinct portraits saved to {args.out}")
     if camera is not None:
         print(f"{report['sensor_preview_count']} camera-consistent previews; set description at "

@@ -317,6 +317,14 @@ lo[i] <= P[i+1] - P[i] <= hi[i]
 python scripts/restore_portrait_set.py native.png candidates --models D:/Data/Build/visual-analysis-dev/models --aligned --sensor-scale 16 --sensor-gain 3/4 --sensor-proxy F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/proxy-32.npz
 ```
 
+用 `--sensor-gain-model` 可让脚本从同一张糊图排序多档曝光。标定文件分别对应 16×16 和 32×32 的零偏置块平均相机。排序后先剔除无法产生观测的曝光，再为每档曝光单独构造复原输入。条件分支只进入对应曝光的回放集合，普通分支在各曝光集合中分别回放。默认尝试前三档，可用 `--sensor-exposures` 调整，排序分数只用于决定尝试顺序。
+
+```powershell
+python scripts/restore_portrait_set.py native.png candidates --models D:/Data/Build/visual-analysis-dev/models --aligned --sensor-scale 16 --sensor-proxy F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/proxy-32.npz --sensor-gain-model F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/exposure-32.npz
+```
+
+总清单在 `manifest.json`，各曝光的观测、可精确回放的候选及来源分支由 `sensor-preimage/index.json` 索引。32×32 示例的每案输入只有一张图。权重和曝光标定是共享的离线资源。16×16 图使用 `--sensor-scale 32` 及两个对应尺寸的标定文件。[多曝光等预算验证](portrait-native-paired-evaluation.md#分别为各曝光生成清晰提案)
+
 ### 用生成器前段拟合模糊观测
 
 `synthesis_prefix` 在 StyleGAN2 的指定分辨率处返回内部特征和累计 RGB，样式索引沿用上游共享规则。将前段特征拟合为完整人像在观测尺寸的像素估计后，可以在较小网格上拟合人像样式、视野和曝光。清晰候选由完整生成器产生，拟合经过的低分辨率近似仅用于提供搜索方向。每张成图用完整像素重新计算曝光及整数回放。[读出拟合与配对验证](portrait-native-paired-evaluation.md#由生成器前段特征拟合糊图)

@@ -8856,3 +8856,15 @@ Windows 11 上对同三份输入实测本地 ONNX 模型。GFPGAN 的 CPU 和 In
 对数值过线的结果按模型及输入分支保留每组一张，优先保留能按实际曝光回放者。两候选互相外观余弦至多 0.92 且有至少一个眼或嘴区域平均点位相差两像素时，记为可区分的候选对。三份参考存在这样的成对结果，两份在实际曝光下仍同时成立。新照片 `new-2258-32` 的选中示例中，两张图在实际 5/8 曝光下都精确回放，分别与参考的外观余弦为 0.553、0.567，两张之间为 0.624，左眼区域平均相差 4.30 像素。并排图可见眼、口及下颌差别，也保留了与清晰参考可见的差异。这些结果增加了已知参考的数值覆盖，所有可能人像的人眼同外观仍未证实。[两张可区分候选与原片](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/two-distinct-candidates.png>) · [逐候选及配对评分](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/positive-witnesses.json>)
 
 标定输入已经接入本地 `--sensor-proxy` 入口。在一张 32×32 的复测中，该入口输出 18 张不同清晰提案和 26 张传感器预览，26 张均经独立计算逐像素回放。两模型的原输入和引导输入四幅直出与已冻结的实验成图逐像素相同。[实测命令的输出清单](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/cli-proxy/manifest.json>) · [入口独立核对](<F:/Data/Build/visual-analysis-dev/portrait-direct-source-90/cli-audit.json>)
+
+### 分别为各曝光生成清晰提案
+
+从同一张对齐糊图估计曝光排序，前 3 档分别用自身的相容量化颜色引导 GFPGAN 和 PCFlow。两个模型的原图直出在 3 档曝光下分别回放，占 6 个输出位。另 6 个输出位作等预算对比。基线把第 1 档引导的两个直出分别按 3 档回放。多曝光方案保留三个各自引导的直出，并各按自身曝光回放。并集保留两路的全部不同输出位，最多 16 个。保留模型直出的五官位置，所有回放用相同的平滑整数投影。[单图曝光次序和模型输入](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/guide.json>)
+
+复测前两组真实照片、同一糊图的两份原像和隔离合成控制，新纳入六张编号隔离的真实照片并按冻结的随机曝光模拟糊图。17 份输入对应 18 份清晰参考。两种尺寸导出的曝光模型在 17 份观测上复现先前的特征和前三档顺序。模型直出和各曝光投影先冻结，再用清晰参考分别核对外观余弦、双眼及嘴的共同点位误差。两模型复用上一轮已验证的 GPU 权重，补做的复原实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。223 项仓库测试及 546 项子测试通过。新增数据在 F 盘。[曝光文件校验](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/rank-export.json>) · [清晰候选清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/frozen.json>) · [GFPGAN 设备记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/model-gfpgan.json>) · [PCFlow 设备记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/model-pcflow.json>)
+
+272 个输出位得到 256 张不同的成图，全部通过各自曝光下的独立逐像素回放。基线、多曝光、并集通过外观和点位门槛的参考数分别为 10/18、9/18、10/18。要求候选同时按实际曝光回放时，分别为 9/18、8/18、9/18。六张新参考的三路均为 4/6，要求实际曝光时均为 3/6。多曝光等预算丢失了 `blind-2501-32` 的唯一过线候选，并集仍保有该候选。新参考 `new-2377-32` 的跨候选最佳外观分从 0.620 提升至 0.660，实际曝光下过线候选从两张增至三张。[逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/audit.json>) · [六张新照片对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/comparison-new.png>)
+
+共同观测对应的两份原像全部未过线。两种路线都生成了带深色眼镜的清晰图，眼镜形状、发型、下颌和原照仍有可见差异。另一份有麦克风遮挡的新参考中，两路线评分最高的图都加入了原照没有的眼镜。三档曝光能改进部分已知原照的候选分数，仍未覆盖同一糊图下的不同真实外观。[共同观测对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/comparison-shared.png>)
+
+本地命令用一张 32×32 观测自动取 `3/4`、`7/8`、`1` 三档，输出 20 张不同的清晰提案和 76 张不同的传感器预览。独立核对确认 76 张预览都精确回放，且每个条件分支只出现在对应曝光的清单里。两模型的八个原观测和条件直出与冻结成图逐像素相同。[实测命令清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/cli-multiple/manifest.json>) · [独立核对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/cli-audit.json>)

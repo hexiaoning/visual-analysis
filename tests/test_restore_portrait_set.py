@@ -11,9 +11,53 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import restore_portrait_set as portrait
+from explore_portrait_preimage import load_set, read_raster
+from portrait_exposure_rank import exposure_features
+from portrait_preimage import BlockMeanCamera
 
 
 class RestorePortraitSetTest(unittest.TestCase):
+    def test_exposure_conditioned_proposals_keep_their_camera(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            photo = root / "observed.png"
+            pixels = np.full((16, 16, 3), 134, np.uint8)
+            pixels[1, 1] = 255
+            cv2.imencode(".png", pixels)[1].tofile(str(photo))
+            gain_model = root / "exposure.npz"
+            np.savez(gain_model, side=16, gains=["3/4", "1", "3/2"], offset=[3., 2., 1.],
+                     slopes=np.zeros((len(exposure_features(pixels)), 3)))
+            proxy = root / "proxy.npz"
+            np.savez(proxy, centers=np.zeros((2, 3)), coefs=np.zeros((1,)))
+            seen = []
+
+            def generate(crop, _, *, exposure_crops):
+                seen.extend(exposure_crops)
+                yield "common", crop
+                for tag, conditioned in exposure_crops.items():
+                    yield "gfpgan-sensor-" + tag, conditioned
+
+            out = root / "complete"
+            with (patch.object(portrait, "generate", generate),
+                  patch("portrait_sensor_proxy.learned_clipping_fractions", return_value=.5),
+                  patch("explore_portrait_preimage.eye_mouth_proposals", return_value=())):
+                report = portrait.save_set(photo, out, root, aligned=True, sensor_camera=BlockMeanCamera(32),
+                                           sensor_proxy=proxy, sensor_gain_model=gain_model)
+
+            index = out / report["sensor_preimage"]
+            items = json.loads(index.read_bytes())["exposures"]
+            self.assertEqual([r["gain"] for r in items], ["1", "3/2"])
+            self.assertEqual(seen, ["gain-01", "gain-02"])
+            for tag, item in zip(seen, items, strict=True):
+                path = index.parent / item["file"]
+                camera, observed = load_set(path)
+                rows = json.loads(path.read_bytes())["candidates"]
+                self.assertEqual({branch for row in rows for branch in row["branches"]},
+                                 {"common", "gfpgan-sensor-" + tag})
+                for row in rows:
+                    result = read_raster(path.parent / row["file"])
+                    np.testing.assert_array_equal(camera.forward(result), observed)
+
     def test_continuous_flow_path_sampling_bound(self):
         for peak in (0., 1., 3.2, 7.9, 12.):
             with self.subTest(peak=peak):
