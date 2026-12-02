@@ -9351,3 +9351,21 @@ Windows 11 上用 C++ 和 OpenVINO 从 BGR 观测构建特征并运行本地 IR�
 另用清晰原片作供体，保持相同配准、底图及块和值。共用糊图第一份参考仅替换口颌纹理时通过联合条件，外观分 0.678，完整替换的 0.675 仍失于点位。held-2396-16 和 held-2391-16 的完整纹理外观分分别达到 0.594、0.704，点位均未同时过线。原片供体仅用于诊断，未纳入盲测覆盖。[参考供体成图及逐部位评分](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/control.json>) · [参考供体对照](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/comparison-control.png>)
 
 Windows 11 对同一底图的三个高斯尺度实测，CPU 与 OpenCV OpenCL 路径的预热中位数为 18.30 和 20.42 毫秒，返回张量逐值相同。本轮使用 CPU 做纹理处理。点位网络在集显执行 213 个卷积，外观评分集显与最快 CPU 分别为每图 0.116 和 0.159 秒。284 项仓库测试和 549 项子测试通过，新增数据在 F 盘。[高斯尺度设备记录](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-fixed-shape-appearance-126/appearance-device.json>)
+
+### 分区选择供体并保护不同面部类别的边界
+
+沿用分离的 128 张训练照、36 张选参照和两种尺寸各 96 张的测试。将前轮配对细节描述分成眼周和下半脸两组，各自从单张糊图预测清晰细节分布。分别取三种近邻供体组合成九种搭配，再保留三组覆盖预测权重的搭配。对照用相同预算给两区域分配同一整脸供体。16×16 输入的最佳描述误差均值为整脸 1.022、分区 1.027，32×32 为 0.983、0.951。两种尺寸按照片编号隔离拟合和测试。[区域学习标定](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/fit.json>)
+
+六份复测糊图各复用未变形底图和前轮中心形态底图。对不同配置用同一个脸部坐标配准训练供体。沿用本地 BiSeNet 分割的类别顺序，保留皮肤、眉、眼、眼镜、鼻、口腔、上下唇共八组区域，其余类别锁定。只有配准后两边同类的像素参与纹理迁移，且从类别边缘向内渐变。对照用相同供体与区域框，但只匹配量化前修改量的均方根。两路均做保持底图各块整数通道和值的平滑投影，锁定各自掩膜外原像素。三档曝光的供体与成图先冻结，之后再读取清晰参考。[类别编号](https://github.com/yakhyo/uniface/blob/main/docs/modules/parsing.md) · [纹理与类别限制实现](../scripts/portrait_part_composition.py) · [冻结的候选](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/frozen.json>)
+
+在同一张代表底图上，Windows C++ ONNX Runtime 的 CPU 和 DirectML 解析预热中位数分别为 0.195 和 0.205 秒，最高类别逐像素一致。本批实际用 CPU 解析 76 份底图与已配准供体，模型与设备性能会话均有散列记录。点位模型按运行记录在集显执行。286 项仓库测试和 549 项子测试通过。新增掩膜、样本和临时文件均在 F 盘。[原生解析设备](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/parser-device.json>)
+
+对 408 张不同成图独立核验文件散列、原底图整数块和值、保护区及逐像素回放，全部通过。类别限制保留几何支持区面积的中位数为 61.3%。实际曝光下，分区供体无类别限制与有类别限制的全图修改均方根中位数分别为 5.62、5.36 灰阶，最大部位平均点位偏移从 3.82 降至 1.68 像素。整脸供体的对应偏移从 3.95 降到 1.82 像素。分区组同时通过外观差异及两像素五官位移门槛的候选对从 24/36 到 7/36。[独立逐图核验](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/audit.json>)
+
+七份清晰参考上，中心校正底图的分区供体不加类别限制时通过一份，加限制时通过两份，均属于先前已覆盖的参考。未变形原生底图的分区两路均各通过同一份。三份长期漏例在所有路线仍未联合通过。累计自动覆盖为 8/11。图中眼镜叠影减轻，部分口唇和面颊差异仍可见。[未变形底图比较](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/comparison-native.png>) · [中心校正底图比较](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/comparison-adjusted.png>)
+
+用同一个分割器重测首档曝光下、各底图首组分区供体的两路成图，共 24 张。在几何掩膜内，相对底图发生类别改变的像素比例中位数从 4.46% 降到 1.27%，12 个同供体对照均下降。共用糊图的两个底图上，眼镜类别的交并比也由 0.983 和 0.981 升到 0.987 和 0.990。[编辑后重新分割结果](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/label-stability.json>) · [同供体同底图对照](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/comparison-label-stability.png>)
+
+另在盲测冻结后用清晰原片作供体，以相同配准、修复和能量匹配做对照。在未变形底图上，held-2396-16 和 held-2391-16 的完整类别限制方案都通过联合门槛，外观分分别为 0.752 和 0.592。共用糊图第一份参考则只有中心校正底图的下半脸无类别限制组通过，外观分 0.666。诊断表明这一处理能保留两份长期漏例所需的纹理，且同类限制也可能阻挡另一份漏例所需的局部改动。原片供体结果未计入盲测覆盖。[已知纹理对照结果](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/known-detail.json>) · [已知纹理成图](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/comparison-known-detail.png>)
+
+独立外观评测在运行记录中使用集显执行 103 个卷积，每图热运行中位数为 0.110 秒，同机最快 CPU 为 0.161 秒。[外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-semantic-texture-127/appearance-device.json>)

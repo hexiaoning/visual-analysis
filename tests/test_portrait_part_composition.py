@@ -10,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, apply_layered_texture, apply_part_shift, apply_part_texture,
-    disjoint_part_masks, limit_texture_change, paired_part_choices, part_combinations, replay_safe_part_edits,
-    replay_safe_part_shifts, transfer_texture_bands,
+    compare_semantic_texture, disjoint_part_masks, limit_texture_change, paired_part_choices, part_combinations,
+    replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
@@ -85,6 +85,35 @@ def test_band_transfer_preserves_the_anchor_sums_and_protected_pixels(smooth):
     signed = transfer_texture_bands(camera, anchor, donor, mask, include_amplitude=False, smooth=smooth)
     assert list(signed) == ["signed"]
     np.testing.assert_array_equal(signed["signed"], outputs["signed"])
+
+
+def test_semantic_feather_only_changes_matching_class_interiors():
+    labels = np.ones((24, 32), np.uint8)
+    labels[:, 16:] = 2
+    labels[:3] = 0
+    donor = labels.copy()
+    donor[10:14, 7:23] = 3
+    result = semantic_texture_mask(labels, donor, np.ones_like(labels, dtype=np.float32))
+    assert (result[(labels != donor) | (labels == 0)] == 0).all()
+    assert 0. < result[9, 12] < result[6, 10]
+    assert 0. < result[18, 15] < result[18, 11]
+
+
+def test_semantic_texture_keeps_exact_sums_and_protects_mismatched_classes():
+    camera = BlockMeanCamera(8, Fraction(7, 8), 5)
+    anchor = np.full((32, 48, 3), 124, np.uint8)
+    y, x = np.indices(anchor.shape[:2])
+    donor = np.repeat(np.where((x + y) % 2, 95, 153).astype(np.uint8)[..., None], 3, axis=2)
+    area = np.ones(x.shape, np.float32)
+    base_labels = np.ones(x.shape, np.uint8)
+    donor_labels = np.where(x < 24, 1, 2).astype(np.uint8)
+    results = compare_semantic_texture(camera, anchor, base_labels, [(donor, donor_labels, area)])
+    np.testing.assert_array_equal(results["semantic"][:, 24:], anchor[:, 24:])
+    assert np.any(results["semantic"][:, :24] != anchor[:, :24])
+    assert np.any(results["control"][:, 24:] != anchor[:, 24:])
+    sums = camera.blocks(anchor).sum(axis=1)
+    for image in results.values():
+        np.testing.assert_array_equal(camera.blocks(image).sum(axis=1), sums)
 
 
 def test_mask_overlap_has_single_owner():

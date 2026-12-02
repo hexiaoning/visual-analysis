@@ -114,6 +114,64 @@ def transfer_texture_bands(camera, anchor, aligned, mask, *, include_amplitude=T
     return outputs
 
 
+def semantic_texture_mask(anchor_labels, donor_labels, weight, *, feather=4.):
+    """Feather matching regions inside each semantic class. Class zero is protected."""
+    anchor, donor = np.asarray(anchor_labels), np.asarray(donor_labels)
+    weight = np.asarray(weight, dtype=np.float32)
+    if (anchor.shape != weight.shape or donor.shape != weight.shape or weight.ndim != 2 or not weight.size
+            or anchor.dtype.kind not in "iu" or donor.dtype.kind not in "iu" or np.any(anchor < 0)
+            or np.any(donor < 0) or not np.isfinite(weight).all() or weight.min() < 0 or weight.max() > 1
+            or not np.isfinite(feather) or feather <= 0):
+        raise ValueError("Expected aligned nonnegative class labels, unit weights and positive feathering")
+    use = (anchor == donor) & (anchor > 0) & (weight > 0)
+    result = np.zeros_like(weight)
+    for group in np.unique(anchor[use]):
+        inside = use & (anchor == group)
+        distance = cv2.distanceTransform(np.pad(inside.astype(np.uint8), 1), cv2.DIST_L2,
+                                         cv2.DIST_MASK_3)[1:-1, 1:-1]
+        margin = np.minimum(1., distance / feather)
+        result += weight * margin * margin * (3. - 2. * margin)
+    return result
+
+
+def compare_semantic_texture(camera, anchor, labels, layers, *, sigma=10., feather=4.):
+    """Compare class-gated signed texture with a same-energy spatial control."""
+    anchor = np.asarray(anchor)
+    if anchor.ndim != 3 or anchor.shape[-1] != 3 or not anchor.size or anchor.dtype != np.uint8:
+        raise ValueError("Expected a nonempty BGR8 portrait")
+    if not np.isfinite(sigma) or sigma <= 0:
+        raise ValueError("Expected a positive finite texture scale")
+    spatial = np.zeros(anchor.shape[:2], np.float32)
+    semantic = np.zeros_like(spatial)
+    control = np.zeros(anchor.shape, np.float32)
+    gated = np.zeros_like(control)
+    for donor, donor_labels, weights in layers:
+        donor, weights = np.asarray(donor), np.asarray(weights, dtype=np.float32)
+        if donor.shape != anchor.shape or donor.dtype != np.uint8:
+            raise ValueError("Expected an aligned BGR8 donor")
+        compatible = semantic_texture_mask(labels, donor_labels, weights, feather=feather)
+        spatial += weights
+        if np.any(spatial > 1. + 1.e-6):
+            raise ValueError("Texture layer weights must sum to at most one")
+        semantic += compatible
+        difference = donor.astype(np.float32) - anchor
+        detail = difference - cv2.GaussianBlur(difference, (0, 0), sigma)
+        control += detail * weights[..., None]
+        gated += detail * compatible[..., None]
+
+    energy = [float(np.linalg.norm(v)) for v in (control, gated)]
+    common = min(energy)
+    h, w = anchor.shape[:2]
+    sums = camera.blocks(anchor).sum(axis=1, dtype=np.int64).reshape(h // camera.scale, w // camera.scale, 3)
+    output = {}
+    for name, change, mask, norm in (("control", control, spatial, energy[0]),
+                                     ("semantic", gated, semantic, energy[1])):
+        scaled = change * (common / max(norm, 1.e-8))
+        proposal = np.clip(np.floor(anchor + scaled + .5), 0, 255).astype(np.uint8)
+        output[name] = camera.project_smooth_sum_intervals(proposal, sums, sums, preserve=mask == 0.)
+    return output
+
+
 def limit_texture_change(camera, anchor, edited, maximum_change):
     """Limit pixel differences from an anchor while holding both images' common block sums."""
     first, second = np.asarray(anchor), np.asarray(edited)
