@@ -32,11 +32,17 @@ def portrait_appearance_distances(landmarks, embeddings):
 
 
 def portrait_representative_graph(landmarks, embeddings, *, minimum_cosine=.92, max_landmark_motion=2.):
-    """Find pairs within the appearance threshold and every facial region's mean motion limit."""
+    """Find pairs within the appearance threshold and every facial region's mean motion limit.
+
+    Supply one motion limit or one each for the left eye, right eye, nose, mouth, and jaw.
+    """
     marks, vectors = _portrait_arrays(landmarks, embeddings)
+    limits = np.asarray(max_landmark_motion, dtype=np.float64)
     if (not np.isfinite(minimum_cosine) or not -1. <= minimum_cosine <= 1.
-            or not np.isfinite(max_landmark_motion) or max_landmark_motion < 0.):
+            or limits.shape not in ((), (len(_FACIAL_REGIONS),))
+            or not np.isfinite(limits).all() or np.any(limits < 0.)):
         raise ValueError("Expected a cosine in [-1, 1] and a finite nonnegative motion limit")
+    limits = np.broadcast_to(limits, (len(_FACIAL_REGIONS),))
 
     size = len(marks)
     neighbours = np.eye(size, dtype=bool)
@@ -45,9 +51,9 @@ def portrait_representative_graph(landmarks, embeddings, *, minimum_cosine=.92, 
         left, right = np.nonzero(np.triu(cosine >= minimum_cosine, k=1))
         left += start
         right += start
-        for first, last in _FACIAL_REGIONS:
+        for (first, last), limit in zip(_FACIAL_REGIONS, limits, strict=True):
             movement = marks[left, first:last] - marks[right, first:last]
-            within = np.linalg.norm(movement, axis=-1).mean(axis=1) <= max_landmark_motion
+            within = np.linalg.norm(movement, axis=-1).mean(axis=1) <= limit
             left, right = left[within], right[within]
         neighbours[left, right] = True
         neighbours[right, left] = True

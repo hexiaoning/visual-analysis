@@ -41,8 +41,13 @@ class EmbeddingCoverTest(unittest.TestCase):
         points = [[1., 0.], [0., 1.], [0., 1.]]
         np.testing.assert_array_equal(portrait_representative_graph(marks, points, minimum_cosine=0.),
                                       [[True, True, False], [True, True, False], [False, False, True]])
+        np.testing.assert_array_equal(portrait_representative_graph(marks, points, minimum_cosine=0.,
+                                                                    max_landmark_motion=[0., 0., 3., 0., 2.]),
+                                      np.ones((3, 3), dtype=bool))
         with self.assertRaisesRegex(ValueError, "motion limit"):
             portrait_representative_graph(marks, points, max_landmark_motion=-1.)
+        with self.assertRaisesRegex(ValueError, "motion limit"):
+            portrait_representative_graph(marks, points, max_landmark_motion=[2., 2.])
 
     def test_respects_budget_and_reports_true_nearest_distances(self):
         points = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]], np.float32)
