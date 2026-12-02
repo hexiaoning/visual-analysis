@@ -9030,3 +9030,18 @@ Windows 11 离线生成，GFPGAN 和 PCFlow 在 OpenVINO 集显运行 95 与 270
 按实际曝光回放、外观和区域点位联合核对，15 份清晰原像中，基线为 6/15，只试尺度和固定中间尺度均为 8/15，最优选法为 9/15。用全部 18 张备选或以指定半径选取同样命中这 9 份。四张新留出由基线 2/4 到各试验分支同样的 3/4。固定中间尺度漏掉的 `held-2208-32`，最优选法保留一张实际 7/8 曝光回放的候选，外观分 0.703，较差单眼误差 3.25 像素，嘴部误差 1.93 像素。视觉仍可见眼神与眉形差异。共用糊图第一份原像没有被 18 张候选或之前保存的眼位候选覆盖。第二份只在之前的眼位候选中通过自动评分。[复测漏例对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/comparison-diagnostic.png>) · [四张新留出](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/comparison-new.png>) · [同观测两份参考](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/comparison-shared.png>)
 
 Windows 11 本机离线运行。GFPGAN、PCFlow 和点位模型分别在 OpenVINO 集显执行 95、270 和 213 个卷积。外观编码每图集显 0.113 秒、最快 CPU 路径 0.196 秒，设备间余弦差低于 0.000001。243 项仓库测试和 549 项子测试通过，新增数据放在 F 盘。[成图设备](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/fresh-cascades.json>) · [评分设备](<F:/Data/Build/visual-analysis-dev/portrait-joint-candidate-cover-103/appearance-device.json>)
+
+
+### 先更换眼周和口颌的引导，再生成整脸
+
+以首档曝光下 GFPGAN 的关键点确定人脸坐标。双眼连线控制旋转和尺度，颏点确定口颌支持的纵向范围。制作眼周、含颊和颏的口颌区，以及两个区域的软并集。每个复原模型都在相同的中间尺度接收两类引导，分别来自自身和对方模型的首遍成图。恢复前分支只在指定区域换入对方的引导，再整脸推理。恢复后对照用同样支持混合两张已经生成的整脸。混合都锁定支持区外的自身像素，并投影回同一糊图。前处理只使用糊图派生的数据。[区域引导和锁定实现](../scripts/portrait_cascade_guide.py) · [冻结成图流程](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/render104.py>)
+
+两种区域方法各用六张，另有每个复原方向按三档曝光回放的六张整体串联对照。三组均保留六张原输入直出，对照原 12 张基线。复测四张上轮留出、一个曝光诊断样本和两份清晰原像共用的糊图，另外选四份编号隔离的新样本。冻结后才与清晰原像比较。[新输入清单](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/held-inputs.json>) · [独立回放和配对评分](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/audit104.py>)
+
+60 张提前混合引导、60 张成图后对照及 60 个提前生成位均逐一回放。两个混合操作分别累计保证支持区外 12,527,830 个像素原值保留。新模型完整生成后，眼周、口颌及两区并集分支在支持区外的亮度颜色合计改动均方根中位数分别为 0.96、1.44、1.62 灰阶。两处同时换引导时，超出两次单独改动相加的部分在掩膜无重叠区中位为 1.01 灰阶，成图后混合对照为 0.04。共用糊图中，单独调整口颌也改变了镜片反光；PCFlow 有明显高反差伪影。[两区实测响应](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/regional-response.json>) · [同一糊图的所有局部成图](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/regional-portfolio-shared.png>)
+
+60 对提前和成图后混合的整脸外观余弦中位数是 0.987，RGB 差均方根中位数是 1.99 灰阶。只有一对同时满足外观余弦不高于 0.92 及至少一个区域点位差达到两像素。对与上一轮重叠的六份输入，两组各有 27/36 张超出上一轮同曝光候选的半径一。距旧库最近代表的中位距离，提前与成图后两组分别为 1.64 和 1.42。这一差异主要描述成图库外扩的程度。[同曝光逐图比较](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/audit.json>)
+
+11 份清晰参考上，基线、提前、更换成图区域与三档整体串联按实际曝光分别命中 4/11、5/11、5/11 和 6/11。两种区域生成命中的是同一批，四张新留出均为 2/4。三档整体串联为 3/4，新增 `held-2451-32` 来自 GFPGAN 引导到 PCFlow，外观分 0.561，较差一侧眼位误差 1.69 像素，按实际 5/8 曝光回放，仍有局部锐化伪影和嘴形差异。全部候选并集按各自曝光为 7/11，按实际曝光为 6/11。共用糊图的第一份原像仍未命中，第二份的自动命中由早期眼位候选保留。[新留出与清晰原片](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/comparison-new.png>) · [共用观测的原像核对](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/comparison-shared.png>)
+
+Windows 11 离线实测。GFPGAN、PCFlow 和点位网络分别在 OpenVINO 集显执行 95、270、213 个卷积。外观编码集显每图 0.113 秒，本轮最快 CPU 路径 0.175 秒，设备间最大余弦差低于 0.000001。245 项仓库测试和 549 项子测试通过。新增数据均在 F 盘。[成图模型与冻结](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/frozen.json>) · [外观模型设备核对](<F:/Data/Build/visual-analysis-dev/portrait-regional-cascade-104/appearance-device.json>)
