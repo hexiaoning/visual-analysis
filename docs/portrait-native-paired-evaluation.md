@@ -9211,3 +9211,16 @@ Windows 11 的 DirectML 运行记录包含 12 次供体编码与 35 次解码。
 三份长期漏例另试等糊图响应。从原输入派生的草图计算每个符号下外观优先路线造成的传感器变动，用它匹配比值路线的步幅。所选样式均方根中位为 0.373，传感器变动差中位从 0.03005 降到 0.00262。18 张成图均通过精确回放。三份漏例的匹配后最佳外观分为 0.319、0.271、0.116，没有超过历史最佳或达到联合门槛。累计仍为 8/11。[等响应成图和原片](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/comparison-matched.png>) · [冻结选图和评分](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/matched-audit.json>)
 
 Windows 11 同三组样式完整生成的 CPU 和集显热运行中位数分别为 1.08 和 0.84 秒，最大通道差一灰阶。主实验选择集显，三段分别执行 20、11、11 个卷积。等响应加测在 CPU 执行。关键点集显实际执行 213 个卷积，外观评分 GPU 和最快 CPU 路径分别为每图 0.120 和 0.170 秒。267 项仓库测试和 549 项子测试通过，新增数据均存 F 盘。[生成设备实测](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/synthesis-devices.json>) · [外观模型实测](<F:/Data/Build/visual-analysis-dev/portrait-appearance-sensor-tradeoff-116/appearance-device.json>)
+
+
+### 先用糊图重新对齐生成草图，再做精确回放
+
+每份糊图采用 MaDENN 原生直出草图和上一轮比值方向的两份带符号草图。由首档曝光形成草图的传感器尺寸亮度，用低频余弦场描述从观测到草图的位移。低阶组用三个基函数，高阶组用六个。拟合限制最大位移为一个观测像素，并限制相邻变化以防映射折叠。交错分开观测格，两次独立拟合形状、亮度比例和偏移，再分别从完整草图重采样核对未参与拟合的一组。交叉误差各降低 1% 以上、两组位移差均方根不超过 0.55 个观测像素时通过复核。用两组平均场渲染并投影到与原草图相同的三档曝光，冻结后再读清晰参考。[位移拟合代码](../scripts/portrait_sensor_registration.py) · [固定输入与完整成图](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/frozen.json>)
+
+分别用两种已知形状扰动和两个幅度对三份起始照片生成观测。12 份控制中，两路都通过交错复核。恢复图与已知变形图的像素均方根中位数从 19.22 灰阶降至 12.02 和 12.03。真实配对复测的 18 份草图两路也都通过。投影前相机误差中位变化为 −0.90 和 −1.17 灰阶。108 张新候选互异，逐一独立重读 PNG 和计算整数回放。[已知形变及验算](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/known-controls.json>) · [逐图验证及评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/audit.json>)
+
+按实际曝光，原草图、低阶和高阶的投影改动均方根中位数分别为 49.80、47.99 和 47.08 灰阶。投影造成的局部亮度梯度改动中位数分别为 1.56、1.71、1.63。三路仍各只通过同一份清晰参考。分阶段对比中，草图在投影前已有镜框、五官和取景偏差。精确投影又在其中一些眼口位置引入了叠影，三份漏例的区域形变未消除这些问题。[草图、重采样与回放对照](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/comparison-stages.png>) · [原片配对对照](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/comparison-new.png>)
+
+在三份长期漏例的九份草图上，另用实际 512 像素重采样和方块均值在拟合过程中逐次测量响应。沿用高阶位移形状与上限。9 份中 8 份通过交错复核，投影前相机误差相对近似拟合在 4 份下降，中位变化为 +0.049 灰阶。新增 27 张逐一复算并精确回放，与主实验共 135 张互异成图。清晰参考的三份长期漏例没有新增联合命中，累计仍为 8/11。[完整重采样对照](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/comparison-measured.png>) · [复测评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/measured-audit.json>)
+
+Windows 11 在三份实际位移图上比较 CPU 和 Intel UHD 630 OpenCL。CPU 热态重采样中位数为 8.31 至 12.55 毫秒，OpenCL 含上传回读为 9.20 至 10.64 毫秒，三份的最大通道差均为零。两路耗时在样本间交叉，主实验用 CPU。外观评分集显和最快 CPU 路径分别为每图 0.116 和 0.231 秒，点位网络集显实际执行 213 个卷积。270 项仓库测试和 549 项子测试通过，新增数据均位于 F 盘。[实机计时与像素核对](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/device.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-sensor-registration-117/appearance-device.json>)
