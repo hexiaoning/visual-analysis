@@ -339,7 +339,7 @@ python scripts/restore_portrait_set.py native.png candidates --models D:/Data/Bu
 
 `--sensor-feather-mix` 在每档曝光生成六个连续过渡候选，使用与 `--sensor-split-mix` 相同的六个眼周和口颌供体组合。两参数可以同时使用。命名中的 `feather-1` 至 `feather-3` 对应原供体顺序，总清单的 `sensor_feather_mixes` 记录生成分支数。
 
-`--sensor-guarded-mix` 以相同的六对供体生成暗部保护版。过渡前图像最大通道值至多 24 的暗像素优先保留。每个过渡块选用最接近草图的可行通道和值，校正预算比实现该和值所需的最小像素修正幅度多两个灰阶。总清单的 `sensor_guarded_mixes` 计数，各曝光的 `set.json` 同时记录分支和精确回放结果。[暗部和外观对照](portrait-native-paired-evaluation.md#为连续过渡限制暗部色彩校正)
+`--sensor-guarded-mix` 以相同的六对供体生成暗部保护版。连续过渡草图中最大通道值至多 24 的暗像素优先保留。每个过渡块选用最接近草图的可行通道和值。对每个通道，先求实现该和值所需的最小修正上限，再加两个灰阶作为校正预算。总清单的 `sensor_guarded_mixes` 计数，各曝光的 `set.json` 同时记录分支和精确回放结果。[暗部和外观对照](portrait-native-paired-evaluation.md#为连续过渡限制暗部色彩校正)
 
 ### 用生成器前段拟合模糊观测
 
