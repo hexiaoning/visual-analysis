@@ -10,11 +10,45 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, apply_layered_texture, apply_part_shift, apply_part_texture,
-    compare_semantic_texture, disjoint_part_masks, limit_texture_change, paired_part_choices, part_combinations,
+    blend_preimage_parts, compare_semantic_texture, disjoint_part_masks, limit_texture_change, paired_part_choices,
+    part_combinations,
     replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
+
+
+def test_blended_preimages_share_one_sensor_bin_and_keep_the_exterior():
+    camera = BlockMeanCamera(4, Fraction(1))
+    anchor = np.full((8, 8, 3), 100, np.uint8)
+    observation = camera.forward(anchor)
+    _, ceiling = camera.bounds(observation)
+    slack = ceiling[0, 0, 0] - 1600
+    masks = np.zeros((2, 8, 8), np.float32)
+    masks[0, :4, :2] = .6
+    masks[1, :4, 2:4] = .6
+    masks[0, 1, 1] = masks[1, 1, 2] = 1.
+    donors = (anchor.copy(), anchor.copy())
+    donors[0][1, 1] += int(slack)
+    donors[1][1, 2] += int(slack)
+    source_families = tuple((image,) for image in donors)
+    total = camera.blocks(anchor).sum(axis=1)
+    for use_slack in (False, True):
+        families = blend_preimage_parts(camera, observation, anchor, masks, source_families,
+                                        use_quantizer_slack=use_slack)
+        states = dict(part_combinations(camera, anchor, families, observation=observation))
+        assert len(states) == 4
+        for candidate in states.values():
+            np.testing.assert_array_equal(camera.forward(candidate), observation)
+            np.testing.assert_array_equal(candidate[~masks.any(axis=0)], anchor[~masks.any(axis=0)])
+        combined = states[1, 1]
+        assert not np.array_equal(combined, anchor)
+        assert (not np.array_equal(camera.blocks(combined).sum(axis=1), total)) == use_slack
+        np.testing.assert_array_equal(combined[1, 1:3], (donors[0][1, 1], donors[1][1, 2]))
+    wrong = anchor.copy()
+    wrong[:4, :4] += 3
+    with pytest.raises(ValueError, match='source must reproduce'):
+        blend_preimage_parts(camera, observation, anchor, masks, ((wrong,), (donors[1],)))
 
 
 def test_layered_texture_keeps_shared_block_sums_and_the_unedited_exterior():

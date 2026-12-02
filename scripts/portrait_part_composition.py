@@ -312,7 +312,7 @@ def _part_replay_inputs(camera, observation, anchor, masks, protect_core):
     return anchor, masks, totals, lower, upper
 
 
-def _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core):
+def _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core, *, smooth=False):
     step = camera.scale
     downward = np.zeros((len(masks), *totals.shape), dtype=np.int64)
     upward = np.zeros_like(downward)
@@ -330,6 +330,7 @@ def _project_part_families(camera, anchor, masks, totals, lower, upper, proposal
 
     downward = _divide_slack(downward, totals-lower)
     upward = _divide_slack(upward, upper-totals)
+    project = camera.project_smooth_sum_intervals if smooth else camera.project_sum_intervals
     families = []
     for index, (window, sensor, variants) in enumerate(prepared):
         if window is None:
@@ -343,7 +344,7 @@ def _project_part_families(camera, anchor, masks, totals, lower, upper, proposal
         family = []
         for proposal in variants:
             locked = _feasible_core(camera, proposal, outside, core, low, high)
-            repaired = camera.project_sum_intervals(proposal, low, high, preserve=outside | locked)
+            repaired = project(proposal, low, high, preserve=outside | locked)
             result = anchor.copy()
             result[window] = repaired
             family.append(result)
@@ -385,6 +386,33 @@ def replay_safe_part_edits(camera, observation, anchor, masks, families, *, prot
         window = _part_window(mask, camera.scale, 0)
         proposals.append((window, [image[window] for image in images]))
     return _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core)
+
+
+def blend_preimage_parts(camera, observation, anchor, masks, sources, *, use_quantizer_slack=True, protect_core=.8):
+    """Feather parts from aligned preimages into independently composable choices."""
+    anchor, masks, totals, lower, upper = _part_replay_inputs(camera, observation, anchor, masks, protect_core)
+    proposals = []
+    for mask, sources_for_part in zip(masks, sources, strict=True):
+        choices = tuple(np.asarray(image) for image in sources_for_part)
+        for image in choices:
+            if image.shape != anchor.shape or image.dtype != np.uint8:
+                raise ValueError('Expected aligned BGR8 part sources')
+            sums = _sums(camera, image, totals.shape)
+            if np.any(sums < lower) or np.any(sums > upper):
+                raise ValueError('Each part source must reproduce the observation')
+        if not choices or not np.any(mask > 0):
+            proposals.append((None, (None,) * len(choices)))
+            continue
+        window = _part_window(mask, camera.scale, 0)
+        pixels = anchor[window].astype(np.float32)
+        weight = mask[window][..., None]
+        variants = [np.floor(pixels + weight * (image[window] - pixels) + .5).astype(np.uint8) for image in choices]
+        proposals.append((window, variants))
+    if not use_quantizer_slack:
+        lower = upper = totals
+    families, _, _ = _project_part_families(camera, anchor, masks, totals, lower, upper, proposals,
+                                            protect_core, smooth=True)
+    return families
 
 
 def paired_part_choices():
