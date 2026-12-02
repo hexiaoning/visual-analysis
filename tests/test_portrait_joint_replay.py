@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from portrait_joint_replay import joint_part_replay
+from portrait_joint_replay import eye_translation_hypotheses, joint_part_replay
 from portrait_replay_feedback import PARTS, compensation_field
 from portrait_spatial_camera import SpatialResponseCamera
 
@@ -43,6 +43,16 @@ class PortraitJointReplayTests(unittest.TestCase):
         raw[0, 0, 0] ^= 1
         with self.assertRaises(ValueError):
             joint_part_replay(self.camera, raw, self.face, self.points, self.points)
+
+    def test_eye_translations_preserve_replay_and_lower_face(self):
+        candidates = dict(eye_translation_hypotheses(self.camera, self.raw, self.face, self.points))
+        self.assertEqual(list(candidates), ["left", "right", "up", "down"])
+        self.assertEqual(len({img.tobytes() for img in candidates.values()}), 4)
+        for img in candidates.values():
+            np.testing.assert_array_equal(self.camera.forward(img), self.raw)
+            np.testing.assert_array_equal(img[90:], self.face[90:])
+        with self.assertRaises(ValueError):
+            list(eye_translation_hypotheses(self.camera, self.raw, self.face, self.points, distance=10))
 
     def test_aperture_can_change_without_scaling_the_eye_horizontally(self):
         target = self.points.copy()

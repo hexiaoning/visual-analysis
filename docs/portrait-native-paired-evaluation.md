@@ -8956,3 +8956,17 @@ GFPGAN 和 PCFlow 实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。评�
 13 份清晰参考上，三个等 12 张预算的分支分别命中同样的 5 份，要求实际曝光时结果相同。基线加重新取景的并集仍为 5/13。四张新留出，各路均为 3/4。共用观测的两份原像仍是 0/2。第二份从直接基线的 0.416 提高到重新取景的 0.499，最高分候选的较差单眼和嘴部平均点位误差分别为 11.47、7.73 像素。对照还可见眼镜附近和面部部分区域的变形。[四张新留出对照](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/comparison-new.png>) · [与共用糊图对应的两份原像](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/comparison-shared.png>)
 
 GFPGAN 与 PCFlow 在 OpenVINO 集显分别执行 95 和 270 个卷积。外观编码集显每图 0.235 秒，同轮最快 CPU 路径每图 0.264 秒，设备间核对差低于 0.000001。232 项仓库测试和 549 项子测试通过。本轮作为离线对照实验，新增数据在 F 盘。[GFPGAN 运行记录](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/model-gfpgan.json>) · [PCFlow 运行记录](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/model-pcflow.json>) · [评分设备](<F:/Data/Build/visual-analysis-dev/portrait-framing-98/appearance-device.json>)
+
+### 将重新取景的局部细节迁移到底图
+
+以同一模型原取景的首档曝光成图作底图。眼周取另一模型的重新取景输出，口颌取本模型的对应重新取景输出。两份供体各自在指定区域内减去其相对底图差值的高斯低频，尺度为 6 像素，合并两份带权细节后统一修复整数块和值。区外保持底图原像素。配准分支在迁移前用供体和底图的实测点位做局部逆变换，方向、位移和伸缩均有界。两分支使用相同底图和供体。[多图层细节实现](../scripts/portrait_part_composition.py) · [成图及定位脚本](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/compose99.py>)
+
+在八份复测观测及四份按照片编号隔离的新留出上，分别比较整张重新取景、直接迁移和先配准再迁移。每组沿用六张原输入成图，并各保留六张试验候选。共用观测另以原有 64 张暗部保护合成图为底图，按冻结的轮换顺序加入新的局部细节。各自的清晰参考在成图冻结后才用于评分。[新观测冻结](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/held-inputs.json>) · [直接候选及图库冻结](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/frozen.json>)
+
+144 张直出细节图保持底图全部块通道和值，相同掩膜外的像素也逐值相同。与底图的归一化位置误差中位数从整张重新取景的 2.67 降为直接迁移的 2.47、配准迁移的 1.80。两种迁移、重新取景和原基线都命中同样的 6/13，四份新留出均为 3/4。共用糊图的第二份参考，整张重新取景、直接细节迁移、配准细节迁移的最高外观分依次为 0.499、0.600、0.565。配准后最高外观分候选的较差单眼误差为 4.27 像素，嘴部误差为 3.82 像素，眼位略超门槛。[直出盲测](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/audit.json>) · [四张新留出](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/comparison-new.png>)
+
+未限幅的供体细节会带入眼镜和口颌伪影。限定每块的混合强度，使任何通道相对底图的改动最多 16 灰阶。底图与完整迁移图拥有相同整数和值，限幅混合仍保留其块和值。64 张图库结果中的最大改动从 248 降到 16 灰阶。第二份参考的最高图库外观分从完整迁移的 0.574 升至 0.596，仍未同时达到位置门槛。限幅的四份新留出仍命中同样三份，整幅幅度过大造成的部分伪影可见减轻。[限幅数字核对](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/bounded-audit.json>) · [新留出限幅对照](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/bounded-held.png>)
+
+针对共用观测略超眼位门槛的问题，在保持已有局部点位估计的基础上，向四个轴向各移动双眼 2.4 像素并重新精确回放。坐标与候选来自糊图和冻结模型，探索步长固定。同一共用糊图的六张配准细节图各保留四种变化。两张候选通过第二份参考的自动联合门槛，按实际 3/4 曝光逐像素回放。两张外观分是 0.563、0.566，较差单眼误差是 3.83、3.76 像素。第一份仍未命中。四张独立照片用固定的宽取景样本验证，未新增过线原片。并排看，过线候选与原片的胡须分布、镜面反光和嘴形仍有差异。[56 张眼位成图及评分](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/positions-audit.json>) · [共用糊图的眼位候选](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/eye-positions-shared.png>)
+
+用仓库中的实现重算 88 张限幅图和 56 张眼位图，与各自冻结结果逐像素一致，并通过独立回放。新留出的三种取景仍使用两种模型在 OpenVINO 集显执行 95 和 270 个卷积，点位模型执行 213 个卷积。235 项仓库测试和 549 项子测试通过。新增数据在 F 盘。[实现复跑记录](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/core-verification.json>) · [新留出取景设备](<F:/Data/Build/visual-analysis-dev/portrait-framed-detail-99/framing-frozen.json>)

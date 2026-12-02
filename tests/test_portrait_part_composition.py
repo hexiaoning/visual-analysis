@@ -9,11 +9,51 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
-    _relax_infeasible_core, _search_part_states, apply_part_shift, apply_part_texture, disjoint_part_masks,
-    paired_part_choices, part_combinations, replay_safe_part_edits, replay_safe_part_shifts,
+    _relax_infeasible_core, _search_part_states, apply_layered_texture, apply_part_shift, apply_part_texture,
+    disjoint_part_masks, limit_texture_change, paired_part_choices, part_combinations, replay_safe_part_edits,
+    replay_safe_part_shifts,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
+
+
+def test_layered_texture_keeps_shared_block_sums_and_the_unedited_exterior():
+    camera = BlockMeanCamera(4, Fraction(3, 2), -17)
+    random = np.random.default_rng(799)
+    anchor = np.full((12, 16, 3), 103, np.uint8)
+    donors = random.integers(0, 255, (2, *anchor.shape), np.uint8)
+    a = np.zeros(anchor.shape[:2], np.float32)
+    b = np.zeros_like(a)
+    a[1:9, 1:8] = .5
+    b[3:10, 5:14] = .5
+    output = apply_layered_texture(camera, anchor, zip(donors, (a, b), strict=True), sigma=1.5)
+    np.testing.assert_array_equal(camera.blocks(output).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+    np.testing.assert_array_equal(output[a + b == 0], anchor[a + b == 0])
+    assert np.any(output[a > 0] != anchor[a > 0])
+    assert np.any(output[b > 0] != anchor[b > 0])
+    for cap in (0, 4, 255):
+        limited = apply_layered_texture(camera, anchor, zip(donors, (a, b), strict=True),
+                                        sigma=1.5, maximum_change=cap)
+        assert np.max(np.abs(limited.astype(np.int16) - anchor)) <= cap
+        np.testing.assert_array_equal(camera.blocks(limited).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+        np.testing.assert_array_equal(limited[a + b == 0], anchor[a + b == 0])
+        if cap == 255:
+            np.testing.assert_array_equal(limited, output)
+    with pytest.raises(ValueError, match="sum to at most one"):
+        apply_layered_texture(camera, anchor, ((donors[0], a * 2), (donors[1], b)), sigma=1.5)
+    with pytest.raises(ValueError, match="identical block sums"):
+        limit_texture_change(camera, anchor, anchor + 1, 4)
+
+
+def test_layered_texture_identical_half_layers_match_one_full_layer():
+    camera = BlockMeanCamera(3)
+    anchor = np.full((9, 9, 3), 85, np.uint8)
+    donor = np.random.default_rng(43).integers(4, 225, anchor.shape, dtype=np.uint8)
+    weight = np.zeros(anchor.shape[:2], np.float32)
+    weight[1:8, 1:8] = 1
+    single = apply_part_texture(camera, anchor, donor, weight, sigma=2.)
+    layers = ((donor, weight * .5), (donor, weight * .5))
+    np.testing.assert_array_equal(apply_layered_texture(camera, anchor, layers, sigma=2.), single)
 
 
 def test_mask_overlap_has_single_owner():

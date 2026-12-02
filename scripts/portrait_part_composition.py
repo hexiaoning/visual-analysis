@@ -28,20 +28,55 @@ def disjoint_part_masks(masks, feather=8.):
 
 def apply_part_texture(camera, anchor, donor, mask, *, sigma):
     """Transfer signed color texture and independently lock this part's block sums."""
+    return apply_layered_texture(camera, anchor, ((donor, mask),), sigma=sigma)
+
+
+def apply_layered_texture(camera, anchor, layers, *, sigma, maximum_change=None):
+    """Combine high-frequency detail from several sources with one integer repair."""
     anchor = np.asarray(anchor)
-    donor = np.asarray(donor)
-    mask = np.asarray(mask, dtype=np.float32)
-    if (anchor.ndim != 3 or anchor.shape[2] != 3 or not anchor.size or anchor.shape != donor.shape
-            or anchor.dtype != np.uint8 or donor.dtype != np.uint8):
-        raise ValueError("Expected two matching BGR8 portraits")
-    if mask.shape != anchor.shape[:2] or not np.isfinite(mask).all() or mask.min() < 0 or mask.max() > 1:
-        raise ValueError("Expected one spatial weight in [0, 1] per pixel")
+    if anchor.ndim != 3 or anchor.shape[2] != 3 or not anchor.size or anchor.dtype != np.uint8:
+        raise ValueError("Expected a BGR8 anchor portrait")
     if not np.isfinite(sigma) or sigma <= 0:
         raise ValueError("Expected a positive finite texture scale")
-    delta = donor.astype(np.float32) - anchor
-    band = delta - cv2.GaussianBlur(delta, (0, 0), sigma)
-    proposed = np.clip(np.floor(anchor + band * mask[:, :, None] + .5), 0, 255).astype(np.uint8)
-    return camera.project_matching_sums(proposed, anchor, preserve=mask == 0)
+    weight = np.zeros(anchor.shape[:2], np.float32)
+    composite = np.zeros(anchor.shape, np.float32)
+    for donor, mask in layers:
+        donor = np.asarray(donor)
+        mask = np.asarray(mask, dtype=np.float32)
+        if donor.shape != anchor.shape or donor.dtype != np.uint8:
+            raise ValueError("Expected matching BGR8 portraits")
+        if mask.shape != weight.shape or not np.isfinite(mask).all() or mask.min() < 0 or mask.max() > 1:
+            raise ValueError("Expected one spatial weight in [0, 1] per pixel")
+        weight += mask
+        if np.any(weight > 1 + 1.e-6):
+            raise ValueError("Layer weights must sum to at most one per pixel")
+        delta = donor.astype(np.float32) - anchor
+        band = delta - cv2.GaussianBlur(delta, (0, 0), sigma)
+        composite += band * mask[..., None]
+    proposed = np.clip(np.floor(anchor + composite + .5), 0, 255).astype(np.uint8)
+    corrected = camera.project_matching_sums(proposed, anchor, preserve=weight == 0)
+    if maximum_change is not None:
+        return limit_texture_change(camera, anchor, corrected, maximum_change)
+    return corrected
+
+
+def limit_texture_change(camera, anchor, edited, maximum_change):
+    """Limit pixel differences from an anchor while holding both images' common block sums."""
+    first, second = np.asarray(anchor), np.asarray(edited)
+    if (first.shape != second.shape or first.dtype != np.uint8 or second.dtype != np.uint8
+            or isinstance(maximum_change, (bool, np.bool_)) or not isinstance(maximum_change, Integral)
+            or not 0 <= maximum_change <= 255):
+        raise ValueError("Expected matching BGR8 portraits and an integer pixel change limit")
+    first_sums = camera.blocks(first).sum(axis=1, dtype=np.int64)
+    second_sums = camera.blocks(second).sum(axis=1, dtype=np.int64)
+    if not np.array_equal(first_sums, second_sums):
+        raise ValueError("Texture change limiting needs identical block sums")
+
+    delta = np.abs(first.astype(np.int16) - second).astype(np.uint8)
+    observation = camera.forward(first)
+    maximum = camera.blocks(delta).max(axis=1).reshape(observation.shape).max(axis=2).astype(np.int32)
+    weights = np.minimum(255, (255 * int(maximum_change)) // np.maximum(maximum, 1)).astype(np.uint8)
+    return camera.mix_preimages(observation, first, second, weights)
 
 
 def _sums(camera, image, shape):

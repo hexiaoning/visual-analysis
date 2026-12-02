@@ -341,6 +341,8 @@ python scripts/restore_portrait_set.py native.png candidates --models D:/Data/Bu
 
 `--sensor-guarded-mix` 以相同的六对供体生成暗部保护版。连续过渡草图中最大通道值至多 24 的暗像素优先保留。每个过渡块选用最接近草图的可行通道和值。对每个通道，先求实现该和值所需的最小修正上限，再加两个灰阶作为校正预算。总清单的 `sensor_guarded_mixes` 计数，各曝光的 `set.json` 同时记录分支和精确回放结果。[暗部和外观对照](portrait-native-paired-evaluation.md#为连续过渡限制暗部色彩校正)
 
+`apply_layered_texture` 将多份带权高频残差统一修复为底图的整数块和值。传入 `maximum_change` 时，各块可减弱细节强度，限制最终的单通道像素改动上限。`eye_translation_hypotheses` 接受候选的实测点位和一张糊图，在两条轴向上改变双眼位置并精确回放。两函数用于离线实验。[纹理和眼位实测](portrait-native-paired-evaluation.md#将重新取景的局部细节迁移到底图)
+
 ### 用生成器前段拟合模糊观测
 
 `synthesis_prefix` 在 StyleGAN2 的指定分辨率处返回内部特征和累计 RGB，样式索引沿用上游共享规则。将前段特征拟合为完整人像在观测尺寸的像素估计后，可以在较小网格上拟合人像样式、视野和曝光。清晰候选由完整生成器产生，拟合经过的低分辨率近似仅用于提供搜索方向。每张成图用完整像素重新计算曝光及整数回放。[读出拟合与配对验证](portrait-native-paired-evaluation.md#由生成器前段特征拟合糊图)

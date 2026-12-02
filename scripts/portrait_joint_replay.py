@@ -64,3 +64,18 @@ def joint_part_replay(camera, observation, anchor, observed, desired, *, anisotr
     image = photo.copy()
     image[region] = BlockMeanCamera(n).project_smooth_sum_intervals(draft, low[blocks], high[blocks], preserve=locked)
     return image
+
+
+def eye_translation_hypotheses(camera, observation, anchor, observed, *, distance=2.4):
+    """Move both eyes together along each axis and retain exact observation replay."""
+    if (isinstance(distance, (bool, np.bool_)) or not np.isfinite(distance)
+            or not 0 < distance <= 9):
+        raise ValueError("Expected an eye displacement between zero and nine pixels")
+    points = np.asarray(observed, dtype=np.float32)
+    for name, displacement in (("left", (-distance, 0.)), ("right", (distance, 0.)),
+                               ("up", (0., -distance)), ("down", (0., distance))):
+        desired = points.copy()
+        offset = np.asarray(displacement, dtype=np.float32)
+        for eye in PARTS[:2]:
+            desired[eye] += offset
+        yield name, joint_part_replay(camera, observation, anchor, points, desired, anisotropic=True)
