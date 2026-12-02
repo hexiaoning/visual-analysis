@@ -8880,3 +8880,15 @@ Windows 11 上对同三份输入实测本地 ONNX 模型。GFPGAN 的 CPU 和 In
 六份参考有两张复原前形变成图同时通过联合门槛，且满足上述候选差异门槛。其中两份的两个候选还同时通过实际曝光的逐像素回放。实际照片 `new-2514-32` 的一对结果分别与原照得分 0.576、0.631，候选间余弦为 0.683，下颌区域的平均点位差为 5.63 像素。并排图可见下颌、眼周、表情与原照仍有差异。成对分数衡量自动指标下的接近程度。[两份参考的成对候选](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/distinct-pairs.png>) · [候选、曝光与分数](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/selected-pairs.json>)
 
 GFPGAN 和 PCFlow 实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。评分前对同一组图片测量外观编码，单图集显 0.147 秒，最快 CPU 批量路径每图 0.519 秒，余弦最大差低于 0.000001。223 项仓库测试及 546 项子测试通过。本轮只保留为离线实验，新增数据均在 F 盘。[成图冻结与设备记录](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/frozen.json>) · [外观编码设备比较](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/appearance-device.json>)
+
+### 组合可回放的局部清晰外观
+
+对能按同一个块平均相机回放的两张清晰图，使用每个观测块统一的混合权重。每个通道的混合和值在源和值之间，向最近整数取整后仍位于原闭区间。用像素小数部分排序分配取整余量，使像素每通道修正小于一个灰阶。独立程序对 192 对 2×2 彩色方块枚举所有 256 档权重。49,152 次混合均通过独立相机回放，147,456 个通道的取整误差也分别与枚举的最小平方差相符。[独立穷举记录](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/mixture-exhaustive.json>)
+
+以固定的 GFPGAN 清晰图作底图，对同一糊图的两份已知原像，分别枚举五个水平区域的全部 32 种替换组合。该诊断直接使用原片像素。64 张受控图均能按原曝光回放。对所有子集按大小加权平均边际效应，两份原像影响最大的区域都是嘴和下颌。第一份的最佳双区包含鼻颊和口颌，外观余弦从 0.359 到 0.688。第二份的最佳双区包含眼周和口颌，外观余弦从 0.416 到 0.750。硬切换图保留了可见接缝。[原片区域诊断量化](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/known-source-diagnosis.json>) · [原片诊断图](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/known-source-diagnosis.png>)
+
+盲测用固定的三个带过渡遮罩，在 GFPGAN 和 PCFlow 的原输入直出与第一曝光引导直出之间混合，每份观测新增六张。两路的等预算比较共用六张原观测直出。四张新照片按编号与前几轮隔离，使用冻结的随机曝光生成糊图。合计 21 份观测对应 22 份参考，126 张混合结果全部经过独立回放。等 12 张预算下，基线与混合方案联合命中 12/22、11/22，要求实际曝光时分别为 10/22、9/22。最多 18 张的并集增至 13/22 和 11/22。四张新照片上，基线与混合方案为 2/4 和 3/4。新增命中样本 `held-2455-32` 的两个混合候选外观余弦为 0.584、0.566，分别采用口颌和眼周变化，两张都按实际 5/8 曝光精确回放。[冻结成图和设备](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/frozen.json>) · [逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/audit.json>) · [四张新照片的清晰对照](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/comparison-held.png>)
+
+共同观测在盲测中仍为 0/2。补测用 1,800 张训练区照片，按整图或口颌区域的灰阶、色彩和相邻观测差分别选前八份供体。每份生成整图回放及三种区域混合，64 个结果均通过回放。用整图排序的供体替换鼻颊与口颌时，两参考最高分为 0.308、0.533。第二份高于同实际曝光的直接基线 0.416，仍未同时通过外观与点位门槛。对照可见供体表情、镜框和脸型的差异。[图库索引及成图](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/gallery-frozen.json>) · [逐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/gallery-audit.json>)
+
+新增本地 `--sensor-mix` 入口。以新命中样本的一张 32×32 糊图运行三个曝光，产生 90 张传感器预览，全部经独立回放。每档含六个混合分支，首档的六幅混合图与冻结实验逐像素一致。四张新样本的两种复原模型在 OpenVINO `GPU.0` 分别执行 95、270 个卷积。225 项仓库测试及 549 项子测试通过。新增数据均在 F 盘。[两张新增命中的候选](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/new-hit.png>) · [离线命令清单和独立回放](<F:/Data/Build/visual-analysis-dev/portrait-compatible-mixing-93/cli-audit.json>)

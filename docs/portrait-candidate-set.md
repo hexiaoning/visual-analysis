@@ -325,6 +325,12 @@ python scripts/restore_portrait_set.py native.png candidates --models D:/Data/Bu
 
 总清单在 `manifest.json`，各曝光的观测、可精确回放的候选及来源分支由 `sensor-preimage/index.json` 索引。32×32 示例的每案输入只有一张图。权重和曝光标定是共享的离线资源。16×16 图使用 `--sensor-scale 32` 及两个对应尺寸的标定文件。[多曝光等预算验证](portrait-native-paired-evaluation.md#分别为各曝光生成清晰提案)
 
+### 组合两个可回放的清晰提案
+
+`--sensor-mix` 可接在上面的命令后。它从每档曝光的回放集合读取两模型的原输入直出和曝光引导直出。用一个模型的引导直出作底图，用另一个模型的原输入直出分别替换眼周、口颌、发际附近的一部分；交换两模型的角色再生成三张。清晰图和来源分支记录在各曝光的 `set.json`。总清单的 `sensor_region_mixes` 记录生成分支数，同像素分支可共同指向一张图。
+
+`BlockMeanCamera.mix_preimages` 对同一观测的两份清晰图逐块混合，同一块和不同颜色通道共用一个权重。非整数像素按最大余数分配取整，使每个通道的和值等于加权源和值的最近整数。两份源图的块和值都在同一闭区间内，取整后的和值仍位于区间内。每个像素通道偏离理想混合值不到一个灰阶。权重为零或满值的区域原样保留。[证明核对及成图对照](portrait-native-paired-evaluation.md#组合可回放的局部清晰外观)
+
 ### 用生成器前段拟合模糊观测
 
 `synthesis_prefix` 在 StyleGAN2 的指定分辨率处返回内部特征和累计 RGB，样式索引沿用上游共享规则。将前段特征拟合为完整人像在观测尺寸的像素估计后，可以在较小网格上拟合人像样式、视野和曝光。清晰候选由完整生成器产生，拟合经过的低分辨率近似仅用于提供搜索方向。每张成图用完整像素重新计算曝光及整数回放。[读出拟合与配对验证](portrait-native-paired-evaluation.md#由生成器前段特征拟合糊图)

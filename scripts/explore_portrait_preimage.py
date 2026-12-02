@@ -96,8 +96,10 @@ class CameraPreviews:
             self.anchor = (branch, pixels)
         proposal = raster_proposal(pixels, self.observation, self.camera, self.alignment)
         project = self.camera.project_smooth if self.smooth else self.camera.project
-        result = project(self.observation, proposal)
-        if not np.array_equal(self.camera.forward(result), self.observation):
+        self.add_exact(branch, project(self.observation, proposal))
+
+    def add_exact(self, branch, result):
+        if not self.camera.contains(self.observation, result):
             raise ArithmeticError("Projected portrait failed the decoded-pixel replay.")
         key = sha256(result.tobytes()).hexdigest()
         if key in self.seen:

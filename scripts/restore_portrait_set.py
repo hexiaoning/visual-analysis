@@ -194,8 +194,34 @@ def sensor_upscale(image):
     return np.clip(np.rint(resized), 0, 255).astype(np.uint8)
 
 
+def sensor_mixture_weights(side):
+    pos = (np.arange(side, dtype=np.float64) + .5) * 512 / side - .5
+    y, x = np.meshgrid(pos, pos, indexing="ij")
+    regions = {"eyes": (256, 242, 151, 65), "lower": (256, 367, 148, 97),
+               "hair": (256, 147, 192, 124)}
+    for name, (cx, cy, rx, ry) in regions.items():
+        distance = np.sqrt(((x - cx) / rx)**2 + ((y - cy) / ry)**2)
+        ramp = np.clip((1.15 - distance) / .55, 0, 1)
+        yield name, np.rint(255 * ramp * ramp * (3 - 2 * ramp)).astype(np.uint8)
+
+
+def add_sensor_mixtures(sensor, guided_suffix):
+    from explore_portrait_preimage import read_raster
+
+    recorded = {branch: sensor.folder / entry["file"] for entry in sensor.report["candidates"]
+                for branch in entry["branches"]}
+    weights = dict(sensor_mixture_weights(len(sensor.observation)))
+    for primary, auxiliary in (("gfpgan", "pcflow"), ("pcflow", "gfpgan")):
+        first = read_raster(recorded[primary + guided_suffix])
+        second = read_raster(recorded[auxiliary])
+        for region, mask in weights.items():
+            result = sensor.camera.mix_preimages(sensor.observation, first, second, mask)
+            sensor.add_exact(f"{primary}-{auxiliary}-mix-{region}", result)
+    return 2 * len(weights)
+
+
 def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camera=None, *,
-             sensor_proxy=None, sensor_gain_model=None, sensor_exposures=3):
+             sensor_proxy=None, sensor_gain_model=None, sensor_exposures=3, sensor_mix=False):
     if out.exists():
         raise ValueError(f"Choose a new output directory: {out}")
     raw = photo.read_bytes()
@@ -207,6 +233,8 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
     rank_digest = None
     cameras = {}
     exposure_crops = {}
+    if sensor_mix and sensor_proxy is None:
+        raise ValueError("Sensor mixtures need a calibrated sensor proxy.")
     if sensor_gain_model is not None and (sensor_proxy is None or sensor_camera is None or sensor_camera.offset != 0):
         raise ValueError("Exposure ranking needs a calibrated sensor proxy and a zero-offset camera scale.")
     if sensor_proxy is not None:
@@ -304,6 +332,10 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
                    "coarse_rgb_rmse_255": float(np.sqrt(np.mean((small - coarse) ** 2)))}
             report["candidates"].append(row)
             seen[key] = row
+        if sensor_mix:
+            report["sensor_region_mixes"] = sum(add_sensor_mixtures(sensor, f"-sensor-{tag}" if tag
+                                                                   else "-sensor-proxy")
+                                                for tag, sensor in sensors.items())
         for sensor in sensors.values():
             sensor.finish()
         if cameras:
@@ -333,6 +365,8 @@ if __name__ == "__main__":
     parser.add_argument("--sensor-proxy", type=Path, help="Matching offline clipping-regression NPZ for an aligned sensor input.")
     parser.add_argument("--sensor-gain-model", type=Path, help="Offline exposure ranker NPZ for the observation size.")
     parser.add_argument("--sensor-exposures", type=int, help="Maximum feasible ranked exposures to try (default 3).")
+    parser.add_argument("--sensor-mix", action="store_true",
+                        help="Generate exact regional mixtures of the two restorers in each sensor preview set.")
     parser.add_argument("--sparse-prior", type=Path, nargs=3,
                         metavar=("SWINIR_DIR", "DICFACE_DIR", "DICFACE_WEIGHTS"),
                         help="Include DiffBIR SwinIR plus full and sparse DicFace detail codes.")
@@ -351,9 +385,12 @@ if __name__ == "__main__":
         parser.error("--sensor-gain-model requires --sensor-proxy and a ranked, zero-offset exposure.")
     if args.sensor_exposures is not None and (args.sensor_gain_model is None or args.sensor_exposures < 1):
         parser.error("--sensor-exposures requires --sensor-gain-model and a positive count.")
+    if args.sensor_mix and args.sensor_proxy is None:
+        parser.error("--sensor-mix requires --sensor-proxy.")
     report = save_set(args.photo, args.out, args.models, args.aligned, args.sparse_prior, camera,
                       sensor_proxy=args.sensor_proxy, sensor_gain_model=args.sensor_gain_model,
-                      sensor_exposures=3 if args.sensor_exposures is None else args.sensor_exposures)
+                      sensor_exposures=3 if args.sensor_exposures is None else args.sensor_exposures,
+                      sensor_mix=args.sensor_mix)
     print(f"{len(report['candidates'])} distinct portraits saved to {args.out}")
     if camera is not None:
         print(f"{report['sensor_preview_count']} camera-consistent previews; set description at "

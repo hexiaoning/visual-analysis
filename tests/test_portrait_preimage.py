@@ -12,6 +12,35 @@ from portrait_preimage import BlockMeanCamera, minimum_gain_cover
 
 
 class BlockMeanCameraTest(unittest.TestCase):
+    def test_mix_preimages_preserves_replay_and_rounds_each_pixel_at_most_once(self):
+        random = np.random.default_rng(401)
+        first = random.integers(0, 256, (6, 9, 3), dtype=np.uint8)
+        weight = np.uint8([[0, 128, 255], [2, 247, 63]])
+        alpha = weight.repeat(3, axis=0).repeat(3, axis=1)[..., None].astype(np.int32)
+        for gain in (Fraction(3, 2), Fraction(-5, 8), Fraction(0)):
+            with self.subTest(gain=gain):
+                camera = BlockMeanCamera(3, gain, 16)
+                observed = camera.forward(first)
+                second = camera.project(observed, random.integers(0, 256, first.shape, dtype=np.uint8))
+                result = camera.mix_preimages(observed, first, second, weight)
+                numerator = (255 - alpha)*first + alpha*second
+                np.testing.assert_array_equal(camera.forward(result), observed)
+                actual = camera.blocks(result).sum(axis=1)
+                expected = (numerator.reshape(2, 3, 3, 3, 3).sum(axis=(1, 3)).ravel() + 127) // 255
+                np.testing.assert_array_equal(actual, expected)
+                self.assertTrue(np.all(np.abs(255 * result.astype(np.int32) - numerator) < 255))
+                np.testing.assert_array_equal(result[:3, :3], first[:3, :3])
+                np.testing.assert_array_equal(result[:3, -3:], second[:3, -3:])
+
+    def test_mix_preimages_rejects_different_observations_and_nonbyte_weights(self):
+        camera = BlockMeanCamera(2)
+        first = np.uint8([[[10, 20, 30]]]).repeat(2, axis=0).repeat(2, axis=1)
+        observed = camera.forward(first)
+        with self.assertRaisesRegex(ValueError, "reproduce the observation"):
+            camera.mix_preimages(observed, first, first + 1, np.uint8([[128]]))
+        with self.assertRaisesRegex(ValueError, "uint8 mixture weight"):
+            camera.mix_preimages(observed, first, first, np.array([[.5]]))
+
     def test_tone_projection_preserves_order_through_brightness_changes(self):
         camera = BlockMeanCamera(4)
         pattern = np.tile([25, 75, 125, 175], (8, 2)).astype(np.uint8)

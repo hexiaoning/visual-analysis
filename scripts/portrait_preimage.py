@@ -144,6 +144,29 @@ class BlockMeanCamera:
         sharp = np.asarray(sharp)
         return sharp.shape == shape and sharp.dtype == np.uint8 and np.array_equal(self.forward(sharp), obs)
 
+    def mix_preimages(self, observation, first, second, second_weight):
+        """Blend two matching images with one uint8 weight per observation block."""
+        obs = _rgb8(observation)
+        weight = np.asarray(second_weight)
+        if weight.shape != obs.shape[:2] or weight.dtype != np.uint8:
+            raise ValueError("Expected one uint8 mixture weight per observation block")
+        if not self.contains(obs, first) or not self.contains(obs, second):
+            raise ValueError("Both mixture sources must reproduce the observation")
+
+        alpha = np.repeat(weight.ravel(), 3).astype(np.int32)[:, None]
+        numerators = (255 - alpha) * self.blocks(first) + alpha * self.blocks(second)
+        pixels, fractions = np.divmod(numerators, 255)
+        # The weighted sum lies between the two valid integer source sums.
+        # Round that sum once and use the largest fractional pixel remainders
+        # to allocate the required units without shifting any integral pixels.
+        targets = (numerators.sum(axis=1, dtype=np.int64) + 127) // 255
+        needed = targets - pixels.sum(axis=1, dtype=np.int64)
+        rows = np.flatnonzero(needed)
+        order = np.argsort(-fractions[rows], axis=1, kind="stable")
+        use = np.arange(order.shape[1]) < needed[rows, None]
+        pixels[rows[:, None], order] += use
+        return self.image(pixels, obs.shape)
+
     def positive_gain_interval(self, observation, sharp):
         """Return all positive gains able to produce observation from the unchanged sharp image.
 
