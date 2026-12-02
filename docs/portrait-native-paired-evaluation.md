@@ -8918,3 +8918,17 @@ GFPGAN 和 PCFlow 实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。评�
 另以清晰原片的点位驱动两次局部配准，诊断盲测漏例。供体仍取冻结的原组合，不取原片像素。按原外观分和点位误差挑选 13 组候选，26 张新图全部精确回放。第一份的最高自动外观分由 0.368 降至 0.350，最佳点位误差有所减少，五官联合门槛仍未达成。第二份最高外观分到 0.588，其对应候选的较差单眼和嘴部误差仍为 4.54 和 6.93 像素。两份仍为零命中。这组原片点位诊断用于分辨配准限制与外观差异，其结果单独报告。[原片点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/known-layout-audit.json>) · [诊断并排图](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/known-layout-comparison.png>)
 
 12 份直出观测的 144 张新增配准图和图库的 128 张新增配准图均通过独立逐像素回放。13 份参考中，直接复原基线命中 4 份，未配准混合、混合前配准和混合后配准均命中同样的 6 份，6 份均在实际曝光可回放。四张新留出在各路均命中 2/4。两种配准降低了混合图与预测布局的误差，也改善了部分已命中照片的相似度，未补上未命中原片。点位模型在 OpenVINO 集显执行 213 个卷积，外观评分集显每图 0.183 秒，同轮最快 CPU 路径 0.215 秒。226 项仓库测试及 549 项子测试通过。实验数据均在 F 盘。[逐图盲测及点位偏差](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/audit.json>) · [四份新留出对照](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/comparison-latest.png>) · [评分设备](<F:/Data/Build/visual-analysis-dev/portrait-aligned-regions-95/appearance-device.json>)
+
+### 在块间连续过渡并保留可回放的外观
+
+以原有逐块混合为对照，对相同源图和块权重做双线性插值，让两个供体在高分辨率网格内逐像素过渡。插值系数为凸组合，所有图层仍共用同一权重预算。像素权重保持常量的块锁定为对照图，过渡块单独允许色彩校正，在完整量化区间内恢复整数回放。这使过渡形态可以改变，同时保护远离过渡区域的像素。[连续混合实现](../scripts/portrait_preimage.py)
+
+同一份共用糊图比较原有 64 对图库供体。另在八份复测观测和四份编号隔离的新观测上比较两种直接复原混合，每份同样六个供体组合。用脸区传感器块边缘的亮度梯度均值相对邻近离网位置的均值差度量格线突变。外观和五官联合通过率在成图冻结后独立核对。[成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/render96.py>) · [冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/frozen.json>)
+
+同一批 64 对图库供体，块边缘额外梯度中位数从 3.017 降到 0.122 灰阶，64 张均下降。混合像素改变的 RGB 均方根中位数为 3.18 灰阶。每张均通过独立逐像素回放。共用糊图第一份清晰原像的最高外观分从 0.368 变为 0.323，第二份从 0.547 升到 0.561。第二份最高分候选的较差单眼和嘴部平均点位误差分别为 6.73、6.98 像素。两份原像在这两个对照路线中均未通过联合门槛。[图库逐候选核对](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/gallery-audit.json>) · [同一供体对照](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/gallery-comparison.png>)
+
+12 份直出观测对应 13 份参考。新生成的 72 张连续过渡图逐张独立回放一致。配对比较中 72 张的块边缘额外梯度均下降，中位数从 0.231 到接近零。两个六张预算的分支覆盖同样的 6/13，要求实际曝光时覆盖同样的 5/13。四张新留出在两路均命中 3/4。加回六张共同的原输入直出，两路各有 12 张，均为 3/4，三份命中均能按实际曝光回放。主评测启动时的文件名冲突已修正，重建的 24 张留出对照 PNG 和冻结前记录逐一核对哈希。[逐图盲测和边缘测量](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/audit.json>) · [四张新照片对照](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/comparison-fresh-held.png>) · [对照图恢复记录](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/recovery.json>)
+
+对共用糊图的 64 张连续过渡结果再应用上一轮由糊图估计的布局。所有合成均精确回放。两原像在这一分支的最高外观分为 0.317、0.558，联合命中仍为 0/2。第二份最好候选的较差单眼和嘴部误差为 6.12、6.27 像素。块边缘梯度维持较低水平，部分暗区仍有彩色条纹。228 项仓库测试和 549 项子测试通过，新增数据均在 F 盘。[联合分支评分](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/compound-audit.json>) · [联合分支对照](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/compound-comparison.png>)
+
+本地用同一张 32×32 糊图启动 `--sensor-split-mix` 与 `--sensor-feather-mix`。36 张预览均通过独立回放，其中六张逐块混合与六张连续过渡的像素散列和对应冻结成图一致。新留出复原的两种模型分别在 OpenVINO 集显执行 95 和 270 个卷积。盲测外观编码集显每图 0.237 秒，CPU 最快路径 0.375 秒，最大余弦偏差低于 0.000001。[离线命令核对](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/cli-audit.json>) · [新留出模型设备](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/new-direct.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-feathered-regions-96/appearance-device.json>)

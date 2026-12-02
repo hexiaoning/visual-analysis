@@ -65,6 +65,40 @@ class BlockMeanCameraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sum to at most 255"):
             camera.mix_preimage_regions(observed, base, (layers[0], (mouth, np.ones_like(mouth_mask))))
 
+    def test_feather_preimage_regions_changes_only_transition_blocks(self):
+        camera = BlockMeanCamera(4, Fraction(5, 4), -10)
+        random = np.random.default_rng(4298)
+        base = random.integers(0, 256, (8, 24, 3), dtype=np.uint8)
+        observed = camera.forward(base)
+        eye, mouth = (camera.project(observed, random.integers(0, 256, base.shape, dtype=np.uint8))
+                      for _ in range(2))
+        eye_weight = np.tile(np.uint8([255, 255, 255, 0, 0, 0]), (2, 1))
+        mouth_weight = 255 - eye_weight
+        layers = ((eye, eye_weight), (mouth, mouth_weight))
+        feathers = camera.feather_preimage_regions(observed, base, layers)
+        np.testing.assert_array_equal(camera.forward(feathers), observed)
+        np.testing.assert_array_equal(feathers[:, :8], eye[:, :8])
+        np.testing.assert_array_equal(feathers[:, 16:], mouth[:, 16:])
+        blocks = camera.mix_preimage_regions(observed, base, layers)
+        self.assertFalse(np.array_equal(feathers[:, 8:16], blocks[:, 8:16]))
+        constant = ((mouth, np.full((2, 6), 77, np.uint8)),)
+        np.testing.assert_array_equal(camera.feather_preimage_regions(observed, base, constant),
+                                      camera.mix_preimage_regions(observed, base, constant))
+
+    def test_feather_preimage_regions_splits_a_grid_jump_into_a_ramp(self):
+        camera = BlockMeanCamera(8, Fraction(0), 120)
+        base = np.zeros((8, 32, 3), dtype=np.uint8)
+        source = np.full_like(base, 240)
+        observed = camera.forward(base)
+        layers = ((source, np.uint8([[0, 0, 255, 255]])),)
+        feathered = camera.feather_preimage_regions(observed, base, layers)
+        np.testing.assert_array_equal(camera.forward(feathered), observed)
+        np.testing.assert_array_equal(feathered[:, :8], base[:, :8])
+        np.testing.assert_array_equal(feathered[:, 24:], source[:, 24:])
+        increments = np.diff(feathered[0, :, 0].astype(np.int16))
+        self.assertTrue((increments >= 0).all())
+        self.assertLessEqual(increments.max(), 30)
+
     def test_tone_projection_preserves_order_through_brightness_changes(self):
         camera = BlockMeanCamera(4)
         pattern = np.tile([25, 75, 125, 175], (8, 2)).astype(np.uint8)

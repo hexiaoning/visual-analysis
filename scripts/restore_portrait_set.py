@@ -205,7 +205,7 @@ def sensor_mixture_weights(side):
         yield name, np.rint(255 * ramp * ramp * (3 - 2 * ramp)).astype(np.uint8)
 
 
-def add_sensor_mixtures(sensor, guided_suffix, *, single, split):
+def add_sensor_mixtures(sensor, guided_suffix, *, single, split, feather):
     from explore_portrait_preimage import read_raster
 
     recorded = {branch: sensor.folder / entry["file"] for entry in sensor.report["candidates"]
@@ -215,21 +215,29 @@ def add_sensor_mixtures(sensor, guided_suffix, *, single, split):
     weights = dict(sensor_mixture_weights(len(sensor.observation)))
     eye = weights["eyes"]
     lower = np.minimum(weights["lower"], 255 - eye)
+    dual_modes = []
+    if split:
+        dual_modes.append(("split", sensor.camera.mix_preimage_regions))
+    if feather:
+        dual_modes.append(("feather", sensor.camera.feather_preimage_regions))
     for primary, auxiliary in (("gfpgan", "pcflow"), ("pcflow", "gfpgan")):
         base = guided[primary]
         if single:
             for region, mask in weights.items():
                 result = sensor.camera.mix_preimages(sensor.observation, base, native[auxiliary], mask)
                 sensor.add_exact(f"{primary}-{auxiliary}-mix-{region}", result)
-        if split:
+        if dual_modes:
             sources = (native[auxiliary], guided[auxiliary], native[primary])
             for index, (upper, mouth) in enumerate(zip(sources, sources[1:] + sources[:1], strict=True), 1):
-                result = sensor.camera.mix_preimage_regions(sensor.observation, base, ((upper, eye), (mouth, lower)))
-                sensor.add_exact(f"{primary}-split-{index}", result)
+                layers = ((upper, eye), (mouth, lower))
+                for mode, blend in dual_modes:
+                    result = blend(sensor.observation, base, layers)
+                    sensor.add_exact(f"{primary}-{mode}-{index}", result)
 
 
 def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camera=None, *,
-             sensor_proxy=None, sensor_gain_model=None, sensor_exposures=3, sensor_mix=False, sensor_split_mix=False):
+             sensor_proxy=None, sensor_gain_model=None, sensor_exposures=3, sensor_mix=False,
+             sensor_split_mix=False, sensor_feather_mix=False):
     if out.exists():
         raise ValueError(f"Choose a new output directory: {out}")
     raw = photo.read_bytes()
@@ -241,7 +249,7 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
     rank_digest = None
     cameras = {}
     exposure_crops = {}
-    if (sensor_mix or sensor_split_mix) and sensor_proxy is None:
+    if (sensor_mix or sensor_split_mix or sensor_feather_mix) and sensor_proxy is None:
         raise ValueError("Sensor mixtures need a calibrated sensor proxy.")
     if sensor_gain_model is not None and (sensor_proxy is None or sensor_camera is None or sensor_camera.offset != 0):
         raise ValueError("Exposure ranking needs a calibrated sensor proxy and a zero-offset camera scale.")
@@ -341,14 +349,17 @@ def save_set(photo, out, models, aligned=False, sparse_assets=None, sensor_camer
             report["candidates"].append(row)
             seen[key] = row
         for tag, sensor in sensors.items():
-            if sensor_mix or sensor_split_mix:
+            if sensor_mix or sensor_split_mix or sensor_feather_mix:
                 suffix = f"-sensor-{tag}" if tag else "-sensor-proxy"
-                add_sensor_mixtures(sensor, suffix, single=sensor_mix, split=sensor_split_mix)
+                add_sensor_mixtures(sensor, suffix, single=sensor_mix, split=sensor_split_mix,
+                                    feather=sensor_feather_mix)
             sensor.finish()
         if sensor_mix:
             report["sensor_region_mixes"] = 6 * len(sensors)
         if sensor_split_mix:
             report["sensor_split_mixes"] = 6 * len(sensors)
+        if sensor_feather_mix:
+            report["sensor_feather_mixes"] = 6 * len(sensors)
         if cameras:
             index = [{"gain": str(sensor.camera.gain), "file": f"{tag}/set.json",
                       "count": len(sensor.seen)} for tag, sensor in sensors.items()]
@@ -380,6 +391,8 @@ if __name__ == "__main__":
                         help="Generate exact regional mixtures of the two restorers in each sensor preview set.")
     parser.add_argument("--sensor-split-mix", action="store_true",
                         help="Mix eyes and lower face from different sources in each exact sensor preview set.")
+    parser.add_argument("--sensor-feather-mix", action="store_true",
+                        help="Add exact dual-region mixtures with interpolated weights across sensor blocks.")
     parser.add_argument("--sparse-prior", type=Path, nargs=3,
                         metavar=("SWINIR_DIR", "DICFACE_DIR", "DICFACE_WEIGHTS"),
                         help="Include DiffBIR SwinIR plus full and sparse DicFace detail codes.")
@@ -398,12 +411,13 @@ if __name__ == "__main__":
         parser.error("--sensor-gain-model requires --sensor-proxy and a ranked, zero-offset exposure.")
     if args.sensor_exposures is not None and (args.sensor_gain_model is None or args.sensor_exposures < 1):
         parser.error("--sensor-exposures requires --sensor-gain-model and a positive count.")
-    if (args.sensor_mix or args.sensor_split_mix) and args.sensor_proxy is None:
+    if (args.sensor_mix or args.sensor_split_mix or args.sensor_feather_mix) and args.sensor_proxy is None:
         parser.error("Sensor mixtures require --sensor-proxy.")
     report = save_set(args.photo, args.out, args.models, args.aligned, args.sparse_prior, camera,
                       sensor_proxy=args.sensor_proxy, sensor_gain_model=args.sensor_gain_model,
                       sensor_exposures=3 if args.sensor_exposures is None else args.sensor_exposures,
-                      sensor_mix=args.sensor_mix, sensor_split_mix=args.sensor_split_mix)
+                      sensor_mix=args.sensor_mix, sensor_split_mix=args.sensor_split_mix,
+                      sensor_feather_mix=args.sensor_feather_mix)
     print(f"{len(report['candidates'])} distinct portraits saved to {args.out}")
     if camera is not None:
         print(f"{report['sensor_preview_count']} camera-consistent previews; set description at "

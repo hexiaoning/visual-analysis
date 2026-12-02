@@ -335,6 +335,10 @@ python scripts/restore_portrait_set.py native.png candidates --models D:/Data/Bu
 
 `--sensor-split-mix` 在每档曝光另生成六个双区混合分支，可和 `--sensor-mix` 同时使用。以一份曝光引导直出作为底图，供体依次为另一模型的原输入直出、另一模型的曝光引导直出、本模型的原输入直出。各分支从列表的相邻两份供体提供眼周和口颌，第三份的下一份是第一份。两模型分别作底图。分支名称后缀 `split-1` 至 `split-3` 对应眼周供体次序，总清单的 `sensor_split_mixes` 计入生成分支数。
 
+`BlockMeanCamera.feather_preimage_regions` 可以用相同底图、供体和块权重生成逐像素过渡。权重按块中心双线性插值。权重未改变的整块沿用原混合的精确像素，过渡块以平滑色彩投影恢复相机量化约束。[同供体过渡验证](portrait-native-paired-evaluation.md#在块间连续过渡并保留可回放的外观)
+
+`--sensor-feather-mix` 在每档曝光生成六个连续过渡候选，使用与 `--sensor-split-mix` 相同的六个眼周和口颌供体组合。两参数可以同时使用。命名中的 `feather-1` 至 `feather-3` 对应原供体顺序，总清单的 `sensor_feather_mixes` 记录生成分支数。
+
 ### 用生成器前段拟合模糊观测
 
 `synthesis_prefix` 在 StyleGAN2 的指定分辨率处返回内部特征和累计 RGB，样式索引沿用上游共享规则。将前段特征拟合为完整人像在观测尺寸的像素估计后，可以在较小网格上拟合人像样式、视野和曝光。清晰候选由完整生成器产生，拟合经过的低分辨率近似仅用于提供搜索方向。每张成图用完整像素重新计算曝光及整数回放。[读出拟合与配对验证](portrait-native-paired-evaluation.md#由生成器前段特征拟合糊图)
