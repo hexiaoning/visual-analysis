@@ -1,5 +1,6 @@
 """Move two portrait proposals toward a shared layout before blending."""
 
+import cv2
 import numpy as np
 
 from portrait_cascade_guide import cascade_regions
@@ -10,6 +11,37 @@ EYE_POINTS = np.r_[33:51, 60:76, 96:98]
 LOWER_POINTS = np.r_[5:28, 51:60, 76:96]
 REGION_POINTS = {"eyes": EYE_POINTS, "lower": LOWER_POINTS,
                  "both": np.r_[EYE_POINTS, LOWER_POINTS]}
+
+
+def transported_sources(anchor, alternate, mask, forward_flow, *, opencl=False):
+    """Align two local transitions before compositing.
+
+    Flow maps an anchor position to the corresponding alternate position.
+    At a partial weight, resample both sources toward the intermediate layout.
+    """
+    first, second = np.asarray(anchor), np.asarray(alternate)
+    weight = np.asarray(mask, dtype=np.float32)
+    flow = np.asarray(forward_flow, dtype=np.float32)
+    if (first.ndim != 3 or first.shape[2] != 3 or min(first.shape[:2]) < 2
+            or first.dtype != np.uint8 or second.dtype != np.uint8 or second.shape != first.shape
+            or weight.shape != first.shape[:2] or flow.shape != (*weight.shape, 2)
+            or not np.isfinite(weight).all() or weight.min() < 0. or weight.max() > 1.
+            or not np.isfinite(flow).all()):
+        raise ValueError("Expected matching BGR8 images, finite xy flow, and unit blend weights")
+
+    alpha = weight[..., None]
+    steps = (-alpha * flow, (1. - alpha) * flow)
+    rate = max(float((np.abs(np.diff(step, axis=0)).max(axis=(0, 1))
+                      + np.abs(np.diff(step, axis=1)).max(axis=(0, 1))).max()) for step in steps)
+    scale = min(1., .85 / max(rate, 1.e-9))
+    y, x = np.indices(weight.shape, dtype=np.float32)
+    coordinates = np.stack((x, y), axis=-1)
+    sources = (cv2.UMat(first), cv2.UMat(second)) if opencl else (first, second)
+    left, right = (cv2.remap(image, coordinates + step * scale, None, cv2.INTER_LINEAR,
+                             borderMode=cv2.BORDER_REPLICATE) for image, step in zip(sources, steps, strict=True))
+    if opencl:
+        left, right = left.get(), right.get()
+    return left, right, scale
 
 
 def regional_transport(camera, observation, anchor, alternate, anchor_points, alternate_points, region):

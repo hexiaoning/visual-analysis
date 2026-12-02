@@ -369,7 +369,7 @@ def replay_safe_part_shifts(camera, observation, anchor, masks, shifts, *, prote
     return _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core)
 
 
-def replay_safe_part_edits(camera, observation, anchor, masks, families, *, protect_core=.65):
+def replay_safe_part_edits(camera, observation, anchor, masks, families, *, protect_core=.65, smooth=False):
     """Project arbitrary disjoint part edits into independently composable replay intervals."""
     anchor, masks, totals, lower, upper = _part_replay_inputs(camera, observation, anchor, masks, protect_core)
     proposals = []
@@ -385,7 +385,7 @@ def replay_safe_part_edits(camera, observation, anchor, masks, families, *, prot
             continue
         window = _part_window(mask, camera.scale, 0)
         proposals.append((window, [image[window] for image in images]))
-    return _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core)
+    return _project_part_families(camera, anchor, masks, totals, lower, upper, proposals, protect_core, smooth=smooth)
 
 
 def blend_preimage_parts(camera, observation, anchor, masks, sources, *, use_quantizer_slack=True, protect_core=.8):

@@ -9413,3 +9413,17 @@ Windows 11 的同一份分割输入，原生 CPU 和 DirectML 热运行中位数
 按实际曝光评估七份清晰参考。四底图、两套六张名单、两套全集和不限名额组选出的代表，都只通过同一份参考。三份长期漏例的两路全集最佳外观分为 0.488、0.435、0.261，上一轮为 0.271、0.540、0.383。三个漏例均未达到外观和五官形状联合门槛，累计自动匹配仍为 8/11。逐图查看能看见几处镜片和眼周重影，回放一致和外观向量差异都可能出现在有明显重影的成图上。[逐图评测](<F:/Data/Build/visual-analysis-dev/portrait-multi-anchor-130/audit.json>) · [候选与清晰参考对照](<F:/Data/Build/visual-analysis-dev/portrait-multi-anchor-130/comparison.png>)
 
 实际保存 1,617 张互异 PNG，其中不限名额组的 525 个配方在三档有 1,575 张。存盘后重新解码，逐张比对像素散列，并独立核对回放。同一糊图的两份清晰原像另与八张名册内成图通过原生大小的回放核对，生成绑定文件散列的人工复核表，当前两份参考均待人工判断。[成图索引](<F:/Data/Build/visual-analysis-dev/portrait-multi-anchor-130/selected.json>) · [存盘核对](<F:/Data/Build/visual-analysis-dev/portrait-multi-anchor-130/export-verification.json>) · [人工复核表](<F:/Data/Build/visual-analysis-dev/portrait-multi-anchor-130/review/review-sheet.json>)
+
+### 在羽化过渡带对齐两路面部轮廓
+
+沿用上轮六份输入、四种整脸底图、三个曝光档和 64 种组合配方。每种底图在首档曝光测量 98 个五官点。以底图与供体点位之间的薄板样条位移作局部对应，再随每个像素的羽化权重把两张图向同一中间位置重采样。两套重采样共用梯度上界，避免位移场折叠。草图在权重为零处保留底图像素，权重为一处保留供体像素。再用上一轮的量化区间和相同的上下余量分配平滑修复，使整个组合目录精确回放。[双向重采样实现](../scripts/portrait_joint_transport.py) · [测量及成图流程](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/render131.py>)
+
+两套小名单等量比较。一套复用上轮对应的配方，另一套按过渡带的梯度差给配方加权，再根据覆盖距离选六张。一并冻结全集后才按每份清晰参考的实际曝光评分。过渡带的梯度差为两幅图的亮度梯度平方误差除以合计梯度能量，按羽化权重加权。另记录重采样前后的梯度能量，供比较轮廓对齐收益和插值软化。合成测试以相距六像素的两条边验证中间位置只保留一条边，纯区域原值保持。290 项仓库测试和 549 项子测试通过。[配对核验流程](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/audit131.py>)
+
+六份输入的三档共测量 1,152 张互异成图，全部通过独立整数量化回放。72 个原样底图位置与对照保持逐像素一致，其余 1,080 个位置都发生像素变化。同配方的外观余弦中位数为 0.99909，全部达到 0.92。重采样前后 432 个过渡对的梯度差中位数由 0.909 到 0.899，322 个过渡对下降。重采样后、投影前的梯度能量中位比例为 0.878，梯度上界施加的位移比例中位数为 0.273。此处衡量的是局部重采样作用和已有配方的外观距离。[冻结全集及过渡带测量](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/frozen.json>) · [独立目录核对](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/catalog-verification.json>)
+
+旧六张名单按原配方在三个曝光共比较 108 对投影后的成图，其中 54 对实际使用了供体。54 对的过渡带梯度能量均下降，新旧能量比的中位数为 0.9585。其余 54 对为原样底图。[同配方成图的梯度能量](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/projected-energy.json>)
+
+Windows 11 双图重采样时同一输入的 CPU 和 Intel UHD 630 OpenCL 热运行中位数为 55.3 和 54.5 毫秒，最大差一灰阶。本轮采用 OpenCL。外观编码的最快 CPU 与集显分别为每图 0.184 和 0.110 秒，集显有 103 个卷积。新增数据均在 F 盘。[重采样设备](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/warp-device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/appearance-device.json>)
+
+两套六张名单和全集在七份清晰参考中均通过同一份，和上轮量化区间组一致。三份长期漏例的新全集最佳外观分为 0.484、0.437、0.261，对应上轮同路全集为 0.484、0.435、0.261。累计自动匹配仍为 8/11。六份局部成图中，配准前后仍可见相近的镜框残边、眼周重影或供体已有变形。共保存 157 张核验成图，逐张从磁盘解码重新核对回放和散列。[局部同配方对照](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/transition-examples.png>) · [全图配对对照](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/comparison.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/audit.json>) · [成图索引](<F:/Data/Build/visual-analysis-dev/portrait-transition-transport-131/selected.json>)

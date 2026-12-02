@@ -2,8 +2,29 @@ from fractions import Fraction
 
 import numpy as np
 
-from portrait_joint_transport import regional_transport
+from portrait_joint_transport import regional_transport, transported_sources
 from portrait_preimage import BlockMeanCamera
+
+
+def test_feathered_transport_preserves_pure_pixels_and_avoids_a_double_edge():
+    anchor = np.full((32, 64, 3), 30, np.uint8)
+    alternate = anchor.copy()
+    anchor[:, 24:] = 240
+    alternate[:, 30:] = 240
+    row = np.interp(np.arange(64), [0, 8, 18, 40, 55, 63], [0., 0., .5, .5, 1., 1.])
+    mask = np.broadcast_to(row, anchor.shape[:2]).astype(np.float32)
+    flow = np.zeros((*mask.shape, 2), np.float32)
+    flow[..., 0] = 6.
+
+    first, second, scale = transported_sources(anchor, alternate, mask, flow)
+    assert scale == 1.
+    np.testing.assert_array_equal(first[mask == 0.], anchor[mask == 0.])
+    np.testing.assert_array_equal(second[mask == 1.], alternate[mask == 1.])
+    np.testing.assert_array_equal(first[:, 18:40], second[:, 18:40])
+    assert set(np.unique(first[:, 18:40, 0])) == {30, 240}
+    first, second, _ = transported_sources(anchor, alternate, mask, np.zeros_like(flow))
+    np.testing.assert_array_equal(first, anchor)
+    np.testing.assert_array_equal(second, alternate)
 
 
 def test_joint_transport_makes_distinct_replayable_variants_inside_the_support():
