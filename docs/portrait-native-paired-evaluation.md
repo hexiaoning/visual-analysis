@@ -9293,3 +9293,15 @@ Windows 11 记录了 DirectML 主实验 32 次和精确同强度对照 15 次解
 Windows 11 实际执行 36 份探针和 14 份新组合的 DirectML 解码。同一探针用集显和 CPU 分别为 4.84 和 21.96 秒，最大通道差一灰阶。复核中的外观评分集显和最快 CPU 路径分别为每图 0.119 和 0.431 秒，点位推理集显实际执行 213 个卷积。279 项仓库测试和 549 项子测试通过，实验数据均存 F 盘。[原生设备对照](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/device.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/appearance-device.json>)
 
 在所有探针上补齐预先冻结的三个曝光，得到 108 个探针曝光位置。与实测预测选图合计 156 张不同成图，其中六张复用对照解码；全部独立核对逐像素回放。未筛选的探针池也只命中原有的同一份清晰参考。三份漏例最佳外观分为 0.459、0.449、0.288，仍未联合通过，累计为 8/11。[完整探针逐图复核](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/probe-pool-audit.json>) · [最接近的探针与清晰原片](<F:/Data/Build/visual-analysis-dev/portrait-measured-part-coverage-122/comparison-probe-pool.png>)
+
+### 交叉替换原生解码的码本与图像特征
+
+Windows C++ 解码器分别接收 16×16 的离散码及 512×512 的图像。图像通过编码侧跳接向四个解码尺度提供特征。先用四份已冻结的糊图固定各自的原始码场与三个曝光档。用每个档位的相机整数区间中点做上采样并投影，作为第一种解码引导。第二种再从同张糊图的初始解码结果取局部细节，加入引导后再次精确投影。两路都只替换解码图像，保持码场不变。引导、候选和曝光在读取清晰原片之前冻结。24 张互异高清成图由另一套整数前向计算逐像素复核，全部复现对应糊图。[盲测成图](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/blind-frozen.json>)
+
+在五份已知曝光参考上，相比相同码场和原输入的基线，两路成图的外观余弦中位数分别为 0.993、0.954，嘴部平均位移的中位数仅为 0.18、0.49 像素。对已覆盖的 held-2285-32，曝光引导保住匹配，局部细节回填使该基线从 0.569 降到 0.542，失去匹配。三份长期漏例均未补齐。[糊图、基线、两种引导与原片](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/comparison-blind.png>)
+
+另取五份能精确回放的清晰原片作为诊断输入，交叉比较原糊图与原片各自编码的离散码，以及解码跳接使用原糊图代理或原片。全部按原曝光重新投影，独立核对。基线、只给原片编码、只给原片图像、两路都给原片的外观分中位数为 0.393、0.600、0.823、0.915，联合通过分别为 1/5、2/5、4/5、5/5。对 held-2396-16 和 held-2391-16，只换原片图像特征即可通过，只换原片编码均未通过。共用糊图的第二种外观需要两路都换才能通过本次对照。两路皆用原片时重投影前后均为 5/5。该对照使用清晰原片，仅用于定位限制，盲测覆盖率不计入这些结果。[交叉诊断成图](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/comparison-reference-control.png>) · [逐图评分、回放散列和设备](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/audit.json>)
+
+Windows 11 上，24 份盲测用 DirectML 解码，单张推理中位数为 4.93 秒。诊断中另执行 5 次原片编码和 15 次新交叉解码。对同一张盲测候选，集显和 CPU 图推理分别为 5.13 和 14.12 秒，含加载的单图进程分别为 35.30 和 15.44 秒。两路最大通道差一灰阶，重新投影后均可精确回放。外观评分使用集显每图 0.123 秒，最快 CPU 每图 0.457 秒。关键点网络在集显实际执行 213 个卷积。279 项仓库测试和 549 项子测试通过。新增实验数据和临时文件均存 F 盘。[同输入设备校验](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/device.json>) · [外观设备测量](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/appearance-device.json>)
+
+补测在同四份糊图上，复用此前仅凭糊图选定的四种眼周与口颌搭配。保持分区码场、曝光和候选数量一致，把每组已生成的相应局部引导传入解码器。16 次 DirectML 解码的中位数为 4.68 秒，经三档曝光新增 48 张互异成图。与前两路合计 72 张，均通过独立整数回放。对三份长期漏例，使用局部引导前后的最佳外观分对应为 0.468 和 0.475、0.434 和 0.360、0.285 和 0.268，均未联合通过。已覆盖的 held-2285-32 保住匹配，达到门槛的搭配从四组变为两组。共用糊图第二份参考本次仍未通过。累计自动覆盖为 8/11。清晰图像特征的对照表明跳接路径有能力改变外观，现有单图引导尚未得到足以覆盖这些漏例的结构。[冻结的局部引导成图](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/donor-frozen.json>) · [同码场的局部引导对照](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/comparison-donor.png>) · [独立回放及逐图得分](<F:/Data/Build/visual-analysis-dev/portrait-decoder-skip-cross-123/donor-audit.json>)
