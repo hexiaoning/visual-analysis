@@ -5,6 +5,9 @@ import numpy as np
 from portrait_latent_posterior import adapt_latent_anchors
 
 
+_PROFILE_PARTS = (slice(60, 68), slice(68, 76), slice(51, 60), slice(76, 96))
+
+
 def landmark_style_features(landmarks):
     """Describe facial geometry in a frame defined by the two eye centers."""
     points = np.asarray(landmarks, dtype=np.float32)
@@ -20,6 +23,29 @@ def landmark_style_features(landmarks):
     transform = np.stack((major, minor), axis=-1).astype(np.float32)
     normalized = ((points - center[:, None]) @ transform) / np.maximum(separation[:, None], 20.)
     return np.clip(normalized, -4., 4.).reshape(len(points), -1)
+
+
+def landmark_part_descriptors(landmarks, *, reflected=False):
+    """Describe regional profiles by their moments in the eye-aligned frame.
+
+    The profiles for the left eye, right eye, nose and mouth record their
+    centers, spreads and signed square root of the xy covariance. Reflection
+    swaps the eye profiles and reverses the horizontal axis in that frame.
+    """
+    normalized = landmark_style_features(landmarks).reshape(-1, 98, 2)
+    descriptors = []
+    for part in _PROFILE_PARTS:
+        points = normalized[:, part]
+        mean = points.mean(axis=1)
+        centered = points - mean[:, None]
+        variance = np.square(centered).mean(axis=1)
+        cross = (centered[..., 0] * centered[..., 1]).mean(axis=1)
+        descriptors.append(np.column_stack((mean, np.sqrt(variance), np.sign(cross) * np.sqrt(abs(cross)))))
+    result = np.stack(descriptors, axis=1)
+    if reflected:
+        result = result[:, [1, 0, 2, 3]]
+        result[..., [0, 4]] *= -1.
+    return result
 
 
 def steer_portrait_styles(styles, origin, target, layer_weights, *, strength, max_rms):

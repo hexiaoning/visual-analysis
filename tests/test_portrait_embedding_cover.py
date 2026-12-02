@@ -52,6 +52,15 @@ class EmbeddingCoverTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "distinct"):
             weighted_facility_cover(affinity, [1., 5.], 2, initial=(0, 0))
 
+    def test_facility_cover_counts_mirrored_rows_as_one_donor(self):
+        affinity = [[1., 0.], [0., 1.], [.4, .8], [0., .3]]
+        selected, utility = weighted_facility_cover(affinity, [1., 1.], 4, initial=(0,),
+                                                     groups=[20, 20, 35, 47])
+        self.assertEqual(selected, [0, 2, 3])
+        np.testing.assert_allclose(utility, [.5, .9, .9])
+        with self.assertRaises(ValueError):
+            weighted_facility_cover(affinity, [1., 1.], 4, initial=(0, 1), groups=[20, 20, 35, 47])
+
     def test_pair_search_recovers_best_joint_pair_when_greedy_is_suboptimal(self):
         affinity = np.array([[.6, .6, .6, .6], [1., 1., 0., 0.], [0., 0., 1., 1.]])
         greedy, scores = weighted_facility_cover(affinity, [1.] * 4, 2)

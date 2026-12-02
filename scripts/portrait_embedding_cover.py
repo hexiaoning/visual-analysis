@@ -51,12 +51,13 @@ def _facility_inputs(affinities, weights):
     return values, mass / mass.sum()
 
 
-def weighted_facility_cover(affinities, weights, budget, *, initial=()):
+def weighted_facility_cover(affinities, weights, budget, *, initial=(), groups=None):
     """Greedily cover a finite weighted bank by maximum per-member affinity.
 
     Rows are selectable representatives and columns are members to cover.
     Affinities can include a quality factor for each representative. Initial
     indices form an optional prefix, and neither index nor utility is repeated.
+    With groups, at most one row for each group is selected.
     The reported objective measures this bank in the supplied affinity only.
     """
     values, mass = _facility_inputs(affinities, weights)
@@ -67,11 +68,20 @@ def weighted_facility_cover(affinities, weights, budget, *, initial=()):
                                    or not 0 <= i < values.shape[0] for i in fixed)
             or len(set(fixed)) != len(fixed)):
         raise ValueError("Initial indices must be distinct and within the candidate bank and budget")
+    group_count = values.shape[0]
+    if groups is not None:
+        labels = np.asarray(groups)
+        if labels.shape != (values.shape[0],) or labels.dtype.kind not in 'iuUS':
+            raise ValueError("Expected one integer or string group identifier per row")
+        unique, membership = np.unique(labels, return_inverse=True)
+        group_count = len(unique)
+        if len(set(membership[list(fixed)])) != len(fixed):
+            raise ValueError("Initial representatives must belong to distinct groups")
 
     selected, objectives = [], []
     covered = np.zeros_like(mass)
     available = np.ones(values.shape[0], dtype=bool)
-    for step in range(min(budget, len(available))):
+    for step in range(min(budget, group_count)):
         if step < len(fixed):
             index = int(fixed[step])
         else:
@@ -79,7 +89,10 @@ def weighted_facility_cover(affinities, weights, budget, *, initial=()):
             gains[~available] = -np.inf
             index = int(np.argmax(gains))
         selected.append(index)
-        available[index] = False
+        if groups is None:
+            available[index] = False
+        else:
+            available[membership == membership[index]] = False
         np.maximum(covered, values[index], out=covered)
         objectives.append(float(covered @ mass))
     return selected, objectives

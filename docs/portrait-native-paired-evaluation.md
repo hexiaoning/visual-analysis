@@ -8796,3 +8796,17 @@ Win11 实机用三个相同样式比较完整生成。CPU 和 Intel UHD 630 的�
 四张新留出图中，数值联合达标的唯一原片在底图组已达标，等比及双轴方案也保留了该命中。达标底图和图示编辑均以拟合的另一曝光回放，实际采样曝光下的联合达标为 0/4。打开对照仍可见嘴部叠影、发际线及轮廓差异。复查的六份既有原片也无新增联合达标。这里验证了几何目标估计改进和可回放成图，所有可能原像的人眼外观覆盖仍待验证。[四张新图的对照](<F:/Data/Build/visual-analysis-dev/portrait-geometry-reliability-86/comparison-fresh.png>) · [六张回看的对照](<F:/Data/Build/visual-analysis-dev/portrait-geometry-reliability-86/comparison-retrospective.png>)
 
 Windows 11 上点位提取实际由 Intel 集显执行 213 个卷积。合成热运行在同机并行试验期间实测 CPU 4.506 秒、集显 1.605 秒，设备间最大像素差一灰阶。外观推理的单张热运行 CPU 0.334 秒、集显 0.116 秒，集显实际执行 103 个卷积。208 项仓库测试和 546 项子测试通过，新增训练、测试和成图数据保存于 F 盘。[合成设备记录](<F:/Data/Build/visual-analysis-dev/portrait-geometry-reliability-86/synthesis-devices.json>) · [外观设备记录](<F:/Data/Build/visual-analysis-dev/portrait-geometry-reliability-86/audit-appearance-device.json>)
+
+### 按多组五官布局选取成图前的供体
+
+在固定的 1,800 张拟合照片上为每张建立清晰点位描述。复用 874 张已存记录，新测 926 张。对八张复用照片重新取点，使用相同设备的最大点差为零。眼间距、倾角和中心用于统一坐标，各部位记录中心、横纵离散度及斜向分布。以糊图回归中心和八组相关残差形成的完整五官布局为待覆盖对象。保留原检索分最高的供体，再按剩余布局覆盖增益选三个供体。供体的原向和镜像共用名额。历史分散排序和同一库中的原检索分排序作对照。[供体索引及设备核验](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/donor-enrollment.json>) · [冻结的筛选方案](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/recipe.json>) · [98 点标注定义](https://openaccess.thecvf.com/content_cvpr_2018/papers/Wu_Look_at_Boundary_CVPR_2018_paper.pdf)
+
+用原有模型选择组的 36 张照片选定筛选深度、评分温度和几何权重，两个分辨率均选深度 24。对独立的 96 张照片，仅测供体的预投影外观和相对点位。两个分辨率的历史排序均为 3/96，原检索分和完整布局两路均为 4/96。32×32 上后两路的汇总分一致。原始供体使用同一缓存向量计分，镜像后的成图评分另行重测。把候选深度扩大到全图库并对两种方向作参考辅助比较，各有 22/96 张在外观余弦 0.55 和相对点位门槛下存在供体。原检索分选定的方向使数字降为 21/96。在原检索分前 24 个供体里，分别为 4/96 和 6/96。扩大供体深度可以减少筛选漏失，当前图库和评分下仍有大量原片缺少可达的近似供体。[留出供体评分](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/point-donor-audit.json>) · [图库深度对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/gallery-depth.json>)
+
+另在同一个四张预算内预留至多三个几何名额，按待覆盖布局的平均和最坏距离选图。验证组为 16×16 选 64 个供体中取两个几何名额，为 32×32 选 128 个供体中取三个。留出照片的最佳相对五官误差均有所下降，16×16 由完整布局加权的 0.840 降至 0.780，32×32 由 0.784 降至 0.671。外观和几何同时达到预投影门槛的数量分别降至 1/96 与 3/96。专留几何名额的测试识别出四张预算下外观分下降的代价。[几何名额对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/geometry-reserve-audit.json>)
+
+另固定六张新输入，排除上一轮点位拟合、验证和测试图及长期检查照片。复查上一轮四张成图样本及外观过线的 holdout-2366。三路均用相同的点位中心做低分辨率配准参考，每路选四张实际照片。每张分别用拟合曝光和输入盲排前三个曝光投影成图。成图保留供体原有五官形状并使用配准变换，供体选择、相机参数及所有候选散列先冻结，然后独立重读原片和成图。[仅含模糊输入的新测试清单](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/inputs.json>) · [成图冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/frozen.json>)
+
+共重读并独立核验 212 张成图，均在所声明的曝光下逐像素回放。三路在每张新图均有使用实际采样曝光可回放的成图，六张新图和五张回看图的外观与点位联合达标均为零。11 张输入中，布局权重只改动一张的供体顺序，供体及方向集合全部与原检索分路线相同。六张新图的逐图最高外观分中位数在历史分散排序为 0.342，在其余两路为 0.326。回看图中，holdout-2366 的最高外观余弦为 0.681，双眼和嘴的联合点位误差仍超门槛。对照图还可见眼周、下巴或头发边缘的叠影。五官布局加权的成图证据仍不足以支持同外观覆盖。[成图评分及回放](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/audit.json>) · [六张新图的对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/comparison-fresh.png>) · [五张回看的对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/comparison-retrospective.png>)
+
+Windows 11 上，八张代表性的点位推理 CPU 和 Intel 集显热运行中位数分别为 0.251 秒和 0.239 秒，设备间最大坐标差 0.0042 像素。集显实际执行 213 个卷积。外观推理实际采用集显，单图热运行 0.116 秒并执行 103 个卷积。210 项仓库测试和 546 项子测试通过。新增索引、成图和评测数据均保存于 F 盘。[点位设备核验](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/donor-enrollment.json>) · [外观设备核验](<F:/Data/Build/visual-analysis-dev/portrait-shape-donor-cover-87/appearance-device.json>)
