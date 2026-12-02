@@ -9250,3 +9250,18 @@ Windows 11 在三份实际位移图上比较 CPU 和 Intel UHD 630 OpenCL。CPU 
 无供体对照沿用首档精确预处理、相同评分混合权重和原输入跳接。只做预处理时，相对原模型代理图改变的颜色通道值中位数为 563,234，改码中位数为 15。18 张对照与主实验共 54 张互异成图，均逐像素核对回放。held-2396-16 的无供体分为 0.414，局部供体为 0.425，两者均未通过联合门槛。共用糊图的第二份清晰参考从无供体的 0.195 到局部供体的 0.293，第一份从 0.448 到 0.439。对照保住此前已有覆盖的一份。放大对照中局部引导改变了嘴部开合，但仍有与清晰原片不一致的唇形和镜框。[无供体成图、供体成图和原片](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/comparison-null.png>) · [独立回放与配对评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/null-audit.json>)
 
 Windows 11 主实验的 DirectML 记录包括 12 次编码和 12 次解码。同一局部引导的 GPU 和 CPU 编码分别为 1.41、5.74 秒，解码分别为 4.15、22.94 秒。两设备按相同评分混合选择的编码完全一致，解码最大通道差一灰阶。外观评分的集显和最快 CPU 路径分别为每图 0.119 和 0.396 秒，关键点在集显实际执行 213 个卷积。273 项仓库测试和 549 项子测试通过，新增数据均位于 F 盘。[原生设备核对](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/device.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-paired-part-guidance-119/appearance-device.json>)
+
+
+### 交叉眼周和口颌线索，分离两部位的码本响应
+
+沿用前一轮每份糊图的共同供体和局部供体。原样复现共同来源双区、局部来源双区、无供体三种引导。六份输入的 18 份复现均与前轮像素一致。再生成只加一个部位的四张引导和交叉供体的两张引导。引导共同保持首档曝光的精确回放。用冻结的 MaDENN 编码器测量各份引导的完整码本评分。[同图六种引导及旧图复核](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/input-plan.json>) · [编码设备记录](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/encoded.json>)
+
+联合编码将两部位先合成一图，再用统一的空间权重与原输入评分混合。分区编码保留相同的无供体预处理响应，眼周和口颌分别减去无供体评分后只在各自支持中叠加。两法各比较四种眼口搭配，解码都使用相同原输入跳接。联合编码的两种未交叉搭配复用冻结成图，并复核逐格编码一致。其他输出以相同三档曝光精确回放。冻结结束后读取原片评分。[分区评分实现](../scripts/portrait_routed_codes.py) · [码本及交互测量](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/codes-frozen.json>)
+
+编码阶段，24 组双区组合的交互残差均方根中位数为 0.471，独立部位响应为 1.499。眼周引导在口颌权重更大的码格内产生的响应范数占比中位为 0.601。相对无供体，两路改码数中位数为 48 和 40。主实验新增 108 张互异成图，连同复用的 36 个曝光位置逐张独立核对回放。[评分交互与冻结编码](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/codes-frozen.json>) · [独立回放与形状核验](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/audit.json>)
+
+在已知曝光的成图中，只换眼周线索时，目标眼周平均位移的中位数从 1.88 到 1.64 像素，嘴部从 1.50 到 0.36 像素。只换口颌线索时，嘴部目标位移从 5.22 到 4.24 像素，眼周从 0.89 到 0.36 像素。交叉前、交叉后以及分区生成都只命中此前已有覆盖的同两份清晰参考。held-2396-16 的外观分由此前两种搭配的最佳 0.425 提高到 0.455，仍未联合通过。共用糊图第一份原片在分区成图上最高为 0.468。三份漏例均未新增覆盖，累计为 8/11。[四种搭配的并排对照](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/comparison-crosses.png>) · [新旧搭配与原片](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/comparison-new.png>)
+
+在三份漏例的四种搭配中，按相对无供体编码的改动数对齐两路预算。每组取较小数量，将改得更多的一路按与无供体码的评分差择优缩到同数，范围 40 至 57 格。按相同曝光核验后，只换眼周时联合与分区路线的目标位移中位数为 1.68 和 1.64 像素，口部连带位移为 1.99 和 0.42。只换口颌时目标位移为 8.37 和 7.27，眼周连带位移为 1.33 和 0.62。新增 36 张均逐一精确回放，和主实验合计 144 张不同成图。三份漏例在等预算下仍无联合匹配。[等改码数冻结和评测](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/matched-audit.json>) · [等改码数成图与原片](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/comparison-matched.png>)
+
+Windows 11 主实验实际使用 DirectML 编码和解码各 36 次。同一交叉引导 GPU 与 CPU 编码分别为 1.63 和 4.20 秒，解码为 4.57 和 19.39 秒。两设备的选码完全一致，解码最大通道偏差一灰阶。外观评分集显和最快 CPU 路径分别为每图 0.111 和 0.170 秒，点位网络在集显执行 213 个卷积。275 项仓库测试和 549 项子测试通过，新增数据位于 F 盘。[原生设备与数值对照](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/device.json>) · [外观评分设备](<F:/Data/Build/visual-analysis-dev/portrait-crossed-part-codes-120/appearance-device.json>)
