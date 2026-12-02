@@ -8868,3 +8868,15 @@ Windows 11 上对同三份输入实测本地 ONNX 模型。GFPGAN 的 CPU 和 In
 共同观测对应的两份原像全部未过线。两种路线都生成了带深色眼镜的清晰图，眼镜形状、发型、下颌和原照仍有可见差异。另一份有麦克风遮挡的新参考中，两路线评分最高的图都加入了原照没有的眼镜。三档曝光能改进部分已知原照的候选分数，仍未覆盖同一糊图下的不同真实外观。[共同观测对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/comparison-shared.png>)
 
 本地命令用一张 32×32 观测自动取 `3/4`、`7/8`、`1` 三档，输出 20 张不同的清晰提案和 76 张不同的传感器预览。独立核对确认 76 张预览都精确回放，且每个条件分支只出现在对应曝光的清单里。两模型的八个原观测和条件直出与冻结成图逐像素相同。[实测命令清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/cli-multiple/manifest.json>) · [独立核对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-branches-91/cli-audit.json>)
+
+### 在复原模型输入上改变五官布局
+
+在同一张观测的第一档曝光引导图上，分别施加眼距、嘴高、下颌宽的局部位移后送入离线复原模型。位移在观测等效的 512×512 画布上施加，控制场上限依次为 12、14、17 像素，靠边平滑衰减至零。两模型各试三个方向，合起来覆盖每个部位的正负方向。配对控制把相同位移施加于模型在未经形变的引导图上的直出。全部结果回到原始观测做平滑整数投影并冻结成图。局部形变定义和成图过程只使用模糊图、共享模型与固定参数。[生成与回放脚本](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/shape92.py>)
+
+对前一轮的 17 份观测和 18 份清晰参考复测。三路各用 12 个候选位并共用 6 张原观测直出。上一轮基线的另 6 张来自首档引导图在三个曝光下的回放。另两路的各 6 张来自复原前或复原后改变五官布局，回放仅用首档。另计三路并集，最多 24 个输出位。测量联合命中和按实际曝光回放时的命中，同时比较各分支经回放后相对于原位模型直出的五官位移。[评分脚本](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/audit92.py>)
+
+204 个新增成图均互异并通过独立逐像素回放。基线、复原前形变、复原后形变的联合命中分别为 10/18、8/18、8/18。要求按实际曝光回放时分别为 9/18、7/18、7/18。合并三路后仍为 10/18 和 9/18。复原前形变保留下来的目标方向位移中位数为 4.89 像素，复原后形变为 10.74 像素。复原前形变的 102 个输出中，52 个与同模型同曝光的原位成图外观余弦不高于 0.92，且至少一个眼、嘴或下颌区域的平均点位差达两像素。复原后形变有 83 个满足这两项。共同观测的两份原像仍为 0/2，镜框和胡须细节在不同几何假设下仍相似。[逐候选评分和位移](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/audit.json>) · [同一糊图的形变对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/branches-shared.png>) · [同一糊图和两份清晰参考](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/comparison-shared.png>)
+
+六份参考有两张复原前形变成图同时通过联合门槛，且满足上述候选差异门槛。其中两份的两个候选还同时通过实际曝光的逐像素回放。实际照片 `new-2514-32` 的一对结果分别与原照得分 0.576、0.631，候选间余弦为 0.683，下颌区域的平均点位差为 5.63 像素。并排图可见下颌、眼周、表情与原照仍有差异。成对分数衡量自动指标下的接近程度。[两份参考的成对候选](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/distinct-pairs.png>) · [候选、曝光与分数](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/selected-pairs.json>)
+
+GFPGAN 和 PCFlow 实际在 OpenVINO `GPU.0` 执行 95 和 270 个卷积。评分前对同一组图片测量外观编码，单图集显 0.147 秒，最快 CPU 批量路径每图 0.519 秒，余弦最大差低于 0.000001。223 项仓库测试及 546 项子测试通过。本轮只保留为离线实验，新增数据均在 F 盘。[成图冻结与设备记录](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/frozen.json>) · [外观编码设备比较](<F:/Data/Build/visual-analysis-dev/portrait-shape-conditioning-92/appearance-device.json>)
