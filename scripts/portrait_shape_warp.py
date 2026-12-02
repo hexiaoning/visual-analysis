@@ -74,6 +74,27 @@ def supported_landmark_displacement(shape, original, proposed, support, *, max_m
     return field * remaining, fraction * remaining
 
 
+def symmetric_layout_modes(layouts, active, *, reach=6.):
+    """Return the median layout and two bounded directions from a set of estimates."""
+    samples = np.asarray(layouts, dtype=np.float64)
+    allowed = np.asarray(active)
+    if (samples.ndim != 3 or samples.shape[2] != 2 or len(samples) < 2
+            or allowed.shape != (samples.shape[1],) or allowed.dtype != np.bool_ or not allowed.any()
+            or not np.isfinite(samples).all() or not np.isfinite(reach) or reach <= 0.):
+        raise ValueError("Expected finite landmark layouts, an active-point mask, and positive reach")
+    center = np.median(samples, axis=0)
+    residuals = (samples[:, allowed] - center[allowed]).reshape(len(samples), -1)
+    displacement = np.zeros_like(center)
+    if np.any(residuals):
+        direction = np.linalg.svd(residuals, full_matrices=False)[2][0]
+        # Resolve the sign ambiguity for deterministic ordering of the two modes.
+        pivot = int(np.argmax(np.abs(direction)))
+        direction *= np.sign(direction[pivot])
+        points = direction.reshape(-1, 2)
+        displacement[allowed] = points * (reach / np.linalg.norm(points, axis=1).max())
+    return np.stack((center, center + displacement, center - displacement))
+
+
 def warp_portrait_landmarks(image, original, proposed, *, max_motion=24.):
     """Resample a portrait using the inverse landmark displacement."""
     photo = np.asarray(image)

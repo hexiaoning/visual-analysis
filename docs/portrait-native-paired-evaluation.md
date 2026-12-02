@@ -9483,3 +9483,17 @@ Windows 11 同一局部位移的 CPU 与 Intel UHD 630 OpenCL 热运行中位数
 盲测冻结后，用清晰参考测得的点位诊断几何与纹理的差距。每份长期漏例从先前最接近的局部纹理和整脸各取一个起点，同一底图最多三次按点位反馈变形，两种量化约束共得到 36 个诊断位置。held-2396-16 的局部纹理起点为 0.540，固定块和值的两张变形图分别以 0.567、0.571 通过外观与五官联合评分，并精确回放。另两份长期漏例在此实验中仍未通过。这里的两张通过图使用了清晰参考点位，盲测计数仍为 8/11。[参考点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/reference-landmark-check.json>) · [原片点位诊断成图](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/reference-landmark-check.png>)
 
 对 held-2396-16 的两张诊断图分别用九种半像素参考平移复核联合阈值，通过次数为七次和九次。该诊断的局部纹理起点不在六张冻结盲测底图中，像素散列已逐一核对。五个由糊图估计的布局中，左眼、右眼、嘴部各自最近参考的平均点位差为 4.51、4.59、4.78 像素。现有盲测同时存在底图筛选和几何提案差距。[点位和半像素复核](<F:/Data/Build/visual-analysis-dev/portrait-factorized-geometry-135/reference-sensitivity.json>)
+
+### 对完整纹理组合库逐一覆盖对称几何变化
+
+复测三份长期漏例和一份已有匹配的对照。首档曝光沿用完整的眼周、口颌纹理组合目录；每个单区纹理在配准和精确回放后都有自己的实测点位。几何目标从此前五套仅由糊图推算出的布局中得到，使用逐点中位布局，以及沿中心化布局主方向的正负两端，单点额外幅度最多六像素。所有纹理的几何位移都使用相同区域支持和同一组目标，独立变形并锁住原采样块的整数通道和值。重新组合两个区域后的每个位置独立核对逐像素回放。[对称布局实现](../scripts/portrait_shape_warp.py) · [冻结成图流程](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/run136.py>)
+
+将三套新布局全集与原样纹理库合并，按原糊图证据与按成图外观覆盖分别保留最多六张。完整网格先在糊图先前确定的首档曝光测量。短名单另在两个预定曝光下重建并逐图核验。整个输出冻结后才用实际曝光一致的清晰参考评估，同时检查同一纹理在原样和三个布局中的得分。299 项仓库测试及 549 项子测试通过。新增数据均在 F 盘。[配对评分流程](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/audit136.py>)
+
+Windows 11 同一局部重采样的 Intel UHD 630 OpenCL 与 CPU 热运行中位数为 11.27、11.44 毫秒，最大通道差一灰阶。外观提取集显及最快 CPU 为每图 0.109、0.242 秒，集显实际执行 103 个卷积。[重采样设备](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/warp-device.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/appearance-device.json>)
+
+四份糊图冻结 6,012 张互异的首档曝光候选，包含原库 1,503 张和新变形 4,509 张，每个组合均逐像素精确回放。独立重读另外核对 462 张单区图和入选配方在三个曝光下的 129 张成图。新变形有 3,141 张与原库每张图的外观余弦均低于 0.92。同一纹理变形前后的外观余弦中位数为 0.902，有 3,170 对低于 0.92。[冻结全库](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/frozen.json>) · [独立回放核对](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/verification.json>)
+
+五份参考中，新全集与两份六图名单均只通过已有匹配的对照。对照在旧库有三张通过联合阈值，加入新图后有 173 张，最高联合通过分由 0.608 升至 0.650。三份长期漏例的累计匹配状态保持不变，整组自动匹配为 8/11。shared-145097 的第一份参考从 0.529 升至 0.562，最高分图超过 0.55 的外观阈值，右眼、鼻和下颌仍未通过五官容差。这张图未被任何六图名单选中。held-2391-16 的外观最高分从 0.383 升至 0.392。[清晰参考与候选](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/comparison.png>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/audit.json>)
+
+held-2396-16 的 0.540 纹理起点已纳入盲测，原样保留后三种同纹理变形分为 0.414、0.422、0.419。新变形全库最高分为 0.496。shared-145097 的第一份参考用同样方式比较旧库最佳纹理，变形后最高为 0.544。部分结果仍有眼周或下颌过渡的色差，精确回放与外观分都不足以确认人眼所见的五官一致。[同一纹理四种布局](<F:/Data/Build/visual-analysis-dev/portrait-full-texture-layout-136/same-texture-comparison.png>)

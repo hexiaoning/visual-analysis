@@ -2,10 +2,22 @@ import unittest
 
 import numpy as np
 
-from portrait_shape_warp import portrait_landmark_displacement, supported_landmark_displacement, warp_portrait_landmarks
+from portrait_shape_warp import (
+    portrait_landmark_displacement, supported_landmark_displacement, symmetric_layout_modes, warp_portrait_landmarks,
+)
 
 
 class PortraitShapeWarpTests(unittest.TestCase):
+    def test_symmetric_layout_modes_cover_both_signs_of_the_measured_axis(self):
+        center = np.array([[23., 26.], [40., 26.], [32., 42.]])
+        horizontal = np.array([[2., 0.], [1., 0.], [0., 3.]])
+        active = np.array([True, True, False])
+        middle, positive, negative = symmetric_layout_modes(
+            [center - horizontal, center, center + horizontal], active)
+        np.testing.assert_array_equal(middle, center)
+        np.testing.assert_allclose(positive - middle, [[6., 0.], [3., 0.], [0., 0.]])
+        np.testing.assert_allclose(middle - negative, positive - middle)
+
     def test_supported_field_reapplies_the_derivative_bound_at_the_mask_edge(self):
         points = np.array([[23., 26.], [40., 26.], [32., 42.]])
         shifted = points + [9., 0.]
