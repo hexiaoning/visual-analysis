@@ -9118,3 +9118,16 @@ CodeFormer 与经作者权重校验的 RestoreFormer++ 各在 Windows C++ ONNX R
 用 RestoreFormer++ 作为第三种来源，对共用图和四张新留出加测同样的四档、三区域，共 60 张成图，全部逐像素回放。共用图的部分新成图减轻了粗大色斑，两份最高分为 0.403 和 0.398，均未通过；新留出中两份通过，两份均已被主组覆盖。合并三种来源后，四份新留出的联合覆盖仍为 3/4，总覆盖仍为 7/11。[第三种来源的比较](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/comparison-third.png>) · [覆盖合并记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/combined-audit.json>)
 
 同一批三张 512 像素图使用相同位移映射比较 CPU 和 Intel UHD 630 的 OpenCL 重采样。CPU 为 2.53 至 2.80 毫秒，集显计入上传和读回为 4.04 至 11.83 毫秒。缓存核对包含实际 OpenCL 重采样内核，图像的最大通道差为一灰阶。全批成图用 CPU 重采样。新留出的 CodeFormer 和 RestoreFormer++ 分别在 Windows 原生 DirectML 上完成四张，点位检测在 OpenVINO 集显执行 213 个卷积。253 项仓库测试和 549 项子测试通过。候选图、模型运行日志和临时数据均在 F 盘。[CPU 与 OpenCL 对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/transport-device.json>) · [CodeFormer 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/native-codeformer.json>) · [RestoreFormer++ 设备回执](<F:/Data/Build/visual-analysis-dev/portrait-joint-transport-109/native-restoreformerpp.json>)
+
+
+### 补齐同一布局的曝光档位，并核对候选池的漏例
+
+沿用联合布局轮次的十份糊图。两个模型各固定选三张，分别为按底图点位配准的眼周、内插下半脸及外推的全区。相同六份源图分别补齐两档已由糊图确定的可行曝光。比较先做曝光比转换再平滑校正，以及直接对未裁剪的换算像素求整数最小平方改动。两条路线各 120 张，在同一算例及同一实际曝光下核对回放和外观。冻结前不按原片取曝光或选择布局。[两路换档实现](../scripts/portrait_exposure_transfer.py) · [冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/frozen.json>)
+
+整数路线逐通道计算曝光比例的有理数分子，先取目标量化区间中与无约束整数解和值最近的一点。对该和值做统一平移和裁剪，二分找到相邻两个使总和值跨过目标的平移。只在余量对应的等边际代价值之间分配最后一步。192 个随机方块的 576 个通道均通过独立的增量代价排序对照，其中 95 个目标位于有效全暗或全亮端点。三组真实块矩阵的单次求值，NumPy 为 0.094 至 0.503 毫秒，OpenVINO 集显为 13.91 至 15.58 毫秒，结果逐项相等。集显回执有加法、求和执行节点。整数生成采用 CPU。[独立整数对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/integer-controls.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/projection-device.json>)
+
+240 个成图位按糊图去重为 234 张，全部独立逐像素回放。120 组配对中整数法有 108 组减小相对未裁剪换算像素的 RMS，配对降幅中位数为 0.000265 灰阶。两路的实际换档时间中位数分别为 38.27 和 17.50 毫秒。整数解在 43 对中增加了补偿场的块边缘相对梯度，降误差幅度未带来可见的人像外观增益。[配对和成图数据](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/audit.json>)
+
+首档六张布局对 held-2285-32 和 held-2208-32 均无实际曝光回放。每路补齐后分别有六张、三张同时通过实际曝光、外观和点位门槛。两份参考都已被直接复原组覆盖。按实际曝光，固定首档、平滑换档及整数最小改动三组的联合命中分别为 6/11、7/11、7/11。四份新留出的样本级结果均为 3/4。[原片曝光的配对对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/comparison-new.png>) · [旧诊断漏例的补档](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/comparison-diagnostic.png>)
+
+按观测散列对齐第 105 至 110 轮的完整评分组，另核对此前按眼位留存的候选。逐份重解码各组实际曝光下最好的候选并复算回放。11 份参考中直接复原的 12 张对照覆盖七份，较大候选池另覆盖共用糊图的第二份。它以前由保留的眼位候选通过，当前对照未收录。其余三份在汇总的已评分池中最高外观分为 0.503、0.344、0.474，均低于 0.55 门槛，扩大这些现有分支的输出数量无法补到这三份。0.566 的历史候选与清晰原片在胡须和唇形上仍有可见差别。合计只证明所核对候选池上的自动指标。255 项仓库测试和 549 项子测试通过，新增数据均在 F 盘。[逐个漏例及证据文件](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/pool-ledger.json>) · [合并候选与原片](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pool-110/comparison-pooled.png>)
