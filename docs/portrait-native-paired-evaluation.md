@@ -10634,3 +10634,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在这八条单调量化路径中，用每像素每通道的最大原始码值差定义覆盖。在允许相差 1、2、4 个灰阶时，分别需要 75、41、23 个路径内代表。逐一重新生成并确认每个状态均落入对应代表的误差范围，代表本身也均通过重模糊。小规模对照以动态规划复核最小代表数。这个覆盖结论限于已枚举的八条路径和码值距离；原片外观基准仍为 30/192 份参考、12/96 份输入同时命中两份参考。[最小代表及全路径检查](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/path-cover-verification.json>)
 
 36 项相关测试及 2 项子测试通过。归档保留复现脚本、参数、散列、物理验证与外观评分。[证据复核](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/verification.json>)
+
+### 用同一光圈覆盖两种五官变化的组合
+
+对编号 25、35、37、47，从各自盲估的光圈下选取一项眼部变化和一项鼻口变化。两项变化各有独立幅度，生成六组二维形变路径。用同一个正光圈，在每个小矩形的源 RGB8 范围计算重模糊误差上界。独立逐通道区间太宽时，再用四个未量化顶点的残差与舍入误差合成上界。六组参数区间划分为 144 个小矩形，全部通过回放核验。每个矩形中的像素状态与其中心代表的 RGB8 通道最大差为 4 个灰阶以内。另用独立卷积在合成光圈上核对了 630 个有理数采样点，验证该检查能接受区间内的已知可行状态，并排除已知超界的变形。[完整矩形划分与误差上界](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/joint-frozen.json>) · [独立卷积验证](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/control_joint266.py>)
+
+这两种变化组合后，共生成 136 张通过回放的联合候选。另在同一光圈下直接作联合位移，得到 42 张自由校正候选和 34 张固定两处五官像素的候选。编号 25 有两张能在同一光圈下重放原观测的候选，起点与最大联合形变在鼻部的 128 和 512 像素显示 FLIP 误差分别为 0.19077 和 0.18995，均超出 0.18926 门槛。两项单独形变与起点的最大分数为 0.07941 和 0.18513，原生 FLIP 实现复算了联合变化的鼻部得分。编号 35 的第一份原片，最佳候选的双眼、鼻口分数均位于门槛内，整图仍为 0.21025。本轮没有新增配对原片命中，累计仍覆盖 30/192 份参考，12/96 份输入同时命中两份参考。[联合候选配对评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/joint-audit.json>) · [联合位移评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/warp-audit.json>) · [同光圈端点的原生 FLIP 复算](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/endpoint-native-parity.json>)
+
+对上一轮的八条一维路径，使用已冻结的 23 张像素代表，比较 2,820 个地址包含的全部 2,328 个不同像素状态。在 128 像素显示下，每个地址均检查整图及双眼、鼻、嘴五个区域，最大的 FLIP 为 0.04618。在代表覆盖区间边界及较高误差样本中选取 83 个地址，补测 256、512 两个显示尺寸，最大分数分别为 0.04328 和 0.04534。三个尺寸均无超门槛项。结论适用于已核对的量化路径和显示条件。[量化路径的逐地址外观对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/visual-path-verification.json>)
+
+39 项测试与 2 项子测试通过。F 盘只保留复现脚本、光圈和形变参数、计分及校验凭据。[独立核对记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/verification.json>)
