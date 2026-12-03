@@ -10768,3 +10768,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 另从可重放锚点出发，按实际三次插值、裁切与 FLIP 滤波支撑核对两个可变块是否会影响同一输出位置。若两块在 15 个视图中均无共同支撑，可直接组合各自的原生误差图。编号 41、54 的指定光圈域各以一张代表核验 305 个地址，编号 85 从 21 个地址中核验 12 个。对 51 个地址做完整图像复算，核对上述误差图与联合成像结果。两类分组在这批地址中无重叠，四个域合计用 23 张代表认证 792 个地址。其余地址保留完整索引，外观分组仍待核验。这里的认证适用于固定光圈、裁切和自动外观门槛。[不重叠支撑核验示例](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/disjoint-cover-41-28.json>) · [覆盖合并核验](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/coverage-combination-verification.json>)
 
 对 20 张小组代表与配对原片执行评分，未新增命中。累计仍为 31/192 份参考，13/96 张输入两份参考均命中。18 项回归测试及 7 项子测试通过。F 盘保留复现程序和核验记录。[冻结后的配对核验](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/paired-cover-audit.json>)
+
+### 按实际滤波支撑完整核验两个光圈域
+
+在固定的 15 个视图中，把显示像素按其误差值所能读取的原生块分组。颜色和特征滤波分别从同一 YCxCz 输入采样，最终在同一像素合成误差，因此使用两个支撑半径的最大值 10。先用像素区间排除可保证低于门槛的位置，再对其余位置按有限块选择批量计算原生误差。同一批中的裁切各自延拓边界，核对了 681 次局部误差图与完整渲染的结果。把每组可能超出门槛的像素数相加，并保守计入尚未展开的像素，即可按第 95 百分位采用的两个秩统计量验收。合成对照逐项核对了 24 个地址和视图组合。[NVIDIA LDR-FLIP 实现](https://github.com/NVlabs/flip/blob/main/src/cpp/FLIP.h#L2036-L2059) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/synthetic-vote-controls.json>)
+
+编号 41 的光圈 28 与编号 54 的光圈 29 各以一张代表完整认证 531,441 个回放地址，合计 1,062,882 个地址。两域的覆盖位掩膜和地址散列均可复核。分别抽查 12 个地址，从源图配方及位掩膜独立重建，复查整图回放和 15 个原生外观评分。这里的代表覆盖适用于既定成像域、由模糊图确定的固定裁切，以及 0.18926 的自动外观门槛。[编号 41 的证书](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/adaptive-vote-cover-41-28.json>) · [编号 54 的证书](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/adaptive-vote-cover-54-29.json>) · [独立解码及复算](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/adaptive-native-verification.json>)
+
+冻存后才读取两份此前遗漏的原片，并用各原片的评分裁切反向核验整个地址域。编号 41 的 128 尺寸嘴部视图中，每个地址至少有 5,851 个像素超出门槛。编号 54 的 128 尺寸鼻部视图对应下界为 3,687 个像素。两项均超过使该视图失败所需的 3,278 个像素，所以两个域内均无该遗漏原片的匹配。每域再独立抽查八个地址，重新渲染完整视图并核对重模糊。累计仍为 31/192 份参考和 13/96 张输入的两份参考均命中。26 项回归测试及 34 项子测试通过。[整域排除及独立核验](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/paired-exclusions-verification.json>) · [配对结果](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/adaptive-paired-audit.json>)
