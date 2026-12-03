@@ -631,26 +631,39 @@ def warp_preimage_edit(camera, anchor, edited, matrix, support, *, detail_matrix
         raise ValueError("Expected matching BGR8 portraits and boolean support")
 
     matrix = checked_affine(matrix)
-    size = anchor.shape[1::-1]
-
-    def resample(values, affine):
-        return cv2.warpAffine(values, affine, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
-
-    residual = edited.astype(np.float32) - anchor
-    residual[~support] = 0.
     if detail_matrix is not None:
         detail_matrix = checked_affine(detail_matrix)
         if not np.isfinite(detail_scale) or detail_scale <= 0.:
             raise ValueError("Expected a finite positive detail scale")
-    if detail_matrix is None or np.array_equal(matrix, detail_matrix):
+    single = detail_matrix is None or np.array_equal(matrix, detail_matrix)
+    window = np.s_[:, :]
+    if (single and np.array_equal(matrix[:, :2], np.eye(2, dtype=np.float32))
+            and not any(size % camera.scale for size in anchor.shape[:2]) and support.any()):
+        # Translating a zero-extended residual is independent of the crop
+        # origin. Retain whole blocks for the integer repair.
+        window = _part_window(support, camera.scale, 0.)
+    patch, support = anchor[window], support[window]
+    size = patch.shape[1::-1]
+
+    def resample(values, affine):
+        return cv2.warpAffine(values, affine, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+
+    residual = edited[window].astype(np.float32) - patch
+    residual[~support] = 0.
+    if single:
         moved = resample(residual, matrix)
     else:
         coarse = cv2.GaussianBlur(residual, (0, 0), detail_scale, borderType=cv2.BORDER_CONSTANT)
         moved = resample(coarse, matrix) + resample(residual - coarse, detail_matrix)
 
     moved[~support] = 0.
-    proposal = np.clip(np.rint(anchor + moved), 0, 255).astype(np.uint8)
-    return camera.project_matching_sums(proposal, anchor, preserve=~support)
+    proposal = np.clip(np.rint(patch + moved), 0, 255).astype(np.uint8)
+    repaired = camera.project_matching_sums(proposal, patch, preserve=~support)
+    if patch.shape == anchor.shape:
+        return repaired
+    result = anchor.copy()
+    result[window] = repaired
+    return result
 
 
 def deform_preimage_texture(camera, photo, geometry, *, preserve=None, detail=None, detail_scale=3., opencl=False):

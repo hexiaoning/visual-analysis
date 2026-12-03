@@ -3,6 +3,7 @@ from itertools import combinations, islice, product
 from pathlib import Path
 import sys
 
+import cv2
 import numpy as np
 import pytest
 
@@ -119,6 +120,28 @@ def test_warp_preimage_edit_moves_only_the_signed_detail():
     np.testing.assert_array_equal(camera.forward(result), camera.forward(anchor))
     with pytest.raises(ValueError, match="invertible affine"):
         warp_preimage_edit(camera, anchor, edited, [[1, 0, 0], [0, 0, 0]], support)
+
+
+def test_warp_preimage_translation_matches_full_frame_with_edge_and_interior_support():
+    camera = BlockMeanCamera(8, Fraction(3, 4))
+    rng = np.random.default_rng(28)
+    anchor = rng.integers(0, 256, size=(64, 80, 3), dtype=np.uint8)
+    edited = rng.integers(0, 256, size=anchor.shape, dtype=np.uint8)
+    for y, x in ((0, 0), (47, 65), (20, 35)):
+        support = np.zeros(anchor.shape[:2], dtype=bool)
+        support[y:y+17, x:x+15] = True
+        support[y+3:y+7, x+4:x+8] = False
+        delta = edited.astype(np.float32) - anchor
+        delta[~support] = 0.
+        for dx, dy in ((0., 0.), (1.5, -.6), (-.75, 2.25), (22.8, -25.4)):
+            transform = np.array([[1., 0., dx], [0., 1., dy]], dtype=np.float32)
+            shifted = cv2.warpAffine(delta, transform, anchor.shape[1::-1])
+            shifted[~support] = 0.
+            draft = np.clip(np.rint(anchor + shifted), 0, 255).astype(np.uint8)
+            expected = camera.project_matching_sums(draft, anchor, preserve=~support)
+            actual = warp_preimage_edit(camera, anchor, edited, transform, support)
+            np.testing.assert_array_equal(actual, expected)
+            np.testing.assert_array_equal(camera.forward(actual), camera.forward(anchor))
 
 
 def test_warp_preimage_edit_splits_coarse_and_fine_motion():
