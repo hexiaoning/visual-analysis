@@ -10620,3 +10620,17 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 对编号 25 逐个使用冻结的 38 个光圈，生成并核验 76 张候选，其中 64 张来自原本未入选的光圈。两份参考的最佳误差分别降到 0.26725 和 0.22412。能同时重放两份原片的光圈也生成了合格候选，其最佳外观误差为 0.27674 和 0.22868。两次冻结的候选散列与整数回放凭据逐项一致。当前定量基准累计仍覆盖 30/192 份参考，12/96 份输入的两份参考均有命中。
 
 39 项相关测试及 2 项子测试通过。F 盘仅归档参数、脚本、散列和评分。[全部光圈的配对结果](<F:/Data/Build/visual-analysis-dev/portrait-oriented-inverse-264/all-apertures-checked-audit.json>) · [清单复核](<F:/Data/Build/visual-analysis-dev/portrait-oriented-inverse-264/verification.json>)
+
+### 固定五官像素与形变幅度的可行区间
+
+在五张模糊图上先盲估光圈和五官位置，再用较强的稀疏梯度、频域反演及混合频带处理面部周边。两路从相同起点、使用相同周边目标。其中一路固定双眼、鼻部、嘴部共 635 至 1,793 个源像素，另一条路允许全图校正。两路各生成 30 张通过整数重模糊检查的候选。固定区域逐像素一致，周边处理没有增加原片外观命中。[保护五官的周边实验](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/outer-audit.json>)
+
+另从四张输入上生成眼睛开合、双眼不对称、鼻宽、嘴宽和嘴部开合的双向形变。完整幅度的 60 个固定局部目标中，有 44 个由正光圈下的整数上下界严格排除，4 个直接找到保持目标像素不变的回放解，其余 12 个未判定。减小形变后，60 个方向均找到带整数回放凭据的候选。测试还构造了各传感器位置分别可行、联合却不可行的样例，通过精确反射转置和噪声边界给出排除证明。[原幅度实验](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/locked-audit.json>) · [减幅后的回放与配对评分](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/extent-audit.json>)
+
+按同一个幅度线性插值被固定的像素，把 RGB8 舍入的半灰阶余量纳入正光圈的整数误差上界。由此给 60 个方向中的 41 个排除了方案上端的一段连续幅度范围。已验证候选与该排除边界之间的幅度差中位数为 0.141，搜索仍有未判定区间。单位光圈对照的理论边界落在宽度为 1/4096 的核验区间内，另外 10 组独立重模糊的已知可行值也均通过边界核验。[连续幅度上界及逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/envelope-audit.json>)
+
+从四张输入挑选八条已重放的形变路径。对每一条，枚举两个端点之间全部 RGB8 量化状态，同时检查半整数位置和相邻开区间，保留奇偶舍入产生的额外状态。共查验 2,328 个不同像素状态，全部通过整数重模糊检查。对 24 个中间样本另外做原片外观评分，未新增外观命中。[完整量化状态及回放凭据](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/paths-frozen.json>) · [中间样本配对得分](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/paths-audit.json>)
+
+在这八条单调量化路径中，用每像素每通道的最大原始码值差定义覆盖。在允许相差 1、2、4 个灰阶时，分别需要 75、41、23 个路径内代表。逐一重新生成并确认每个状态均落入对应代表的误差范围，代表本身也均通过重模糊。小规模对照以动态规划复核最小代表数。这个覆盖结论限于已枚举的八条路径和码值距离；原片外观基准仍为 30/192 份参考、12/96 份输入同时命中两份参考。[最小代表及全路径检查](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/path-cover-verification.json>)
+
+36 项相关测试及 2 项子测试通过。归档保留复现脚本、参数、散列、物理验证与外观评分。[证据复核](<F:/Data/Build/visual-analysis-dev/portrait-protected-context-265/verification.json>)
