@@ -9587,3 +9587,21 @@ held-2391-16 沿用同一糊图、原生底图、局部配准、分割及整数�
 同一漏例的发际实验保留前轮按糊图证据和覆盖选出的眼周与口颌配方。对原糊图的发区比较色差及轮廓，从已配准图库取六个供体，各写回发区内部纹理和发际过渡两种。两种编辑都锁定已有眼周和口颌支持区及编辑范围外的像素，经平滑整数投影保持原块和值。生成 144 张新图，每张都有眼周和口颌相同的旧库对照。成图全部精确回放，冻结前只读取糊图、供体和候选。[发际成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/hair144.py>) · [发际候选库冻结](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/held-2391-16/frozen.json>)
 
 发区内部纹理有 56/72 张提高同配方的外观分，中位增加 0.0042，单张最大提高 0.0242。发际过渡有 9/72 张提高，中位下降 0.0099，个别成图在前额或背景出现重影。两路最佳新图分别为 0.325 和 0.321，均低于此前图库的 0.463。发际实验无新增联合命中。此处证据支持把发区内纹理和发际边界分开检验。[相同五官的前后对照](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/held-2391-16/paired-hair.png>) · [逐组比较](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/held-2391-16/paired-hair.json>) · [联合评分](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/held-2391-16/audit.json>)
+
+### 核对嘴形变化经过回放投影后的实测幅度
+
+从已有嘴形盲测取四种全脸姿态，每种各取未经外观评分选出的三个固定纹理配方。宽度放大组及高度缩小组分别有 12/12 张的实测点位沿请求方向改变，宽度中位增加 5.31%，高度中位缩小 7.17%。全脸重测最大单点眼部偏移分别为 0.47 和 0.53 像素。24 张的眼周支持区及嘴部支持区外像素全部与各自起点一致，逐图精确回放。这个抽查核对生成效果，没有读取清晰参考。[盲测几何复算](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/blind-geometry-response.json>)
+
+### 完整供体成图和回放前的外观上限
+
+held-2391-16 复用已经按其糊图检索和配准的 64 张供体。每份分别用平滑加性校正、平滑色调校正和三通道共享对比度校正拟合整个画面。第三路由观测量化区间给出目标块均值，由供体各通道的亮暗范围共同限制增益，再做平滑整数投影。每份保留回放前的同一已配准图作为对照。192 份成图散列均与此前 4,225 张纹理图库不同，全部逐像素回放，且对旧图库的最大外观余弦均低于 0.92。每种投影的全部成图和回放前对照均在读取清晰参考之前冻结。[整张供体投影实现](<F:/Data/Build/visual-analysis-dev/portrait-coherent-exemplar-145/coherent145.py>) · [冻结和外观向量](<F:/Data/Build/visual-analysis-dev/portrait-coherent-exemplar-145/frozen.json>) · [新旧图库距离](<F:/Data/Build/visual-analysis-dev/portrait-coherent-exemplar-145/blind-distance.json>)
+
+已配准供体在投影前最高外观余弦为 0.301，三路投影后分别为 0.382、0.390 和 0.381。各路最佳成图通过五官位置门槛，仍低于外观门槛和历史最高值 0.463。逐一排除了供体中清晰参考的精确像素副本。并排图观察到供体背景文字残留及脸缘重影。候选完整性与回放同样需要检验，单纯扩大外观距离没有增加本例的有效覆盖。[同供体投影前后对比](<F:/Data/Build/visual-analysis-dev/portrait-coherent-exemplar-145/comparison.png>) · [逐张外观和五官评分](<F:/Data/Build/visual-analysis-dev/portrait-coherent-exemplar-145/audit.json>)
+
+### 冻结背景后的整体头部投影
+
+用相同的 64 张供体做整体头部对照。支持区来自底图和配准供体的面部、耳部与头发分割交集，沿底图轮廓向内渐变。一个分支转移整个支持区的颜色与结构，另一分支只转移其带通残差。两者完全锁定支持区外像素，修复时允许在相机合法量化区间内选择块和值。128 张成图全部逐像素回放，与旧图库散列均不同，并全部超出旧图库的 0.92 外观邻域。[整体头部实现](<F:/Data/Build/visual-analysis-dev/portrait-coherent-head-146/head146.py>) · [候选冻结](<F:/Data/Build/visual-analysis-dev/portrait-coherent-head-146/frozen.json>) · [盲测外观距离](<F:/Data/Build/visual-analysis-dev/portrait-coherent-head-146/blind-distance.json>)
+
+整体转移及带通转移的最高外观分为 0.395 和 0.384，达到五官位置门槛的最高外观分分别为 0.335 和 0.315，均无新增联合命中。冻结背景后看不到整图投影带入的文字，但头部仍可见眼周与额头的重影。累计自动配对结果为 9/11。上述投影和几何相关的 62 项仓库测试及 449 项子测试通过。[整体头部成图对照](<F:/Data/Build/visual-analysis-dev/portrait-coherent-head-146/comparison.png>) · [逐张联合评分](<F:/Data/Build/visual-analysis-dev/portrait-coherent-head-146/audit.json>)
+
+扩充供体时，在已有四个离线分片共 18,668 张照片中同时比较原向和镜像。头部权重来自同一糊图生成的底图，三路分别按可见结构与色度、稳健色调拟合残差和两者的联合排名选择。每路取 32 个，按原照片排除前轮出现过的供体，冻结 96 个新增编号并从已存分片提取像素。所有增量资料均在 F 盘。[全图库取样](<F:/Data/Build/visual-analysis-dev/portrait-head-evidence-147/selection.json>) · [离线供体回执](<F:/Data/Build/visual-analysis-dev/portrait-head-evidence-147/bank.json>)
