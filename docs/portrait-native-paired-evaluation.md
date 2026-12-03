@@ -10692,3 +10692,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 单独从模糊图和冻结光圈重新生成编号 21 的两张见证图，原生 FLIP 复算确认两份命中。两个清晰参考之间的最大分数为 0.25423，两个候选之间为 0.11528。加权候选在同一外观门槛内同时覆盖两份参考。两张候选各自通过不同光圈的整数回放。把加权候选投影到可同时重放两份原片的光圈后，像素通道最大变动为 1 档灰阶，两份参考得分分别为 0.17850、0.18848，仍在门槛内。以上外观结论采用自动分数，人眼下的覆盖仍待核验。[原生外观复核](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/native-paired-verification.json>) · [同光圈回放与外观核验](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/shared-aperture-witness-audit.json>)
 
 独立合并全部历史与本轮基准散列，确认新增编号 21 的第二份原片。累计由 30/192 增至 31/192，有两份参考均命中的模糊输入由 12/96 增至 13/96。39 项相关测试及 2 项子测试通过。F 盘保留复现程序、散列和评分。[基准合并复核](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/verification.json>)
+
+### 扩搜光圈后的覆盖和候选合并检查
+
+固定上轮的宽度扩搜、两个反演起点和正反向细节校正。改为先按模糊图上的留样残差排序，再逐个核验整数回放，得到 14 个合格光圈后停止核验更低位项。编号 21 的光圈顺序、56 张候选散列和回放记录逐项复现。另按模糊输入散列选出八张本轮新增输入。九张共冻结 504 张候选，光圈池中位为 46 项，实际做整图回放核验的光圈中位为 14 项。把光圈预算限制为 2 或 4 会漏掉编号 21 的两份参考，前 8 个可保留本批的四份命中。编号 73 的两份参考均再次命中，已在历史累计覆盖中。本批未扩大累计，仍是 31/192 份参考和 13/96 张输入同时命中两份参考。[冻结光圈与候选](<F:/Data/Build/visual-analysis-dev/portrait-progressive-apertures-272/expanded-primary-frozen.json>) · [排序预算和基准合并](<F:/Data/Build/visual-analysis-dev/portrait-progressive-apertures-272/primary-coverage-verification.json>)
+
+外观核验一旦发现超过门槛的原生 FLIP 值便记录该显示尺寸与区域，通过的候选仍检查三个尺寸的全部区域。编号 21 的 112 项判定逐项与完整评分相同，测量从 1,680 次降为 536 次。九张共测 2,090 次，占完整评分 15,120 次的 13.8%。另从编号 21 和 73 的模糊图和冻结索引重新生成候选，像素散列一致，并通过独立回放核验。[逐项判定复核](<F:/Data/Build/visual-analysis-dev/portrait-progressive-apertures-272/gate-parity-case21.json>) · [编号 73 的解码核验](<F:/Data/Build/visual-analysis-dev/portrait-progressive-apertures-272/case73-decoder-verification.json>)
+
+把三张输入各 56 张候选按外观合并成 11、23、36 张代表。代表选择只使用模糊图与冻结候选，随后用 128、256、512 像素原生 FLIP 核对每个成员到代表的距离。编号 21 中唯一命中第二份原片的候选被合并，候选到代表的最大误差为 0.10853。该代表与原片的右眼误差在 128 像素显示时已达 0.19397，超过 0.18926 门槛。编号 73 的两份命中仍保留。因此候选合并结果只用于探索显示，完整候选集合以可重建索引保留。自动外观覆盖和人眼一致性仍需分别核验。39 项相关测试和 2 项子测试通过。[候选合并复核](<F:/Data/Build/visual-analysis-dev/portrait-progressive-apertures-272/appearance-selection-audit.json>) · [编号 21 的漏配记录](<F:/Data/Build/visual-analysis-dev/portrait-progressive-apertures-272/linked-loss-case21.json>)
