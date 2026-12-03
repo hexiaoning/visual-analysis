@@ -10083,3 +10083,26 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 | `held-2396-16` | 256 | 0.28611 | 0.33705 | 0、0 |
 
 在 `held-2466-32` 的分组峰值图中，较差单眼的点位误差为 6.24 像素，嘴部为 3.22 像素。对实测前缀中的 298 张与 189 张未校正底图另检测点位。用局部提案近似组合图点位时，两份输入的左眼、右眼、嘴的中位数误差分别是 0.36、0.32、0.60 像素及 0.17、0.34、0.25 像素。这项对照只测组合后、位移校正前的点位。此次运行在 Intel 集显上实测执行 103 个外观卷积，每图约 0.113 秒，CPU 对照约 0.151 秒。[等预算回放和散列](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/prefix-frozen.json>) · [等预算配对结果](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/prefix-audit.json>)
+
+### 分开校正局部位移，再枚举五官组合
+
+从上一轮由糊图估计点位的前 128 张候选中，每个双部位底图只取最早出现的一张。按整脸底图与所换部位对轮转，每份输入冻结 16 张起点。重生成起点时逐张核对上一轮散列。起点和位移配方由糊图及既有候选顺序决定，随后再读原片评分。
+
+分别给左眼、右眼、嘴设置原位、横向正负、纵向正负五种选择。非零位移请求为四分之一个观测像素。在三块互不重叠的软支持区内生成局部图，恢复到与起点相同的各通道整数块和值，再组合成图。这样生成一个局部编辑后，能将它与其余两处选择复用。枚举规则每 25 项把任意两处的五乘五选择各试一次，五轮共遍历 125 个三处组合。本次实测前 75 项，并逐张独立复算模糊读数。[三部位枚举实现](../scripts/portrait_part_composition.py) · [冻结起点与位移](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/plan.json>)
+
+两份观测各对 16 张起点生成 1,200 张去重候选，全部通过回放。外观和五官联合通过数均为零。下面的起点行只包含本次固定的 16 张，预算与上一轮完整的 128 张测试不同。
+
+| 输入 | 16 张起点的最高外观分 | 第一轮 400 张的最高分 | 前三轮 1,200 张的最高分 |
+|---|---:|---:|---:|
+| `held-2466-32` | 0.54989 | 0.55999 | 0.56222 |
+| `held-2396-16` | 0.26955 | 0.30667 | 0.30768 |
+
+`held-2466-32` 中 33 张新图达到外观门槛。外观最高图的较差单眼误差为 5.37 像素，嘴部为 4.86 像素。两份输入的生成、回放与外观向量计算分别耗时 226 秒和 221 秒。集显外观推理实测 103 个卷积，每图约 0.111 秒，最快 CPU 对照约 0.191 秒。43 项局部组合和形变测试通过。[候选配方及逐图散列](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/audit.json>)
+
+程序可以跳到某个组合的序号并输出 PNG。在 `held-2466-32` 的一个固定起点上直接生成第 125 项，重新读入 PNG 后逐像素核对回放。[导出程序](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/export234.py>) · [第 125 项的文件与回放核验](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/export-proof.json>)
+
+另以同样的起点、位移方向和 75 项组合复测位移幅度。对每个局部提案，先测固定步长在精确回放后使五官中心实际移动了多少，再量测试一个大小修正。在不超过半个观测像素的位移范围内，保留实际位移更接近请求的一张。这个测量只读取候选上的点位与模糊观测。随后仍按相同的轮次生成并冻结整图，再和原片配对。
+
+在 `held-2466-32` 中，192 个单部位试验有 153 个采纳校准幅度。请求与实测位移的误差中位数由 2.26 像素降至 1.68 像素，1,200 个组合中有 1,141 个像素散列发生变化。外观最高分从 0.56222 升至 0.57094，与各自峰值对应的较差单眼误差从 5.37 降至 5.12 像素。超过外观门槛的候选由 33 张增至 34 张，联合通过仍为零。
+
+在 `held-2396-16` 中，192 个试验的替代幅度均未让实测位移更接近请求，误差中位数仍是 5.11 像素。本次校准的 1,200 张与固定步长组逐张同散列，外观峰值仍为 0.30768。校准组两份输入共生成并逐像素核对 2,400 张。当前证据覆盖所测的两份输入和有限位移网格，人眼外观覆盖仍待核验。[局部响应汇总](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/calibration-summary.json>) · [校准候选和测量值](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/calibrated/frozen.json>) · [校准后配对评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/calibrated/audit.json>)

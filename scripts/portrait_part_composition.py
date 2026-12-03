@@ -642,6 +642,29 @@ def balanced_eye_shift_choices(axis_count, *, start=0):
         yield x, y, (x + y + offset_x) % side, (x + 2*y + offset_y) % side
 
 
+def balanced_part_triplets(choice_count, *, start=0):
+    """Stream three local choice axes with complete pair coverage per page.
+
+    A page of choice_count squared entries visits every choice pair for
+    any two axes once. Pages alternate modular offsets around zero and
+    together enumerate every triplet once. Start is a global ordinal.
+    """
+    if (not all(isinstance(value, Integral) and not isinstance(value, (bool, np.bool_))
+                for value in (choice_count, start)) or choice_count < 1):
+        raise ValueError("Expected a positive local choice count and an integer ordinal")
+    side = int(choice_count)
+    count = side ** 3
+    if not 0 <= start <= count:
+        raise ValueError("Local part ordinal out of range")
+
+    for ordinal in range(int(start), count):
+        page, position = divmod(ordinal, side ** 2)
+        diagonal, left = divmod(position, side)
+        right = (left + diagonal) % side
+        offset = (page + 1) // 2 if page % 2 else -(page // 2)
+        yield left, right, (left + right + offset) % side
+
+
 def staged_eye_shift_choices(axis_count, nearby_count, *, cursor=0):
     """Expand a nearby shift grid into the full grid without repeating recipes.
 

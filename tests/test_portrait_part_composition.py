@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, add_preimage_edits, apply_layered_texture,
-    apply_part_shift, apply_part_texture, balanced_eye_part_choices, balanced_eye_shift_choices,
+    apply_part_shift, apply_part_texture, balanced_eye_part_choices, balanced_eye_shift_choices, balanced_part_triplets,
     best_ordered_part_choices, blend_preimage_parts, compose_disjoint_preimage_choices,
     compare_semantic_texture,
     deform_preimage_texture, disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
@@ -21,6 +21,24 @@ from portrait_part_composition import (
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
+
+
+def test_balanced_part_triplets_cover_each_pair_per_page_and_resume():
+    for side in (1, 4, 5):
+        grid = list(balanced_part_triplets(side))
+        assert sorted(grid) == list(product(range(side), repeat=3))
+        for first in range(0, len(grid), side * side):
+            page = grid[first:first + side * side]
+            for a, b in combinations(range(3), 2):
+                assert sorted((row[a], row[b]) for row in page) == list(product(range(side), repeat=2))
+        pivot = len(grid) // 2
+        assert list(balanced_part_triplets(side, start=pivot)) == grid[pivot:]
+        assert not list(balanced_part_triplets(side, start=len(grid)))
+    assert [list(balanced_part_triplets(5, start=page * 25))[0][2] for page in range(5)] == [0, 1, 4, 2, 3]
+    with pytest.raises(ValueError, match="positive local choice count"):
+        list(balanced_part_triplets(True))
+    with pytest.raises(ValueError, match="ordinal out of range"):
+        list(balanced_part_triplets(5, start=126))
 
 
 def test_ordered_part_choices_streams_complete_cost_order_with_ties():
