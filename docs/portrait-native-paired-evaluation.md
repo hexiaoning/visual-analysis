@@ -10710,3 +10710,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 候选冻结后，另用独立反射卷积检查原片本身能否在这些光圈下重放。编号 15 和 41 分别有 5 个和 1 个固定光圈能同时重放两份原片，试过的空间混合光圈均未重放各自遗漏的参考。编号 9 有一个拟合的空间光圈可同时重放两份。编号 85 有一个固定光圈可重放遗漏的参考，编号 54 在本批固定与空间光圈中均未找到可重放遗漏参考的光圈。这个诊断仅针对已试光圈，原片只在冻结后参与核验。[原片成像可行性](<F:/Data/Build/visual-analysis-dev/portrait-local-aperture-mix-273/reference-aperture-membership.json>)
 
 本轮共核对 480 条候选记录，按输入和像素散列去重后为 456 张。包含固定与空间光圈初选、眼鼻口重组、固定光圈下补充反演，以及开发复查中的上下过渡和倾斜范围变化。最初五张均复现原有的单份命中，四批均未命中遗漏的另一份。累计仍是 31/192 份参考和 13/96 张输入同时命中两份参考。开发复查的案例和光圈形态根据前一批结果选取，各批候选仍在打开原片前冻结。39 项相关测试和 2 项子测试通过，F 盘只存脚本与核验记录。[四批独立统计](<F:/Data/Build/visual-analysis-dev/portrait-local-aperture-mix-273/verification.json>)
+
+### 用真实原片诊断细节缺口并核验有限成像路径
+
+在编号 9、15、41、85 的冻结光圈上，用 480 张拟合分区中的干净照片模拟同样的模糊。按模糊图匹配供体并限制光流位移，转移中频亮度和细纹理残差，共生成 140 张修正图及 20 张起点，逐张通过整数回放。另对编号 15、41 独立调低或增强中频、细纹理及色差，生成 100 张通过回放的候选。两批均先冻结，再读取配对原片，命中仍为已有参考。[结构迁移评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/source-structure-audit.json>) · [分频候选评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/subband-variants-audit.json>)
+
+在两份原片都能重放的固定光圈内，以原先漏配的原片诊断是哪类源图变化影响外观。只按低频光流校正形状，编号 15 的误差由 0.20967 降为 0.20816，编号 41 由 0.22198 降为 0.21793。单独替换中频时分别为 0.13813、0.14487，单独替换细纹理时分别为 0.12702、0.15071，均低于 0.18926 门槛并能在同一光圈下通过重模糊。诊断用到了原片像素，范围仅包括这两张输入。所得成图不计入盲测覆盖。[分量替换与独立原生评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/component-substitution-audit.json>)
+
+另核验编号 9 和 54 的混合光圈路径索引。两张图的有限路径分别记录 3,643 和 3,612 个不同 RGB8 状态。对 147 个地址独立计算整数回放，再对 128 个代表和 135 个路径抽查地址做原片外观核验。唯一命中为编号 54 已覆盖的第一份原片。编号 54 的另一条指定路径原有 961 个已通过地址，后来补全 1,962 个，本轮确认 2,923 个不同状态的地址划分完整，并独立复算了 23 个补全地址的回放。这里验证的是指定路径，整张模糊图的所有可能原像仍需覆盖核验。[混合路径索引与配对评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/independent-aperture-audit-audit.json>) · [编号 54 的完整路径抽查](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/index54-path-audit.json>)
+
+本轮没有新增配对命中，累计仍为 31/192 份参考、13/96 张输入同时命中两份参考。39 项相关测试和 2 项子测试通过。F 盘保留脚本、冻结方案与核验记录。[联合验证](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/verification.json>)
