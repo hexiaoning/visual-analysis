@@ -10682,3 +10682,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 进一步从三个输入的拟合供体中，选取各自预测无法解释的残差，按观察到的模糊局部结构配准。衰减光圈响应强的分量，分别生成正向和负向细节。4 张预测中心和 24 张纹理变体全部通过整数回放，和第一批无重复。直接光学反演将编号 35 的第二份参考误差从本轮起点的 0.31108 降到 0.29061，仍高于 0.18926 门槛。两批共 76 张变体，没有新增原片命中。累计为 30/192 份参考、12/96 张模糊输入的两份原片均有候选匹配。[残差候选评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-conditional-270/conditional-draw-audit.json>)
 
 通过已知复数 RGB 混合系数、频谱往返及整数光圈零响应三个合成对照，并通过 39 项相关测试和 2 项子测试。F 盘归档仅含复现脚本、参数、散列和评分，共约 423 KiB。
+
+### 精确反射边界反演与扩大光圈搜索
+
+以带反射边界的实际卷积和转置求解细亮度残差。比较全量中性信号、按通道残差一致性与局部纹理加权、分开传感器像素后的共同与分歧方向。周期频谱仅用于预条件加速。五张对照输入上，局部加权方案与缺失细亮度的余弦相似度中位数从频域对照的 0.229 升至 0.246，编号 47 第一份参考的误差降至 0.20453。两份传感器子集互相预测，12 次留点测试均未优于零校正。掩膜两组互斥，有部分列完全归于一组。小尺寸合成对照用独立稠密方程复算，输出相对误差为 2.46×10⁻⁶，并确认改变留点值不会改变拟合结果。[反射边界候选评分](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/reflected-audit.json>) · [稠密对照](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/control271.py>)
+
+另外复测三张较早的输入，并按模糊图散列确定七张补充输入。前两档光圈覆盖其中九张。编号 46 的两档均未生成可回放起点，扩展到 46 个光圈后找到 14 个可回放起点，排序保留四个并产生 24 个合格变体。该输入仍无外观命中。编号 21 在扩测中的第一份参考接近外观门槛，随后纳入开发复查。扩大到 46 个光圈，仅按传感器留样排序选出 14 个。在全部候选冻结后评分，第二份参考由起点的 0.19893 降到加权变体的 0.18848，跨过 0.18926 门槛。[补充输入评分](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/input-hash-transfer-audit.json>) · [编号 46 的光圈结果](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/expanded-camera-audit.json>) · [编号 21 的冻结与配对评分](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/camera-portfolio-audit.json>)
+
+单独从模糊图和冻结光圈重新生成编号 21 的两张见证图，原生 FLIP 复算确认两份命中。两个清晰参考之间的最大分数为 0.25423，两个候选之间为 0.11528。加权候选在同一外观门槛内同时覆盖两份参考。两张候选各自通过不同光圈的整数回放。把加权候选投影到可同时重放两份原片的光圈后，像素通道最大变动为 1 档灰阶，两份参考得分分别为 0.17850、0.18848，仍在门槛内。以上外观结论采用自动分数，人眼下的覆盖仍待核验。[原生外观复核](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/native-paired-verification.json>) · [同光圈回放与外观核验](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/shared-aperture-witness-audit.json>)
+
+独立合并全部历史与本轮基准散列，确认新增编号 21 的第二份原片。累计由 30/192 增至 31/192，有两份参考均命中的模糊输入由 12/96 增至 13/96。39 项相关测试及 2 项子测试通过。F 盘保留复现程序、散列和评分。[基准合并复核](<F:/Data/Build/visual-analysis-dev/portrait-reflected-fine-inverse-271/verification.json>)
