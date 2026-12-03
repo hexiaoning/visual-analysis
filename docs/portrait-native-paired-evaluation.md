@@ -9561,3 +9561,15 @@ shared-145097 的实际联合评分使用较差单眼不超过 4 像素、嘴部
 held-2391-16 沿用同一糊图、原生底图、局部配准、分割及整数修复。在 18,668 个已有离线供体中，眼周和口颌分别取前 32 个，保留原供体并把新增来源分别加入两块支持区的纹理组合。检索及校准仍用糊图，新增数据均在 F 盘。[扩大纹理检索流程](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/wider141.py>) · [共同冻结与配对评分流程](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/clin141.py>)
 
 共享糊图的两个预定纹理在八个平移方向上，双眼与嘴部合计 48 组抽查点位均沿请求方向移动，实际沿请求方向的比例中位数为 0.783。另一份糊图得到 47 个新增供体，与原 17 个供体合计 64 个，两部位各保留 65 个选项并纳入全部 4,225 个组合。分割测试的 CPU 与 DirectML 每图中位数分别为 0.405、0.699 秒，标签一致，采用 CPU 分割。[点位移量实测](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/shared-145097/pose-probe.json>) · [扩大后的检索回执](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/held-2391-16/retrieval.json>) · [分割路径对照](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/held-2391-16/parser-device.json>)
+
+两份糊图分别冻结 6,877 和 4,225 张互异的首档曝光成图，新增 6,348 和 3,901 张。全部新增成图精确回放，各独立重建 256 个样本。新成图中分别有 4,502 和 3,723 张相对旧绝对布局库超出 0.92 外观邻域。扩大检索的模糊证据排序中，眼周与口颌前八个供体含五个及四个新增供体。获知清晰参考后逐一比较供体源图像素，没有发现相同像素的供体。[共享糊图冻结库](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/shared-145097/frozen.json>) · [扩大纹理冻结库](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/held-2391-16/frozen.json>) · [糊图证据排序](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/held-2391-16/raw-ranking.json>)
+
+共用糊图的两份参考分别获得 0.579 和 0.434 的最高外观分，上一轮分别为 0.567 和 0.315。held-2391-16 的最高分从 0.446 升到 0.463，最强新图的嘴部平均误差是 7.59 像素。三份参考均未新增联合通过，累计原始对齐的自动匹配仍是 9/11。抽样成图中仍可见个别唇周及下颌接缝。[共享糊图配对结果](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/shared-145097/audit.json>) · [扩大纹理配对结果](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/held-2391-16/audit.json>) · [无参考抽样预览](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/prepared-preview.png>)
+
+按外观阈值核对共享糊图第一张参考时，共有 24 张候选的外观过线。2 张双眼过线而嘴部超限，22 张同时失于眼部和嘴部。最小差距图的外观分为 0.560，较差单眼为 3.32 像素，嘴部为 5.45 像素。另一份糊图中只有一张新图达到此前通过五官的最高外观分，其嘴部未通过，因此原来五官通过的 0.446 仍未被超越。[同候选的外观与点位前沿](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/score-frontier.json>)
+
+把已知第一张清晰参考评分选出的最小差距图用于嘴部诊断。十二种局部变换保留支持区外像素及原块和值，全部精确回放。嘴部宽度放大 6% 和高度缩小 10% 的两张分别以 0.580、0.578 通过联合门槛，嘴部误差为 4.34 和 4.93 像素。它们在九种半像素参考对齐下分别通过九种和八种。清晰参考参与起点选择，这两张不入盲测计数。[参考辅助嘴部诊断](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/mouth-diagnostic.json>)
+
+分别用 585 和 129 张单区基准成图的外观向量估计整脸，预测项外观余弦误差的第 95 百分位为 0.058 和 0.116。每轴补四个交叉探针后，测得 2,665 和 625 张就能把误差降到 0.022 和 0.048。按实测值核对，估计名单仍分别漏掉 474 和 247 张候选。当前生成和评分使用全部实测外观。[单区外观估计](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/appearance-basis.json>) · [交叉探针的误差及覆盖](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/appearance-cross.json>)
+
+后续盲测把上述两档嘴形伸缩固定为全库的生成参数。它应用于 13 种已有整脸布局及每种布局的 529 个纹理配方，预计共 13,754 个新组合位置。嘴部中心从候选自身点位得到，支撑区避开所有眼周纹理实际改过的像素。此路径不按清晰参考挑选起点，之后仍需独立核对覆盖及清晰参考通过数。[嘴形盲测流程](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/blind142.py>)
