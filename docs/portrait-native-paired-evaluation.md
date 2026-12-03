@@ -10728,3 +10728,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 每张输入选择两个光圈，固定一张起点，把中频及细纹理的正负有界变化作为两个独立幅度。共核验 16 个二维参数矩形，并按每通道最大差 6 档灰阶选取代表。第一轮认证通过回放和像素代表条件的参数面积为 66.50%，严格排除 11.72%，其余未判定。对 16 个已认证小区间共取 48 个非网格有理坐标，独立解码并复算回放。每个区间抽取一个坐标做三尺寸原生外观比较，与代表的最大 FLIP 为 0.04676。像素半径覆盖适用于已认证的整个区间，外观分数适用于已抽查的坐标。[初次矩形划分](<F:/Data/Build/visual-analysis-dev/portrait-texture-product-cover-275/texture-rectangles-frozen.json>) · [非网格地址复核](<F:/Data/Build/visual-analysis-dev/portrait-texture-product-cover-275/non-grid-decode-verification.json>)
 
 对子区间增加一次细分，并用带符号的 RGB8 舍入界计算传感器误差。已认证面积升至 74.22%，排除比例升至 14.97%，剩余 10.82% 未判定。新的舍入界额外认证了一个小区间，并对其四角和两个内部坐标独立复算整数回放。第一轮对 256 张起点和代表做盲配对核验，第二轮再抽测 96 张新增代表，均未命中遗漏的原片。累计仍为 31/192 份参考和 13/96 张输入同时命中两份参考。结论限于已配置的光圈与两条细节变化轴。39 项相关测试和 2 项子测试通过。[细分与覆盖复核](<F:/Data/Build/visual-analysis-dev/portrait-texture-product-cover-275/verification.json>) · [独立舍入核验](<F:/Data/Build/visual-analysis-dev/portrait-texture-product-cover-275/signed-rounding-independent-check.json>)
+
+### 精确划分纹理变化中的量化边界
+
+在编号 15 和 41 的 16 个既定纹理参数域内，从剩余未判定小区间提取 RGB8 舍入分界线。用有理坐标分别枚举分界点、开放边和开放面，并对不同像素状态做整数回放。第一批在 35 个小区间内同时找到了能重放和被排除的状态。对分界线过多的区间再细分，复用相交的分界线，并先用区间误差界处理能直接判定的子区间。原有认证结果与两轮补充合并后，77.59% 的参数面积通过整区间回放核验，16.99% 整区间被排除，1.40% 是已逐状态判定的混合区间，剩余未判定面积由 10.82% 降至 4.02%。这些比例只适用于已选光圈和两条纹理变化轴。[量化边界与面积复核](<F:/Data/Build/visual-analysis-dev/portrait-rounded-texture-boundary-276/verification.json>)
+
+从两轮的混合区间中选出 21 个区间，各自解码一个可重放状态和一个排除状态。两个独立实现逐项核对了像素散列、传感器峰值和均方误差，结果一致。另有 35 个包含半整数舍入和饱和裁切的合成状态，通过独立不等式枚举复核。两轮抽取了 154 张合格图与原片配对，遗漏原片仍未命中。累计仍为 31/192 份参考和 13/96 张输入同时命中两份参考。[首轮混合区间复算](<F:/Data/Build/visual-analysis-dev/portrait-rounded-texture-boundary-276/rounded-cells-independent-check.json>) · [细分区间复算](<F:/Data/Build/visual-analysis-dev/portrait-rounded-texture-boundary-276/adaptive-cells-independent-check.json>)
+
+另外复核了编号 54 的一个局部像素乘积证书。114 个 RGB8 通道各有两个取值，共形成 2¹¹⁴ 种字节状态。该局部集合共用一个成像模型和一个自动外观代表。重新计算正光圈下的联合回放上界，并独立核验八个状态在三个显示尺寸下的原生 FLIP，最大值为 0.00893。这个证书适用于所选局部像素范围和自动外观指标。39 项相关测试及 2 项子测试通过。F 盘仅保留程序、参数与校验记录。[局部像素乘积独立复核](<F:/Data/Build/visual-analysis-dev/portrait-rounded-texture-boundary-276/case54-product-check.json>)
