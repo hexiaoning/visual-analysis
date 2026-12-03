@@ -10568,3 +10568,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 56 个候选记录通过 PNG 编解码和重放核验。弱响应处理后，局部差值对传感器的影响按范数计中位数为处理前的 31.9%。相对于同一对起点，编号 86 直接混入后两份参考的最佳外观误差从 0.25507、0.24045 降至 0.22867、0.21958，弱响应版本为 0.23897、0.22382。三份旧漏例均无新增命中。已有的正对照 82 在两种混入路径上都仍覆盖两份参考。[局部候选冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-opponent-inverse-259/weak-swaps-frozen.json>) · [传感器影响和原片评分](<F:/Data/Build/visual-analysis-dev/portrait-opponent-inverse-259/weak-swaps-verification.json>)
 
 39 项测试和 8 项子测试通过。15 份定常光圈输入的冻结记录按同一基准合并后，已核实覆盖仍为 30/192 份参考、12/96 份双参考输入。[基准散列与合并记录](<F:/Data/Build/visual-analysis-dev/portrait-opponent-inverse-259/phase-broader-union.json>)
+
+### 区分相位光圈范围与成图结构的缺口
+
+完成相位感知路线剩余 37 份空间变光圈留出输入的核对。按相同观测散列和配对基准重新合并。该批 1,074 张候选均通过各自的重放核验，原片外观新增命中为零。使用冻结的光圈重放清晰参考，37 份中仅编号 42 有光圈能让其中一份参考通过，能同时重放同组两份参考的光圈在这批中未找到。已汇总覆盖仍为 30/192 份参考、12/96 份双参考输入。定常光圈审计中有 11/15 份已找到能同时重放两份参考的光圈，仍只命中一份外观参考。这两类输入应采用不同的缺口诊断。[完整补测及基准合并](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/phase-broader-union.json>)
+
+在六份定常光圈输入上试验连贯的人脸供体。每份用两个只读糊图估计的光圈，依原光圈对 480 张拟合分区照片重模糊，共比较 5,760 次。先校正每个供体的曝光与对比度，再按全脸或局部的亮度和边缘差距选例。用重模糊后的供体与观测估计小幅位移，只将摄像机较难观察的差值加入起点。输出 12 张起点图、24 张整脸供体图和 48 张局部供体图，均通过独立重放。整脸供体在这 12 份清晰参考上的最低外观误差均高于起点，局部供体未增加参考命中。检测到真实的供体结构差异还不足以说明它与原人像接近。合成控制通过了光圈下的供体排序、曝光校正、小位移配准及弱响应核验。[候选冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/donors-frozen.json>) · [供体与原片的配对评分](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/donors-audit.json>)
+
+另在 35、25、9、86 四张模糊图上，依据原观测的梯度微调双眼、鼻部和口部的软窗中心。从每份两个盲估光圈里的起点出发，试探眼间距与开合、鼻宽及口部轮廓的八种双向组合形变。在相同光圈下对照直接形变与抑制重模糊响应后的形变。8 张起点图和各 64 张形变图都通过 PNG 往返及独立回放核验。按三通道平均的 RGB8 像素改变量计，两类形变的图内 RMS 中位数分别为 1.687 和 1.211。最接近门槛的形变出现在既有命中 9 的第一份参考，外观误差由 0.16112 降至 0.15989，四份输入没有新增参考命中。[形变候选冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/shapes-frozen.json>) · [独立重放和配对评分复核](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/verification.json>)
+
+编号 42 单独从模糊位图重新生成全部 19 种相位光圈。用于评分的清晰参考在所有候选冻结后才读取。原 RGB 逆解、亮度色度分离逆解和配对训练的多头逆解分别生成 36、36、38 张通过独立重放的候选。相对两份参考的各路最佳外观误差分别为 0.22199/0.23485、0.21479/0.23188、0.24404/0.25701，全部超出 0.18926 门槛。第 19 种光圈能重放第二份真实参考，在这一路光圈的候选中，第二份参考的最低外观误差为 0.23759。这个案例同时显示了光圈候选不足和给定可行光圈时的成图缺口。50 项测试通过。实验只保留复现脚本、参数、散列和评分。[单图冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/field-042-frozen.json>) · [三种成图方式的配对评分](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/field-042-audit.json>)
