@@ -9633,3 +9633,15 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 ### 保留代表下所有候选的展开顺序
 
 完整外观代表只作为展示顺序的前缀。随后按代表组轮流展开，每组内部用已冻结的糊图证据分排序。该实现对共享糊图的 14,283 个候选核对索引排列，全部成员恰好出现一次。此前纯代表遗漏的四张联合通过图出现在第 2,827、2,983、3,456 和 5,489 位。展开保留了已生成的候选，但首次命中仍靠后。307 项仓库测试及 553 项子测试通过。新增实验数据在 F 盘。[展开实现](../scripts/portrait_embedding_cover.py) · [完整候选顺序](<F:/Data/Build/visual-analysis-dev/portrait-lossless-expansion-151/schedule.json>) · [四张命中成图的位置](<F:/Data/Build/visual-analysis-dev/portrait-lossless-expansion-151/retention.json>)
+
+### 分开核对眼裂内部与眼周外侧纹理
+
+沿用上一节通过几何门槛的两个起点及已配准的原片眼周对照。以对应候选的眼睑轮廓和两像素边距，将每只眼分为内外两处。四区分别投影到各自合法块和值，并保持其他像素，两个起点各枚举 16 个开关组合并核对精确回放。只写入左右眼裂内部的原片纹理，外观分分别为 0.449 和 0.457。只写入左右眼周外侧，分别达到 0.610 和 0.616，并同时通过五官门槛。两个起点各有四张联合通过，所有通过图均包含左右两侧外区。此处使用原片提供的纹理，累计盲测结果仍为 10/11。[眼区内外对比](<F:/Data/Build/visual-analysis-dev/portrait-eye-layer-control-154/comparison.png>) · [32 张逐项核对](<F:/Data/Build/visual-analysis-dev/portrait-eye-layer-control-154/audit.json>)
+
+扩大纯糊图供体检索时，对四个已有离线分片的 18,668 张缩略图同时比较左右反射。借助头部上下文拟合亮度，再各自在原糊图左右眼区比较九个亚像素位置，评分含结构、颜色、上下文及位移代价。按单眼、双眼平均与较弱侧的证据选出此前未用的 96 张。所选供体在左、右眼最优位置有 35、17 张偏离零位移。供体数据从原有离线分片提取到 F 盘。[眼周局部位移检索](<F:/Data/Build/visual-analysis-dev/portrait-shifted-eye-gallery-153/selection.json>) · [96 张供体回执](<F:/Data/Build/visual-analysis-dev/portrait-shifted-eye-gallery-153/bank.json>)
+
+### 双眼局部配准与其他部位锁定
+
+从原生底图和先前只按糊图取得的三个已有候选取四个起点。定位 160 张已配准供体的眼睑轮廓，每只眼分别用八个点配准到当前起点。用糊图色调、局部方向误差和已拟合轮廓残差排序，同时保留预选供体间的纹理差异。比较同源双眼、不同来源双眼和单眼，均保留眼区以外像素并逐图精确回放。请求 1,504 个组合，与 324 张基线一起去重后冻结 1,826 张。其中 1,501 张散列不同于宽纹理库，1,376 张超出该库的 0.92 外观邻域。[局部配准流程](<F:/Data/Build/visual-analysis-dev/portrait-local-eye-alignment-152/local152.py>) · [候选冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-local-eye-alignment-152/held-2391-16/frozen.json>)
+
+三类候选的外观峰值分别为 0.355、0.384、0.364，无联合命中。最佳新图的眼部和嘴部误差分别为 2.64 和 4.80 像素，达到五官位置门槛。历史宽纹理库的 0.463 仍高于本次峰值。集显与最快 CPU 的外观实测为每图 0.109、0.155 秒。[按双眼来源核验](<F:/Data/Build/visual-analysis-dev/portrait-local-eye-alignment-152/held-2391-16/bilateral-audit.json>) · [成图与原片](<F:/Data/Build/visual-analysis-dev/portrait-local-eye-alignment-152/held-2391-16/comparison.png>)
