@@ -10586,3 +10586,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在其中 4 份输入上，沿双眼、鼻部和口部各自方差较大的方向生成 56 个分区候选。再沿同一方向计算满足像素取值范围、重模糊峰值和均方误差约束的步长，直接量化所得的 56 个候选并复核。步长法使编号 86 的两份参考外观误差分别从 0.25507、0.24045 降到 0.25041、0.23344，编号 9 的第二份从 0.22704 降到 0.22519。各方法均未新增门槛内的参考。合并基准的累计覆盖仍为 30/192 份参考，双参考均有命中的输入为 12/96。此结果仍不足以验证人眼外观覆盖目标。
 
 核对冻结散列、各候选的逐图评分、56 个解析步长上限及拟合划分。19 项相关仓库测试通过。本轮归档保存复现脚本、候选参数、散列和评分。[整脸采样](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-detail-sampling-261/conditions-audit.json>) · [分区采样](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-detail-sampling-261/regional-audit.json>) · [逐图步长和外观评分](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-detail-sampling-261/ray-strict-audit.json>) · [冻结及评分复核](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-detail-sampling-261/verification.json>)
+
+### 分段光圈的反演与可行范围
+
+在八张定常光圈模糊图上，每张从原图估计两个主光圈。对每个主光圈，分别沿主方向和垂直方向加入一个短曝光分量。反推经过两段曝光的共同清晰起点，并分别保留其中一段曝光，三路各自以相应光圈回放。反推使用反射边界的伴随算子，验收对 PNG 解码后的像素使用整数系数独立计算，双段回放保留中间精度。对角光圈在反射边界上的应用顺序可能影响结果，单段分支也对全图重新核验。合成对照得到三张像素互异且均在误差限内回放的图，并确认对角光圈换序的误差可以只出现在边界。[两段曝光控制](<F:/Data/Build/visual-analysis-dev/portrait-positive-apertures-262/control_split262.py>)
+
+两种分段方法分别生成 29 组和 31 组三张候选，另有共同的 16 张单段光圈对照。第二种用非负约束匹配原光圈一阶和二阶矩，量化后最大矩误差约为 0.0000124。保留不同曝光段的成图，RGB8 像素均方根差异的中位数分别为 7.87 和 6.82。保留主曝光的一路仍明显偏软，拉普拉斯方差中位数约为单段对照的 8%。直接分段降低了 16 份参考中 8 份的最佳外观误差，编号 37 的第一份由 0.30318 降至 0.29401，仍超出 0.18926 门槛。匹配光圈矩后的分段未降低最佳误差。两种分段均未新增门槛内参考，累计覆盖仍为 30/192 份参考、12/96 组双参考输入。[直接分段盲测](<F:/Data/Build/visual-analysis-dev/portrait-positive-apertures-262/split-audit.json>) · [匹配光圈矩的盲测](<F:/Data/Build/visual-analysis-dev/portrait-positive-apertures-262/matched-audit.json>) · [冻结散列和逐图验收](<F:/Data/Build/visual-analysis-dev/portrait-positive-apertures-262/verification.json>)
+
+另开独立诊断，用记录的光圈与八组清晰原片核验两种支持范围。半径 7 像素的正光圈对 16 份参考均有通过整数核验的回放凭据。半径 3 像素时，10 份有凭据，编号 25 和 27 的四份被严格排除，编号 86 的两份未能判定。这说明过窄的半径范围会直接漏掉原片，扩大范围后仍须解决外观成图缺口。原片与记录光圈只用于该诊断。21 项相关仓库测试通过。归档保留复现脚本、散列、整数回放及配对评分。[光圈支持范围的原片复核](<F:/Data/Build/visual-analysis-dev/portrait-positive-apertures-262/paired-aperture-support-audit.json>)
