@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, add_preimage_edits, apply_layered_texture,
-    apply_part_shift, apply_part_texture, balanced_eye_part_choices, best_ordered_part_choices, blend_preimage_parts,
+    apply_part_shift, apply_part_texture, balanced_eye_part_choices, balanced_eye_shift_choices,
+    best_ordered_part_choices, blend_preimage_parts,
     compare_semantic_texture,
     deform_preimage_texture, disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     part_combinations,
@@ -58,6 +59,26 @@ def test_balanced_eye_part_choices_covers_bilateral_pairs_and_resumes():
         list(balanced_eye_part_choices(6, 12))
     with pytest.raises(ValueError, match="ordinal"):
         list(balanced_eye_part_choices(4, 8, start=257))
+
+
+def test_balanced_eye_shifts_cover_each_coordinate_pair_and_resume():
+    for side in (5, 7, 11):
+        grid = list(balanced_eye_shift_choices(side))
+        assert set(grid) == set(product(range(side), repeat=4))
+        for offset in (0, side**2, len(grid)-side**2):
+            page = grid[offset:offset+side**2]
+            for a, b in combinations(range(4), 2):
+                assert len({(row[a], row[b]) for row in page}) == side**2
+            for start in range(0, len(page), side):
+                for axis in zip(*page[start:start+side], strict=True):
+                    assert sorted(axis) == list(range(side))
+        pivot = side**2-2
+        assert list(islice(balanced_eye_shift_choices(side, start=pivot), 7)) == grid[pivot:pivot+7]
+        assert list(balanced_eye_shift_choices(side, start=len(grid))) == []
+    with pytest.raises(ValueError, match="coprime"):
+        list(balanced_eye_shift_choices(9))
+    with pytest.raises(ValueError, match="ordinal"):
+        list(balanced_eye_shift_choices(11, start=11**4+1))
 
 
 def test_best_ordered_part_choices_merges_policies_without_dropping_or_repeating():

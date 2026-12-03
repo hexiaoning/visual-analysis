@@ -551,6 +551,31 @@ def balanced_eye_part_choices(anchor_count, donor_count, *, start=0):
         yield low ^ twist[right_low] ^ rotation, left, right
 
 
+def balanced_eye_shift_choices(axis_count, *, start=0):
+    """Enumerate x and y shift indices for both eyes with balanced prefixes.
+
+    Each axis-count block visits every index on each axis. Each square-sized
+    page visits every value pair for any two of the four axes exactly once.
+    All pages together exhaust the four-axis grid, with direct ordinal resume.
+    """
+    if (not all(isinstance(n, Integral) and not isinstance(n, (bool, np.bool_))
+                for n in (axis_count, start))
+            or axis_count < 5 or math.gcd(axis_count, 6) != 1):
+        raise ValueError("Expected at least five shift indices and a count coprime to six")
+    side, first = int(axis_count), int(start)
+    count = side**4
+    if not 0 <= first <= count:
+        raise ValueError("Eye shift ordinal out of range")
+
+    for ordinal in range(first, count):
+        page, position = divmod(ordinal, side**2)
+        row, x = divmod(position, side)
+        offset_x, offset_y = divmod(page, side)
+        y = (x + row) % side
+        # The determinants of all two-axis projections are ±1 or ±2.
+        yield x, y, (x + y + offset_x) % side, (x + 2*y + offset_y) % side
+
+
 def best_ordered_part_choices(policies):
     """Stream a common recipe lattice by its lowest cost across policies.
 
