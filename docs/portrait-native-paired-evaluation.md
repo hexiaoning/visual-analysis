@@ -10644,3 +10644,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 对上一轮的八条一维路径，使用已冻结的 23 张像素代表，比较 2,820 个地址包含的全部 2,328 个不同像素状态。在 128 像素显示下，每个地址均检查整图及双眼、鼻、嘴五个区域，最大的 FLIP 为 0.04618。在代表覆盖区间边界及较高误差样本中选取 83 个地址，补测 256、512 两个显示尺寸，最大分数分别为 0.04328 和 0.04534。三个尺寸均无超门槛项。结论适用于已核对的量化路径和显示条件。[量化路径的逐地址外观对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/visual-path-verification.json>)
 
 39 项测试与 2 项子测试通过。F 盘只保留复现脚本、光圈和形变参数、计分及校验凭据。[独立核对记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-shape-cover-266/verification.json>)
+
+### 检查遗漏的细尺度亮度残差
+
+沿用四张输入的盲估光圈和稀疏反演起点，冻结候选后才读取八份配对原片。在诊断中逐一替换粗、中、细尺度残差，或分开替换公共亮度分量与色差分量。单独补入原片的细尺度残差，8/8 份都通过外观门槛并能在同一光圈下重放。补入公共亮度分量时，7/8 份通过外观门槛并能重放。只补粗尺度残差时，0/8 份通过外观门槛。原片参与的替换属于缺口诊断，计分计入的盲测候选依旧只由模糊输入和拟合分区生成。[残差分量诊断](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/diagnostic-audit.json>)
+
+用 480 张拟合照片模拟相同光圈，比较基于频域起点和基于同一稀疏反演器的局部残差回归。另对训练照片的细亮度残差作局部模糊配准，与直接放入未平移残差作对照。三组分别有 42、42、42 张经过重模糊核验的候选，均含各自的对照。局部配准缩小了训练残差直接转移造成的误差，但未新增原片命中。[频域起点回归](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/residual-audit.json>) · [同反演器回归](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/sparse-audit.json>) · [细尺度残差配准](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/phase-donor-audit.json>)
+
+在稀疏起点上反演观测残差，只将细尺度公共亮度反馈给候选，并用独立整数重模糊检查。单次和逐次更新分别产生 36 张和 54 张合格修正图。编号 25 的第一份参考最低误差由本轮起点的 0.27674 降至 0.25284，第二份最低为 0.22292。编号 47 的第一份由 0.21320 降至 0.20466。用 12 组参考与光圈配对复核，目标细亮度残差在传感器上的 RMS 保留量中位数为 4.91%。在每组内取最接近目标的盲测修正，其与所需细残差的余弦相似度中位数为 0.231。现有修正捕捉到部分可见信号，原片所需细节仍覆盖不足。[单次频带修正](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/highband-audit.json>) · [逐次更新](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/continuation-audit.json>) · [光圈下的信号保留与方向复核](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/fine-observability-audit.json>)
+
+同一 96 输入基准的累计覆盖仍为 30/192 份参考，12/96 份输入同时命中两份参考。39 项相关测试与 2 项子测试通过。F 盘归档只存可复现程序、参数、散列和评分。[独立复核](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/verification.json>)
