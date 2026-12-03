@@ -8,7 +8,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_embedding_cover import (best_facility_pair, certified_threshold_cover, embedding_cover,
                                       expand_representative_order,
-                                      portrait_appearance_distances, portrait_representative_graph, stratified_minimax_cover,
+                                      portrait_appearance_distances, portrait_match_preserving_graph,
+                                      portrait_representative_graph, stratified_minimax_cover,
                                       weighted_embedding_cover, weighted_facility_cover, weighted_threshold_cover)
 
 
@@ -66,6 +67,36 @@ class EmbeddingCoverTest(unittest.TestCase):
             portrait_representative_graph(marks, points, max_landmark_motion=-1.)
         with self.assertRaisesRegex(ValueError, "motion limit"):
             portrait_representative_graph(marks, points, max_landmark_motion=[2., 2.])
+
+    def test_match_preserving_graph_uses_angular_and_regional_slack(self):
+        angles = np.array([0., .05, .05, .40])
+        points = np.column_stack((np.cos(angles), np.sin(angles)))
+        marks = np.zeros((4, 98, 2))
+        marks[1, 60:68, 0] = .15
+        marks[2, 60:68, 0] = .3
+        match = [1., 1., 1., 1., 1.]
+        source = [.8, 1., 1., 1., 1.]
+        graph = portrait_match_preserving_graph(marks, points, match_cosine=.55, source_cosine=.65,
+                                                match_motion=match, source_motion=source)
+        np.testing.assert_array_equal(graph, [[True, True, False, False], [True, True, True, False],
+                                               [False, True, True, False], [False, False, False, True]])
+        boundary_angle = np.arccos(.65)
+        for i, j in zip(*np.nonzero(graph), strict=True):
+            for sign in (-1, 1):
+                angle = angles[i] + sign * boundary_angle
+                self.assertGreaterEqual(np.dot(points[j], [np.cos(angle), np.sin(angle)]), .55)
+        with self.assertRaisesRegex(ValueError, "stronger source gate"):
+            portrait_match_preserving_graph(marks, points, match_cosine=.55, source_cosine=.50,
+                                            match_motion=match, source_motion=source)
+
+    def test_match_preserving_graph_does_not_merge_a_tiny_nonzero_angle_at_zero_slack(self):
+        points = [[1., 0.], [1., 1.e-200], [1., 0.], [1., 0.]]
+        marks = np.zeros((4, 98, 2))
+        marks[3, 67, 0] = 1.e-200
+        graph = portrait_match_preserving_graph(marks, points, match_cosine=.55, source_cosine=.55,
+                                                match_motion=2., source_motion=2.)
+        np.testing.assert_array_equal(graph, [[True, False, True, False], [False, True, False, False],
+                                               [True, False, True, False], [False, False, False, True]])
 
     def test_respects_budget_and_reports_true_nearest_distances(self):
         points = np.array([[1, 0], [-1, 0], [0, 1], [0, -1]], np.float32)

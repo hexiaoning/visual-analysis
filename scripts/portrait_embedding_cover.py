@@ -60,6 +60,46 @@ def portrait_representative_graph(landmarks, embeddings, *, minimum_cosine=.92, 
     return neighbours
 
 
+def portrait_match_preserving_graph(landmarks, embeddings, *, match_cosine, source_cosine,
+                                    match_motion, source_motion):
+    """Certify pairwise replacement for a joint cosine and landmark gate.
+
+    A reference that meets the stronger source gate for a bank member will
+    meet the match gate for every representative connected to that member.
+    Motion values are scalar or in left eye, right eye, nose, mouth, jaw order.
+    This certificate concerns the supplied measurements.
+    """
+    marks, vectors = _portrait_arrays(landmarks, embeddings)
+    match = np.asarray(match_motion, dtype=np.float64)
+    source = np.asarray(source_motion, dtype=np.float64)
+    shapes = ((), (len(_FACIAL_REGIONS),))
+    if (not -1. <= match_cosine <= source_cosine <= 1.
+            or match.shape not in shapes or source.shape not in shapes
+            or not np.isfinite(match).all() or not np.isfinite(source).all()
+            or np.any(source < 0.) or np.any(source > match)):
+        raise ValueError("Expected finite cosine and motion limits with a stronger source gate")
+    slack = np.broadcast_to(match - source, (len(_FACIAL_REGIONS),))
+    vectors = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+    # An angular margin gives a chord bound. Measuring the chord directly
+    # keeps very close but unequal vectors distinguishable even at zero slack.
+    angle = np.arccos(match_cosine) - np.arccos(source_cosine)
+    chord = np.nextafter(2. * np.sin(.5 * angle), 0.)
+    neighbours = np.eye(len(marks), dtype=bool)
+    for i in range(len(marks) - 1):
+        differences = vectors[i + 1:] - vectors[i]
+        inside = (np.linalg.norm(differences, axis=1) <= chord if chord
+                  else np.all(differences == 0., axis=1))
+        eligible = np.flatnonzero(inside) + i + 1
+        for (first, last), limit in zip(_FACIAL_REGIONS, slack, strict=True):
+            motion = marks[eligible, first:last] - marks[i, first:last]
+            within = (np.linalg.norm(motion, axis=-1).mean(axis=1) <= limit if limit
+                      else np.all(motion == 0., axis=(1, 2)))
+            eligible = eligible[within]
+        neighbours[i, eligible] = True
+        neighbours[eligible, i] = True
+    return neighbours
+
+
 def embedding_cover(embeddings, budget, start=0, radius=0.0, *, retained=None):
     """Return farthest-first indices and worst bank distance after each addition.
 
