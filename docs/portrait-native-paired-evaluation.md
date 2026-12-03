@@ -9895,3 +9895,17 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 排除已将 1,120 张候选全部重测的底图。其余十五张底图各有 16 个供体对。对每一对，将已有 70 个位移的排序划成三段，在各段中选距该段中点最近且未进入旧抽查的一项。选图依据是旧排序和旧位置记录，冻结后才读取清晰参考。逐张比较已有像素散列和回放结果，并对各底图的最高外观分以及跨过门槛的候选测量点位。[抽查方法及历史索引](<F:/Data/Build/visual-analysis-dev/portrait-stratified-prefix-audit-213/plan.json>)
 
 新增抽查 720 张，散列互异且与原冻结散列对应，逐像素回放全部通过。最高外观分为 0.42212，未发现联合命中。其余底图每组已评分 71/1,120 张，留有未评分候选。两轮只测同一份配对清晰参考，尚无不同原像的独立人眼覆盖证据。并行运行期间外观推理选择集显，运行记录有 103 个实际卷积，每图约 0.222 秒，最快 CPU 路径约 0.327 秒。两轮仅留清单、散列、复现代码和统计。[逐图回放](<F:/Data/Build/visual-analysis-dev/portrait-stratified-prefix-audit-213/frozen.json>) · [分层抽查评分](<F:/Data/Build/visual-analysis-dev/portrait-stratified-prefix-audit-213/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-stratified-prefix-audit-213/appearance-device.json>)
+
+### 在不同观测上交叉迁移候选的空间频带
+
+共享糊图 `shared-145097` 和另一份输入 `held-2391-16` 各用冻结名单上的 11 张候选。从证据名单的每张起点，在覆盖名单中按外观余弦各选最近和最远的另一张作供体。配准使用双眼和鼻部。对同一对候选的像素差，用两个与采样块宽度成比例的高斯尺度分离粗结构、中频和细节。四档提案以相同强度写入三档差值及整幅差值。修正用均价投影与上一轮的最小幅度上限加权投影对照，固定支持区外像素及每个颜色通道的块和值。两份输入的候选均在读取清晰参考前冻结。[冻结的起点和配对](<F:/Data/Build/visual-analysis-dev/portrait-observed-band-crossing-214/plan.json>)
+
+192 张新组合加 22 张起点均为不同散列，全部逐像素回放。在各自 11 张起点之外，42 张新组合与最接近起点的外观余弦低于 0.92，其中细节迁移 22 张，整幅迁移 20 张。粗结构和中频组未超出该邻域。共享糊图的两份原片在本批起点最高分别为 0.44583 和 0.23906，交叉成图最高为 0.48163 和 0.24901。另一份原片从 0.31308 到 0.31772。三份均未通过外观及点位的联合门槛，交叉成图的三个最高分均来自均价组。均价和加权投影每张中位分别为 16 和 102 毫秒。外观推理集显约 0.117 秒每图，实测执行 103 个卷积，最快 CPU 为 0.161 秒。[逐图回放与相对起点距离](<F:/Data/Build/visual-analysis-dev/portrait-observed-band-crossing-214/frozen.json>) · [三份原片的评分](<F:/Data/Build/visual-analysis-dev/portrait-observed-band-crossing-214/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-observed-band-crossing-214/appearance-device.json>)
+
+### 核验同一糊图的两个已知匹配及对齐稳定性
+
+从旧成图路径重新取两张已知匹配，确认其像素散列与各自档案一致。两张候选和两份清晰原片都逐像素生成同一个观测。候选对各自原片的外观分为 0.58012、0.56556，交换原片后为 0.19749、0.25924。两份原片互相比较时，外观余弦为 0.35445、嘴部平均点位差为 5.99 像素。这些差值仍在单一候选同时过线的必要界内，是否存在同时过线的成图仍待验证。已保存的并排图仍能看出候选与对应原片之间的唇形、胡须及镜片反光差异。[原生尺度回放及交叉评分](<F:/Data/Build/visual-analysis-dev/portrait-shared-reference-gate-215/audit.json>) · [历史原片对照图](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/two-originals.png>)
+
+对原片的评分位置按横纵各 −0.5、0、0.5 像素重测。第一张历史候选对其原片通过 9/9，第二张通过 6/9，两张的交叉匹配始终未通过。半像素处理只用于评分敏感性，前述精确回放核对使用未移动的原片。进一步用两个历史起点各独立平移左、右眼周支持区。横纵位移均取 −2 到 2 的整数，除原样外每只眼有 24 个组合。成图前冻结两方向的对称网格，固定支持区外及三通道块和值。[眼周位移冻结方法](<F:/Data/Build/visual-analysis-dev/portrait-shared-eye-alignment-216/plan.json>)
+
+96 张新图及两个原样均散列互异，逐像素回放通过。第二份原片在左眼周平移两像素的单张成图上从 6/9 提高到 7/9，原位置外观分为 0.56637；右眼周分支最高仍为 6/9。第一份原片维持 9/9。该次微调以两个已知匹配为起点，只检验位置误差下的稳定性。精确眼周修正每图中位 11 毫秒，外观推理集显每图 0.119 秒，执行 103 个卷积，最快 CPU 对照为 0.261 秒。本轮保存了配方、散列及评分。[逐图冻结和回放](<F:/Data/Build/visual-analysis-dev/portrait-shared-eye-alignment-216/frozen.json>) · [九种位置的测量](<F:/Data/Build/visual-analysis-dev/portrait-shared-eye-alignment-216/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-shared-eye-alignment-216/appearance-device.json>)
