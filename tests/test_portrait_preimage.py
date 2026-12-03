@@ -66,6 +66,28 @@ class BlockMeanCameraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "uint8 mixture weight"):
             camera.mix_preimages(observed, first, first, np.array([[.5]]))
 
+    def test_mix_sum_interval_regions_keeps_equal_pixels_and_continuous_gain_band(self):
+        camera = BlockMeanCamera(2, Fraction(3, 4))
+        first = np.full((2, 4, 3), 100, np.uint8)
+        observed = camera.forward(first)
+        left, right, low, high = next(camera.gain_band_intervals(observed, camera.gain, Fraction(94, 125)))
+        second = first.copy()
+        second[1, ::2] += 19
+        second[1, 1::2] -= 18
+        for alpha in (0, 37, 128, 241, 255):
+            weights = np.array([[alpha, 255-alpha]], np.uint8)
+            mixed = camera.mix_sum_interval_regions(first, ((second, weights),), low, high)
+            np.testing.assert_array_equal(mixed[0], first[0])
+            ideal = first + (second.astype(float)-first)*weights.repeat(2, axis=1)[..., None]/255.
+            self.assertLess(np.max(np.abs(mixed-ideal)), 1.)
+            for gain in (left, (left+right)/2):
+                np.testing.assert_array_equal(BlockMeanCamera(2, gain).forward(mixed), observed)
+            replay = camera.positive_gain_interval(observed, mixed)
+            self.assertLessEqual(replay[0], left)
+            self.assertGreaterEqual(replay[1], right)
+        with self.assertRaisesRegex(ValueError, "within the given sum intervals"):
+            camera.mix_sum_interval_regions(first, ((second + 1, np.uint8([[128, 128]])),), low, high)
+
     def test_mix_preimage_regions_rounds_all_layers_together(self):
         random = np.random.default_rng(3175)
         camera = BlockMeanCamera(3, Fraction(5, 4), -30)

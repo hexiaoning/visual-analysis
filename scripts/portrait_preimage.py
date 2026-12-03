@@ -155,23 +155,45 @@ class BlockMeanCamera:
         may overlap as long as their sum never exceeds 255.
         """
         obs = _rgb8(observation)
-        if not self.contains(obs, base):
+        lower, upper = self.bounds(obs)
+        if np.any(lower > upper):
             raise ValueError("Mixture sources must reproduce the observation")
-        remaining = np.full((obs.size, 1), 255, dtype=np.int32)
-        numerators = np.zeros((obs.size, self.scale**2), dtype=np.int32)
+        return self.mix_sum_interval_regions(base, layers, lower, upper)
+
+    def mix_sum_interval_regions(self, base, layers, lower, upper):
+        """Blend RGB8 layers that share inclusive block sum intervals.
+
+        Each layer has one byte weight per observation block and the base
+        supplies the remaining weight. Pixels equal in all weighted sources
+        remain unchanged. The integer result stays inside every interval.
+        """
+        shape, base, lower, upper = self._sum_interval_inputs(base, lower, upper)
+
+        def compatible_rows(image):
+            image = _rgb8(image)
+            if image.shape != base.shape:
+                raise ValueError("Mixture sources must reproduce the observation with matching dimensions")
+            rows = self.blocks(image)
+            totals = rows.sum(axis=1, dtype=np.int64).reshape(shape)
+            if np.any((totals < lower) | (totals > upper)):
+                raise ValueError("Mixture sources must reproduce the observation within the given sum intervals")
+            return rows
+
+        base_rows = compatible_rows(base)
+        remaining = np.full((lower.size, 1), 255, dtype=np.int32)
+        numerators = np.zeros_like(base_rows, dtype=np.int32)
         for source, weight in layers:
             weight = np.asarray(weight)
-            if weight.shape != obs.shape[:2] or weight.dtype != np.uint8:
+            if weight.shape != shape[:2] or weight.dtype != np.uint8:
                 raise ValueError("Expected one uint8 mixture weight per observation block")
-            if not self.contains(obs, source):
-                raise ValueError("Mixture sources must reproduce the observation")
+            rows = compatible_rows(source)
             alpha = np.repeat(weight.ravel(), 3)[:, None].astype(np.int32)
             remaining -= alpha
             if np.any(remaining < 0):
                 raise ValueError("Layer weights must sum to at most 255 in every block")
-            numerators += alpha * self.blocks(source)
+            numerators += alpha * rows
 
-        numerators += remaining * self.blocks(base)
+        numerators += remaining * base_rows
         pixels, fractions = np.divmod(numerators, 255)
         # The weighted sum lies between the valid integer source sums.
         # Round that sum once and use the largest fractional pixel remainders
@@ -182,7 +204,7 @@ class BlockMeanCamera:
         order = np.argsort(-fractions[rows], axis=1, kind="stable")
         use = np.arange(order.shape[1]) < needed[rows, None]
         pixels[rows[:, None], order] += use
-        return self.image(pixels, obs.shape)
+        return self.image(pixels, shape)
 
     def feather_preimage_regions(self, observation, base, layers, *, guard_shadows=False):
         """Interpolate layer weights between block centers and retain exact replay.
