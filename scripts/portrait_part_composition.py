@@ -507,6 +507,50 @@ def ordered_part_choices(costs):
                 break
 
 
+def balanced_eye_part_choices(anchor_count, donor_count, *, start=0):
+    """Enumerate all anchor/left/right choices with balanced early pages.
+
+    Each donor-count page visits every donor once per side and uses each
+    anchor equally. The first donor-count squared choices visit every
+    left/right pair once, and visit every anchor/donor pair on both sides.
+    An ordinal can be resumed without enumerating earlier choices.
+    """
+    if (not all(isinstance(n, Integral) and not isinstance(n, (bool, np.bool_))
+                for n in (anchor_count, donor_count, start))
+            or anchor_count < 4 or anchor_count & (anchor_count-1)
+            or donor_count < anchor_count or donor_count % anchor_count):
+        raise ValueError("Expected at least four power-of-two anchors and a multiple of that many donors")
+    anchors, donors, first = int(anchor_count), int(donor_count), int(start)
+    count = anchors * donors**2
+    if not 0 <= first <= count:
+        raise ValueError("Eye composition ordinal out of range")
+
+    width = anchors.bit_length()-1
+    sizes = ((3,) + (2,)*((width-3)//2)) if width % 2 else (2,)*(width//2)
+    twist = []
+    for ordinal in range(anchors):
+        # On each two- or three-bit group, multiply by x modulo x^n+x+1.
+        # Both this map and its XOR with the identity are permutations.
+        bits, mapped, offset = ordinal, 0, 0
+        for size in sizes:
+            carry = (bits >> (size-1)) & 1
+            shifted = ((bits << 1) & ((1 << size)-1)) ^ (3*carry)
+            mapped |= shifted << offset
+            offset += size
+            bits >>= size
+        twist.append(mapped)
+
+    blocks = donors//anchors
+    for index in range(first, count):
+        page, left = divmod(index, donors)
+        rotation, diagonal = divmod(page, donors)
+        block_shift, low_shift = divmod(diagonal, anchors)
+        block, low = divmod(left, anchors)
+        right_low = low ^ low_shift
+        right = ((block+block_shift) % blocks)*anchors + right_low
+        yield low ^ twist[right_low] ^ rotation, left, right
+
+
 def best_ordered_part_choices(policies):
     """Stream a common recipe lattice by its lowest cost across policies.
 

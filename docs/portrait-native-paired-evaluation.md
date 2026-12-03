@@ -9767,3 +9767,17 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 另对每只眼从糊图证据靠前的八张供体中各取一张相对高眉及低眉。先按眼睑对应点配准，将供体眉形映射到起点，再比较细纹同向移动和保持原细纹位置。12 个起点的四种成图均精确回放，仍在起点的 0.92 外观邻域内。实际曝光最高分为 0.361，原样为 0.344，未新增联合命中。两份候选的 CPU 与 Intel UHD 630 OpenCL 重采样输出逐像素相同，同一完整算子的中位耗时均约 59 毫秒。外观推理选用的集显路径每图约 0.108 秒，实际执行 103 个卷积。[供体冻结选择](<F:/Data/Build/visual-analysis-dev/portrait-brow-exemplar-transfer-188/plan.json>) · [原片核对](<F:/Data/Build/visual-analysis-dev/portrait-brow-exemplar-transfer-188/audit.json>) · [重采样设备对照](<F:/Data/Build/visual-analysis-dev/portrait-brow-deformation-device-189/audit.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-brow-exemplar-transfer-188/appearance-device.json>)
 
 另从原 24 张中固定抽取八张，增加眉周支持区并用 19 像素距离窗渐入位移。眉周仍请求 8 像素，眼睑及其边距逐像素固定。新方法的限幅系数中位数为 0.675 至 0.709。成图重测的六组眉点垂直位移中位数为 5.04 至 5.64 像素，均与请求方向一致。56 个位置的成图均散列互异并精确回放，其中 29 张变化图超出八张起点的 0.92 外观邻域。按相同八个起点比较，实际曝光最高分由原样的 0.326 到 0.331，仍未联合命中。配对盲测维持 10/11，319 项仓库测试和 553 项子测试通过。F 盘保存配方、散列和评分。[成图实测位移与回放](<F:/Data/Build/visual-analysis-dev/portrait-wide-brow-transition-190/frozen.json>) · [按实际曝光核对](<F:/Data/Build/visual-analysis-dev/portrait-wide-brow-transition-190/audit.json>)
+
+### 扩大起点集合并平衡左右眼配方的展开
+
+从完整覆盖名单和最远距离名单，各取 16 张原 24 个起点之外的底图。以眉周和眼睑关键点构造支持区、保留眼睑，再沿既有供体排序为每张底图加入三组配对，使左右眼各用到 96 个供体一次。比较仅迁移细节及匹配过渡带色调两种生成方式。生成使用冻结底图、照片和关键点，无需重新生成语义分割。32 张底图及 192 张转移成图散列互异，均复现同一糊图。两路新候选均超出底图库子集的 0.92 外观邻域，各自与对应底图的余弦中位数约为 0.741。实际曝光最高分为 0.415，原样最高为 0.411，未新增联合通过。[新增起点及供体配方](<F:/Data/Build/visual-analysis-dev/portrait-expanded-parserless-eye-191/plan.json>) · [冻结回放和外观记录](<F:/Data/Build/visual-analysis-dev/portrait-expanded-parserless-eye-191/frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-expanded-parserless-eye-191/audit.json>)
+
+增加可从任意编号续跑的均衡配方展开。32 张起点与左右各 96 个供体构成 294,912 个三项配方。每页 96 个位置中，每张底图分配三次，左右每个供体分别恰出现一次。首 9,216 个位置逐项验证所有左右供体配对各出现一次，任一起点也都与每侧每个供体搭配过。后续页轮换起点，最终每个三项配方恰出现一次。配方级排序保留所有可生成组合，个别组合可能成出同一张图。[均衡展开及续跑实现](../scripts/portrait_part_composition.py) · [首批 96 个配方](<F:/Data/Build/visual-analysis-dev/portrait-balanced-anchor-eye-stream-192/plan.json>)
+
+首批均衡配方与前一批的起点及双眼组合零重合。两组对照使用相同的 32 张底图、供体集合和成图预算。均衡组生成 192 张新成图，两路均逐像素复现糊图且超出底图子集的 0.92 外观邻域，对应起点余弦中位数为 0.761、0.757。实际增益下，细节一路最高为 0.379，过渡色调一路最高为 0.388。两批并集仍未新增联合命中。320 项仓库测试和 553 项子测试通过。F 盘保留配方、散列和评分。[均衡组候选核验](<F:/Data/Build/visual-analysis-dev/portrait-balanced-anchor-eye-stream-192/frozen.json>) · [同预算评分](<F:/Data/Build/visual-analysis-dev/portrait-balanced-anchor-eye-stream-192/audit.json>)
+
+### 核对扩大采样与已知相容配方之间的差距
+
+两份此前借助清晰参考定位的相容配方使用同一个起点。该起点在 560 张完整名单中仍是自己的代表，未被这两批 32 张抽样选到。单独用原语义成图方式重建，两份逐像素与旧结果一致，外观分为 0.552、0.551。保持相同起点、供体与亚像素请求，改用新生成方式后，双侧一起替换的最高分为 0.510、0.508，单侧改用新方式的最高分为 0.526、0.521。所有组合通过精确回放。此处用已知配对配方核对生成机制，配对盲测仍为 10/11。[已知配方的渲染对照](<F:/Data/Build/visual-analysis-dev/portrait-known-recipe-transfer-check-193/audit.json>)
+
+进一步统一配准、细节频带、亚像素位移及组内能量。原支持区同时使用匹配的面部类别时，两份外观分为 0.552、0.551，只使用原空间支持时为 0.518、0.521。加宽支持区后，保留类别约束时为 0.486、0.488，只使用空间支持时为 0.482、0.483。八张均精确回放。就这两份配对而言，原支持区和匹配类别共同影响最终成图的外观分。[同配方、等能量的支持区核对](<F:/Data/Build/visual-analysis-dev/portrait-matched-eye-visibility-check-194/audit.json>)

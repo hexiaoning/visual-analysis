@@ -1,5 +1,5 @@
 from fractions import Fraction
-from itertools import combinations, product
+from itertools import combinations, islice, product
 from pathlib import Path
 import sys
 
@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, add_preimage_edits, apply_layered_texture,
-    apply_part_shift, apply_part_texture, best_ordered_part_choices, blend_preimage_parts, compare_semantic_texture,
+    apply_part_shift, apply_part_texture, balanced_eye_part_choices, best_ordered_part_choices, blend_preimage_parts,
+    compare_semantic_texture,
     deform_preimage_texture, disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     part_combinations,
     replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands, warp_preimage_edit,
@@ -34,6 +35,28 @@ def test_ordered_part_choices_streams_complete_cost_order_with_ties():
     assert list(ordered_part_choices([])) == [()]
     with pytest.raises(ValueError, match="finite costs"):
         list(ordered_part_choices([[np.nan]]))
+
+
+def test_balanced_eye_part_choices_covers_bilateral_pairs_and_resumes():
+    for anchors, donors in ((4, 8), (8, 8), (32, 96)):
+        grid = list(balanced_eye_part_choices(anchors, donors))
+        assert len(grid) == len(set(grid)) == anchors*donors**2
+        for offset in (0, donors, len(grid)-donors):
+            sample = np.array(grid[offset:offset+donors])
+            np.testing.assert_array_equal(np.bincount(sample[:,0]), np.full(anchors, donors//anchors))
+            np.testing.assert_array_equal(np.sort(sample[:,1]), np.arange(donors))
+            np.testing.assert_array_equal(np.sort(sample[:,2]), np.arange(donors))
+        first_rotation = grid[:donors**2]
+        assert len({(left,right) for _,left,right in first_rotation}) == donors**2
+        assert len({(anchor,left) for anchor,left,_ in first_rotation}) == anchors*donors
+        assert len({(anchor,right) for anchor,_,right in first_rotation}) == anchors*donors
+        pivot = donors**2+5
+        assert list(islice(balanced_eye_part_choices(anchors, donors, start=pivot), 7)) == grid[pivot:pivot+7]
+        assert list(balanced_eye_part_choices(anchors, donors, start=len(grid))) == []
+    with pytest.raises(ValueError, match="power-of-two"):
+        list(balanced_eye_part_choices(6, 12))
+    with pytest.raises(ValueError, match="ordinal"):
+        list(balanced_eye_part_choices(4, 8, start=257))
 
 
 def test_best_ordered_part_choices_merges_policies_without_dropping_or_repeating():
