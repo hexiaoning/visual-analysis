@@ -23,6 +23,22 @@ def _rgb8(image):
     return image
 
 
+def _allocate_integer_moves(capacities, budget):
+    """Distribute each row's budget within its per-pixel integer capacities."""
+    # The next unit at level k costs 2*k+1. Fill whole levels, then
+    # break the last tie in raster order.
+    level = np.zeros((len(capacities), 1), dtype=np.int16)
+    for step in (128, 64, 32, 16, 8, 4, 2, 1):
+        trial = level + step
+        fits = np.minimum(capacities, trial).sum(axis=1, dtype=np.int64) <= budget
+        level[fits] = trial[fits]
+    moves = np.minimum(capacities, level)
+    remaining = budget - moves.sum(axis=1, dtype=np.int64)
+    available = capacities > level
+    moves += available & (np.cumsum(available, axis=1, dtype=np.int64) <= remaining[:, None])
+    return moves
+
+
 def minimum_gain_cover(intervals):
     """Cover positive, half-open gain intervals with the fewest rational gains."""
     remaining = []
@@ -417,6 +433,37 @@ class BlockMeanCamera:
         result[region] = fixed
         return result
 
+    def redistribute_luminance(self, photo, decrease, compensation):
+        """Reduce selected pixels and move common RGB offsets within each block.
+
+        The decrease is capped by the darkest channel, and compensation is
+        capped by the brightest. A block moves only the amount that both
+        sides can accommodate. Channel differences and block sums are exact.
+        """
+        photo = _rgb8(photo)
+        decrease, compensation = np.asarray(decrease), np.asarray(compensation)
+        height, width = photo.shape[:2]
+        side = self.scale
+        if (height % side or width % side or decrease.shape != photo.shape[:2]
+                or decrease.dtype.kind not in 'iu' or decrease.min() < 0 or decrease.max() > 255
+                or compensation.shape != decrease.shape or compensation.dtype != np.bool_
+                or np.any((decrease > 0) & compensation)):
+            raise ValueError("Expected block-aligned RGB8 pixels and disjoint reduction and compensation masks")
+
+        shape = (height//side, width//side)
+        def blocks(plane):
+            return plane.reshape(shape[0], side, shape[1], side).transpose(0, 2, 1, 3).reshape(-1, side*side)
+
+        remove = blocks(np.minimum(decrease, photo.min(axis=2)).astype(np.int16))
+        increase = blocks(np.where(compensation, 255 - photo.max(axis=2), 0).astype(np.int16))
+        amount = np.minimum(remove.sum(axis=1, dtype=np.int64), increase.sum(axis=1, dtype=np.int64))
+        active = np.flatnonzero(amount)
+        offset = np.zeros_like(remove)
+        offset[active] = (_allocate_integer_moves(increase[active], amount[active])
+                          - _allocate_integer_moves(remove[active], amount[active]))
+        plane = offset.reshape(*shape, side, side).transpose(0, 2, 1, 3).reshape(height, width)
+        return (photo.astype(np.int16) + plane[..., None]).astype(np.uint8)
+
     def project_sum_intervals(self, proposal, lower, upper, *, preserve=None):
         """Project onto inclusive per-channel integer sum intervals."""
         shape, proposal, lower, upper = self._sum_interval_inputs(proposal, lower, upper)
@@ -445,8 +492,6 @@ class BlockMeanCamera:
         sums = rows.sum(axis=1, dtype=np.int64)
         targets = np.clip(sums, lower.ravel(), upper.ravel())
         changed = np.flatnonzero(sums != targets)
-        # An extra unit on a pixel already changed by k costs 2*k+1. Allocate
-        # whole levels to every unsaturated pixel, then break final ties in raster order.
         batch = max(1, 1_000_000 // rows.shape[1])
         for start in range(0, len(changed), batch):
             ids = changed[start:start + batch]
@@ -456,16 +501,7 @@ class BlockMeanCamera:
             capacities = np.where(direction > 0, 255 - values, values)
             if blocked is not None:
                 capacities[blocked[ids // 3]] = 0
-            budget = np.abs(delta)
-            level = np.zeros((len(ids), 1), dtype=np.int16)
-            for step in (128, 64, 32, 16, 8, 4, 2, 1):
-                trial = level + step
-                fits = np.minimum(capacities, trial).sum(axis=1, dtype=np.int64) <= budget
-                level[fits] = trial[fits]
-            moves = np.minimum(capacities, level)
-            remaining = budget - moves.sum(axis=1, dtype=np.int64)
-            available = capacities > level
-            moves += available & (np.cumsum(available, axis=1, dtype=np.int64) <= remaining[:, None])
+            moves = _allocate_integer_moves(capacities, np.abs(delta))
             rows[ids] = values + direction * moves
         return self.image(rows, shape)
 

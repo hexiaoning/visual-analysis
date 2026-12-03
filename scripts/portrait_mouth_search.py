@@ -7,7 +7,7 @@ from portrait_lower_face import lower_face_support
 
 
 def mouth_resampler(image, landmarks):
-    """Build a reusable mouth warp and its protected-pixel mask."""
+    """Build a mouth warp whose optional bend moves the center relative to the corners."""
     picture = np.asarray(image)
     if picture.ndim != 3 or picture.shape[-1] != 3 or picture.dtype != np.uint8 or not picture.size:
         raise ValueError("Expected a nonempty BGR8 portrait")
@@ -28,12 +28,14 @@ def mouth_resampler(image, landmarks):
     t = np.clip((1. - radius) / .42, 0., 1.)
     support *= (t * t * (3. - 2. * t)).astype(np.float32)
 
-    def resample(dx, dy, width_ratio, aperture_ratio):
-        hypothesis = np.array([dx, dy, width_ratio, aperture_ratio], dtype=np.float64)
-        if not np.isfinite(hypothesis).all() or np.any(hypothesis[2:] <= 0.):
+    bend_weight = np.clip(1. - (2. * u / width)**2, 0., 1.)
+
+    def resample(dx, dy, width_ratio, aperture_ratio, *, bend=0.):
+        hypothesis = np.array([dx, dy, width_ratio, aperture_ratio, bend], dtype=np.float64)
+        if not np.isfinite(hypothesis).all() or np.any(hypothesis[2:4] <= 0.):
             raise ValueError("Expected finite offsets and positive mouth scales")
         du = support * ((u - dx) / width_ratio - u)
-        dv = support * ((v - dy) / aperture_ratio - v)
+        dv = support * ((v - dy - bend*bend_weight) / aperture_ratio - v)
         mx = (x + du * forward[0] + dv * down[0]).astype(np.float32)
         my = (y + du * forward[1] + dv * down[1]).astype(np.float32)
         return cv2.remap(picture, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)

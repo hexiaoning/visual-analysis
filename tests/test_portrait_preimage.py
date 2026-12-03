@@ -13,6 +13,24 @@ from portrait_guarded_preimage import limit_feather_correction
 
 
 class BlockMeanCameraTest(unittest.TestCase):
+    def test_luminance_transfer_preserves_color_differences_and_never_crosses_blocks(self):
+        camera = BlockMeanCamera(2, Fraction(3, 4))
+        image = np.full((2, 4, 3), 90, np.uint8)
+        image[0, 0] = (7, 20, 90)
+        image[0, 1] = (240, 247, 251)
+        decrease = np.array([[20, 0, 18, 0], [0, 0, 0, 0]], dtype=np.uint8)
+        compensate = np.zeros((2, 4), bool)
+        compensate[0, 1] = True
+        actual = camera.redistribute_luminance(image, decrease, compensate)
+        np.testing.assert_array_equal(actual[0, 0], [3, 16, 86])
+        np.testing.assert_array_equal(actual[0, 1], [244, 251, 255])
+        np.testing.assert_array_equal(actual[:, 2:], image[:, 2:])
+        np.testing.assert_array_equal(np.diff(actual.astype(np.int16), axis=-1),
+                                      np.diff(image.astype(np.int16), axis=-1))
+        np.testing.assert_array_equal(camera.blocks(actual).sum(axis=1), camera.blocks(image).sum(axis=1))
+        with self.assertRaisesRegex(ValueError, "disjoint"):
+            camera.redistribute_luminance(image, decrease, decrease > 0)
+
     def test_matching_sums_crops_only_unchanged_whole_blocks(self):
         camera = BlockMeanCamera(4, Fraction(-3, 4), 218)
         random = np.random.default_rng(164)
