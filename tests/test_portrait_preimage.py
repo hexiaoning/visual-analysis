@@ -13,6 +13,27 @@ from portrait_guarded_preimage import limit_feather_correction
 
 
 class BlockMeanCameraTest(unittest.TestCase):
+    def test_weighted_sum_projection_matches_exhaustive_integer_cost(self):
+        camera = BlockMeanCamera(2)
+        weights = np.array([[1, 3], [2, 7]], dtype=np.uint8)
+        mask = np.array([[False, False], [True, False]])
+        for direction, levels in ((1, [254, 100, 52, 90]), (-1, [1, 100, 52, 90])):
+            proposal = np.repeat(np.array(levels, np.uint8).reshape(2, 2, 1), 3, axis=2)
+            anchor = proposal.copy()
+            anchor[1, 1] = anchor[1, 1].astype(np.int16) + direction*5
+            output = camera.project_matching_sums(proposal, anchor, preserve=mask, weights=weights)
+            np.testing.assert_array_equal(output[mask], proposal[mask])
+            np.testing.assert_array_equal(camera.blocks(output).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+            score = int((weights * (output[...,0].astype(np.int16)-proposal[...,0])**2).sum())
+            limits = 255-np.array(levels) if direction>0 else np.array(levels)
+            optimum = min(sum(int(w)*k*k for w,k in zip(weights.ravel(), change))
+                          for change in itertools.product(range(6), repeat=4)
+                          if sum(change)==5 and change[2]==0 and np.all(change<=limits))
+            self.assertEqual(score, optimum)
+            np.testing.assert_array_equal(camera.project_matching_sums(proposal, anchor, preserve=mask,
+                                                                       weights=np.ones((2,2), np.uint8)),
+                                          camera.project_matching_sums(proposal, anchor, preserve=mask))
+
     def test_luminance_transfer_preserves_color_differences_and_never_crosses_blocks(self):
         camera = BlockMeanCamera(2, Fraction(3, 4))
         image = np.full((2, 4, 3), 90, np.uint8)

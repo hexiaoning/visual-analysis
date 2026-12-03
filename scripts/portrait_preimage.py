@@ -39,6 +39,25 @@ def _allocate_integer_moves(capacities, budget):
     return moves
 
 
+def _allocate_weighted_moves(capacities, budget, weights):
+    """Take the least-cost capped increments for positive integer pixel weights."""
+    weights = weights.astype(np.int32)
+    low = np.zeros(len(weights), dtype=np.int32)
+    high = 509 * weights.max(axis=1)
+    while np.any(low < high):
+        middle = (low + high) // 2
+        levels = (middle[:, None] // weights + 1) // 2
+        enough = np.minimum(capacities, levels).sum(axis=1, dtype=np.int64) >= budget
+        high = np.where(enough, middle, high)
+        low = np.where(enough, low, middle + 1)
+    cutoff = low[:, None]
+    moves = np.minimum(capacities, ((cutoff - 1) // weights + 1) // 2)
+    remaining = budget - moves.sum(axis=1, dtype=np.int64)
+    ties = (moves < capacities) & (weights * (2*moves + 1) == cutoff)
+    moves += ties & (np.cumsum(ties, axis=1, dtype=np.int64) <= remaining[:, None])
+    return moves
+
+
 def minimum_gain_cover(intervals):
     """Cover positive, half-open gain intervals with the fewest rational gains."""
     remaining = []
@@ -392,11 +411,13 @@ class BlockMeanCamera:
             raise ValueError("Observation has no RGB8 preimage under this camera")
         return self._project_bounds(obs.shape, proposal, lower, upper, preserve)
 
-    def project_matching_sums(self, proposal, anchor, *, preserve=None):
+    def project_matching_sums(self, proposal, anchor, *, preserve=None, weights=None):
         """Project onto the anchor's exact integer block sums at this scale.
 
         Masked pixels keep their proposal values. Equal block sums give the
         same replay for every gain and offset at the declared block grid.
+        Optional integer weights from 1 to 255 price squared pixel changes,
+        with the same price in each channel.
         """
         proposal = _rgb8(proposal)
         anchor = _rgb8(anchor)
@@ -406,6 +427,12 @@ class BlockMeanCamera:
         h, w = anchor.shape[:2]
         if h % s or w % s:
             raise ValueError("Sharp height and width must be multiples of scale")
+        if weights is not None:
+            weights = np.asarray(weights)
+            if (weights.shape != (h, w) or weights.dtype.kind not in 'iu'
+                    or weights.min() < 1 or weights.max() > 255):
+                raise ValueError("Expected one integer pixel weight in [1, 255] per pixel")
+            weights = weights.astype(np.uint8, copy=False)
         region = np.s_[:, :]
         if preserve is not None:
             preserve = np.asarray(preserve)
@@ -426,7 +453,8 @@ class BlockMeanCamera:
         patch = proposal[region]
         shape = (patch.shape[0] // s, patch.shape[1] // s, 3)
         sums = self.blocks(anchor[region]).sum(axis=1, dtype=np.int64).reshape(shape)
-        fixed = self._project_bounds(shape, patch, sums, sums, preserve)
+        fixed = self._project_bounds(shape, patch, sums, sums, preserve,
+                                     weights=weights[region] if weights is not None else None)
         if patch.shape == proposal.shape:
             return fixed
         result = proposal.copy()
@@ -482,8 +510,9 @@ class BlockMeanCamera:
             raise ValueError('Expected one feasible integer sum interval per observation channel')
         return shape, proposal, lower.astype(np.int64, copy=False), upper.astype(np.int64, copy=False)
 
-    def _project_bounds(self, shape, proposal, lower, upper, preserve):
+    def _project_bounds(self, shape, proposal, lower, upper, preserve, *, weights=None):
         rows = self.blocks(proposal).copy()
+        pricing = None if weights is None else self.blocks(np.broadcast_to(weights[..., None], proposal.shape))
         blocked = None
         if preserve is not None:
             blocked, fixed, ceiling = self._protected_block_limits(rows, preserve, shape)
@@ -501,7 +530,9 @@ class BlockMeanCamera:
             capacities = np.where(direction > 0, 255 - values, values)
             if blocked is not None:
                 capacities[blocked[ids // 3]] = 0
-            moves = _allocate_integer_moves(capacities, np.abs(delta))
+            budget = np.abs(delta)
+            moves = (_allocate_integer_moves(capacities, budget) if pricing is None
+                     else _allocate_weighted_moves(capacities, budget, pricing[ids]))
             rows[ids] = values + direction * moves
         return self.image(rows, shape)
 

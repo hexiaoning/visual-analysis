@@ -9861,3 +9861,15 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 从上述起点隔一组取一张。眼下分两种尺度估计邻近皮肤的灰度，估计时排除处理区，再按同块预算重分配亮度。嘴部从 96 份供体按回放修正量及开合、弯曲分层取六份，配准口部中心与脸部比例，在软边界校正局部明暗。保留原样嘴部和眼部控制，交叉验证各自的完整块和值。[纹理和亮度安排](<F:/Data/Build/visual-analysis-dev/portrait-skin-and-mouth-transfer-209/plan.json>)
 
 140 张散列互异且逐像素回放。四组普通起点的最高外观分由 0.3021 升到 0.3467，仍无联合命中。已知匹配的诊断组只有原样成图通过。外观最高的替换图为 0.5587，嘴部平均点位误差达到 8.12 像素。候选中无一同时缩小眼下亮度误差和嘴部点位误差。两组均保留原候选，独立人眼覆盖仍待验证。外观推理在集显上执行 103 个卷积，两组实测每图约 0.111 和 0.110 秒，最快各自 CPU 对照约为 0.158 秒。329 项测试及 553 项子测试通过，F 盘保留配方、散列和测量。[纹理成图与回放](<F:/Data/Build/visual-analysis-dev/portrait-skin-and-mouth-transfer-209/frozen.json>) · [配对结果](<F:/Data/Build/visual-analysis-dev/portrait-skin-and-mouth-transfer-209/audit.json>) · [外观设备记录](<F:/Data/Build/visual-analysis-dev/portrait-skin-and-mouth-transfer-209/appearance-device.json>)
+
+### 连续整脸转移中的边缘保留投影
+
+沿用五个输入候选，按左右眼的回放修正量排名交替取十个整脸供体。每个供体先按眼和鼻梁配准，再分别保留已配准结构或用同一个连续位移场把五官及颌线部分拉向底图。整块面部带羽化地转移，锁定背景。每份提案用同一观察和同一掩膜分别做均价与边缘加权修正。供体和全部成图在读取清晰参考之前冻结。[冻结方案](<F:/Data/Build/visual-analysis-dev/portrait-coherent-weighted-face-210/plan.json>)
+
+带权整数投影以每像素的权重乘以修正平方。某像素已修正 $k$ 个灰阶时，下一步代价是其权重乘以 $2k+1$。在每个采样块与通道用二分寻找能完成和值预算的代价阈值，并按栅格顺序分配最后的并列增量。既有的 8 位像素界限和保留掩膜仍参与容量计算。单位权重时核对结果与原投影一致。新增单元测试独立穷举正负两个方向的小块最优值。[整数投影实现](../scripts/portrait_preimage.py)
+
+205 张候选散列互异，均逐像素回放。100 组配对修正的边缘区域均方根误差中位数从 25.08 灰阶降到 5.21，平坦区域从 23.71 增至 39.00。四组普通起点的外观最高分在原样、均价和加权下分别为 0.3021、0.3731 和 0.3110。唯一通过外观和几何联合门槛的候选是原有诊断底图。外观推理使用 Intel GPU 的 103 个卷积，每图约 0.111 秒，最快 CPU 对照约 0.190 秒。[回放及修正量](<F:/Data/Build/visual-analysis-dev/portrait-coherent-weighted-face-210/frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-coherent-weighted-face-210/audit.json>)
+
+### 诊断组的 1,120 张候选全量核验
+
+从冻结顺序重新生成起点 2387 的全部 1,120 张候选，逐张核对既有像素散列和精确回放，再用同一张清晰参考计算外观分和眼下亮度误差，对跨过外观门槛的候选核验几何。只有原有第 1,085 张满足联合门槛，外观分 0.5509，眼下亮度平均绝对误差 12.12 灰阶。眼下误差最低的第 329 张降到 10.40 灰阶，外观分 0.3712，几何也未通过。此核验只覆盖已知匹配的诊断组，独立人眼覆盖仍待验证。外观推理每图约 0.111 秒，最快 CPU 对照约 0.188 秒。回归检查通过 330 项测试及 553 项子测试。[全量回放](<F:/Data/Build/visual-analysis-dev/portrait-full-prefix-audit-211/frozen.json>) · [全量评分](<F:/Data/Build/visual-analysis-dev/portrait-full-prefix-audit-211/audit.json>)
