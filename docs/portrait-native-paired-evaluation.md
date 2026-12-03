@@ -9645,3 +9645,19 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 从原生底图和先前只按糊图取得的三个已有候选取四个起点。定位 160 张已配准供体的眼睑轮廓，每只眼分别用八个点配准到当前起点。用糊图色调、局部方向误差和已拟合轮廓残差排序，同时保留预选供体间的纹理差异。比较同源双眼、不同来源双眼和单眼，均保留眼区以外像素并逐图精确回放。请求 1,504 个组合，与 324 张基线一起去重后冻结 1,826 张。其中 1,501 张散列不同于宽纹理库，1,376 张超出该库的 0.92 外观邻域。[局部配准流程](<F:/Data/Build/visual-analysis-dev/portrait-local-eye-alignment-152/local152.py>) · [候选冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-local-eye-alignment-152/held-2391-16/frozen.json>)
 
 三类候选的外观峰值分别为 0.355、0.384、0.364，无联合命中。最佳新图的眼部和嘴部误差分别为 2.64 和 4.80 像素，达到五官位置门槛。历史宽纹理库的 0.463 仍高于本次峰值。集显与最快 CPU 的外观实测为每图 0.109、0.155 秒。[按双眼来源核验](<F:/Data/Build/visual-analysis-dev/portrait-local-eye-alignment-152/held-2391-16/bilateral-audit.json>) · [成图与原片](<F:/Data/Build/visual-analysis-dev/portrait-local-eye-alignment-152/held-2391-16/comparison.png>)
+
+### 使用新眼周供体并锁定眼裂内部
+
+用局部位移检索新增的 96 张供体做另一路生成，直接从供体原向或镜像裁切配准各眼轮廓。保留相同的四个糊图起点，遮罩避开眼睑轮廓内及其两像素边距，逐图精确回放。共核对 1,512 个新组合位置，加上 324 张基线去重后为 1,834 张。新图外观峰值为 0.36839，较差单眼误差 2.38 像素、嘴部 4.42 像素。累计自动盲测匹配仍为 10/11。[眼周外侧成图](<F:/Data/Build/visual-analysis-dev/portrait-eye-surround-gallery-155/held-2391-16/comparison.png>) · [候选冻结](<F:/Data/Build/visual-analysis-dev/portrait-eye-surround-gallery-155/held-2391-16/frozen.json>) · [逐项配对诊断](<F:/Data/Build/visual-analysis-dev/portrait-eye-surround-gallery-155/held-2391-16/audit.json>)
+
+重读四个起点的 228 份眼周单区编辑并复算两眼保护区，全部保持眼裂内部及其边距像素。对历史宽纹理库有 1,509 张新散列，其中 1,363 张超出 0.92 外观邻域。双眼同源、异源及单眼的外观峰值分别为 0.336、0.368 和 0.343。[眼裂内部复核](<F:/Data/Build/visual-analysis-dev/portrait-eye-surround-gallery-155/held-2391-16/eye-interior-check.json>) · [按双眼来源评测](<F:/Data/Build/visual-analysis-dev/portrait-eye-surround-gallery-155/held-2391-16/bilateral-audit.json>)
+
+固定历史配对选出的几何达标起点作对照，同一供体库以正常强度与 1.45 倍纹理强度各核对 378 个组合，去重后 1,079 张含基线的候选全部精确回放。相对起点的 0.446，正常强度最高达到 0.52730，眼部和嘴部误差分别为 1.94 和 4.92 像素。增强版本最高为 0.513，两路均未达到 0.550 外观门槛。此起点由早期配对结果选出，作为几何起点作用的诊断。[几何起点对照评分](<F:/Data/Build/visual-analysis-dev/portrait-eye-surround-seed-control-156/held-2391-16/audit.json>)
+
+在上述最高分供体组合上，分别改变眼周纹理强度、位移和亮度细节，逐图核验 289 个组合。最高分图的两个眼周外侧分别向右、向下移动 1.5 像素，外观升至 0.54690，较差单眼及嘴部仍分别为 1.54 和 4.93 像素，离外观门槛差 0.00310。其起点和方向均服务于已知漏例诊断。[眼周纹理细调对照](<F:/Data/Build/visual-analysis-dev/portrait-periocular-refinement-control-157/held-2391-16/audit.json>)
+
+另外复算历史几何起点的眼周与口颌两个原子以及全部 90 个口颌替换。对两个区域的整数块和值和逐像素支持区分别核验。在 34,020 个按原配方直接交叉的位置中，只证明 467 个没有跨区像素重叠。这说明后续若要覆盖更多口颌起点，须先构造可独立组合的支持区，或逐组合做回放修复。[支持区重叠核验](<F:/Data/Build/visual-analysis-dev/portrait-eye-lower-factorization-158/audit.json>)
+
+在同一诊断设置中，围绕上一轮较好的方向细分位移，核验 169 个逐像素精确回放的亚像素组合。两张通过外观和五官门槛，最高外观为 0.55211，较差单眼误差 1.69 像素，嘴部为 4.94 像素。最佳图在九种半像素参考对齐下通过六种。起点、供体和搜索方向曾按配对结果筛选，眼周候选当前仍需在纯糊图搜索中找到。并排仍可见眼妆、发际和部分脸部轮廓差异。累计盲测为 10/11。[亚像素对照组图](<F:/Data/Build/visual-analysis-dev/portrait-periocular-subpixel-control-159/held-2391-16/comparison.png>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-periocular-subpixel-control-159/held-2391-16/audit.json>) · [半像素对齐复核](<F:/Data/Build/visual-analysis-dev/portrait-periocular-subpixel-control-159/alignment-tolerance.json>)
+
+针对共享像素，加入同一底图上的有符号整数编辑相加。若叠加后各通道仍在 8 位范围内，块和值由线性守恒。发生超限时，仅在编辑支持区中修复和值。将两张已通过诊断的眼周组合分别与全部 90 个口颌原子交叉，得到 180 张散列互异、逐像素精确回放的成图。其中 178 张使用了有重叠的编辑，未发生通道超限。保留原口颌时，两张诊断候选与原先的成图逐像素一致。单元测试另核对发生超限时的和值修复、保护区外像素和非法编辑输入。[重叠编辑实现](../scripts/portrait_part_composition.py) · [180 张合成回执](<F:/Data/Build/visual-analysis-dev/portrait-overlap-replay-160/audit.json>)

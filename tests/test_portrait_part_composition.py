@@ -9,13 +9,40 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
-    _relax_infeasible_core, _search_part_states, apply_layered_texture, apply_part_shift, apply_part_texture,
-    blend_preimage_parts, compare_semantic_texture, disjoint_part_masks, limit_texture_change, paired_part_choices,
+    _relax_infeasible_core, _search_part_states, add_preimage_edits, apply_layered_texture,
+    apply_part_shift, apply_part_texture, blend_preimage_parts, compare_semantic_texture,
+    disjoint_part_masks, limit_texture_change, paired_part_choices,
     part_combinations,
     replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
+
+
+def test_add_preimage_edits_combines_overlaps_and_repairs_saturation():
+    camera = BlockMeanCamera(4, Fraction(3, 4))
+    anchor = np.full((8, 8, 3), 100, np.uint8)
+    baseline = camera.blocks(anchor).sum(axis=1)
+    active = np.zeros(anchor.shape[:2], dtype=bool)
+    active[0, :3] = True
+    for change in (40, 80):
+        first = anchor.copy()
+        second = anchor.copy()
+        first[0, 0] += change
+        first[0, 1] -= change
+        second[0, 0] += change
+        second[0, 2] -= change
+        result = add_preimage_edits(camera, anchor, (first, second))
+        np.testing.assert_array_equal(camera.blocks(result).sum(axis=1), baseline)
+        np.testing.assert_array_equal(camera.forward(result), camera.forward(anchor))
+        np.testing.assert_array_equal(result[~active], anchor[~active])
+        if change == 40:
+            np.testing.assert_array_equal(result[0, :3, 0], [180, 60, 60])
+        else:
+            assert np.any(result[0, :3] != anchor[0, :3])
+    first[0, 0, 0] += 1
+    with pytest.raises(ValueError, match="integer block sums"):
+        add_preimage_edits(camera, anchor, (first,))
 
 
 def test_blended_preimages_share_one_sensor_bin_and_keep_the_exterior():

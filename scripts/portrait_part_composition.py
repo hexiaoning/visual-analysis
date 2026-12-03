@@ -477,6 +477,34 @@ def _search_part_states(deltas, lower, upper):
             yield state
 
 
+def add_preimage_edits(camera, anchor, edits):
+    """Add signed edits that share an anchor's block sums, including overlaps.
+
+    Unclipped sums already match by linearity. If addition exceeds the RGB8
+    range, repair the block sums using only pixels edited by the inputs.
+    """
+    anchor = np.asarray(anchor)
+    if anchor.ndim != 3 or anchor.shape[2] != 3 or anchor.dtype != np.uint8 or not anchor.size:
+        raise ValueError("Expected a nonempty BGR8 anchor")
+    totals = camera.blocks(anchor).sum(axis=1, dtype=np.int64)
+    combined = anchor.astype(np.int64)
+    support = np.zeros(anchor.shape[:2], dtype=bool)
+    for edit in edits:
+        image = np.asarray(edit)
+        if image.shape != anchor.shape or image.dtype != np.uint8:
+            raise ValueError("Each edit must match the BGR8 anchor")
+        if not np.array_equal(camera.blocks(image).sum(axis=1, dtype=np.int64), totals):
+            raise ValueError("Each edit must keep the anchor's integer block sums")
+        delta = image.astype(np.int16) - anchor
+        combined += delta
+        support |= np.any(delta != 0, axis=2)
+
+    if combined.min() >= 0 and combined.max() <= 255:
+        return combined.astype(np.uint8)
+    clipped = np.clip(combined, 0, 255).astype(np.uint8)
+    return camera.project_matching_sums(clipped, anchor, preserve=~support)
+
+
 def part_combinations(camera, anchor, families, *, choices=None, observation=None, compatible_only=False):
     """Yield all tuples of exact choices, using the anchor as each zero choice.
 
