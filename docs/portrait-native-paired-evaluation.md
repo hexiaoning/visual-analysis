@@ -10815,3 +10815,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 每组冻结 78 张分散候选后才读取两份测试原片。现有外观门槛下，编号 41 有 7 张匹配第一份原片，其中 1 张是光圈基图。编号 9 有 3 张匹配第一份原片，均为光圈基图。两张输入的第二份原片都尚未命中。累计仍为 31/192 份参考和 13/96 张输入的两份参考均命中。该轮验证针对已入选光圈、有限形变选项和自动外观门槛。[冻结评分样本](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/cold-paired-frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/cold-paired-audit.json>)
 
 另对编号 41 的全部 1,043 张不同候选逐一核对冻结像素散列及第二份参考的外观评分。这一整组候选均未通过门槛。最低的已测失败值为 128 尺寸左眼裁切的 0.19236，门槛为 0.18926。编号 9 的完整候选评分另行复核。[编号 41 的逐候选核验汇总](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/all-second-reference-41.json>) · [分区与整图迭代差异的复现记录](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/single-verification-09-regional.json>)
+
+### 用区间索引覆盖更细的部位形变组合
+
+编号 9 的旧集合也已完成全量评分。2,184 张候选均未匹配第二份参考。整图视图中最小的已测失败值为 0.189331，外观门槛为 0.189257。[编号 9 的旧集合评分](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/all-second-reference-09.json>)
+
+沿用由单张模糊图估计的分区和光圈，每个已有位移场新增四分之一和二分之一幅度。按传感器像素的受影响区域预先计算残差表。给定部分部位的选项后，取各表剩余选项的峰值可行性和 RMS 上下界。下界足以判定失败时排除整个范围，上界足以确保通过时把整个范围写成连续地址区间，其余组合继续细分。整数误差表无法判定的边界保留逐地址精确回放。[筛选与区间编码程序](<F:/Data/Build/visual-analysis-dev/portrait-transport-refinement-285/refine285.py>)
+
+在编号 9 和 41 各取三个由模糊图筛出的光圈。每个光圈的部位选项为 13、13、19、19、19、19 组，六个光圈合计 132,145,494 个组合。访问 355,612 个部分地址便完成分类，7,794,522 个地址通过。每个光圈内的部位位图均互异，因此同一光圈内不同地址对应不同像素。汇总数按光圈计。原有 360,150 个组合的判定全部复现。另外独立复算 432 个通过地址和 96 个拒绝地址，均与索引一致。两组都验证了末个地址的无损 PNG 导出及完整重模糊。F 盘保留紧凑索引、评分与复现程序。[编号 9 细化统计](<F:/Data/Build/visual-analysis-dev/portrait-transport-refinement-285/single-index-09-refinement-summary.json>) · [编号 41 细化统计](<F:/Data/Build/visual-analysis-dev/portrait-transport-refinement-285/single-index-41-refinement-summary.json>) · [导出核验](<F:/Data/Build/visual-analysis-dev/portrait-transport-refinement-285/refined-audit-book.json>)
+
+每组冻结 48 张包含新增形变的候选，再读取两份配对原片。编号 9 的两份参考均未命中。编号 41 有 6 张匹配第一份参考，第二份参考未命中。累计仍为 31/192 份参考和 13/96 张输入的两份参考均命中。物理索引完整分类的范围为所测六个光圈和已定义的离散形变，细化后的外观评分覆盖每组的 48 张抽样候选。[细化候选配对评分](<F:/Data/Build/visual-analysis-dev/portrait-transport-refinement-285/refined-paired-audit.json>)
