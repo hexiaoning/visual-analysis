@@ -10665,10 +10665,20 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 在相同五张输入和六个光圈上，把全脸 12 个纹理方向改为 81 个重叠的 19×19 像素窗口。每个窗口从同一光圈模拟的拟合照片中，按模糊亮度和局部对比度选取 24 张，保留 12 个细亮度残差方向。用同一组供体权重连接相邻窗口，再向正负两侧生成不同纹理。对同一批 8 组原片与光圈配对，在诊断中把已知目标残差向窗口空间联合拟合，解释了 18.92% 至 25.74% 的能量。对应全脸基为 0.28% 至 0.92%。这里的拟合使用了原片，且未施加成像约束，仅用于衡量纹理基的表达能力。[局部方向与配对结果](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/local-texture-audit.json>) · [同一批原片上的复核](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/verification.json>)
 
-盲生成先冻结，再打开清晰原片。6 张起点、6 张局部均值、36 张局部纹理采样及 15 张减弱光学响应后的采样均通过整数回放。单纯减弱光学响应后，编号 25 和 37 的候选没有通过回放。改用逐像素亮度范围、传感器均方误差和峰值三项联合约束，在同一批起点上获得另外 24 张局部采样和 18 张由观测残差引导的候选，全部通过整数回放。24 张局部采样的目标纹理系数保留中位数约 1.00，实际变化的像素 RMS 中位数为 2.25 档灰阶。直接采样组的实际变化中位数为 3.62 档，两组使用的目标幅度不同。合成对照核实了已知弱响应纹理及重叠方向的复算。[冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/bounded-patch-frozen.json>) · [约束后配对评分](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/bounded-patch-audit.json>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/control269.py>)
+盲生成先冻结，再打开清晰原片。6 张起点、6 张局部均值、36 张局部纹理采样及 15 张减弱光学响应后的采样均通过整数回放。单纯减弱光学响应后，编号 25 和 37 未生成通过回放的新候选。改用逐像素亮度范围、传感器均方误差和峰值三项联合约束，在同一批起点上获得另外 24 张局部采样和 18 张由观测残差引导的候选，全部通过整数回放。24 张局部采样的目标纹理系数保留中位数约 1.00，实际变化的像素 RMS 中位数为 2.25 档灰阶。直接采样组的实际变化中位数为 3.62 档，两组使用的目标幅度不同。合成对照核实了已知弱响应纹理及重叠方向的复算。[冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/bounded-patch-frozen.json>) · [约束后配对评分](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/bounded-patch-audit.json>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/control269.py>)
 
 两批共同唯一命中编号 9 的第一份参考。编号 35 的第二份参考最低误差从本轮起点的 0.31108 降为 0.30959，仍超出 0.18926 门槛。累计指标维持 30/192 份参考，12/96 张输入同时命中两份参考。扩充的纹理基仍留下约四分之三的目标细亮度残差，自动分数只反映当前显示条件下的评测结果。39 项相关测试及 2 项子测试通过。F 盘仅保留脚本和核验记录。
 
 ### 从单张模糊图解码已索引的量化状态
 
 另外复核同一成像约束下的二维插值区域。编号 9 的已认证区域包含 823 个 RGB8 状态，按外观上界分组为 16 个代表，抽查 32 个状态的原生外观评分。编号 27 对应区域有 15 个状态和 1 个代表，逐个做了原生评分。两个独立复核的最大外观误差分别为 0.04970 和 0.00747。两张模糊输入均已单独从索引解码一个指定代表并验证散列及重模糊误差。这些结果适用于索引覆盖的插值区域，整个清晰原像集合的覆盖尚未证实。[编号 9 的覆盖核验](<F:/portrait-coverage/spatial-exposure-cover/sample-009-triangle-cover-independent-check.json>) · [编号 27 的逐状态核验](<F:/portrait-coverage/spatial-exposure-cover/sample-027-triangle-cover-independent-check.json>)
+
+### 用模糊图中保留的信号约束细节
+
+在五张输入的六个冻结光圈上，用 480 张拟合照片中的近邻模拟同一光圈、传感器噪声与 RGB8 量化。根据模拟糊图反演之后的观测残差，分别学习公共亮度预测和 RGB 联合预测。在拟合分区内留出供体选择正则化强度。实际生成比较直接光学反演、两种拟合预测及光学反演与 RGB 预测的组合。48 张去重变体先冻结，再读取配对原片，均通过独立整数重模糊核验。RGB 联合预测在六个光圈的拟合留出对照中均未降低局部均方误差。[冻结方案](<F:/Data/Build/visual-analysis-dev/portrait-sensor-conditional-270/sensor-frozen.json>) · [原片配对评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-conditional-270/sensor-audit.json>)
+
+对六个光圈测量两份参考各自回放的残差，五个光圈能让对应的两份原片都落在同一观测的误差容限内。把原片与起点之间的细亮度差单独通过这些光圈时，其传感器 RMS 与原片整体回放残差 RMS 的比值中位数为 0.44。只取两份原片均能回放的五个光圈，比值中位数为 0.47。12 组原片与光圈配对中，缺失细亮度能量落在光圈增益低于 0.065 的频段的比例中位数为 77.6%。直接光学反演候选与所需细亮度修正的余弦相似度中位数为 0.229，同剂量档的 RGB 预测组为 −0.012。这些是冻结后的原片诊断结果。[传感器信号与物理回放复核](<F:/Data/Build/visual-analysis-dev/portrait-sensor-conditional-270/verification.json>)
+
+进一步从三个输入的拟合供体中，选取各自预测无法解释的残差，按观察到的模糊局部结构配准。衰减光圈响应强的分量，分别生成正向和负向细节。4 张预测中心和 24 张纹理变体全部通过整数回放，和第一批无重复。直接光学反演将编号 35 的第二份参考误差从本轮起点的 0.31108 降到 0.29061，仍高于 0.18926 门槛。两批共 76 张变体，没有新增原片命中。累计为 30/192 份参考、12/96 张模糊输入的两份原片均有候选匹配。[残差候选评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-conditional-270/conditional-draw-audit.json>)
+
+通过已知复数 RGB 混合系数、频谱往返及整数光圈零响应三个合成对照，并通过 39 项相关测试和 2 项子测试。F 盘归档仅含复现脚本、参数、散列和评分，共约 423 KiB。
