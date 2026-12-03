@@ -255,6 +255,31 @@ class BlockMeanCameraTest(unittest.TestCase):
         self.assertIn(stop, reachable)
         self.assertEqual(step, len(released))
 
+    def test_gain_band_keeps_protected_pixels_with_distinct_sums_for_the_same_code(self):
+        observed = np.full((2, 1, 3), 5, np.uint8)
+        photo = np.zeros((4, 2, 3), np.uint8)
+        photo[0, 0] = 20
+        photo[1, 1] = 8
+        photo[3, 1] = 16
+        mask = np.array([[True, True], [True, False]] * 2)
+        camera = BlockMeanCamera(2)
+        first, last = Fraction(4, 5), Fraction(11, 10)
+        intervals = list(camera.gain_band_intervals(observed, first, last, anchor=photo, preserve=mask))
+        self.assertEqual([(lo, hi) for lo, hi, _, _ in intervals],
+                         [(first, Fraction(22, 23)), (Fraction(22, 23), last)])
+        for left, right, lower, upper in intervals:
+            chosen = camera.project_sum_intervals(photo, lower, upper, preserve=mask)
+            np.testing.assert_array_equal(chosen[mask], photo[mask])
+            for gain in (left, (left + right) / 2):
+                np.testing.assert_array_equal(BlockMeanCamera(2, gain).forward(chosen), observed)
+            accepted = camera.positive_gain_interval(observed, chosen)
+            self.assertLessEqual(accepted[0], left)
+            self.assertGreaterEqual(accepted[1], right)
+        with self.assertRaisesRegex(ValueError, "no RGB8 preimage"):
+            list(camera.gain_band_intervals(observed, first, Fraction(6, 5), anchor=photo, preserve=mask))
+        with self.assertRaisesRegex(ValueError, "both an anchor"):
+            list(camera.gain_band_intervals(observed, first, last, preserve=mask))
+
     def test_gain_band_rejects_impossible_sectors_and_bad_types(self):
         observed = np.full((1, 1, 3), 2, np.uint8)
         camera = BlockMeanCamera(1)

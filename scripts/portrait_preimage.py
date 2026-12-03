@@ -258,13 +258,15 @@ class BlockMeanCamera:
                 hi = cut if hi is None else min(hi, cut)
         return None if hi is not None and lo >= hi else (lo, hi)
 
-    def gain_band_intervals(self, observation, start, stop):
+    def gain_band_intervals(self, observation, start, stop, *, anchor=None, preserve=None):
         """Cover the half-open positive gain band with exact integer sum intervals.
 
         Each item is (left, right, lower_sums, upper_sums). Any image with
         those sums replays the observation throughout [left, right). Choosing
         minimum sums at left gives the farthest possible right endpoint, so
-        the greedy cover uses the fewest images for this camera band.
+        the greedy cover uses the fewest images for this camera band. With an
+        anchor and preserve mask, use only sums attainable with those pixels
+        held fixed. The anchor need not itself replay the whole band.
         """
         obs = _rgb8(observation)
         if (isinstance(start, bool) or isinstance(stop, bool)
@@ -274,14 +276,28 @@ class BlockMeanCamera:
         left, finish = Fraction(start), Fraction(stop)
         area = self.scale ** 2
         capacity = 255 * area
+        if (anchor is None) != (preserve is None):
+            raise ValueError("Expected both an anchor and a preserve mask")
+        fixed = ceiling = None
+        if anchor is not None:
+            anchor = _rgb8(anchor)
+            if anchor.shape != (obs.shape[0] * self.scale, obs.shape[1] * self.scale, 3):
+                raise ValueError("Sharp dimensions do not match observation and scale")
+            _, fixed, ceiling = self._protected_block_limits(self.blocks(anchor), preserve, obs.shape)
+            fixed, ceiling = fixed.reshape(obs.shape), ceiling.reshape(obs.shape)
         codes = [int(y) for y in np.unique(obs) if y < 255]
         limits = {y: Fraction((2 * (y - self.offset) + 1) * area, 2) for y in codes}
         while left < finish:
             camera = BlockMeanCamera(self.scale, left, self.offset)
             lower, upper = camera.bounds(obs)
+            if fixed is not None:
+                lower = np.maximum(lower, fixed)
+                upper = np.minimum(upper, ceiling)
             if np.any(lower > upper):
                 raise ValueError("Gain band contains an exposure with no RGB8 preimage")
-            right = min((limits[y] / int(camera._lower[y]) for y in codes if camera._lower[y] > 0),
+            floor_by_code = np.zeros(256, dtype=np.int64)
+            np.maximum.at(floor_by_code, obs.ravel(), lower.ravel())
+            right = min((limits[y] / int(floor_by_code[y]) for y in codes if floor_by_code[y] > 0),
                         default=finish)
             right = min(right, finish)
             # At the excluded right endpoint, a sum at the upper threshold
@@ -289,7 +305,10 @@ class BlockMeanCamera:
             cap_by_code = np.full(256, capacity, dtype=np.int64)
             for y, cutoff in limits.items():
                 cap_by_code[y] = min(capacity, math.floor(cutoff / right))
-            yield left, right, lower, cap_by_code[obs]
+            upper = cap_by_code[obs]
+            if ceiling is not None:
+                upper = np.minimum(upper, ceiling)
+            yield left, right, lower, upper
             left = right
 
     def protected_low_gain_interval(self, observation, sharp, preserve):
