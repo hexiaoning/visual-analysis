@@ -8,6 +8,7 @@ import math
 import cv2
 import numpy as np
 
+from portrait_replay_feedback import remap_compensation
 from portrait_thumbnail_registration import warp_local
 
 
@@ -606,6 +607,34 @@ def warp_preimage_edit(camera, anchor, edited, matrix, support, *, detail_matrix
     moved[~support] = 0.
     proposal = np.clip(np.rint(anchor + moved), 0, 255).astype(np.uint8)
     return camera.project_matching_sums(proposal, anchor, preserve=~support)
+
+
+def deform_preimage_texture(camera, photo, geometry, *, preserve=None, detail=None, detail_scale=3., opencl=False):
+    """Remap a portrait's geometry and optional fine texture under exact block sums.
+
+    Both motion fields are inverse xy displacements. The geometry field moves
+    the whole image. When supplied, the detail field moves only the residual
+    above the Gaussian-smoothed image.
+    """
+    photo = np.asarray(photo)
+    if photo.ndim != 3 or photo.shape[2] != 3 or not photo.size or photo.dtype != np.uint8:
+        raise ValueError("Expected a nonempty BGR8 portrait")
+    source = photo.astype(np.float32)
+    option = dict(interpolation=cv2.INTER_LINEAR, opencl=opencl)
+    moved = remap_compensation(source, geometry, **option)
+    if detail is not None:
+        if not np.isfinite(detail_scale) or detail_scale <= 0.:
+            raise ValueError("Expected a finite positive detail scale")
+        if not np.array_equal(detail, geometry):
+            high = source - cv2.GaussianBlur(source, (0, 0), detail_scale)
+            moved += remap_compensation(high, detail, **option) - remap_compensation(high, geometry, **option)
+    proposal = np.clip(np.rint(moved), 0, 255).astype(np.uint8)
+    if preserve is not None:
+        preserve = np.asarray(preserve)
+        if preserve.shape != photo.shape[:2] or preserve.dtype != np.bool_:
+            raise ValueError("Preserve mask must be a boolean image matching the proposal")
+        proposal[preserve] = photo[preserve]
+    return camera.project_matching_sums(proposal, photo, preserve=preserve)
 
 
 def part_combinations(camera, anchor, families, *, choices=None, observation=None, compatible_only=False):

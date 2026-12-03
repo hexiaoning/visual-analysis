@@ -9759,3 +9759,11 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 在六个起点及曝光位置核对两组端点的全部 256 档整数权重，共检查 3,072 个混合。按完整采样块截取眼周测量区，最优权重的局部成图与整图混合结果逐像素一致。12 组中，穷举和快速选权重均找到 10 组两项误差同时下降的图。快速选择的归一化最坏误差与穷举最优值之差最大为 0.00425。[逐档穷举与回放复核](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-transition-weights-186/audit.json>)
 
 在原片实际曝光下，两组各有六张兼容图，最高外观分分别为 0.309、0.314。配对盲测仍为 10/11，人眼外观覆盖待核验。318 项仓库测试和 553 项子测试通过。新增实验记录位于 F 盘。[按实际曝光核对](<F:/Data/Build/visual-analysis-dev/portrait-joint-eye-transition-185/audit.json>)
+
+### 固定眼睑并分别改变眉周形态和细节
+
+在先前由糊图选定的 24 张起点上，保持眼睑及其边距，分别变形完整眉周和高频细节，再逐块恢复原整数和值。位移场按导数幅度限幅。眉弓上下各请求 8 像素，细纹另试同向及水平向内、向外；各分支限幅系数的中位数为 0.162 至 0.182。168 张成图散列互异并精确回放，均在原有 24 张的 0.92 外观邻域内。增益 3/4 的留出原片核对中，最高外观分从原样的 0.365 升到 0.373，未新增联合命中。[分区形态和细节变形实现](../scripts/portrait_part_composition.py) · [位移及回放数据](<F:/Data/Build/visual-analysis-dev/portrait-brow-detail-deformation-187/frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-brow-detail-deformation-187/audit.json>)
+
+另对每只眼从糊图证据靠前的八张供体中各取一张相对高眉及低眉。先按眼睑对应点配准，将供体眉形映射到起点，再比较细纹同向移动和保持原细纹位置。12 个起点的四种成图均精确回放，仍在起点的 0.92 外观邻域内。实际曝光最高分为 0.361，原样为 0.344，未新增联合命中。两份候选的 CPU 与 Intel UHD 630 OpenCL 重采样输出逐像素相同，同一完整算子的中位耗时均约 59 毫秒。外观推理选用的集显路径每图约 0.108 秒，实际执行 103 个卷积。[供体冻结选择](<F:/Data/Build/visual-analysis-dev/portrait-brow-exemplar-transfer-188/plan.json>) · [原片核对](<F:/Data/Build/visual-analysis-dev/portrait-brow-exemplar-transfer-188/audit.json>) · [重采样设备对照](<F:/Data/Build/visual-analysis-dev/portrait-brow-deformation-device-189/audit.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-brow-exemplar-transfer-188/appearance-device.json>)
+
+另从原 24 张中固定抽取八张，增加眉周支持区并用 19 像素距离窗渐入位移。眉周仍请求 8 像素，眼睑及其边距逐像素固定。新方法的限幅系数中位数为 0.675 至 0.709。成图重测的六组眉点垂直位移中位数为 5.04 至 5.64 像素，均与请求方向一致。56 个位置的成图均散列互异并精确回放，其中 29 张变化图超出八张起点的 0.92 外观邻域。按相同八个起点比较，实际曝光最高分由原样的 0.326 到 0.331，仍未联合命中。配对盲测维持 10/11，319 项仓库测试和 553 项子测试通过。F 盘保存配方、散列和评分。[成图实测位移与回放](<F:/Data/Build/visual-analysis-dev/portrait-wide-brow-transition-190/frozen.json>) · [按实际曝光核对](<F:/Data/Build/visual-analysis-dev/portrait-wide-brow-transition-190/audit.json>)

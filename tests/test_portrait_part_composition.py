@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, add_preimage_edits, apply_layered_texture,
     apply_part_shift, apply_part_texture, best_ordered_part_choices, blend_preimage_parts, compare_semantic_texture,
-    disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
+    deform_preimage_texture, disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     part_combinations,
     replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands, warp_preimage_edit,
 )
@@ -118,6 +118,27 @@ def test_warp_preimage_edit_splits_coarse_and_fine_motion():
     np.testing.assert_array_equal(camera.blocks(separated).sum(axis=1), camera.blocks(anchor).sum(axis=1))
     with pytest.raises(ValueError, match="detail scale"):
         warp_preimage_edit(camera, anchor, edited, right, support, detail_matrix=down, detail_scale=0.)
+
+
+def test_deform_preimage_texture_keeps_sensor_totals_and_locked_pixels():
+    camera = BlockMeanCamera(4, Fraction(3, 4))
+    photo = np.full((12, 12, 3), 120, dtype=np.uint8)
+    photo[4:7, 4:7] = 190
+    locked = np.ones((12, 12), dtype=bool)
+    locked[3:9, 3:9] = False
+    zero = np.zeros((12, 12, 2), dtype=np.float32)
+    geometry, detail = zero.copy(), zero.copy()
+    geometry[~locked] = (-1., 0.)
+    detail[~locked] = (0., -1.)
+    np.testing.assert_array_equal(deform_preimage_texture(camera, photo, zero, preserve=locked), photo)
+    coherent = deform_preimage_texture(camera, photo, geometry, preserve=locked)
+    split = deform_preimage_texture(camera, photo, geometry, preserve=locked, detail=detail, detail_scale=1.)
+    np.testing.assert_array_equal(deform_preimage_texture(camera, photo, geometry, preserve=locked,
+                                                         detail=geometry), coherent)
+    assert not np.array_equal(coherent, split)
+    for altered in (coherent, split):
+        np.testing.assert_array_equal(altered[locked], photo[locked])
+        np.testing.assert_array_equal(camera.blocks(altered).sum(axis=1), camera.blocks(photo).sum(axis=1))
 
 
 def test_blended_preimages_share_one_sensor_bin_and_keep_the_exterior():
