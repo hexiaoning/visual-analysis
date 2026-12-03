@@ -10660,3 +10660,15 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在五张输入和六个已冻结光圈上，从 480 张拟合照片的细亮度残差提取 12 个全脸方向。比较训练照片中常见的方向、在传感器上响应较弱的方向，以及在亮度范围和传感器误差约束下联合调整的方向。所有候选冻结后，才读取配对清晰原片。6 张起点及 156 张变体均通过整数重模糊核验。唯一达到外观门槛的仍为编号 9 的第一份参考。累计定量覆盖仍为 30/192 份参考，12/96 份输入同时命中两份参考。[候选冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-weak-detail-ensembles-268/ensemble-frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-weak-detail-ensembles-268/ensemble-audit.json>)
 
 另用 8 组原片与光圈配对做诊断。即使已知原片所需的细亮度残差，在不加成像约束时，这 12 个方向也只能解释其中 0.28% 至 0.92% 的能量。该诊断不计入盲测覆盖。覆盖不足主要表现在全脸纹理方向的表达能力。归档只含程序、参数、候选散列和评分，无成图及权重。[纹理方向诊断](<F:/Data/Build/visual-analysis-dev/portrait-weak-detail-ensembles-268/subspace-diagnostic-audit.json>)
+
+### 以局部纹理扩大候选范围
+
+在相同五张输入和六个光圈上，把全脸 12 个纹理方向改为 81 个重叠的 19×19 像素窗口。每个窗口从同一光圈模拟的拟合照片中，按模糊亮度和局部对比度选取 24 张，保留 12 个细亮度残差方向。用同一组供体权重连接相邻窗口，再向正负两侧生成不同纹理。对同一批 8 组原片与光圈配对，在诊断中把已知目标残差向窗口空间联合拟合，解释了 18.92% 至 25.74% 的能量。对应全脸基为 0.28% 至 0.92%。这里的拟合使用了原片，且未施加成像约束，仅用于衡量纹理基的表达能力。[局部方向与配对结果](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/local-texture-audit.json>) · [同一批原片上的复核](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/verification.json>)
+
+盲生成先冻结，再打开清晰原片。6 张起点、6 张局部均值、36 张局部纹理采样及 15 张减弱光学响应后的采样均通过整数回放。单纯减弱光学响应后，编号 25 和 37 的候选没有通过回放。改用逐像素亮度范围、传感器均方误差和峰值三项联合约束，在同一批起点上获得另外 24 张局部采样和 18 张由观测残差引导的候选，全部通过整数回放。24 张局部采样的目标纹理系数保留中位数约 1.00，实际变化的像素 RMS 中位数为 2.25 档灰阶。直接采样组的实际变化中位数为 3.62 档，两组使用的目标幅度不同。合成对照核实了已知弱响应纹理及重叠方向的复算。[冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/bounded-patch-frozen.json>) · [约束后配对评分](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/bounded-patch-audit.json>) · [合成对照](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-269/control269.py>)
+
+两批共同唯一命中编号 9 的第一份参考。编号 35 的第二份参考最低误差从本轮起点的 0.31108 降为 0.30959，仍超出 0.18926 门槛。累计指标维持 30/192 份参考，12/96 张输入同时命中两份参考。扩充的纹理基仍留下约四分之三的目标细亮度残差，自动分数只反映当前显示条件下的评测结果。39 项相关测试及 2 项子测试通过。F 盘仅保留脚本和核验记录。
+
+### 从单张模糊图解码已索引的量化状态
+
+另外复核同一成像约束下的二维插值区域。编号 9 的已认证区域包含 823 个 RGB8 状态，按外观上界分组为 16 个代表，抽查 32 个状态的原生外观评分。编号 27 对应区域有 15 个状态和 1 个代表，逐个做了原生评分。两个独立复核的最大外观误差分别为 0.04970 和 0.00747。两张模糊输入均已单独从索引解码一个指定代表并验证散列及重模糊误差。这些结果适用于索引覆盖的插值区域，整个清晰原像集合的覆盖尚未证实。[编号 9 的覆盖核验](<F:/portrait-coverage/spatial-exposure-cover/sample-009-triangle-cover-independent-check.json>) · [编号 27 的逐状态核验](<F:/portrait-coverage/spatial-exposure-cover/sample-027-triangle-cover-independent-check.json>)
