@@ -10106,3 +10106,22 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在 `held-2466-32` 中，192 个单部位试验有 153 个采纳校准幅度。请求与实测位移的误差中位数由 2.26 像素降至 1.68 像素，1,200 个组合中有 1,141 个像素散列发生变化。外观最高分从 0.56222 升至 0.57094，与各自峰值对应的较差单眼误差从 5.37 降至 5.12 像素。超过外观门槛的候选由 33 张增至 34 张，联合通过仍为零。
 
 在 `held-2396-16` 中，192 个试验的替代幅度均未让实测位移更接近请求，误差中位数仍是 5.11 像素。本次校准的 1,200 张与固定步长组逐张同散列，外观峰值仍为 0.30768。校准组两份输入共生成并逐像素核对 2,400 张。当前证据覆盖所测的两份输入和有限位移网格，人眼外观覆盖仍待核验。[局部响应汇总](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/calibration-summary.json>) · [校准候选和测量值](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/calibrated/frozen.json>) · [校准后配对评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-position-atoms-234/calibrated/audit.json>)
+
+### 为 16×16 观测扩展局部外观候选
+
+复用两份糊图先前独立生成的局部纹理库，分别有 3,841 和 5,184 张候选。用配对外观模型从糊图估计中心外观向量，并从校准集选取 24 个相近观测的残差作为外观备选。每份输入各取 32 个外观覆盖起点和 32 个旧证据顺序起点。取外观覆盖起点后，对双眼与下半脸分别找布局相同、仅该区纹理不同的邻居。两份输入各冻结 53 对和 62 对局部插值端点。[起点与配方](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/plan.json>)
+
+每对端点在三分之一和三分之二的位置各成图一次。比较直接混合，以及两张脸先在变化区向同一组中间点位变形再混合。支持区外保留端点原像素，各块各通道的整数和值恢复到原起点的和值。端点重建时核对旧散列，新图逐像素核对模糊回放；在图像和配方冻结后才读参考原片。
+
+两套外观模型用的训练、校准照片编号均与这两份参考隔离。成图共重建并核对 208 张旧端点，新增 460 张散列互异的插值图，全部精确回放。评分从冻结的外观向量继续，逐张重建进入点位评分的图，核对散列后才计算点位分数。
+
+| 16×16 输入 | 旧证据起点 32 张 | 外观覆盖起点 32 张 | 直接局部插值 | 点位对齐后插值 |
+|---|---:|---:|---:|---:|
+| `held-2396-16` | 0.49910 | 0.51648 | 0.50806 | 0.50487 |
+| `held-2391-16` | 0.27676 | 0.34293 | 0.35195 | 0.34674 |
+
+表中是各组外观峰值。每份另从外观覆盖名单取前 16 个有两区可改的起点，组合已经回放通过的眼周与下半脸插值图。同一底图的两区编辑各自保持原块和值，再检查支持不重叠。两份共生成 512 个配方，去重后分别为 256 和 248 张。双区峰值分别为 0.49093 和 0.35577。这些路线的外观和五官联合通过数均为零。[冻结成图及散列](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/frozen.json>) · [双区组合](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/joint-audit.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/audit.json>) · [照片分组核验](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/photo-split-audit.json>)
+
+再从相同的冻结端点表按部位顺序各取前 12 对，向两端各外推三分之一，每份输入重建 96 张新候选。所有成图保留原块和值并通过回放。`held-2396-16` 的先对齐再外推组最高为 0.52106，该图的较差单眼误差为 3.28 像素、嘴部为 3.80 像素，达到点位门槛，外观仍低于 0.550。`held-2391-16` 的外推峰值为 0.35065，低于同轮双区域组合的 0.35577。两份输入均无联合命中。外观推理在本机集显执行 103 个卷积，每图约 0.112 秒，最快 CPU 对照约 0.152 秒。13 项候选检索、回放和变形测试通过。[外推候选与散列](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/outward-frozen.json>) · [外推配对结果](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/outward-audit.json>)
+
+抽取一张先对齐再外推的候选，按冻结配方直接重建并输出 PNG。重新读取后，像素散列和逐像素回放均一致。评分程序修正读取错误后，从已冻结的向量与配方恢复，重生成像散列与首次冻结逐项一致。保留代码、配方和评分，清理了临时图与向量缓存。[单图导出核验](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/export-proof.json>) · [导出脚本](<F:/Data/Build/visual-analysis-dev/portrait-local-appearance-morph-235/export235.py>)
