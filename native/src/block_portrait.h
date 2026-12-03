@@ -32,7 +32,8 @@ struct BlockPortraitGuide {
 
 BlockPortraitGuide blockPortraitGuide(const cv::Mat& observation, BlockPortraitCamera camera,
                                      bool recoverHighlights = false);
-std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observation, int offset);
+std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observation, int offset,
+                                                         bool sweep = false);
 PortraitVariants inferBlockPortraitAnchors(const cv::Mat& guide, const std::filesystem::path& models,
                                           bool includePcflow, bool preferGpu, const std::atomic<bool>& cancel);
 std::vector<PortraitVariants> inferBlockPortraitAnchorSets(const std::vector<cv::Mat>& guides,

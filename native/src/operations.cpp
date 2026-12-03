@@ -96,8 +96,11 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
     if (cancel)
         throw std::runtime_error("Block portrait restoration canceled");
     const bool inferGain = request.value("infer_gain", false);
+    const bool gainSweep = request.value("gain_sweep", false);
     if (inferGain && (request.contains("gain_numerator") || request.contains("gain_denominator")))
         throw std::invalid_argument("Inferred block portrait gain cannot be combined with an explicit gain");
+    if (gainSweep && !inferGain)
+        throw std::invalid_argument("Block portrait gain sweep requires infer_gain");
     const auto cameraParameter = [&](const char* key, int fallback, int minimum, int maximum) {
         const auto entry = request.find(key);
         if (entry == request.end())
@@ -113,7 +116,7 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
     if (!std::isfinite(radius) || radius < 0. || radius > 2.)
         throw std::invalid_argument("Invalid appearance radius for block portrait");
     const auto begin = std::chrono::steady_clock::now();
-    const auto profiles = inferGain ? proposeBlockPortraitGains(source, camera.offset)
+    const auto profiles = inferGain ? proposeBlockPortraitGains(source, camera.offset, gainSweep)
                                     : std::vector<BlockPortraitCamera>{camera};
     const bool recoverHighlights = request.value("recover_highlights", false);
     std::vector<cv::Mat> guides;
@@ -200,10 +203,12 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
                 {"mirror_anchors", mirrorAnchors}, {"independent_eyes", independentEyes},
                 {"elapsed_ms", std::chrono::duration<double, std::milli>(
                      std::chrono::steady_clock::now() - begin).count()}};
-    if (inferGain)
+    if (inferGain) {
         result["gain_hypotheses"] = std::move(exposures);
-    else
+        result["gain_sweep"] = gainSweep;
+    } else {
         result["camera"] = describeBlockCamera(camera);
+    }
     if (recoverHighlights)
         result["recovered_highlight_channels"] = std::accumulate(recoveredHighlights.begin(), recoveredHighlights.end(), size_t{0});
     return result;

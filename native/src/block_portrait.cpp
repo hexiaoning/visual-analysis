@@ -330,7 +330,7 @@ BlockPortraitGuide blockPortraitGuide(const cv::Mat& observation, BlockPortraitC
     return result;
 }
 
-std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observation, int offset) {
+std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observation, int offset, bool sweep) {
     const int step = blockSide(observation, {1, 1, offset});
     std::array<bool, 256> present{};
     int highest = 0;
@@ -363,6 +363,14 @@ std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observ
     add(1, 1);
     for (int brightness : {48, 96, 144, 192, 224})
         add(std::max(required, cvRound(acrossChannels*resolution/brightness)), resolution);
+    if (sweep) {
+        // Pair each lower gain with its reciprocal above unit gain.
+        constexpr int denominator = 8;
+        for (int numerator = 7; numerator >= 4; --numerator) {
+            add(numerator, denominator);
+            add(denominator, numerator);
+        }
+    }
     if (proposals.empty())
         throw std::invalid_argument("No feasible block camera among the exposure hypotheses");
     return proposals;

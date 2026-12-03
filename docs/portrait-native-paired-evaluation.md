@@ -9974,3 +9974,28 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 前三行使用同一个已知的 3/4 曝光，CPU 版保留的五张原候选逐像素相同。最后一行的请求只给观测，估出四个曝光，清晰参考所在的 3/4 曝光未被列入。所有保留的 PNG 均独立重新读取并按各自声明的相机参数复算。配对仍用外观与五官点位的联合门槛。这两份输入无法验证一般糊图的人眼外观覆盖。[共用观测回放](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/shared-frozen.json>) · [自动曝光回放](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/blind-frozen.json>) · [共用观测评分](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/shared-audit.json>) · [自动曝光评分](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/blind-audit.json>)
 
 Windows 11 上固定曝光扩展版 CPU 端到端为 67.85 秒，Intel UHD 630 DirectML 为 141.55 秒，其中 DirectML 会话初始化为 65.68 秒。两边保留的十个候选编号一致，逐通道最大差一个灰阶。运行记录分别确认两次和八次 DirectML 模型执行，CPU 版使用 CPUExecutionProvider。自动曝光总用时为 134.11 秒。
+
+### 补充自动曝光的固定比值
+
+为单图原生命令入口增加可选的 `gain_sweep`。保留按观测亮度推测的原有增益，随后逐一试靠近单位增益到相差一档曝光的对称分数。每个增益仍须使观测中出现的每种码值至少有一个可行的整数方块和值。代码以 `HEAD` 的干净源码和本轮改动构建，检查程序用正向定点舍入和单调搜索独立复验每个输出增益的可行性。
+
+| 单图输入 | 原曝光档数 | 扫描后曝光档数 | 清晰参考的曝光在旧名单 | 在新名单 |
+| --- | ---: | ---: | --- | --- |
+| `held-2391-16` | 4 | 10 | 否 | 是，3/4 |
+| `held-2396-16` | 3 | 9 | 否 | 是，3/4 |
+| `held-2466-32` | 4 | 11 | 否 | 是，5/8 |
+| `held-2517-32` | 4 | 11 | 否 | 是，5/8 |
+
+原曝光名单是新名单逐项一致的前缀。在方块边长为 1 且观测含全部 256 个码值的控制图中，扫掠未追加不可行的曝光，原有两个可行档都保留。命令入口在未开启 `infer_gain` 时拒绝 `gain_sweep`。参考曝光用于复核已生成的名单。[原生可行性核对记录](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-sweep-230/gain-plan.tsv>)
+
+Windows 11 原生实测使用 GFPGAN。两次自动曝光运行只接收一张 16×16 糊图；`held-2391-16` 开启正向和镜像引导，`held-2396-16` 使用正向引导。另用 `held-2391-16` 的已知 3/4 曝光做 CPU 对照。候选名单及散列冻结后才读取清晰参考。
+
+| 输入与运行 | 生成 | 保留并独立回放 | 外观分峰值 | 3/4 曝光的外观峰值 | 联合命中 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `held-2391-16`，自动曝光，DirectML | 540 | 230/230 | 0.26769 | 0.25464 | 0 |
+| `held-2391-16`，指定曝光，CPU | 54 | 26/26 | 0.25456 | 0.25456 | 0 |
+| `held-2396-16`，自动曝光，DirectML | 243 | 91/91 | 0.47936 | 0.45559 | 0 |
+
+第一份输入保留了旧测试的 95 张代表图，散列逐张一致。两份输入的外观分最高候选均来自旧曝光档；补齐曝光后，高分候选的五官差异仍然明显。评分比较同时核对了所有可能过外观门槛的候选。当前两份原片的联合通过数为 0/2。
+
+Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，DirectML 分别执行 20 次和 9 次 GFPGAN 推理。在 3/4 曝光的同一正向与镜像引导上，DirectML 模型推理分别为 2.04、2.05 秒，CPU 为 4.53、4.54 秒；第一次 GPU 会话加载另用 77.27 秒。两边 26 张共同候选的整图最大通道差为一个灰阶。独立回放工具的 50 项测试及 476 项子测试通过。[冻结名单、散列与设备记录](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-sweep-230/sweep-gpu-fixed-cpu-transfer-gpu-frozen.json>) · [逐曝光配对评分](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-sweep-230/sweep-gpu-fixed-cpu-transfer-gpu-audit.json>)

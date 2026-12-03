@@ -22,7 +22,9 @@ Start-Process -FilePath .\VisualAnalysis.exe -ArgumentList @(
 ) -WindowStyle Hidden -Wait -PassThru
 ```
 
-`mirror_anchors` 从原向及镜像输入推理并把镜像候选翻回原坐标。`independent_eyes` 在共同开合之外试左右眼各自的开合状态。两个选项均默认为关闭。在相同模型和成像参数下，扩展保留原候选库已选的代表，再加入扩展库所需的代表。`infer_gain` 从输入猜测曝光，已知成像参数时可传 `gain_numerator` 和 `gain_denominator`。候选精确回放属于声明的成像模型。普通照片中的拖影、失焦和未知重采样，以及人眼外观覆盖，仍需另行验证。
+`mirror_anchors` 从原向及镜像输入推理并把镜像候选翻回原坐标。`independent_eyes` 在共同开合之外试左右眼各自的开合状态。两个选项均默认为关闭。在相同模型和成像参数下，扩展保留原候选库已选的代表，再加入扩展库所需的代表。
+
+`infer_gain` 从输入猜测曝光。可同时打开 `gain_sweep`，将 `7/8`、`3/4`、`5/8`、`1/2` 以及各自的倒数追加到可行曝光的名单。程序只追加能精确产生观测码值的增益，并为每个追加的增益生成候选。此开关默认关闭。已知成像参数时可传 `gain_numerator` 和 `gain_denominator`。候选精确回放属于声明的成像模型。普通照片中的拖影、失焦和未知重采样，以及人眼外观覆盖，仍需另行验证。
 
 ## Python 研究入口
 
