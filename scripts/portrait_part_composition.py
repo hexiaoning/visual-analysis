@@ -1,6 +1,6 @@
 """Compose disjoint local portrait edits while retaining exact sensor sums."""
 
-from heapq import heappop, heappush
+from heapq import heappop, heappush, merge
 from itertools import product
 from numbers import Integral
 import math
@@ -504,6 +504,34 @@ def ordered_part_choices(costs):
                 heappush(queue, (cost, child))
             if index:
                 break
+
+
+def best_ordered_part_choices(policies):
+    """Stream a common recipe lattice by its lowest cost across policies.
+
+    A recipe is emitted only by the earliest policy attaining its minimum
+    cost. Other appearances of that recipe require no retained visited set.
+    """
+    banks = tuple(tuple(np.asarray(axis, dtype=np.float64) for axis in policy) for policy in policies)
+    if not banks:
+        raise ValueError("Expected at least one scoring policy")
+    shape = tuple(axis.shape for axis in banks[0])
+    if any(tuple(axis.shape for axis in bank) != shape
+           or any(axis.ndim != 1 or not np.isfinite(axis).all() for axis in bank) for bank in banks):
+        raise ValueError("Expected matching finite cost vectors in every scoring policy")
+
+    def price(bank, choice):
+        return sum(float(axis[i]) for axis, i in zip(bank, choice, strict=True))
+
+    def scored(bank, policy):
+        for choice in ordered_part_choices(bank):
+            yield price(bank, choice), policy, choice
+
+    streams = [scored(bank, policy) for policy, bank in enumerate(banks)]
+    for cost, policy, choice in merge(*streams, key=lambda row: row[:2]):
+        owner = min((price(bank, choice), i) for i, bank in enumerate(banks))
+        if owner == (cost, policy):
+            yield choice
 
 
 def add_preimage_edits(camera, anchor, edits):

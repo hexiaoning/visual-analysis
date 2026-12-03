@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, add_preimage_edits, apply_layered_texture,
-    apply_part_shift, apply_part_texture, blend_preimage_parts, compare_semantic_texture,
+    apply_part_shift, apply_part_texture, best_ordered_part_choices, blend_preimage_parts, compare_semantic_texture,
     disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     part_combinations,
     replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands,
@@ -34,6 +34,21 @@ def test_ordered_part_choices_streams_complete_cost_order_with_ties():
     assert list(ordered_part_choices([])) == [()]
     with pytest.raises(ValueError, match="finite costs"):
         list(ordered_part_choices([[np.nan]]))
+
+
+def test_best_ordered_part_choices_merges_policies_without_dropping_or_repeating():
+    policies = (([0., 4., 2.], [3., 0.]), ([2., 0., 4.], [0., 3.]), ([0., 4., 2.], [3., 0.]))
+
+    def minimum(choice):
+        return min(sum(part[i] for part, i in zip(policy, choice, strict=True)) for policy in policies)
+
+    expected = list(product(range(3), range(2)))
+    measured = list(best_ordered_part_choices(policies))
+    assert sorted(measured) == expected
+    assert [minimum(choice) for choice in measured] == sorted(minimum(choice) for choice in expected)
+    assert measured[:2] == [(0, 1), (1, 0)]
+    with pytest.raises(ValueError, match="matching finite cost vectors"):
+        list(best_ordered_part_choices([[[1., 2.]], [[1.]]]))
 
 
 def test_add_preimage_edits_combines_overlaps_and_repairs_saturation():

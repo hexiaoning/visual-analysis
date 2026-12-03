@@ -9673,3 +9673,25 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 复用按独立配对照片拟合的五官先验。先测 90 份眼周和 90 份口颌原子的点位变化，再近似预测 3,476 个组合的五官位置。另重建并实测 71 个不同组合，归一化几何近似误差的第 90 百分位为 0.0277。糊图色调证据、几何先验及二者联合排序对已知匹配起点的名次分别为 346、455 和 172。八个优先起点中仍未包含它。[几何排序和实测校验](<F:/Data/Build/visual-analysis-dev/portrait-raw-geometry-order-162/frozen.json>) · [起点名次诊断](<F:/Data/Build/visual-analysis-dev/portrait-raw-geometry-order-162/audit.json>)
 
 新增按起点及每只眼的糊图证据代价逐批生成的枚举器。每个坐标组合有唯一的前驱，以当前优先队列前沿逐个生成，无需预先建全表，所有合法组合仍可访问。用三条独立代价序列按不等式计数，两张已验证成员的名次区间约在第 131.2 亿和第 132.7 亿。首 160 个配方均已从糊图资料生成并精确回放，最高外观分为 0.352，没有联合命中。当前代价仍未能在有限预算内找到匹配成员。309 项仓库测试及 553 项子测试通过，新增数据在 F 盘。[逐批枚举实现](../scripts/portrait_part_composition.py) · [成员名次区间](<F:/Data/Build/visual-analysis-dev/portrait-ranked-recipe-stream-163/rank-audit.json>) · [首批逐项核验](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/ranked-proof.json>)
+
+### 单眼外观近似和独立配对学习
+
+分别测量两个糊图排序起点的单眼与双眼成图，每个起点含 198 个双眼组合。由两张单眼图的外观向量加和并扣除起点向量，再归一化。预测与整图向量的中位余弦均为 0.989。两起点内的成对余弦误差第 95 百分位为 0.035、0.028，计算 0.92 邻域时分别漏掉 541、792 对。以一组起点拟合双眼交互残差，再用于另一组，漏掉的对数变为 555 和 759，且预测向量的中位误差在两组均上升。这两种近似都缺少用于保留全部相关配方的可靠性。[单眼与整图直接对照](<F:/Data/Build/visual-analysis-dev/portrait-single-eye-appearance-164/approximation-audit.json>) · [跨起点的交互校验](<F:/Data/Build/visual-analysis-dev/portrait-eye-interaction-168/audit.json>)
+
+复用与当前评测案例隔离的 128 张训练照、72 张选参照、96 张测试照。将眼裂内部降权，在各自眼周部位用空间化的有符号细节、颜色和方向描述刻画清晰外观。以糊图预测条件中心，再加入相似训练输入的残差模式。在独立测试的 192 只眼中，排序首张供体的平均描述误差从 1.169 降到 1.068，前八张内的平均最小误差从 0.961 降到 0.917。这些量度比较描述响应，尚未直接验证成图外观覆盖。[配对划分与描述回执](<F:/Data/Build/visual-analysis-dev/portrait-paired-eye-periphery-prior-165/enrolled.json>) · [拟合、选参与留出结果](<F:/Data/Build/visual-analysis-dev/portrait-paired-eye-periphery-prior-165/fit.json>)
+
+将学习代价应用于已知漏例的 96 个供体时，两张通过图共用的左、右眼供体，在原糊图证据顺序分别排 48、21。与学习证据融合后退至 77、55。全部配方中的对应名次约为第 603 亿及第 606 亿。学习排序前 160 张成图最高外观分为 0.308，未联合通过。[供体名次核对](<F:/Data/Build/visual-analysis-dev/portrait-learned-eye-priority-166/donor-rank-check.json>) · [全域名次](<F:/Data/Build/visual-analysis-dev/portrait-learned-eye-priority-166/rank-audit.json>) · [学习前缀逐项核验](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/learned-proof.json>)
+
+将原糊图证据和学习证据放入独立队列，按每个配方在两种队列中的最低代价合并。每个配方只从取得最低代价的队列输出一次，同分由队列次序决定。首 160 张来自原始证据 85 张、学习证据 75 张，逐图精确回放，最高外观分 0.339，未联合通过。用集合并集的上下界核对，两张已知匹配的合并名次下界仍为第 131.2 亿、132.7 亿。合并保留了完整候选域，尚未使已知匹配进入有限预算。[合并枚举实现](../scripts/portrait_part_composition.py) · [名次界](<F:/Data/Build/visual-analysis-dev/portrait-multi-prior-recipe-stream-169/rank-audit.json>) · [实编首批成图](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/merged-proof.json>)
+
+按独立配对组的残差方差调整各描述维度的权重后，前八名的平均最小误差从 0.9173 降至 0.9153，首名误差基本持平。诊断中，两眼已知匹配供体在学习顺序中的名次由 77、67 提至 75、62，原糊图证据次序在该例中为 48、21。这次只比较供体排序。[独立照片上的选参和测试](<F:/Data/Build/visual-analysis-dev/portrait-uncertain-eye-priority-170/calibration.json>) · [漏例供体名次核对](<F:/Data/Build/visual-analysis-dev/portrait-uncertain-eye-priority-170/case-audit.json>)
+
+将同一学习评分直接用于 575 张去重后的盲生成图，并加入两张已知匹配图核对排序。两种权重下它们都排在第 575、576 位，前八张盲生成图的最高外观分为 0.302。供体级描述误差的下降未转化为此例的成图排序收益。[成图描述和评分回执](<F:/Data/Build/visual-analysis-dev/portrait-rendered-eye-priority-172/frozen.json>) · [成图与清晰参考的独立核对](<F:/Data/Build/visual-analysis-dev/portrait-rendered-eye-priority-172/audit.json>)
+
+另将同样的 160 张预算分布到 24 个底图起点。前 96 张的每只眼各覆盖 96 个不同供体，再加入保留双眼和单眼修改的配方。160 张成图像素散列互异，全部逐像素复现糊图。最高外观分为 0.392，超过相同预算的糊图代价排序所得 0.352，仍无联合命中，独立盲测维持 10/11。[冻结的分散采样配方](<F:/Data/Build/visual-analysis-dev/portrait-diverse-upper-prefix-171/diverse-requests.json>) · [逐图回放核对与外观评分](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/diverse-proof.json>) · [与清晰参考的对照](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/diverse-proof.png>)
+
+### 仅在相关采样块修复整数和值
+
+带保护掩膜的和值修复先定位提案与底图有差异的采样块，按完整块边界截取求解区域，其余块继续使用原像素。整数变动分配仍以块内相同行序处理。四个实际眼周位移提案与整图修复逐像素一致，重建的两张已知通过图保持此前像素散列。交替测量时，整图路径中位耗时为 7.44 至 8.18 毫秒，局部路径为 2.94 至 3.78 毫秒。311 项仓库测试和 553 项子测试均通过。新增数据保存在 F 盘。[投影实现](../scripts/portrait_preimage.py) · [位移投影逐图测速与散列](<F:/Data/Build/visual-analysis-dev/portrait-local-projection-timing-167/audit.json>)
+
+在首 48 个分散采样请求中，预热供体和部位标签后，按同一底图分组渲染，再按原请求顺序返回。底图加载次数从 48 降至 24，本次实测整批耗时从 96.50 降至 64.98 秒。两种顺序逐张像素散列相同。此结果来自独立计时脚本。[两种渲染顺序的耗时与成图散列](<F:/Data/Build/visual-analysis-dev/portrait-anchor-batch-timing-173/audit.json>)

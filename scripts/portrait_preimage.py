@@ -346,9 +346,35 @@ class BlockMeanCamera:
         if proposal.shape != anchor.shape:
             raise ValueError("Proposal and anchor must have the same dimensions")
         s = self.scale
-        shape = (anchor.shape[0] // s, anchor.shape[1] // s, 3)
-        sums = self.blocks(anchor).sum(axis=1, dtype=np.int64).reshape(shape)
-        return self._project_bounds(shape, proposal, sums, sums, preserve)
+        h, w = anchor.shape[:2]
+        if h % s or w % s:
+            raise ValueError("Sharp height and width must be multiples of scale")
+        region = np.s_[:, :]
+        if preserve is not None:
+            preserve = np.asarray(preserve)
+            if preserve.shape != (h, w) or preserve.dtype != np.bool_:
+                raise ValueError("Preserve mask must be a boolean image matching the proposal")
+            changed = proposal[..., 0] != anchor[..., 0]
+            changed |= proposal[..., 1] != anchor[..., 1]
+            changed |= proposal[..., 2] != anchor[..., 2]
+            rows = np.flatnonzero(changed.any(axis=1))
+            if not len(rows):
+                return proposal.copy()
+            columns = np.flatnonzero(changed.any(axis=0))
+            # Whole untouched blocks already have the required sums. Cropping
+            # to block boundaries preserves each in-block raster tie break.
+            region = np.s_[rows[0] // s * s:(rows[-1] // s + 1) * s,
+                           columns[0] // s * s:(columns[-1] // s + 1) * s]
+            preserve = preserve[region]
+        patch = proposal[region]
+        shape = (patch.shape[0] // s, patch.shape[1] // s, 3)
+        sums = self.blocks(anchor[region]).sum(axis=1, dtype=np.int64).reshape(shape)
+        fixed = self._project_bounds(shape, patch, sums, sums, preserve)
+        if patch.shape == proposal.shape:
+            return fixed
+        result = proposal.copy()
+        result[region] = fixed
+        return result
 
     def project_sum_intervals(self, proposal, lower, upper, *, preserve=None):
         """Project onto inclusive per-channel integer sum intervals."""

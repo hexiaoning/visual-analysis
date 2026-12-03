@@ -13,6 +13,30 @@ from portrait_guarded_preimage import limit_feather_correction
 
 
 class BlockMeanCameraTest(unittest.TestCase):
+    def test_matching_sums_crops_only_unchanged_whole_blocks(self):
+        camera = BlockMeanCamera(4, Fraction(-3, 4), 218)
+        random = np.random.default_rng(164)
+        anchor = random.integers(15, 241, (20, 28, 3), dtype=np.uint8)
+        proposal = anchor.copy()
+        proposal[5:11, 9:15] = 105
+        preserve = np.ones(anchor.shape[:2], dtype=bool)
+        preserve[4:12, 8:16] = False
+        preserve[5, 12] = True
+        shape = (5, 7, 3)
+        sums = camera.blocks(anchor).sum(axis=1, dtype=np.int64).reshape(shape)
+        expected = camera._project_bounds(shape, proposal, sums, sums, preserve)
+        actual = camera.project_matching_sums(proposal, anchor, preserve=preserve)
+        np.testing.assert_array_equal(actual, expected)
+        np.testing.assert_array_equal(actual[preserve], proposal[preserve])
+
+        identical = camera.project_matching_sums(anchor, anchor, preserve=preserve)
+        np.testing.assert_array_equal(identical, anchor)
+        self.assertFalse(np.shares_memory(identical, anchor))
+        with self.assertRaisesRegex(ValueError, "Preserve mask"):
+            camera.project_matching_sums(anchor, anchor, preserve=np.zeros((20, 28)))
+        with self.assertRaisesRegex(ValueError, "multiples of scale"):
+            camera.project_matching_sums(anchor[:19], anchor[:19], preserve=preserve[:19])
+
     def test_mix_preimages_preserves_replay_and_rounds_each_pixel_at_most_once(self):
         random = np.random.default_rng(401)
         first = random.integers(0, 256, (6, 9, 3), dtype=np.uint8)
