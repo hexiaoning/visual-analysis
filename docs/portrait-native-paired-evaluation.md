@@ -9809,3 +9809,11 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 沿用 16 张冻结底图与各自的一对供体，对比均衡展开和按离原位移的平方距离从近到远展开。每种顺序每个起点各取 22 个位置。均衡顺序对六组坐标配对都实测到 22 种，距离顺序为 4 至 13 种。合并后的 688 张散列互异并逐像素复现原糊图。均衡组有一张超出距离组相同起点的 0.92 外观邻域，最近余弦为 0.8934。距离组均在均衡组相同起点的 0.92 邻域内，最弱近邻为 0.9924。冻结成图后打开清晰参考，均衡、按距离和原位移的最高外观分分别为 0.3920、0.3851、0.3766。配对盲测维持 10/11，人眼外观覆盖仍待验证。[冻结配方](<F:/Data/Build/visual-analysis-dev/portrait-pairwise-shift-search-202/plan.json>) · [成图散列与近邻结果](<F:/Data/Build/visual-analysis-dev/portrait-pairwise-shift-search-202/frozen.json>)
 
 另对已知相容的起点和供体对核对完整位移顺序。两份已知匹配在均衡顺序分别排第 6,244 和 6,486，按距离顺序分别排第 1,003 和 1,731。坐标配对展开的广度与已知命中出现的早晚可以分别测量。外观推理在集显上执行 103 个卷积，每图 0.117 秒，最快 CPU 路径为 0.263 秒。324 项测试和 553 项子测试通过，F 盘保存配方、散列和评分。[参考评分与已知位置](<F:/Data/Build/visual-analysis-dev/portrait-pairwise-shift-search-202/audit.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-pairwise-shift-search-202/appearance-device.json>)
+
+### 优先遍历靠近糊图估计的位移，再展开完整网格
+
+先按每轴离糊图估计的距离取最近 7 档，均衡遍历 $7^4$ 项。随后扩大至每轴 11 档，跳过四坐标均已在内层处理的项。内层每 49 项覆盖任意两个坐标的全部近档配对，枚举结束时仍访问完整的 14,641 个四坐标组合。恢复游标以两层未过滤位置为单位，给出上次游标加一即可续跑，同一配方只成图一次。[分阶段枚举实现](../scripts/portrait_part_composition.py)
+
+沿用上一轮的 16 对底图和供体，各生成 22 张。六个坐标配对都覆盖了 22 种组合，实际外观最高分为 0.3955，上一轮全范围均衡顺序为 0.3920，按距离为 0.3851。这 16 组未新增联合命中，配对盲测为 10/11。[冻结配方和覆盖](<F:/Data/Build/visual-analysis-dev/portrait-staged-shift-recall-203/frozen.json>) · [实际评分](<F:/Data/Build/visual-analysis-dev/portrait-staged-shift-recall-203/audit.json>)
+
+另固定已知相容的起点与供体对，在读取清晰参考前生成 288 张。在第 70 份发现先前诊断库中未出现的一份成图，外观分 0.5509，联合门槛通过。两份已知匹配分别在第 168 和 266 份逐像素重现，按距离顺序原为第 1,003 和 1,731 份。这一比较固定了已知起点和供体，用于检验位移顺序。与 16 组对照合计 640 张散列互异并精确回放。外观推理在集显执行 103 个卷积，实测每图 0.115 秒，最快 CPU 为 0.157 秒。325 项测试和 553 项子测试通过。F 盘保留配方、散列和测量。[诊断回执](<F:/Data/Build/visual-analysis-dev/portrait-staged-shift-recall-203/audit.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-staged-shift-recall-203/appearance-device.json>)

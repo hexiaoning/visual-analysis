@@ -576,6 +576,30 @@ def balanced_eye_shift_choices(axis_count, *, start=0):
         yield x, y, (x + y + offset_x) % side, (x + 2*y + offset_y) % side
 
 
+def staged_eye_shift_choices(axis_count, nearby_count, *, cursor=0):
+    """Expand a nearby shift grid into the full grid without repeating recipes.
+
+    The index on each axis is ordered from the observation's best estimate
+    outward. Yield a resume cursor and four shift indices. Cursors number
+    the two underlying grids consecutively and can skip duplicates.
+    """
+    if (not all(isinstance(n, Integral) and not isinstance(n, (bool, np.bool_))
+                for n in (axis_count, nearby_count, cursor))
+            or not 5 <= nearby_count < axis_count
+            or math.gcd(axis_count, 6) != 1 or math.gcd(nearby_count, 6) != 1):
+        raise ValueError("Expected nested shift counts of at least five and coprime to six")
+    side, nearby, start = int(axis_count), int(nearby_count), int(cursor)
+    boundary = nearby**4
+    if not 0 <= start <= boundary + side**4:
+        raise ValueError("Eye shift cursor out of range")
+    if start < boundary:
+        yield from enumerate(balanced_eye_shift_choices(nearby, start=start), start)
+    first = max(0, start-boundary)
+    for ordinal, shifts in enumerate(balanced_eye_shift_choices(side, start=first), boundary+first):
+        if max(shifts) >= nearby:
+            yield ordinal, shifts
+
+
 def best_ordered_part_choices(policies):
     """Stream a common recipe lattice by its lowest cost across policies.
 

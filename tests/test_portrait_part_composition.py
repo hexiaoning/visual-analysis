@@ -16,7 +16,8 @@ from portrait_part_composition import (
     compare_semantic_texture,
     deform_preimage_texture, disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     part_combinations,
-    replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands, warp_preimage_edit,
+    replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, staged_eye_shift_choices,
+    transfer_texture_bands, warp_preimage_edit,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
@@ -79,6 +80,24 @@ def test_balanced_eye_shifts_cover_each_coordinate_pair_and_resume():
         list(balanced_eye_shift_choices(9))
     with pytest.raises(ValueError, match="ordinal"):
         list(balanced_eye_shift_choices(11, start=11**4+1))
+
+
+def test_staged_eye_shifts_exhaust_the_nearby_grid_and_resume_through_skipped_cursors():
+    for side, nearby in ((7, 5), (11, 7)):
+        grid = list(staged_eye_shift_choices(side, nearby))
+        ids = [n for n, _ in grid]
+        assert ids == sorted(set(ids))
+        assert len(grid) == side**4
+        assert {row for _,row in grid} == set(product(range(side), repeat=4))
+        assert [row for _,row in grid[:nearby**4]] == list(balanced_eye_shift_choices(nearby))
+        for skip in (1, nearby**4-1, nearby**4, nearby**4+1, ids[-1]):
+            resumed = list(islice(staged_eye_shift_choices(side, nearby, cursor=skip), 9))
+            assert resumed == [(n,row) for n,row in grid if n>=skip][:9]
+        assert list(staged_eye_shift_choices(side, nearby, cursor=nearby**4+side**4)) == []
+    with pytest.raises(ValueError, match="nested"):
+        list(staged_eye_shift_choices(7, 7))
+    with pytest.raises(ValueError, match="cursor"):
+        list(staged_eye_shift_choices(7, 5, cursor=-1))
 
 
 def test_best_ordered_part_choices_merges_policies_without_dropping_or_repeating():
