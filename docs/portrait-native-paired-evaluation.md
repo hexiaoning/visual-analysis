@@ -10736,3 +10736,9 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 从两轮的混合区间中选出 21 个区间，各自解码一个可重放状态和一个排除状态。两个独立实现逐项核对了像素散列、传感器峰值和均方误差，结果一致。另有 35 个包含半整数舍入和饱和裁切的合成状态，通过独立不等式枚举复核。两轮抽取了 154 张合格图与原片配对，遗漏原片仍未命中。累计仍为 31/192 份参考和 13/96 张输入同时命中两份参考。[首轮混合区间复算](<F:/Data/Build/visual-analysis-dev/portrait-rounded-texture-boundary-276/rounded-cells-independent-check.json>) · [细分区间复算](<F:/Data/Build/visual-analysis-dev/portrait-rounded-texture-boundary-276/adaptive-cells-independent-check.json>)
 
 另外复核了编号 54 的一个局部像素乘积证书。114 个 RGB8 通道各有两个取值，共形成 2¹¹⁴ 种字节状态。该局部集合共用一个成像模型和一个自动外观代表。重新计算正光圈下的联合回放上界，并独立核验八个状态在三个显示尺寸下的原生 FLIP，最大值为 0.00893。这个证书适用于所选局部像素范围和自动外观指标。39 项相关测试及 2 项子测试通过。F 盘仅保留程序、参数与校验记录。[局部像素乘积独立复核](<F:/Data/Build/visual-analysis-dev/portrait-rounded-texture-boundary-276/case54-product-check.json>)
+
+### 补全已冻结纹理矩形的回放分类
+
+在编号 15 和 41 的 16 个既定纹理参数矩形中，把剩余 659 个子区间拆成 2,636 个单位小区间。用有符号的整数回放误差界直接判定 1,349 个，并用有理数精确枚举其余 1,287 个区间内的 RGB8 舍入状态，共检查 127,402 个区间状态。余下单位小区间中，948 个全部通过，639 个全部排除，1,049 个同时包含可重放和排除状态。合并此前记录后，51,800 个面积单位全通过，11,771 个全排除，1,965 个是逐状态分类后的混合区间，16 个矩形内的面积全部有判定。[冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-final-texture-cells-277/final-cells-frozen.json>) · [面积合并核验](<F:/Data/Build/visual-analysis-dev/portrait-final-texture-cells-277/verification.json>)
+
+从模糊图与冻结索引独立重建九个区间，用完整整数算子复算区间内的状态散列和传感器误差。抽查结果一致。编号 15 和 41 分别抽查 36 和 72 张合格候选，编号 41 只再次命中已覆盖的第一份参考。累计仍为 31/192 份参考以及 13/96 张输入同时命中两份参考。另在冻结后核验像素差，整组待查原片与各自矩形内最近状态的最大单通道灰阶差下界分别为 43 和 72，已找到的可重放状态给出 45 和 75 的上界。该界只描述像素距离。39 项相关测试和 2 项子测试通过。[独立重建](<F:/Data/Build/visual-analysis-dev/portrait-final-texture-cells-277/cell-regeneration-verification.json>) · [遗漏原片像素差诊断](<F:/Data/Build/visual-analysis-dev/portrait-final-texture-cells-277/diagnostic-distance-lower-bound.json>)
