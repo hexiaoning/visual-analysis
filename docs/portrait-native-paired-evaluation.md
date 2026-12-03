@@ -10017,3 +10017,43 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 峰值对应不同候选数，描述各批实际搜索过的成图。`held-2466-32` 排名最高的双部位成图替换右眼和嘴。它相对最高分单部位图的较差单眼误差从 11.08 降至 7.22 像素，嘴部从 6.50 降至 3.92 像素。该例有九张双部位候选达到 0.550 的外观门槛，均仍有五官点位未通过。三份原片联合匹配为 0/3。
 
 第一轮从本地图库索引到冻结共 866 秒，包含四个分片的完整校验和读取。三个查询的成图分别用时 113、82、32 秒。双部位组合与外观向量计算合计约 138 秒。外观推理在 Intel 集显实际执行 103 个卷积，每图约 0.112 秒，最快 CPU 对照约 0.167 秒。48 项候选组合、注册及覆盖测试通过。[独立回放](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/replay-proof.json>) · [第一轮配对评分](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/paired-audit.json>) · [双部位配方](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/two-parts-frozen.json>) · [双部位评分](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/two-parts-audit.json>)
+
+### 检验糊图点位对候选五官的修正
+
+从 `held-2466-32` 的冻结供体和配方重建 4 张底图及 64 个局部成图，逐一核对像素散列。选这份开发样本是因为上一轮 384 个双部位配方中有九张过了外观门槛，较好的候选仍有眼部位置偏差。该参考原片的编号未进入已有点位模型的训练、验证或测试清单。点位推理只从糊图生成原样、亮度归一和亚像素位移三张视图，再用既有校准模型给出八组位置。[重建核验](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/regenerated-inputs.json>) · [从糊图推算的点位](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/targets.json>)
+
+另在四份观测上独立冻结三份直接点位和八份校准点位。下表取每组最接近原片点位的布局，以两眼各 4 像素及嘴部 5 像素为阈值，报告三处误差除以各自阈值后的最大值。小于等于 1 才算三处都通过。
+
+| 单图观测 | 直接估计 | 校准估计 |
+|---|---:|---:|
+| `held-2391-16` | 2.888 | 1.417 |
+| `held-2396-16` | 4.470 | 1.565 |
+| `held-2466-32` | 1.534 | 1.216 |
+| `held-2517-32` | 1.385 | 1.181 |
+
+[四份糊图的冻结点位](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/landmark-transfer-frozen.json>) · [单独的点位评分](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/landmark-transfer.json>)
+
+对这八组校准点位，用固定的 5×5 网格验证位置余量。步长为观测像素的四分之一，范围为正负半个观测像素。比较双眼和嘴统一平移，与三处各取一个平移量。此处仅比较点位，尚未成图。独立平移让两份 32×32 观测的布局通过三处联合位置门槛，两份 16×16 观测仍超过门槛。
+
+| 单图观测 | 校准原位置 | 统一平移 | 各部位独立平移 |
+|---|---:|---:|---:|
+| `held-2391-16` | 1.417 | 1.417 | 1.215 |
+| `held-2396-16` | 1.565 | 1.552 | 1.279 |
+| `held-2466-32` | 1.216 | 1.000 | 0.604 |
+| `held-2517-32` | 1.181 | 1.174 | 0.934 |
+
+`held-2466-32` 的统一平移误差未舍入值为 0.9995。[冻结的平移网格](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/translation-family-frozen.json>) · [网格复核](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/translation-family-audit.json>)
+
+针对 `held-2466-32`，从每张糊图重建候选的当前五官点拟合两种软局部变形，一种只将双眼移向候选点位的包络，一种将眼、鼻、嘴移向校准中心。再次投影以保留原有整数块和值，支持区外的像素逐张核对。384 张底图各生成两版，共 768 张精确回放候选。冻结后与已知原片配对，12 张眼部修正版和 5 张联合修正版超过外观门槛，外观和五官联合通过数均为零。
+
+| 成图模式 | 外观峰值 | 同一峰值图的较差单眼误差（像素） |
+|---|---:|---:|
+| 原双部位组合 | 0.59537 | 7.22 |
+| 只修双眼 | 0.60223 | 7.05 |
+| 修正眼、鼻、嘴 | 0.57901 | 6.66 |
+
+两种成图共同耗时 673 秒，包含底图重建、点位推理和外观向量计算。外观推理在 Intel 集显执行 103 个卷积，每图约 0.115 秒，CPU 批次对照约 0.178 秒。12 项变形、局部回放和点位包络测试通过。[成图散列与回放](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/frozen.json>) · [成图配对评分](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/paired-audit.json>)
+
+用已有配对评分挑出超过外观门槛的 17 张图作定位诊断。在每张图上对左右眼和嘴试 18 组横向位移，步长 4 个成图像素。306 张去重候选全部精确回放。270 张仍超过外观门槛，其中一张同时通过五官点位门槛，外观分 0.57078，左眼、右眼、嘴误差各为 2.74、3.93、4.97 像素。该图颌线误差为 9.75 像素。通过的是既有自动门槛，诊断起点用过原片评分，完整人像的人眼判断仍待核验。[诊断起点和位置配方](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position-ablation-plan.json>) · [逐图回放散列](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position-ablation-frozen.json>) · [诊断配对结果](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position-ablation-audit.json>)
+
+两种由糊图决定的五官修正与固定的 18 种位移按轮组合，得到 13,824 个可按序号生成的配方。在固定顺序的第 10,707 项复算诊断命中，生成过程读取糊图、冻结供体配方和本地模型。输出 PNG 重新读入后，像素散列与诊断图一致，模糊回放逐像素一致。本次定点复核只生成该位置；序号来自诊断结果，常规流程中命中出现得多早仍待整段验证。[定点生成脚本](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position_stream232.py>) · [定点成图核验](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position-stream-image-proof.json>)
