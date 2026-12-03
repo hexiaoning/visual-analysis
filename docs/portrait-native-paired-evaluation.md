@@ -10550,3 +10550,5 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 核对相位感知光圈模型的训练与评估划分。模型使用 480 张训练照模拟 9,600 次曝光，另用 96 张独立校准照选参。特征包含不同尺度的局部频谱和相位闭合信息，生成阶段先预测四角可能的运动向量，再沿候选附近微调。11 份留出模糊输入共生成 350 张通过独立重放的候选。按原有 96 张输入及两份参考的散列合并，覆盖由 29/192 增至 30/192，两份参考均有命中的输入数由 11/96 增至 12/96。新增命中为编号 82 的第二份参考。[训练和数据划分](<F:/portrait-coverage/spatial-exposure-cover/shared-blur-phase-aware-corner-training/training.json>) · [同一基准的合并复核](<F:/Data/Build/visual-analysis-dev/portrait-marginal-length-search-258/phase-union.json>)
 
 从编号 82 的单张模糊位图重新生成 36 张候选，冻结前禁止读取配对资料和旧评估记录。每张在内存中编码和解码，核对像素散列并独立重模糊。编号 21 的同一张候选对两份清晰参考的外观误差分别为 0.17697 和 0.18768，均低于 0.18926。该候选的有界重放均方根误差为 0.000711，峰值为 0.013279。该命中由独立原片评分复现，覆盖所有可能清晰原像的目标仍未达到。[单图复现与逐部位评分](<F:/Data/Build/visual-analysis-dev/portrait-marginal-length-search-258/phase-082-verification.json>)
+
+统一研究入口用同一张模糊图输出 109 张原生尺寸候选。逐像素散列核对表明，同时覆盖两份参考的候选保留在统一输出中，有界重放误差与独立单图复现一致。39 项测试及 8 项子测试通过。[统一入口候选核验](<F:/Data/Build/visual-analysis-dev/portrait-marginal-length-search-258/phase-082-unified-verification.json>)
