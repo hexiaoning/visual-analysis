@@ -10853,3 +10853,16 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 同一块内再开放多个方向同时变化。两个样本分别有 756 和 826 个经有限域消元确认线性独立的整数方向，每个方向可取正、零、负。加入更细的整数档位并从多个光圈响应频段选方向后，分别保留 461 和 528 个方向。这四个索引同样通过全域界限复算及无损导出。对遗漏的参考高频亮度做事后逐块穷举的平方误差诊断，细档位把编号 9 的剩余误差从 4.642 降至 4.536 个 RGB8 码值，把编号 41 从 4.999 降至 4.891。四个索引抽查的 114 张候选均未匹配第二份参考，事后最小平方误差的组合也未通过外观门槛。这两套索引按分块和幅度覆盖候选，诊断和抽查的范围见记录。[多方向与细档位复核](<F:/Data/Build/visual-analysis-dev/portrait-signed-texture-product-288/independent-mixed-export.json>) · [样本 9 细档位评分](<F:/Data/Build/visual-analysis-dev/portrait-signed-texture-product-288/fine-levels-09-audit.json>) · [样本 41 细档位评分](<F:/Data/Build/visual-analysis-dev/portrait-signed-texture-product-288/fine-levels-41-audit.json>)
 
 另测试允许不同位置的传感器响应相互抵消的路径。在整图上反复扣除光圈能观测到的成分，再沿剩余方向逐步移动。每步独立核对整数回放。编号 9 和 41 得到 33 和 32 张候选，分别有 26 张和 24 张匹配第一份参考，第二份参考均未命中。在使用原片的单独诊断中，对遗漏的高频亮度改变量做相同的整图处理，36 次迭代后与原高频改变量的差异为 0.811 和 0.572 个 RGB8 码值，均通过原光圈回放及外观门槛。这表明整图耦合允许表现被分块索引遗漏的亮度结构，实际由模糊图出发的候选搜索仍未找到这些外观。累计仍为 31/192 份参考和 13/96 张输入的两份参考均命中。[编号 9 的耦合路径和诊断](<F:/Data/Build/visual-analysis-dev/portrait-signed-texture-product-288/coupled-09-audit.json>) · [编号 41 的耦合路径和诊断](<F:/Data/Build/visual-analysis-dev/portrait-signed-texture-product-288/coupled-41-audit.json>)
+
+### 用模糊观测调整全脸形变的采样范围
+
+从单张模糊图估计的光圈基图建立 4×4 全脸位移场和一个锐化量。按固定反射光圈计算 33 个方向的可观测响应，再用光圈基图的传感器残差调整采样中心和各方向的取值范围。在假设的传感器噪声及相关范围内，编号 9 与 41 的调整后平均方差分别为原先的 0.414 和 0.434。两边使用相同的 32 个采样点比较。先把整张脸联合形变，再抑制光圈能观测到的改变量。按实际裁切后的 RGB8 位图验算；必要时修正传感器残差，再用独立整数光圈复算。编号 9 的首轮在饱和像素处限制了未裁切的变化，因而仅生成 3 张，按实际 RGB8 回放验算后两组各保留 65 张。[样本 9 的条件采样](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/clipped/flow-09-review.json>) · [样本 41 的条件采样](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/clipped/flow-41-review.json>)
+
+| 输入 | 不按模糊观测调整，匹配第一份参考 | 按模糊观测调整，匹配第一份参考 |
+| --- | ---: | ---: |
+| 9 | 6/32 | 30/32 |
+| 41 | 4/32 | 16/32 |
+
+在冻结的线性位移方向中，两张图各生成 3,072 个可回放地址，并各从模糊输入选出 92 张分散的候选。另由第二份参考在完整冻结索引中按像素或高频误差选出事后近邻。两类合并分别核验 137 和 134 张，第二份参考均未命中。另用峰值与 RMS 约束求每一步沿指定方向的可行区间，沿区间端点及内部探索，得到 600 和 605 个通过回放的地址。仅凭模糊图各选 72 张，第一份参考命中 30 和 9 张。再加入事后诊断样本，各核验 102 张，第二份参考仍未命中。线性索引与区间搜索各完成两次独立 PNG 导出。线性索引第一次复核发现单行与分块浮点运算顺序不同会改变舍入，已按生成时的顺序重建并逐张核对所评分样本的散列和完整整数回放。[样本 9 线性域核验](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/dense-09-review.json>) · [样本 41 线性域核验](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/dense-41-review.json>) · [区间搜索 9](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/chords-09-review.json>) · [区间搜索 41](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/chords-41-review.json>) · [线性导出](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/verified-dense-exports.json>) · [区间导出](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/chords-independent-export.json>)
+
+事后仅为诊断，在同一组线性形变方向内拟合遗漏的原片，再沿拟合方向检查不同幅度和传感器修正。编号 9 得到 15 张同时通过原光圈回放和第二份参考外观门槛的图。编号 41 的 85 张可回放尝试均未通过其第二份参考的外观门槛。这个诊断说明编号 9 的线性形变方向具有达到门槛的点，原始输入驱动的采样还未找到该点。使用了参考的诊断图未计入候选成绩，累计仍为 31/192 份参考和 13/96 张输入的两份参考均命中。[含原片的可达性诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-flow-289/held-linear-ray-diagnostic.json>)
