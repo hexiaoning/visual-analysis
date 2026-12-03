@@ -10813,3 +10813,5 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 重新构建两张输入的全部索引，核对地址位图和散列。两组各取 72 个通过地址与 72 个拒绝地址，用完整光圈复算，288 个判定均一致。复算中发现，整图与分区分别迭代求逆时可能在不同迭代轮次结束，使少量整数采样权重不同。解码时按索引使用的分区整数权重合成整图逆采样，再独立执行完整光圈。编号 9 以该方式复核。现有回归测试 30 项及 7 项子测试通过。[编号 41 回放核验](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/single-audit-41.json>) · [编号 9 回放核验](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/single-audit-09-regional.json>)
 
 每组冻结 78 张分散候选后才读取两份测试原片。现有外观门槛下，编号 41 有 7 张匹配第一份原片，其中 1 张是光圈基图。编号 9 有 3 张匹配第一份原片，均为光圈基图。两张输入的第二份原片都尚未命中。累计仍为 31/192 份参考和 13/96 张输入的两份参考均命中。该轮验证针对已入选光圈、有限形变选项和自动外观门槛。[冻结评分样本](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/cold-paired-frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/cold-paired-audit.json>)
+
+另对编号 41 的全部 1,043 张不同候选逐一核对冻结像素散列及第二份参考的外观评分。这一整组候选均未通过门槛。最低的已测失败值为 128 尺寸左眼裁切的 0.19236，门槛为 0.18926。编号 9 的完整候选评分另行复核。[编号 41 的逐候选核验汇总](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/all-second-reference-41.json>) · [分区与整图迭代差异的复现记录](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/single-verification-09-regional.json>)
