@@ -9817,3 +9817,19 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 沿用上一轮的 16 对底图和供体，各生成 22 张。六个坐标配对都覆盖了 22 种组合，实际外观最高分为 0.3955，上一轮全范围均衡顺序为 0.3920，按距离为 0.3851。这 16 组未新增联合命中，配对盲测为 10/11。[冻结配方和覆盖](<F:/Data/Build/visual-analysis-dev/portrait-staged-shift-recall-203/frozen.json>) · [实际评分](<F:/Data/Build/visual-analysis-dev/portrait-staged-shift-recall-203/audit.json>)
 
 另固定已知相容的起点与供体对，在读取清晰参考前生成 288 张。在第 70 份发现先前诊断库中未出现的一份成图，外观分 0.5509，联合门槛通过。两份已知匹配分别在第 168 和 266 份逐像素重现，按距离顺序原为第 1,003 和 1,731 份。这一比较固定了已知起点和供体，用于检验位移顺序。与 16 组对照合计 640 张散列互异并精确回放。外观推理在集显执行 103 个卷积，实测每图 0.115 秒，最快 CPU 为 0.157 秒。325 项测试和 553 项子测试通过。F 盘保留配方、散列和测量。[诊断回执](<F:/Data/Build/visual-analysis-dev/portrait-staged-shift-recall-203/audit.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-staged-shift-recall-203/appearance-device.json>)
+
+### 比较供体覆盖与同一供体的位移深度
+
+从前一轮 32 张新增底图等间隔取 16 张，用糊图像素散列选择供体排列页。每侧 96 份供体在每页各出现一次，每张底图分配六对。两种策略均给每张底图 42 个名额。一组遍历六对的前七个分阶段位移，另一组对糊图评分最高的两对各遍历 21 个位移。两种名单都在成图前冻结。[候选安排](<F:/Data/Build/visual-analysis-dev/portrait-donor-shift-budget-204/plan.json>)
+
+合成有符号差分时，在包含改动像素的完整采样块内逐通道核对零和。裁剪外的像素已由逐值比较确定与底图相等。预检仍覆盖每一块，写入后发生通道溢出时继续用原整数修复处理。测试另核对跨块相消时仍会拒绝不守恒的单块编辑。[合成实现](../scripts/portrait_part_composition.py)
+
+在 192 组实际合成上交替对比全图与局部核对，结果全部逐像素一致。CPU 单次中位数由 23.98 降至 9.05 毫秒。两组并集 1,120 张，散列互异且逐像素回放。其中多供体组有 341 张超出同底图深搜组的 0.92 余弦邻域，深搜组的候选均处在相应多供体组的邻域中。外观推理在集显执行 103 个卷积，每图 0.110 秒，最快 CPU 为 0.150 秒。[回放、外观和计时记录](<F:/Data/Build/visual-analysis-dev/portrait-donor-shift-budget-204/frozen.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-donor-shift-budget-204/appearance-device.json>)
+
+冻结成图后核对清晰参考。两组共享的候选取得各自最高外观分 0.4740，均未新增联合命中。配对盲测为 10/11，人眼外观覆盖仍待验证。326 项测试和 553 项子测试通过，F 盘保留配方、散列和测量。[配对评分](<F:/Data/Build/visual-analysis-dev/portrait-donor-shift-budget-204/audit.json>)
+
+### 用可回放修正的代价选择供体
+
+把对齐供体的差分按相容面部类别加权后，测量回放前每个采样块各颜色通道的总和值偏差。若总量需修正 $m$ 个单位且有 $n$ 个自由像素，设 $q,r$ 为 $m$ 除以 $n$ 的商和余数。忽略逐像素饱和上限，修正平方和下界为 $(n-r)q^2+r(q+1)^2$。以各块下界之和除以原编辑的像素平方和，估计至少要改变的能量比例。对四张固定底图及此前已知有相容配方的底图，各逐侧测 96 份供体。固定已知底图时，两份相容供体按糊图分数分别排第 48、21，按修正量排第 1、5。[冻结测量](<F:/Data/Build/visual-analysis-dev/portrait-donor-repair-evidence-205/frozen.json>) · [供体排名诊断](<F:/Data/Build/visual-analysis-dev/portrait-donor-repair-evidence-205/audit.json>)
+
+用修正量排名的下标之和排序供体对，已知相容对进入前 16 名中的第 11 位。每轮对每个供体对递进七个位移，上一轮经实际配对确认的三张图分别落在第 1,085、2,653 和 4,221 项。以冻结位移游标和成图散列复核这三个索引。这里固定已知底图，核对的是搜索位置和已测候选的对应关系。[候选索引复核](<F:/Data/Build/visual-analysis-dev/portrait-donor-shift-index-audit-206/audit.json>)

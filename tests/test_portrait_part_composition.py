@@ -141,6 +141,20 @@ def test_add_preimage_edits_combines_overlaps_and_repairs_saturation():
         add_preimage_edits(camera, anchor, (first,))
 
 
+def test_add_preimage_edits_checks_integer_sums_in_each_changed_block():
+    camera = BlockMeanCamera(8, Fraction(3, 4))
+    anchor = np.full((48, 64, 3), 120, np.uint8)
+    edit = anchor.copy()
+    edit[23, 24, 1] += 5
+    edit[23, 32, 1] -= 5
+    with pytest.raises(ValueError, match="integer block sums"):
+        add_preimage_edits(camera, anchor, (edit,))
+    edit[22, 25, 1] -= 5
+    edit[22, 33, 1] += 5
+    np.testing.assert_array_equal(add_preimage_edits(camera, anchor, (anchor, edit)), edit)
+    np.testing.assert_array_equal(add_preimage_edits(camera, anchor, ()), anchor)
+
+
 def test_warp_preimage_edit_moves_only_the_signed_detail():
     camera = BlockMeanCamera(4, Fraction(3, 4))
     anchor = np.broadcast_to((90 + np.arange(8, dtype=np.uint8))[None, :, None], (8, 8, 3)).copy()

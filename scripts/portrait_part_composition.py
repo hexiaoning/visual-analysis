@@ -637,18 +637,30 @@ def add_preimage_edits(camera, anchor, edits):
     anchor = np.asarray(anchor)
     if anchor.ndim != 3 or anchor.shape[2] != 3 or anchor.dtype != np.uint8 or not anchor.size:
         raise ValueError("Expected a nonempty BGR8 anchor")
-    totals = camera.blocks(anchor).sum(axis=1, dtype=np.int64)
+    step = camera.scale
+    if any(size % step for size in anchor.shape[:2]):
+        raise ValueError("Sharp height and width must be multiples of scale")
     combined = anchor.astype(np.int64)
     support = np.zeros(anchor.shape[:2], dtype=bool)
     for edit in edits:
         image = np.asarray(edit)
         if image.shape != anchor.shape or image.dtype != np.uint8:
             raise ValueError("Each edit must match the BGR8 anchor")
-        if not np.array_equal(camera.blocks(image).sum(axis=1, dtype=np.int64), totals):
+        changed = image[..., 0] != anchor[..., 0]
+        changed |= image[..., 1] != anchor[..., 1]
+        changed |= image[..., 2] != anchor[..., 2]
+        if not changed.any():
+            continue
+        # Compare per-channel sums only in complete blocks containing edits.
+        # Every other block is identical by the pixel comparison above.
+        window = _part_window(changed, step, 0.)
+        delta = image[window].astype(np.int16) - anchor[window]
+        height, width = delta.shape[:2]
+        sums = delta.reshape(height//step, step, width//step, step, 3).sum(axis=(1, 3), dtype=np.int64)
+        if np.any(sums):
             raise ValueError("Each edit must keep the anchor's integer block sums")
-        delta = image.astype(np.int16) - anchor
-        combined += delta
-        support |= np.any(delta != 0, axis=2)
+        combined[window] += delta
+        support |= changed
 
     if combined.min() >= 0 and combined.max() <= 255:
         return combined.astype(np.uint8)
