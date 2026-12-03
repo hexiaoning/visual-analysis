@@ -9781,3 +9781,7 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 两份此前借助清晰参考定位的相容配方使用同一个起点。该起点在 560 张完整名单中仍是自己的代表，未被这两批 32 张抽样选到。单独用原语义成图方式重建，两份逐像素与旧结果一致，外观分为 0.552、0.551。保持相同起点、供体与亚像素请求，改用新生成方式后，双侧一起替换的最高分为 0.510、0.508，单侧改用新方式的最高分为 0.526、0.521。所有组合通过精确回放。此处用已知配对配方核对生成机制，配对盲测仍为 10/11。[已知配方的渲染对照](<F:/Data/Build/visual-analysis-dev/portrait-known-recipe-transfer-check-193/audit.json>)
 
 进一步统一配准、细节频带、亚像素位移及组内能量。原支持区同时使用匹配的面部类别时，两份外观分为 0.552、0.551，只使用原空间支持时为 0.518、0.521。加宽支持区后，保留类别约束时为 0.486、0.488，只使用空间支持时为 0.482、0.483。八张均精确回放。就这两份配对而言，原支持区和匹配类别共同影响最终成图的外观分。[同配方、等能量的支持区核对](<F:/Data/Build/visual-analysis-dev/portrait-matched-eye-visibility-check-194/audit.json>)
+
+将匹配类别和原窄支持区用于 64 张起点。前 32 张沿用无语义分割试验的供体配方，后 32 张从完整代表名单中等间隔取样，并各分配三个均衡配方。打开留出原片前锁定全部起点和配方。重新分割 63 张，复用一份分割结果。64 张底图及 192 张转移成图均精确回放，且散列互异。两组的转移结果分别有 89/96 和 85/96 超出对应底图组的 0.92 外观邻域。[配方](<F:/Data/Build/visual-analysis-dev/portrait-expanded-semantic-eye-195/plan.json>) · [分割设备](<F:/Data/Build/visual-analysis-dev/portrait-expanded-semantic-eye-195/parser-execution.json>) · [冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-expanded-semantic-eye-195/frozen.json>)
+
+实际增益 3/4 下，前一组底图和语义转移分别最高 0.4113 和 0.4114，新增组分别为 0.4460 和 0.4253。新增组最高分底图与已知相容配方使用同一起点，但这次盲选的三份配方均未联合通过，配对盲测仍为 10/11。外观推理在集显上执行 103 个卷积，每图 0.112 秒，最快 CPU 路径为 0.171 秒。裁剪距离变换窗口的试验在真实遮罩上出现浮点差异，正式成图沿用已验证的全幅遮罩。F 盘保留配方、散列和评分。[留出评分](<F:/Data/Build/visual-analysis-dev/portrait-expanded-semantic-eye-195/audit.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-expanded-semantic-eye-195/appearance-device.json>)
