@@ -10720,3 +10720,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 另核验编号 9 和 54 的混合光圈路径索引。两张图的有限路径分别记录 3,643 和 3,612 个不同 RGB8 状态。对 147 个地址独立计算整数回放，再对 128 个代表和 135 个路径抽查地址做原片外观核验。唯一命中为编号 54 已覆盖的第一份原片。编号 54 的另一条指定路径原有 961 个已通过地址，后来补全 1,962 个，本轮确认 2,923 个不同状态的地址划分完整，并独立复算了 23 个补全地址的回放。这里验证的是指定路径，整张模糊图的所有可能原像仍需覆盖核验。[混合路径索引与配对评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/independent-aperture-audit-audit.json>) · [编号 54 的完整路径抽查](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/index54-path-audit.json>)
 
 本轮没有新增配对命中，累计仍为 31/192 份参考、13/96 张输入同时命中两份参考。39 项相关测试和 2 项子测试通过。F 盘保留脚本、冻结方案与核验记录。[联合验证](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/verification.json>)
+
+### 在同一光圈下覆盖不同细节幅度
+
+在编号 15 和 41 上，分别从五个固定光圈的候选中取 RGB8 均方差最大的一对。两张图均重新从模糊输入生成，并独立确认能通过同一光圈重放。十大差异对中有八对的双向原生 FLIP 都超过 0.18926。编号 15 和 41 的最大差异分别为 0.32818 和 0.27021。所测细节变化足以拉开自动外观差异，和遗漏原片的匹配仍由另一次配对测试判定。[同光圈候选差异复核](<F:/Data/Build/visual-analysis-dev/portrait-structure-transfer-274/native-subband-pair-distance.json>)
+
+每张输入选择两个光圈，固定一张起点，把中频及细纹理的正负有界变化作为两个独立幅度。共核验 16 个二维参数矩形，并按每通道最大差 6 档灰阶选取代表。第一轮认证通过回放和像素代表条件的参数面积为 66.50%，严格排除 11.72%，其余未判定。对 16 个已认证小区间共取 48 个非网格有理坐标，独立解码并复算回放。每个区间抽取一个坐标做三尺寸原生外观比较，与代表的最大 FLIP 为 0.04676。像素半径覆盖适用于已认证的整个区间，外观分数适用于已抽查的坐标。[初次矩形划分](<F:/Data/Build/visual-analysis-dev/portrait-texture-product-cover-275/texture-rectangles-frozen.json>) · [非网格地址复核](<F:/Data/Build/visual-analysis-dev/portrait-texture-product-cover-275/non-grid-decode-verification.json>)
+
+对子区间增加一次细分，并用带符号的 RGB8 舍入界计算传感器误差。已认证面积升至 74.22%，排除比例升至 14.97%，剩余 10.82% 未判定。新的舍入界额外认证了一个小区间，并对其四角和两个内部坐标独立复算整数回放。第一轮对 256 张起点和代表做盲配对核验，第二轮再抽测 96 张新增代表，均未命中遗漏的原片。累计仍为 31/192 份参考和 13/96 张输入同时命中两份参考。结论限于已配置的光圈与两条细节变化轴。39 项相关测试和 2 项子测试通过。[细分与覆盖复核](<F:/Data/Build/visual-analysis-dev/portrait-texture-product-cover-275/verification.json>) · [独立舍入核验](<F:/Data/Build/visual-analysis-dev/portrait-texture-product-cover-275/signed-rounding-independent-check.json>)
