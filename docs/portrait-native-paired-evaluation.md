@@ -10758,3 +10758,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 从只有联合检查才能保留的候选中选九张，用模糊图确定共同裁切位置。五张与前轮锚点和加法候选逐一比较，均在两个方向超出原生 FLIP 门槛。对这五张分别柔化两次分块接缝，四次降低了实测接缝对比，十次结果都仍通过回放并保持上述外观差异。两批中的 546 张代表和这十条补充记录均未新增原片命中，累计为 31/192 份参考和 13/96 张输入两份参考均命中。外观差异来自自动评分，仍需实测人眼一致性。[双向外观检查](<F:/Data/Build/visual-analysis-dev/portrait-factorized-replay-279/coherent-appearance-novelty.json>) · [接缝对照](<F:/Data/Build/visual-analysis-dev/portrait-factorized-replay-279/feathered-frozen.json>)
 
 另从编号 9 的一张 96×96 模糊位图独立运行，比较 66 个光圈，选出两个可行光圈，每个域均有 531,441 个可索引地址。重新解码第二个域的序号 327898，得到独立回放 RMS 0.001179、峰值 0.007541。越界序号被拒绝。26 项回归测试和 34 项子测试通过。F 盘只保留程序和核验记录。[单图入口和解码核验](<F:/Data/Build/visual-analysis-dev/portrait-factorized-replay-279/standalone-09-decode.json>) · [联合验算](<F:/Data/Build/visual-analysis-dev/portrait-factorized-replay-279/verification.json>)
+
+### 固定显示条件下用少量代表覆盖联合原像地址
+
+取四个已有光圈域，保留此前精确的整数回放地址。用模糊图确定裁切，在 128、256、512 三种显示尺寸上核验整图、左右眼、鼻和嘴。96 像素位图放大到 128 像素使用三次插值，先按实际带符号的插值系数界定码值范围，再向下计算裁切和放大。对四个域分别进行 54 次面向大组的外观上界尝试，结果均无法认证。进一步将实际有限块选项代入只读到单块的显示像素，并在两个域试验复用局部原生 FLIP 值。最初的大组仍需继续划分。[分组上界试验](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/factor-cover-41-28.json>) · [原生误差图对照](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/map-cover-54-29.json>)
+
+从靠近可行中心的有限小组选出 20 张代表。逐张完成原生 FLIP 核对后，四个域分别有 52、31、52、35 个地址归入代表。逐域重新解码、核对地址散列和分组互斥，并独立复算 60 张成员的重模糊和外观值。[小组独立核验](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/independent-cover-verification.json>)
+
+另从可重放锚点出发，按实际三次插值、裁切与 FLIP 滤波支撑核对两个可变块是否会影响同一输出位置。若两块在 15 个视图中均无共同支撑，可直接组合各自的原生误差图。编号 41、54 的指定光圈域各以一张代表核验 305 个地址，编号 85 从 21 个地址中核验 12 个。对 51 个地址做完整图像复算，核对上述误差图与联合成像结果。两类分组在这批地址中无重叠，四个域合计用 23 张代表认证 792 个地址。其余地址保留完整索引，外观分组仍待核验。这里的认证适用于固定光圈、裁切和自动外观门槛。[不重叠支撑核验示例](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/disjoint-cover-41-28.json>) · [覆盖合并核验](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/coverage-combination-verification.json>)
+
+对 20 张小组代表与配对原片执行评分，未新增命中。累计仍为 31/192 份参考，13/96 张输入两份参考均命中。18 项回归测试及 7 项子测试通过。F 盘保留复现程序和核验记录。[冻结后的配对核验](<F:/Data/Build/visual-analysis-dev/portrait-factor-appearance-280/paired-cover-audit.json>)
