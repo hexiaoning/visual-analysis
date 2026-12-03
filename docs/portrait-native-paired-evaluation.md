@@ -10578,3 +10578,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 另在 35、25、9、86 四张模糊图上，依据原观测的梯度微调双眼、鼻部和口部的软窗中心。从每份两个盲估光圈里的起点出发，试探眼间距与开合、鼻宽及口部轮廓的八种双向组合形变。在相同光圈下对照直接形变与抑制重模糊响应后的形变。8 张起点图和各 64 张形变图都通过 PNG 往返及独立回放核验。按三通道平均的 RGB8 像素改变量计，两类形变的图内 RMS 中位数分别为 1.687 和 1.211。最接近门槛的形变出现在既有命中 9 的第一份参考，外观误差由 0.16112 降至 0.15989，四份输入没有新增参考命中。[形变候选冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/shapes-frozen.json>) · [独立重放和配对评分复核](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/verification.json>)
 
 编号 42 单独从模糊位图重新生成全部 19 种相位光圈。用于评分的清晰参考在所有候选冻结后才读取。原 RGB 逆解、亮度色度分离逆解和配对训练的多头逆解分别生成 36、36、38 张通过独立重放的候选。相对两份参考的各路最佳外观误差分别为 0.22199/0.23485、0.21479/0.23188、0.24404/0.25701，全部超出 0.18926 门槛。第 19 种光圈能重放第二份真实参考，在这一路光圈的候选中，第二份参考的最低外观误差为 0.23759。这个案例同时显示了光圈候选不足和给定可行光圈时的成图缺口。50 项测试通过。实验只保留复现脚本、参数、散列和评分。[单图冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/field-042-frozen.json>) · [三种成图方式的配对评分](<F:/Data/Build/visual-analysis-dev/portrait-camera-matched-face-prior-260/field-042-audit.json>)
+
+### 光学约束下的细节采样
+
+在 6 份定常光圈模糊输入上，每份采用两个仅由该图估计的光圈。从 480 张拟合照片中，按重模糊后的外观为每个光圈挑选 36 张近邻，用 24 个主成分描述近邻的脸部亮度细节。对照直接从先验采样，以及用模糊残差更新后验再做对称采样。12 个起点、60 个先验候选、60 个后验候选逐个通过 PNG 量化后的独立重模糊检查。候选在读取留出原片前冻结。
+
+在其中 4 份输入上，沿双眼、鼻部和口部各自方差较大的方向生成 56 个分区候选。再沿同一方向计算满足像素取值范围、重模糊峰值和均方误差约束的步长，直接量化所得的 56 个候选并复核。步长法使编号 86 的两份参考外观误差分别从 0.25507、0.24045 降到 0.25041、0.23344，编号 9 的第二份从 0.22704 降到 0.22519。各方法均未新增门槛内的参考。合并基准的累计覆盖仍为 30/192 份参考，双参考均有命中的输入为 12/96。此结果仍不足以验证人眼外观覆盖目标。
+
+核对冻结散列、各候选的逐图评分、56 个解析步长上限及拟合划分。19 项相关仓库测试通过。本轮归档保存复现脚本、候选参数、散列和评分。[整脸采样](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-detail-sampling-261/conditions-audit.json>) · [分区采样](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-detail-sampling-261/regional-audit.json>) · [逐图步长和外观评分](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-detail-sampling-261/ray-strict-audit.json>) · [冻结及评分复核](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-detail-sampling-261/verification.json>)
