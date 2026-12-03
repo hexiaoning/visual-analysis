@@ -86,6 +86,19 @@ class EmbeddingCoverTest(unittest.TestCase):
         self.assertEqual(embedding_cover(points, 9, start=2), ([2, 1], [np.sqrt(2), 0.]))
         self.assertEqual(embedding_cover(points, 4, start=1, radius=1.5), ([1], [np.sqrt(2)]))
 
+    def test_extends_retained_centres_without_spending_budget_on_them(self):
+        points = np.array([[1., 0.], [-1., 0.], [0., 1.], [0., -1.]])
+        previous = np.array([[1., 0.], [.6, .8]])
+        picked, radii = embedding_cover(points, 3, retained=previous)
+        self.assertEqual(picked, [1, 3, 2])
+        for count, actual in enumerate(radii, 1):
+            centres = np.concatenate((previous, points[picked[:count]]))
+            expected = np.linalg.norm(points[:, None] - centres[None, :], axis=2).min(axis=1).max()
+            self.assertAlmostEqual(actual, expected)
+        self.assertEqual(embedding_cover(points, 3, retained=points, radius=0.), ([], []))
+        with self.assertRaisesRegex(ValueError, "retained unit-length"):
+            embedding_cover(points, 3, retained=[[1., 0., 0.]])
+
     def test_rejects_empty_unnormalized_and_nonfinite_vectors(self):
         for points in ([], [[0., 0.]], [[1., 1.]], [[0., np.nan]]):
             with self.subTest(points=points), self.assertRaisesRegex(ValueError, "unit-length"):

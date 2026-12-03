@@ -9695,3 +9695,11 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 带保护掩膜的和值修复先定位提案与底图有差异的采样块，按完整块边界截取求解区域，其余块继续使用原像素。整数变动分配仍以块内相同行序处理。四个实际眼周位移提案与整图修复逐像素一致，重建的两张已知通过图保持此前像素散列。交替测量时，整图路径中位耗时为 7.44 至 8.18 毫秒，局部路径为 2.94 至 3.78 毫秒。311 项仓库测试和 553 项子测试均通过。新增数据保存在 F 盘。[投影实现](../scripts/portrait_preimage.py) · [位移投影逐图测速与散列](<F:/Data/Build/visual-analysis-dev/portrait-local-projection-timing-167/audit.json>)
 
 在首 48 个分散采样请求中，预热供体和部位标签后，按同一底图分组渲染，再按原请求顺序返回。底图加载次数从 48 降至 24，本次实测整批耗时从 96.50 降至 64.98 秒。两种顺序逐张像素散列相同。此结果来自独立计时脚本。[两种渲染顺序的耗时与成图散列](<F:/Data/Build/visual-analysis-dev/portrait-anchor-batch-timing-173/audit.json>)
+
+### 在已有候选之外补足外观距离
+
+在 24 张底图各用四个供体，枚举全部 16 种左右眼配对。将每个底图的配方排成四个等量组，第一组双眼来自同一供体，另外三组分别轮换右眼来源。每组对左眼、右眼分别使用同样的 96 个单眼来源及位移。先冻结配方和成图散列，再独立重读核对。384 张像素互异，全部精确回放。[冻结配方](<F:/Data/Build/visual-analysis-dev/portrait-crossed-eye-panel-174/requests.json>) · [成图和回放记录](<F:/Data/Build/visual-analysis-dev/portrait-crossed-eye-panel-174/frozen.json>)
+
+将前轮 160 张分散候选保留为已有中心。新选取每一步补入距已有和新选中心最远的实测外观向量，预算只计新增图。以余弦至少 0.92 衡量，原列表覆盖新目录中 149 张。各自追加 96 张时，同源组和三个混搭组分别覆盖 355、351、351、359 张，按距离补充的 96 张覆盖全部 384 张，最差近邻余弦为 0.92051。这项覆盖是在已经成图的有限目录中测得，生成成本包含全部 384 张。[增量选取实现](../scripts/portrait_embedding_cover.py) · [冻结选择和覆盖曲线](<F:/Data/Build/visual-analysis-dev/portrait-crossed-eye-panel-174/selection.json>)
+
+独立打开清晰参考后，同源组最高外观分 0.394，三个混搭组最高 0.401，按距离选择组最高 0.358，均无联合通过。配对盲测仍为 10/11。目录的自动外观覆盖尚不能验证对清晰原像的人眼外观覆盖。312 项仓库测试和 553 项子测试通过。当前批次的中间成图与向量缓存按配方可重建，评分、配方和散列已保留。[参考核对](<F:/Data/Build/visual-analysis-dev/portrait-crossed-eye-panel-174/audit.json>) · [生成数据清理记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/portrait-rasters-receipt.json>)

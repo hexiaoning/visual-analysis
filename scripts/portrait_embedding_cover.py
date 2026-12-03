@@ -60,13 +60,14 @@ def portrait_representative_graph(landmarks, embeddings, *, minimum_cosine=.92, 
     return neighbours
 
 
-def embedding_cover(embeddings, budget, start=0, radius=0.0):
+def embedding_cover(embeddings, budget, start=0, radius=0.0, *, retained=None):
     """Return farthest-first indices and worst bank distance after each addition.
 
-    The radius is measured over this bank, and all centres are drawn from it.
-    If another centre is required, the current centres plus the farthest member
-    are mutually separated by at least the current radius. Hence half that
-    radius lower-bounds the optimal radius at the current budget.
+    The radius is measured over this bank. Seed from start, or extend a set of
+    retained unit vectors that do not consume budget. Only new indices are
+    returned. If another centre is required, the new centres plus the farthest
+    member give a packing witness. Half that radius lower-bounds the optimal
+    radius with the same number of additions and the same retained centres.
     """
     points = np.asarray(embeddings, dtype=np.float64)
     if (points.ndim != 2 or not all(points.shape) or not np.isfinite(points).all()
@@ -79,12 +80,28 @@ def embedding_cover(embeddings, budget, start=0, radius=0.0):
         raise ValueError("Expected a finite nonnegative radius")
 
     nearest = np.full(len(points), np.inf)
-    selected, radii = [], []
-    center = int(start)
-    for _ in range(min(budget, len(points))):
-        delta = points - points[center]
+
+    def measure(vector):
+        delta = points - vector
         squared = np.einsum("ij,ij->i", delta, delta)
         np.minimum(nearest, squared, out=nearest)
+
+    selected, radii = [], []
+    center = int(start)
+    if retained is not None:
+        previous = np.asarray(retained, dtype=np.float64)
+        if (previous.ndim != 2 or not len(previous) or previous.shape[1] != points.shape[1]
+                or not np.isfinite(previous).all()
+                or not np.allclose(np.linalg.norm(previous, axis=1), 1., atol=1e-5, rtol=0.)):
+            raise ValueError("Expected retained unit-length vectors in the same embedding space")
+        for vector in previous:
+            measure(vector)
+        center = int(np.argmax(nearest))
+        if np.sqrt(nearest[center]) <= radius:
+            return selected, radii
+
+    for _ in range(min(budget, len(points))):
+        measure(points[center])
         selected.append(center)
         center = int(np.argmax(nearest))
         measured = float(np.sqrt(nearest[center]))
