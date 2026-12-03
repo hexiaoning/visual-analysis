@@ -9741,3 +9741,11 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 打开清晰参考后，跨增益最高外观分分别为 0.318、0.327。在原片实际 3/4 增益下，每路各有六张能精确回放，其最高外观分分别为 0.307、0.308，原样为 0.306。三路均未联合通过，配对盲测仍为 10/11。Windows 11 外观推理在集显执行 103 个卷积，每图 0.117 秒，最快 CPU 路径为 0.178 秒。315 项仓库测试和 553 项子测试通过。新增实验仅保留 F 盘上的配方、散列及测量记录。[按实际增益评分](<F:/Data/Build/visual-analysis-dev/portrait-protected-exposure-cover-179/audit.json>) · [推理设备核验](<F:/Data/Build/visual-analysis-dev/portrait-protected-exposure-cover-179/appearance-device.json>)
 
 在每个起点抽取第一、第十、第十九和第二十九段，重建平滑调色、固定眼周两路，再加入按曝光比例缩放后固定眼周像素的一路。三路在相同区间内各有 24 张精确回放图，前两路与冻结结果逐像素一致。以按曝光比例缩放的起点为参照，三路掩膜边界处额外梯度的均方根中位数为 1.38、2.25、7.11 灰阶。三路分别有 0、13、10 张超出原有底图的 0.92 外观邻域。曝光锁定能显著改变自动外观向量，边缘测量也显示额外的色调变化，人眼外观一致性仍待核验。[相同区间的边界复核](<F:/Data/Build/visual-analysis-dev/portrait-exposure-boundary-check-181/audit.json>)
+
+### 同时测量锁定边缘和外围的色调变化
+
+固定原眼周暗纹，给背景调色增量增加平滑三次过渡。沿用 24 个相同的起点及曝光区间，测试 8、16、24 像素三档。原线性过渡的锁定边缘与 12 像素外围梯度均方根中位数为 2.25 和 1.57 灰阶。8 像素三次过渡分别为 1.10 和 1.81，16 像素为 1.19 和 1.99，24 像素为 1.21 和 2.10。三档均保持原眼周像素，分别有 14、17、18 张超出原底图外观邻域。逐对同时比较两项误差，三档均无两项都下降的候选。以两张精确回放图各一半混合再修复和值时，边缘和外围中位数为 1.24 和 1.01，锁定位置与原图的像素差均方根中位数为 4.73 灰阶，六张超出邻域。[三次过渡与完整回放实现](../scripts/portrait_preimage.py) · [冻结测量](<F:/Data/Build/visual-analysis-dev/portrait-feathered-exposure-182/frozen.json>) · [逐对核对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-feather-selection-183/selection.json>)
+
+三次过渡在实际增益下的最高外观分为 0.314，仍未补回漏例。两项测量分别记录锁定边缘及外围的色调变化，人眼外观一致性仍待核验。[按实际曝光评分](<F:/Data/Build/visual-analysis-dev/portrait-feathered-exposure-182/audit.json>)
+
+将梯度修复扩展到任意合法整数块和值区间，开始于已精确回放的固定眼周成图。分别以按增益缩放的起点、全图平滑调色结果为优化参考，测量每条路径在同一 24 个曝光区间的位置。48 张都保留眼周指定像素并精确复现整个区间。两种参考的外围梯度中位数由原线性过渡的 1.57 降为 1.20、1.29 灰阶，锁定边缘由 2.25 增为 2.91、2.84。逐对核对仍无边缘和外围同时降低的一对，超出原图外观邻域者为 11、12 张。在原片实际曝光下两种参考的最高外观分为 0.306、0.304，无联合命中，配对盲测仍为 10/11。317 项仓库测试和 553 项子测试通过。新增实验只保留在 F 盘上的配方、散列和测量。[完整区间的梯度修复](../scripts/portrait_preimage.py) · [锁定与回放数据](<F:/Data/Build/visual-analysis-dev/portrait-gradient-exposure-refinement-184/frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-gradient-exposure-refinement-184/audit.json>)

@@ -476,6 +476,24 @@ class BlockMeanCameraTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "float32 safe range"):
             camera.project_gradient(camera.forward(proposal), proposal, smoothness=1.e100)
 
+    def test_gradient_projection_keeps_seed_pixels_for_a_continuous_gain_interval(self):
+        camera = BlockMeanCamera(4, Fraction(3, 4))
+        photo = np.broadcast_to(np.arange(124, 132, dtype=np.uint8)[None,:,None], (8, 8, 3)).copy()
+        observation = camera.forward(photo)
+        locked = np.zeros((8, 8), dtype=bool)
+        locked[3:5, 3:5] = True
+        left, right, lower, upper = next(camera.gain_band_intervals(
+            observation, camera.gain, Fraction(4, 5), anchor=photo, preserve=locked))
+        seed = camera.project_smooth_sum_intervals(photo, lower, upper, preserve=locked)
+        proposed = np.clip(photo.astype(np.int16)-15, 0, 255).astype(np.uint8)
+        result = camera.project_gradient_sum_intervals(proposed, lower, upper, initial=seed, preserve=locked)
+        np.testing.assert_array_equal(result[locked], seed[locked])
+        for gain in (left, (left+right)/2):
+            np.testing.assert_array_equal(BlockMeanCamera(4, gain).forward(result), observation)
+        valid = camera.positive_gain_interval(observation, result)
+        self.assertLessEqual(valid[0], left)
+        self.assertGreaterEqual(valid[1], right)
+
     def test_protected_projection_with_multiple_blocks_and_negative_gain(self):
         rng = np.random.default_rng(99)
         camera = BlockMeanCamera(3, Fraction(-4, 3), 250)
@@ -537,6 +555,22 @@ class BlockMeanCameraTest(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(ValueError, "protected pixels"):
                         replay.project(observation, photo, preserve=locked)
+
+    def test_smooth_projection_feathers_color_changes_while_preserving_replay(self):
+        camera = BlockMeanCamera(4)
+        photo = np.full((8, 8, 3), 80, np.uint8)
+        observation = np.full((2, 2, 3), 138, np.uint8)
+        locked = np.zeros((8, 8), dtype=bool)
+        locked[3:5, 3:5] = True
+        expected = camera.project_smooth(observation, photo, preserve=locked)
+        result = camera.project_smooth(observation, photo, preserve=locked, feather=3.)
+        self.assertFalse(np.array_equal(result, expected))
+        np.testing.assert_array_equal(result[locked], photo[locked])
+        np.testing.assert_array_equal(camera.forward(result), observation)
+        with self.assertRaisesRegex(ValueError, "positive feather radius"):
+            camera.project_smooth(observation, photo, preserve=locked, feather=0.)
+        with self.assertRaisesRegex(ValueError, "preserve mask"):
+            camera.project_smooth(observation, photo, feather=3.)
 
     def test_protected_low_gain_interval_matches_integer_sum_oracle(self):
         photo = np.array([[[0, 11, 250], [80, 201, 7]], [[116, 143, 91], [19, 28, 39]]], np.uint8)

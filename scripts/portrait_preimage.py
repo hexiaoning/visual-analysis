@@ -447,7 +447,7 @@ class BlockMeanCamera:
             rows[ids] = values + direction * moves
         return self.image(rows, shape)
 
-    def project_smooth(self, observation, proposal, *, preserve=None):
+    def project_smooth(self, observation, proposal, *, preserve=None, feather=None):
         """Fit a smooth color field, then enforce exact block sums outside locked pixels."""
         obs = _rgb8(observation)
         proposal = _rgb8(proposal)
@@ -457,10 +457,14 @@ class BlockMeanCamera:
         lower, upper = self.bounds(obs)
         if np.any(lower > upper):
             raise ValueError("Observation has no RGB8 preimage under this camera")
-        return self.project_smooth_sum_intervals(proposal, lower, upper, preserve=preserve)
+        return self.project_smooth_sum_intervals(proposal, lower, upper, preserve=preserve, feather=feather)
 
-    def project_smooth_sum_intervals(self, proposal, lower, upper, *, preserve=None):
-        """Fit a smooth color field under inclusive integer block sum constraints."""
+    def project_smooth_sum_intervals(self, proposal, lower, upper, *, preserve=None, feather=None):
+        """Fit a smooth color field under inclusive integer block sum constraints.
+
+        A feather radius in pixels gives the correction a cubic transition
+        away from protected pixels, with zero slope at both ends.
+        """
         import cv2
 
         shape, proposal, lower, upper = self._sum_interval_inputs(proposal, lower, upper)
@@ -469,6 +473,8 @@ class BlockMeanCamera:
             preserve = np.asarray(preserve)
             if preserve.shape != proposal.shape[:2] or preserve.dtype != np.bool_:
                 raise ValueError("Preserve mask must be a boolean image matching the proposal")
+        if feather is not None and (preserve is None or not np.isfinite(feather) or feather <= 0.):
+            raise ValueError("Expected a positive feather radius and a preserve mask")
         blocks = self.blocks(proposal)
         sums = blocks.sum(axis=1, dtype=np.int64).reshape(shape)
         if np.all((sums >= lower) & (sums <= upper)):
@@ -482,7 +488,10 @@ class BlockMeanCamera:
                 raise ValueError("Observation cannot be reproduced with the protected pixels")
             free = (~preserve).astype(np.uint8)
             distance = cv2.distanceTransform(free, cv2.DIST_L2, cv2.DIST_MASK_3)
-            taper = np.minimum(1., distance / max(1., self.scale / 4.))
+            radius = max(1., self.scale / 4.) if feather is None else feather
+            taper = np.minimum(1., distance / radius)
+            if feather is not None:
+                taper = taper * taper * (3. - 2. * taper)
             response = np.maximum(.04, cv2.resize(taper, (w, h), interpolation=cv2.INTER_AREA))[..., None]
             taper = taper[..., None]
 
@@ -617,33 +626,50 @@ class BlockMeanCamera:
 
         With no initial image, the proposal supplies the protected values.
         """
-        import cv2
-
         obs = _rgb8(observation)
         proposal = _rgb8(proposal)
         h, w = obs.shape[:2]
-        height, width = h*self.scale, w*self.scale
-        if proposal.shape != (height, width, 3):
+        if proposal.shape != (h*self.scale, w*self.scale, 3):
             raise ValueError("Proposal dimensions do not match observation and scale")
+        lower, upper = self.bounds(obs)
+        return self.project_gradient_sum_intervals(proposal, lower, upper, initial=initial, preserve=preserve,
+                                                  smoothness=smoothness, replay_weight=replay_weight,
+                                                  iterations=iterations, smooth_repair=smooth_repair)
+
+    def project_gradient_sum_intervals(self, proposal, lower, upper, *, initial=None, preserve=None,
+                                       smoothness=24., replay_weight=96., iterations=36, smooth_repair=False):
+        """Minimize changes to local gradients while obeying inclusive block sums."""
+        import cv2
+        shape, proposal, lower, upper = self._sum_interval_inputs(proposal, lower, upper)
+        h, w = shape[:2]
+        height, width = proposal.shape[:2]
         # Leave headroom for the five-point stencil and extrapolated RGB differences.
         maximum_weight = float(np.finfo(np.float32).max)/65536.
         if not (0 <= smoothness <= maximum_weight and 0 < replay_weight <= maximum_weight
                 and isinstance(iterations, Integral) and not isinstance(iterations, (bool, np.bool_))
                 and iterations >= 1):
             raise ValueError("Expected smoothing and replay weights in the float32 safe range and positive iterations")
-        if initial is not None and not self.contains(obs, initial):
-            raise ValueError("Initial image must already reproduce the observation")
+        def compatible(image):
+            if image.shape != proposal.shape or image.dtype != np.uint8:
+                return False
+            sums = self.blocks(image).sum(axis=1, dtype=np.int64).reshape(shape)
+            return np.all((sums >= lower) & (sums <= upper))
+
+        if initial is not None:
+            initial = np.asarray(initial)
+            if not compatible(initial):
+                raise ValueError("Initial image must already satisfy the replay intervals")
         if preserve is not None:
             preserve = np.asarray(preserve)
             if preserve.shape != proposal.shape[:2] or preserve.dtype != np.bool_:
                 raise ValueError("Preserve mask must be a boolean image matching the proposal")
-        if self.contains(obs, proposal) and (initial is None or preserve is None
-                                              or np.array_equal(proposal[preserve], np.asarray(initial)[preserve])):
+        if compatible(proposal) and (initial is None or preserve is None
+                                     or np.array_equal(proposal[preserve], initial[preserve])):
             return proposal.copy()
-        seed = self.project_smooth(obs, proposal, preserve=preserve) if initial is None else _rgb8(initial)
+        seed = (self.project_smooth_sum_intervals(proposal, lower, upper, preserve=preserve)
+                if initial is None else initial)
 
         original = proposal.astype(np.float32)
-        lower, upper = self.bounds(obs)
         area = self.scale**2
         low = (lower/area).astype(np.float32)
         high = (upper/area).astype(np.float32)
@@ -664,8 +690,8 @@ class BlockMeanCamera:
             previous = refined
 
         corrected = np.floor(original + previous + .5).astype(np.uint8)
-        repair = self.project_smooth if smooth_repair else self.project
-        result = repair(obs, corrected, preserve=preserve)
+        repair = self.project_smooth_sum_intervals if smooth_repair else self.project_sum_intervals
+        result = repair(corrected, lower, upper, preserve=preserve)
 
         def energy(delta):
             dx = np.diff(delta, axis=1)
