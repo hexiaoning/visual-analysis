@@ -668,6 +668,45 @@ def add_preimage_edits(camera, anchor, edits):
     return camera.project_matching_sums(clipped, anchor, preserve=~support)
 
 
+def compose_disjoint_preimage_choices(camera, anchor, masks, families, choices):
+    """Reuse verified exact-sum part patches across a stream of compositions."""
+    anchor, masks = np.asarray(anchor), np.asarray(masks)
+    step = camera.scale
+    if (anchor.ndim != 3 or anchor.shape[2] != 3 or anchor.dtype != np.uint8 or not anchor.size
+            or any(size % step for size in anchor.shape[:2]) or masks.ndim != 3
+            or not len(masks) or masks.shape[1:] != anchor.shape[:2] or masks.dtype != np.bool_
+            or np.any(np.count_nonzero(masks, axis=0) > 1)):
+        raise ValueError("Expected a block-aligned BGR8 anchor and disjoint boolean part masks")
+    anchor = anchor.copy()
+    windows = []
+    for mask, family in zip(masks, families, strict=True):
+        patches = []
+        window = _part_window(mask, step, 0.) if mask.any() else np.s_[:0, :0]
+        base = anchor[window]
+        local_mask = mask[window].copy()
+        outside = ~mask
+        fixed = anchor[outside]
+        totals = camera.blocks(base).sum(axis=1, dtype=np.int64) if base.size else None
+        for edit in family:
+            image = np.asarray(edit)
+            if image.shape != anchor.shape or image.dtype != np.uint8 or not np.array_equal(image[outside], fixed):
+                raise ValueError("Each BGR8 edit must be confined to its part mask")
+            patch = image[window]
+            if totals is not None and not np.array_equal(camera.blocks(patch).sum(axis=1, dtype=np.int64), totals):
+                raise ValueError("Each edit must keep the anchor's integer block sums")
+            patches.append(patch.copy())
+        windows.append((window, local_mask, patches))
+
+    for indices in choices:
+        result = anchor.copy()
+        for index, (window, mask, patches) in zip(indices, windows, strict=True):
+            if (not isinstance(index, Integral) or isinstance(index, (bool, np.bool_))
+                    or not 0 <= index < len(patches)):
+                raise ValueError("Preimage choice out of range")
+            np.copyto(result[window], patches[index], where=mask[..., None])
+        yield result
+
+
 def warp_preimage_edit(camera, anchor, edited, matrix, support, *, detail_matrix=None, detail_scale=3.):
     """Move an edit's signed detail with fixed exterior pixels and sensor sums.
 

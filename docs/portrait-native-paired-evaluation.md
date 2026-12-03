@@ -9833,3 +9833,17 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 把对齐供体的差分按相容面部类别加权后，测量回放前每个采样块各颜色通道的总和值偏差。若总量需修正 $m$ 个单位且有 $n$ 个自由像素，设 $q,r$ 为 $m$ 除以 $n$ 的商和余数。忽略逐像素饱和上限，修正平方和下界为 $(n-r)q^2+r(q+1)^2$。以各块下界之和除以原编辑的像素平方和，估计至少要改变的能量比例。对四张固定底图及此前已知有相容配方的底图，各逐侧测 96 份供体。固定已知底图时，两份相容供体按糊图分数分别排第 48、21，按修正量排第 1、5。[冻结测量](<F:/Data/Build/visual-analysis-dev/portrait-donor-repair-evidence-205/frozen.json>) · [供体排名诊断](<F:/Data/Build/visual-analysis-dev/portrait-donor-repair-evidence-205/audit.json>)
 
 用修正量排名的下标之和排序供体对，已知相容对进入前 16 名中的第 11 位。每轮对每个供体对递进七个位移，上一轮经实际配对确认的三张图分别落在第 1,085、2,653 和 4,221 项。以冻结位移游标和成图散列复核这三个索引。这里固定已知底图，核对的是搜索位置和已测候选的对应关系。[候选索引复核](<F:/Data/Build/visual-analysis-dev/portrait-donor-shift-index-audit-206/audit.json>)
+
+### 由单张糊图生成按修正量排序的候选前缀
+
+沿用早前由糊图冻结的 16 张底图，逐侧重算全部 96 份供体的修正量排名。每张底图取左右排名下标之和最小的 16 对，对每对保留分阶段位移顺序的前 70 项。每轮按供体顺序轮流生成七个位置。底图和供体的安排出自糊图，位移预算由此前诊断确定。生成程序读入了冻结的本地模型、供体和糊图派生文件。完整名单冻结后，配对程序才读取清晰参考和以前标记的相容候选。[供体重算方案](<F:/Data/Build/visual-analysis-dev/portrait-repair-ranked-generation-207/rank-plan.json>) · [生成顺序](<F:/Data/Build/visual-analysis-dev/portrait-repair-ranked-generation-207/generation-plan.json>)
+
+对支持区域互不重叠的两侧编辑，先逐份核对掩膜外的像素与底图一致，并核对掩膜覆盖的完整采样块的整数和值，再保留局部补丁。生成各个组合时复用已核对的补丁。两份局部补丁即使位于同一采样块内，像素支持互不重叠也能分别保持该块和值。逐图回放另行验证，抽取同一配方与通用合成核对。[局部编辑复用实现](../scripts/portrait_part_composition.py)
+
+在 512×512 的合成对照中，逐张预检和复用预检两条 CPU 路径各合成并散列 1,120 张，合并散列相同。实测耗时分别为 13.92 和 3.70 秒。对本次 16 张实际底图，同底图按原糊图评分和按修正量选出的前 16 个供体对均无交集。[合成对照](<F:/Data/Build/visual-analysis-dev/portrait-repair-ranked-generation-207/composition-device-check.json>) · [供体顺序对照](<F:/Data/Build/visual-analysis-dev/portrait-repair-ranked-generation-207/donor-order-comparison.json>)
+
+16 张底图各实际生成 1,120 张。17,920 个像素散列互异，逐张回放一致，抽取的 48 张与通用合成逐像素相同。每个底图预检左侧 245、右侧 294 份局部编辑。运行记录显示外观推理在集显上执行 103 个卷积，每图 0.115 秒，最快 CPU 路径为 0.369 秒。327 项仓库测试和 553 项子测试通过。[冻结生成和回放](<F:/Data/Build/visual-analysis-dev/portrait-repair-ranked-generation-207/frozen.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-repair-ranked-generation-207/appearance-device.json>)
+
+此前未由糊图搜索命中的开发样例，在本次每底图 1,120 张的前缀中生成一张已知相容图。它在该底图排第 1,085，在全批排第 15,645。供体对排第 11，位移排第 70。像素散列与历史诊断成图一致，重测外观分为 0.550919，五官门槛通过。按固定步长另评分 368 张，最高为 0.5283，抽样中无新增联合命中。本次用历史诊断确定预算，仍需在新样例上核验和做独立人眼评审。[原片复核](<F:/Data/Build/visual-analysis-dev/portrait-repair-ranked-generation-207/audit.json>)
+
+以同一尺寸并排查看原片和成图。成图的头部朝向与原片相近，唇形、发丝轮廓和眼下亮带有可见差异。自动门槛的通过只记作开发样例上的配对命中。临时并排图已清理，保留可重建的配方和散列。

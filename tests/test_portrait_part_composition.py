@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, add_preimage_edits, apply_layered_texture,
     apply_part_shift, apply_part_texture, balanced_eye_part_choices, balanced_eye_shift_choices,
-    best_ordered_part_choices, blend_preimage_parts,
+    best_ordered_part_choices, blend_preimage_parts, compose_disjoint_preimage_choices,
     compare_semantic_texture,
     deform_preimage_texture, disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     part_combinations,
@@ -153,6 +153,34 @@ def test_add_preimage_edits_checks_integer_sums_in_each_changed_block():
     edit[22, 33, 1] += 5
     np.testing.assert_array_equal(add_preimage_edits(camera, anchor, (anchor, edit)), edit)
     np.testing.assert_array_equal(add_preimage_edits(camera, anchor, ()), anchor)
+
+
+def test_disjoint_preimage_choices_reuse_exact_edits_even_in_shared_blocks():
+    camera = BlockMeanCamera(4)
+    anchor = np.full((8, 12, 3), 120, np.uint8)
+    masks = np.zeros((2, 8, 12), dtype=bool)
+    masks[0, :2, :2] = True
+    masks[1, 2:4, :2] = True
+    edits = []
+    for y in (0, 2):
+        image = anchor.copy()
+        image[y, 0] += 90
+        image[y, 1] -= 90
+        edits.append(image)
+    families = [(anchor, edits[0]), (anchor, edits[1])]
+    choices = list(product(range(2), repeat=2))
+    actual = list(compose_disjoint_preimage_choices(camera, anchor, masks, families, choices))
+    for photo, (left, right) in zip(actual, choices, strict=True):
+        expected = add_preimage_edits(camera, anchor, (families[0][left], families[1][right]))
+        np.testing.assert_array_equal(photo, expected)
+        np.testing.assert_array_equal(camera.forward(photo), camera.forward(anchor))
+    with pytest.raises(ValueError, match="out of range"):
+        list(compose_disjoint_preimage_choices(camera, anchor, masks, families, [(-1, 0)]))
+    with pytest.raises(ValueError, match="confined"):
+        list(compose_disjoint_preimage_choices(camera, anchor, masks[::-1], families, choices))
+    edits[0][0, 0] -= 1
+    with pytest.raises(ValueError, match="integer block sums"):
+        list(compose_disjoint_preimage_choices(camera, anchor, masks, families, choices))
 
 
 def test_warp_preimage_edit_moves_only_the_signed_detail():
