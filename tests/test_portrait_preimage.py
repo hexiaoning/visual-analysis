@@ -13,6 +13,27 @@ from portrait_guarded_preimage import limit_feather_correction
 
 
 class BlockMeanCameraTest(unittest.TestCase):
+    def test_weighted_sum_projection_honors_block_channel_limits(self):
+        camera = BlockMeanCamera(2)
+        proposal = np.full((4, 6, 3), 100, dtype=np.uint8)
+        anchor = proposal.copy()
+        anchor[2, 4] = [106, 95, 100]
+        preserve = np.ones(proposal.shape[:2], dtype=bool)
+        preserve[2:4, 4:6] = [[False, False], [True, False]]
+        weights = np.ones(proposal.shape[:2], dtype=np.uint8)
+        weights[2:4, 4:6] = [[1, 3], [2, 7]]
+        cap = np.zeros((2, 3, 3), dtype=np.uint8)
+        cap[1, 2] = [2, 3, 0]
+        result = camera.project_matching_sums(proposal, anchor, preserve=preserve, weights=weights, max_change=cap)
+        delta = result.astype(np.int16) - proposal
+        np.testing.assert_array_equal(result[preserve], proposal[preserve])
+        np.testing.assert_array_equal(camera.blocks(result).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+        np.testing.assert_array_equal(delta[2:4, 4:6, 0], [[2, 2], [0, 2]])
+        np.testing.assert_array_equal(delta[2:4, 4:6, 1], [[-3, -1], [0, -1]])
+        cap[1, 2, 0] = 1
+        with self.assertRaisesRegex(ValueError, "unreachable within the channel limits"):
+            camera.project_matching_sums(proposal, anchor, preserve=preserve, weights=weights, max_change=cap)
+
     def test_weighted_sum_projection_matches_exhaustive_integer_cost(self):
         camera = BlockMeanCamera(2)
         weights = np.array([[1, 3], [2, 7]], dtype=np.uint8)

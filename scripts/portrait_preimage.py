@@ -411,13 +411,14 @@ class BlockMeanCamera:
             raise ValueError("Observation has no RGB8 preimage under this camera")
         return self._project_bounds(obs.shape, proposal, lower, upper, preserve)
 
-    def project_matching_sums(self, proposal, anchor, *, preserve=None, weights=None):
+    def project_matching_sums(self, proposal, anchor, *, preserve=None, weights=None, max_change=None):
         """Project onto the anchor's exact integer block sums at this scale.
 
         Masked pixels keep their proposal values. Equal block sums give the
         same replay for every gain and offset at the declared block grid.
         Optional integer weights from 1 to 255 price squared pixel changes,
-        with the same price in each channel.
+        with the same price in each channel. An optional integer RGB limit per
+        block bounds the absolute change of every pixel in that channel.
         """
         proposal = _rgb8(proposal)
         anchor = _rgb8(anchor)
@@ -433,6 +434,12 @@ class BlockMeanCamera:
                     or weights.min() < 1 or weights.max() > 255):
                 raise ValueError("Expected one integer pixel weight in [1, 255] per pixel")
             weights = weights.astype(np.uint8, copy=False)
+        if max_change is not None:
+            max_change = np.asarray(max_change)
+            if (max_change.shape != (h // s, w // s, 3) or max_change.dtype.kind not in 'iu'
+                    or max_change.min() < 0 or max_change.max() > 255):
+                raise ValueError("Expected integer channel limits in [0, 255] for each block")
+            max_change = max_change.astype(np.int16, copy=False)
         region = np.s_[:, :]
         if preserve is not None:
             preserve = np.asarray(preserve)
@@ -447,14 +454,18 @@ class BlockMeanCamera:
             columns = np.flatnonzero(changed.any(axis=0))
             # Whole untouched blocks already have the required sums. Cropping
             # to block boundaries preserves each in-block raster tie break.
-            region = np.s_[rows[0] // s * s:(rows[-1] // s + 1) * s,
-                           columns[0] // s * s:(columns[-1] // s + 1) * s]
+            top, bottom = rows[0] // s, rows[-1] // s + 1
+            left, right = columns[0] // s, columns[-1] // s + 1
+            region = np.s_[top * s:bottom * s, left * s:right * s]
             preserve = preserve[region]
+            if max_change is not None:
+                max_change = max_change[top:bottom, left:right]
         patch = proposal[region]
         shape = (patch.shape[0] // s, patch.shape[1] // s, 3)
         sums = self.blocks(anchor[region]).sum(axis=1, dtype=np.int64).reshape(shape)
         fixed = self._project_bounds(shape, patch, sums, sums, preserve,
-                                     weights=weights[region] if weights is not None else None)
+                                     weights=weights[region] if weights is not None else None,
+                                     max_change=max_change)
         if patch.shape == proposal.shape:
             return fixed
         result = proposal.copy()
@@ -510,9 +521,10 @@ class BlockMeanCamera:
             raise ValueError('Expected one feasible integer sum interval per observation channel')
         return shape, proposal, lower.astype(np.int64, copy=False), upper.astype(np.int64, copy=False)
 
-    def _project_bounds(self, shape, proposal, lower, upper, preserve, *, weights=None):
+    def _project_bounds(self, shape, proposal, lower, upper, preserve, *, weights=None, max_change=None):
         rows = self.blocks(proposal).copy()
         pricing = None if weights is None else self.blocks(np.broadcast_to(weights[..., None], proposal.shape))
+        limits = None if max_change is None else max_change.ravel()
         blocked = None
         if preserve is not None:
             blocked, fixed, ceiling = self._protected_block_limits(rows, preserve, shape)
@@ -531,6 +543,10 @@ class BlockMeanCamera:
             if blocked is not None:
                 capacities[blocked[ids // 3]] = 0
             budget = np.abs(delta)
+            if limits is not None:
+                np.minimum(capacities, limits[ids, None], out=capacities)
+                if np.any(capacities.sum(axis=1, dtype=np.int64) < budget):
+                    raise ValueError("Exact block sums are unreachable within the channel limits")
             moves = (_allocate_integer_moves(capacities, budget) if pricing is None
                      else _allocate_weighted_moves(capacities, budget, pricing[ids]))
             rows[ids] = values + direction * moves

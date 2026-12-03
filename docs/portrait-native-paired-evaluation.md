@@ -9873,3 +9873,25 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 ### 诊断组的 1,120 张候选全量核验
 
 从冻结顺序重新生成起点 2387 的全部 1,120 张候选，逐张核对既有像素散列和精确回放，再用同一张清晰参考计算外观分和眼下亮度误差，对跨过外观门槛的候选核验几何。只有原有第 1,085 张满足联合门槛，外观分 0.5509，眼下亮度平均绝对误差 12.12 灰阶。眼下误差最低的第 329 张降到 10.40 灰阶，外观分 0.3712，几何也未通过。此核验只覆盖已知匹配的诊断组，独立人眼覆盖仍待验证。外观推理每图约 0.111 秒，最快 CPU 对照约 0.188 秒。回归检查通过 330 项测试及 553 项子测试。[全量回放](<F:/Data/Build/visual-analysis-dev/portrait-full-prefix-audit-211/frozen.json>) · [全量评分](<F:/Data/Build/visual-analysis-dev/portrait-full-prefix-audit-211/audit.json>)
+
+### 在整数回放中限制单个像素的最大改动
+
+用先前的冻结配方重建同一百份整脸提案。对每个采样块及颜色通道，均价投影的最大改动给出可行下限，因为均价解优先把有容量的像素填到同一改动级别。将最低可行上限及其增加 3、8 灰阶分别传给原加权求解器。每次分配保留像素上下界、锁定掩膜及精确块和值。限制低于最低可行值时报告无解。新增回归试验核对裁切后仍按对应块和颜色限制正、负方向改动，以及无解的返回行为。对 192 个含锁定与饱和像素的 2×2 测试块，另逐通道穷举预算内的分配，576 个通道均达到最低加权平方代价。[修正实现](../scripts/portrait_preimage.py) · [配方及方法](<F:/Data/Build/visual-analysis-dev/portrait-bounded-weighted-face-212/plan.json>) · [穷举核验](<F:/Data/Build/visual-analysis-dev/portrait-bounded-weighted-face-212/enumerated-small-blocks.json>)
+
+505 张候选的散列互异，全部逐像素回放，支持区外保持原样。以下修正量是相对转移提案的灰阶误差，取 100 份提案的中位数。外观分是同一清晰参考在四组普通底图上的最高值。
+
+| 修正 | 边缘均方根 | 平坦区域均方根 | 单图最大改动的中位数 | 最高外观分 |
+| --- | ---: | ---: | ---: | ---: |
+| 均价 | 25.08 | 23.71 | 87 | 0.37311 |
+| 最小改动上限 | 24.33 | 24.03 | 87 | 0.37954 |
+| 上限加 3 | 21.62 | 25.84 | 90 | 0.36270 |
+| 上限加 8 | 18.59 | 28.16 | 95 | 0.34394 |
+| 不限改动的加权 | 5.21 | 39.00 | 255 | 0.31103 |
+
+最小上限在四组普通底图分别提高了该组最高外观分，仍低于联合门槛。唯一通过的是旧诊断底图。加权精确修正耗时中位数 79–82 毫秒，均价为 13 毫秒。并行运行期间，外观推理用集显执行 103 个卷积，每图约 0.213 秒，最快 CPU 路径约 0.327 秒。331 项测试和 553 项子测试通过。[逐图共用配方和回放](<F:/Data/Build/visual-analysis-dev/portrait-bounded-weighted-face-212/frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-bounded-weighted-face-212/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-bounded-weighted-face-212/appearance-device.json>)
+
+### 为其余底图补充覆盖所有供体对的分层抽查
+
+排除已将 1,120 张候选全部重测的底图。其余十五张底图各有 16 个供体对。对每一对，将已有 70 个位移的排序划成三段，在各段中选距该段中点最近且未进入旧抽查的一项。选图依据是旧排序和旧位置记录，冻结后才读取清晰参考。逐张比较已有像素散列和回放结果，并对各底图的最高外观分以及跨过门槛的候选测量点位。[抽查方法及历史索引](<F:/Data/Build/visual-analysis-dev/portrait-stratified-prefix-audit-213/plan.json>)
+
+新增抽查 720 张，散列互异且与原冻结散列对应，逐像素回放全部通过。最高外观分为 0.42212，未发现联合命中。其余底图每组已评分 71/1,120 张，留有未评分候选。两轮只测同一份配对清晰参考，尚无不同原像的独立人眼覆盖证据。并行运行期间外观推理选择集显，运行记录有 103 个实际卷积，每图约 0.222 秒，最快 CPU 路径约 0.327 秒。两轮仅留清单、散列、复现代码和统计。[逐图回放](<F:/Data/Build/visual-analysis-dev/portrait-stratified-prefix-audit-213/frozen.json>) · [分层抽查评分](<F:/Data/Build/visual-analysis-dev/portrait-stratified-prefix-audit-213/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-stratified-prefix-audit-213/appearance-device.json>)
