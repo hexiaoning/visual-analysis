@@ -98,6 +98,28 @@ def test_warp_preimage_edit_moves_only_the_signed_detail():
         warp_preimage_edit(camera, anchor, edited, [[1, 0, 0], [0, 0, 0]], support)
 
 
+def test_warp_preimage_edit_splits_coarse_and_fine_motion():
+    camera = BlockMeanCamera(4, Fraction(3, 4))
+    anchor = np.full((12, 12, 3), 110, dtype=np.uint8)
+    edited = anchor.copy()
+    edited[5, 5] += 60
+    edited[5, 6] -= 60
+    support = np.zeros(anchor.shape[:2], dtype=bool)
+    support[3:9, 3:9] = True
+    right = [[1, 0, 1], [0, 1, 0]]
+    down = [[1, 0, 0], [0, 1, 1]]
+    coherent = warp_preimage_edit(camera, anchor, edited, right, support)
+    separated = warp_preimage_edit(camera, anchor, edited, right, support, detail_matrix=down, detail_scale=1.)
+    np.testing.assert_array_equal(warp_preimage_edit(camera, anchor, edited, right, support,
+                                                    detail_matrix=right, detail_scale=1.), coherent)
+    assert not np.array_equal(separated, coherent)
+    assert separated[6, 5, 0] > coherent[6, 5, 0]
+    np.testing.assert_array_equal(separated[~support], anchor[~support])
+    np.testing.assert_array_equal(camera.blocks(separated).sum(axis=1), camera.blocks(anchor).sum(axis=1))
+    with pytest.raises(ValueError, match="detail scale"):
+        warp_preimage_edit(camera, anchor, edited, right, support, detail_matrix=down, detail_scale=0.)
+
+
 def test_blended_preimages_share_one_sensor_bin_and_keep_the_exterior():
     camera = BlockMeanCamera(4, Fraction(1))
     anchor = np.full((8, 8, 3), 100, np.uint8)

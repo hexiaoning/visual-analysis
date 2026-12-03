@@ -9715,3 +9715,19 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 从同一糊图的 3,476 张相对位移底图出发，用实际外观向量找出 187 张见证图。设代表与每张见证图的余弦至少为 0.92。若同一单位代表同时覆盖三张，其与三向量之和的内积至少为 2.76，三向量之和的长度也至少为 2.76。等价地，三组两两余弦之和须至少为 2.3088。187 张中任取三张的实际最大值为 2.308778。因此任一代表最多覆盖两张，覆盖这些见证图至少需要 94 张。这个下界也适用于从库外选择的代表，以现有外观模型和阈值为准。[见证配方和数值核对](<F:/Data/Build/visual-analysis-dev/portrait-exterior-centre-bound-176/audit.json>)
 
 按糊图和冻结配方独立重建全部 187 张见证图，各图散列一致且精确回放。重新提取外观向量后，任取三张所得最大值仍为 2.308778。复核保留散列和数值记录。[逐图重建和外观复核](<F:/Data/Build/visual-analysis-dev/portrait-exterior-centre-bound-176/replay-verification.json>)
+
+### 独立移动眼周轮廓和更细的纹理
+
+沿用 24 份仅用糊图冻结的双眼配方。将眼周有符号差分以四像素标准差的高斯滤波分成平滑轮廓及剩余细节，分别试向内、向外、向上和向下。对照将两层同向移动 2.5 像素，试验组将轮廓移动相同距离、细节反向移动 1.75 像素。每次精确回放并锁定眼裂和支持区外像素。216 张候选的散列互异，24 个原样对照与上轮成图逐像素一致。候选在内存中生成，保留配方、散列和评分。[分频位移实现](../scripts/portrait_part_composition.py) · [回放及外观记录](<F:/Data/Build/visual-analysis-dev/portrait-independent-frequency-motion-177/frozen.json>)
+
+新图均处于上轮 120 张测量图的 0.92 余弦邻域内。分开移动与同向移动的对应图之间，中位外观余弦为 0.975 左右。打开留出原片后，同向组的最高外观分为 0.410，分开组为 0.376，原样组为 0.365。这批未新增联合通过图，配对盲测仍为 10/11。外观推理在集显上执行 103 个卷积，每图 0.111 秒，最快 CPU 路径为 0.189 秒。314 项仓库测试和 553 项子测试通过。[配对核对](<F:/Data/Build/visual-analysis-dev/portrait-independent-frequency-motion-177/audit.json>) · [外观推理设备](<F:/Data/Build/visual-analysis-dev/portrait-independent-frequency-motion-177/appearance-device.json>)
+
+对两份实际眼周编辑交替测量 CPU 与 Intel UHD 630 OpenCL 的分频位移和整数修复。两条路径输出逐像素一致且精确回放，CPU 中位耗时为 51.21、46.91 毫秒，OpenCL 为 47.78、44.64 毫秒。主实验采用 CPU 分频和已验证的集显外观推理。[设备实测](<F:/Data/Build/visual-analysis-dev/portrait-independent-frequency-motion-177/band-device.json>)
+
+### 覆盖同一糊图的完整底图库
+
+对漏例现有 3,476 张已测量底图，以外观余弦至少 0.92 为覆盖条件。原先 24 个起点覆盖 262 张。逐次加入能覆盖最多未覆盖底图的候选，追加 96 张后覆盖 1,444 张。相同张数按最远距离增补覆盖 860 张，最差近邻余弦由前一方案的 0.659 提高到 0.766。完整贪心名单共有 564 张，逐张去掉覆盖可由其他图保留的追加项后，用 560 张覆盖全部 3,476 张，最差近邻余弦为 0.920103。[代表编号、覆盖曲线和逐图指派](<F:/Data/Build/visual-analysis-dev/portrait-observation-bank-refinement-178/coverage.json>)
+
+在要求保留原 24 张且只用库内图选代表的条件下，找出 513 张见证图。原 24 张均未覆盖这些见证，逐个库内代表最多覆盖其中一张。因此这一受限选图问题至少需要 537 张，已构造的名单提供 560 张的上界。结果覆盖的是冻结底图库中的自动外观向量。[库内下界独立核对](<F:/Data/Build/visual-analysis-dev/portrait-observation-bank-refinement-178/witness-verification.json>)
+
+按原糊图和冻结配方重新生成全部 560 张代表。逐图核对散列和整数回放，再用独立点积核对 3,476 条指派，全部达到 0.92。新增实验记录在 F 盘，保留代表配方、指派和逐图散列。[代表重建与覆盖校验](<F:/Data/Build/visual-analysis-dev/portrait-observation-bank-refinement-178/verification.json>)

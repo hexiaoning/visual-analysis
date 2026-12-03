@@ -562,26 +562,47 @@ def add_preimage_edits(camera, anchor, edits):
     return camera.project_matching_sums(clipped, anchor, preserve=~support)
 
 
-def warp_preimage_edit(camera, anchor, edited, matrix, support):
+def warp_preimage_edit(camera, anchor, edited, matrix, support, *, detail_matrix=None, detail_scale=3.):
     """Move an edit's signed detail with fixed exterior pixels and sensor sums.
 
-    The affine matrix maps source coordinates to destination coordinates.
-    The anchor stays in place, including its low-frequency color and lighting.
+    Both affine matrices map source coordinates to destination coordinates.
+    With a detail matrix, subtract a Gaussian-smoothed residual and transform
+    the smoothed part and remaining detail independently. The anchor stays in
+    place, including its low-frequency color and lighting.
     """
     anchor, edited = np.asarray(anchor), np.asarray(edited)
-    matrix = np.asarray(matrix, dtype=np.float32)
     support = np.asarray(support)
+
+    def checked_affine(values):
+        affine = np.asarray(values, dtype=np.float32)
+        if (affine.shape != (2, 3) or not np.isfinite(affine).all()
+                or np.linalg.det(affine[:, :2]) == 0.):
+            raise ValueError("Expected an invertible affine matrix")
+        return affine
+
     if (anchor.ndim != 3 or anchor.shape[2] != 3 or not anchor.size or anchor.dtype != np.uint8
             or edited.shape != anchor.shape or edited.dtype != np.uint8
-            or support.shape != anchor.shape[:2] or support.dtype != np.bool_
-            or matrix.shape != (2, 3) or not np.isfinite(matrix).all()
-            or np.linalg.det(matrix[:, :2]) == 0.):
-        raise ValueError("Expected matching BGR8 portraits, boolean support and an invertible affine matrix")
+            or support.shape != anchor.shape[:2] or support.dtype != np.bool_):
+        raise ValueError("Expected matching BGR8 portraits and boolean support")
+
+    matrix = checked_affine(matrix)
+    size = anchor.shape[1::-1]
+
+    def resample(values, affine):
+        return cv2.warpAffine(values, affine, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
 
     residual = edited.astype(np.float32) - anchor
     residual[~support] = 0.
-    moved = cv2.warpAffine(residual, matrix, anchor.shape[1::-1],
-                           flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+    if detail_matrix is not None:
+        detail_matrix = checked_affine(detail_matrix)
+        if not np.isfinite(detail_scale) or detail_scale <= 0.:
+            raise ValueError("Expected a finite positive detail scale")
+    if detail_matrix is None or np.array_equal(matrix, detail_matrix):
+        moved = resample(residual, matrix)
+    else:
+        coarse = cv2.GaussianBlur(residual, (0, 0), detail_scale, borderType=cv2.BORDER_CONSTANT)
+        moved = resample(coarse, matrix) + resample(residual - coarse, detail_matrix)
+
     moved[~support] = 0.
     proposal = np.clip(np.rint(anchor + moved), 0, 255).astype(np.uint8)
     return camera.project_matching_sums(proposal, anchor, preserve=~support)
