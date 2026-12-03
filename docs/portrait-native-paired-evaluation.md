@@ -9605,3 +9605,17 @@ held-2391-16 复用已经按其糊图检索和配准的 64 张供体。每份分
 整体转移及带通转移的最高外观分为 0.395 和 0.384，达到五官位置门槛的最高外观分分别为 0.335 和 0.315，均无新增联合命中。冻结背景后看不到整图投影带入的文字，但头部仍可见眼周与额头的重影。累计自动配对结果为 9/11。上述投影和几何相关的 62 项仓库测试及 449 项子测试通过。[整体头部成图对照](<F:/Data/Build/visual-analysis-dev/portrait-coherent-head-146/comparison.png>) · [逐张联合评分](<F:/Data/Build/visual-analysis-dev/portrait-coherent-head-146/audit.json>)
 
 扩充供体时，在已有四个离线分片共 18,668 张照片中同时比较原向和镜像。头部权重来自同一糊图生成的底图，三路分别按可见结构与色度、稳健色调拟合残差和两者的联合排名选择。每路取 32 个，按原照片排除前轮出现过的供体，冻结 96 个新增编号并从已存分片提取像素。所有增量资料均在 F 盘。[全图库取样](<F:/Data/Build/visual-analysis-dev/portrait-head-evidence-147/selection.json>) · [离线供体回执](<F:/Data/Build/visual-analysis-dev/portrait-head-evidence-147/bank.json>)
+
+### 共享糊图库的六张名单覆盖下界
+
+嘴形盲测共检查 13,754 个新组合，加上 529 张基线，冻结 14,283 张互异的逐像素回放图。在余弦至少 0.92 的外观代理范围内，原糊图证据名单的六张覆盖库中 133 张，按分布覆盖选出的六张覆盖 458 张。另找出 45 张两两余弦均小于 0.6928 的成图，复算最大成对余弦为 0.69204。若同一代表要同时与两张成图的余弦达到 0.92，球面夹角三角不等式要求这两张的余弦至少为 2×0.92²−1。因此仅覆盖这 45 张见证图就至少需要 45 个代表。这个下界只针对此冻结图库和外观代理阈值。[候选库冻结](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/shared-145097/frozen.json>) · [覆盖与下界见证](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/shared-145097/shortlist-reach.json>)
+
+第一份清晰参考有四张新图通过联合门槛，最高联合通过分为 0.580，较差单眼误差为 3.44 像素，嘴部为 4.34 像素。最高外观分为 0.601 的图仍因点位失配而未联合通过。三张复测图分别在九种半像素参考对齐中通过 9、8 和 9 种。此前参考辅助实验给出的两档变形只用于设置整库搜索参数，实际成图搜索没有用原片选起点。第二份清晰参考在这一轮无新增命中，沿用此前已有的联合通过成图。累计自动匹配提高到 10/11。[两份参考的逐项核验](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/shared-145097/audit.json>) · [半像素复查](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/paired-tolerance.json>) · [第二份参考的历史核验](<F:/Data/Build/visual-analysis-dev/portrait-expression-search-100/audit.json>)
+
+两份六张名单均没收录四张联合通过图。仅按外观做的 2,272 张代表覆盖全部 14,283 张，逐图复算最小余弦为 0.92005，同样漏掉四张通过图。外观覆盖在这个样本上不能保证保留五官联合命中。[完整外观覆盖分配](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/shared-145097/complete-embedding-cover.json>)
+
+代表只允许替换同一姿态及同一口颌版本时，用 3,739 张覆盖全部图库，仍未保留联合通过图。锁定同一姿态及眼周版本时，得到 13,939 张代表，保留两张分别在九种半像素对齐中全部通过的图。两种名单均用相同的 0.92 外观余弦门槛，并逐张核对代表与成员的姿态及部位版本编号，复算外观余弦。[按部位保留的覆盖分配](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/shared-145097/part-conditioned-cover.json>)
+
+新候选与历史候选分别对两份原片独立重测，四张图均逐像素回放为同一个输入。两张候选的外观余弦互为 0.241，与各自原片分别为 0.580 和 0.566。对照图在成图冻结后依照配对结果选图，仍可看见胡须和镜片反光差异。[同一糊图的两个原片及候选](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/two-originals.png>) · [两张候选复算](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/two-originals.json>)
+
+新选的 96 张整头供体全部配准、分割和重放投影，冻结 192 张新成图，全部超出旧图库的 0.92 外观邻域。两路成图的外观峰值为 0.329、0.339，仍低于本例的历史峰值 0.463。held-2391-16 的联合覆盖缺口仍在。[更新供体成图对比](<F:/Data/Build/visual-analysis-dev/portrait-head-evidence-147/comparison.png>) · [逐图核验](<F:/Data/Build/visual-analysis-dev/portrait-head-evidence-147/audit.json>)
