@@ -11,12 +11,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_part_composition import (
     _relax_infeasible_core, _search_part_states, add_preimage_edits, apply_layered_texture,
     apply_part_shift, apply_part_texture, blend_preimage_parts, compare_semantic_texture,
-    disjoint_part_masks, limit_texture_change, paired_part_choices,
+    disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     part_combinations,
     replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
+
+
+def test_ordered_part_choices_streams_complete_cost_order_with_ties():
+    costs = ([.5, -.5, -.5], [3., 0.], [5., -1., 1.])
+    expected = list(product(*(range(len(part)) for part in costs)))
+
+    def prices(state):
+        return sum(part[i] for part, i in zip(costs, state, strict=True))
+
+    result = list(ordered_part_choices(costs))
+    assert sorted(result) == sorted(expected)
+    assert [prices(row) for row in result] == sorted(prices(row) for row in expected)
+    assert result[0] == (1, 1, 1)
+    assert list(ordered_part_choices([[], [0.]])) == []
+    assert list(ordered_part_choices([])) == [()]
+    with pytest.raises(ValueError, match="finite costs"):
+        list(ordered_part_choices([[np.nan]]))
 
 
 def test_add_preimage_edits_combines_overlaps_and_repairs_saturation():

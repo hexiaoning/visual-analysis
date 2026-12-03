@@ -1,5 +1,6 @@
 """Compose disjoint local portrait edits while retaining exact sensor sums."""
 
+from heapq import heappop, heappush
 from itertools import product
 from numbers import Integral
 import math
@@ -475,6 +476,34 @@ def _search_part_states(deltas, lower, upper):
     for state, valid in zip(states, allowed, strict=True):
         if valid:
             yield state
+
+
+def ordered_part_choices(costs):
+    """Yield each combination in increasing order of its summed part costs.
+
+    Within each part, equal costs keep the supplied index order. Each grid
+    position has a unique parent obtained by decrementing its first nonzero
+    coordinate in sorted order. The heap needs only the current frontier.
+    """
+    weights = tuple(np.asarray(part, dtype=np.float64) for part in costs)
+    if any(part.ndim != 1 or not np.isfinite(part).all() for part in weights):
+        raise ValueError("Expected one vector of finite costs per part")
+    if any(not len(part) for part in weights):
+        return
+    order = tuple(np.argsort(part, kind="stable") for part in weights)
+    sorted_costs = tuple(part[indices] for part, indices in zip(weights, order, strict=True))
+    start = (0,) * len(weights)
+    queue = [(sum(float(part[0]) for part in sorted_costs), start)]
+    while queue:
+        _, position = heappop(queue)
+        yield tuple(int(indices[index]) for indices, index in zip(order, position, strict=True))
+        for axis, index in enumerate(position):
+            if index + 1 < len(sorted_costs[axis]):
+                child = (*position[:axis], index + 1, *position[axis + 1:])
+                cost = sum(float(part[i]) for part, i in zip(sorted_costs, child, strict=True))
+                heappush(queue, (cost, child))
+            if index:
+                break
 
 
 def add_preimage_edits(camera, anchor, edits):

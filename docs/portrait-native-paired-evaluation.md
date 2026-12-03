@@ -9661,3 +9661,15 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 在同一诊断设置中，围绕上一轮较好的方向细分位移，核验 169 个逐像素精确回放的亚像素组合。两张通过外观和五官门槛，最高外观为 0.55211，较差单眼误差 1.69 像素，嘴部为 4.94 像素。最佳图在九种半像素参考对齐下通过六种。起点、供体和搜索方向曾按配对结果筛选，眼周候选当前仍需在纯糊图搜索中找到。并排仍可见眼妆、发际和部分脸部轮廓差异。累计盲测为 10/11。[亚像素对照组图](<F:/Data/Build/visual-analysis-dev/portrait-periocular-subpixel-control-159/held-2391-16/comparison.png>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-periocular-subpixel-control-159/held-2391-16/audit.json>) · [半像素对齐复核](<F:/Data/Build/visual-analysis-dev/portrait-periocular-subpixel-control-159/alignment-tolerance.json>)
 
 针对共享像素，加入同一底图上的有符号整数编辑相加。若叠加后各通道仍在 8 位范围内，块和值由线性守恒。发生超限时，仅在编辑支持区中修复和值。将两张已通过诊断的眼周组合分别与全部 90 个口颌原子交叉，得到 180 张散列互异、逐像素精确回放的成图。其中 178 张使用了有重叠的编辑，未发生通道超限。保留原口颌时，两张诊断候选与原先的成图逐像素一致。单元测试另核对发生超限时的和值修复、保护区外像素和非法编辑输入。[重叠编辑实现](../scripts/portrait_part_composition.py) · [180 张合成回执](<F:/Data/Build/visual-analysis-dev/portrait-overlap-replay-160/audit.json>)
+
+### 按编号重建的眼周候选域
+
+对剩余漏例，封存已有糊图推导的 3,476 个相对位移起点、96 张离线供体、横纵各 11 档的对称位移网格，以及每眼保留原样的选项。左右眼可以独立选择，合计 469,102,498,964 个配方位置。编号使用起点和两眼选项的混合进制，运行时仅重建请求的配方。成图时逐眼配准，锁住眼裂内部，用整数块和值投影复现原糊图。配方数允许不同配方得到相同像素，数值也不衡量人眼外观覆盖。[冻结定义](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/domain.json>) · [编号重建脚本](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/render_index161.py>)
+
+冻结完成后，查验两张历史诊断通过图是否属于该域。用编号 322244758343 和 322244758344 重建，独立核对两张都与旧图逐像素一致，外观分为 0.55211 和 0.55126，均通过五官门槛。另从糊图证据与外观覆盖起点直接生成的 264 张候选全部逐像素回放，其中最高外观分为 0.320，没有联合命中。第一、最后和一个已通过的中间编号也各经命令入口重建。两张匹配图的定位采用了历史评分，有限预算下的盲测覆盖仍为 10/11。[成员和有限前缀核验](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/proof.json>) · [组图](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/comparison.png>) · [编号入口回执](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/indexed/receipts.json>)
+
+### 按糊图几何先验排序候选
+
+复用按独立配对照片拟合的五官先验。先测 90 份眼周和 90 份口颌原子的点位变化，再近似预测 3,476 个组合的五官位置。另重建并实测 71 个不同组合，归一化几何近似误差的第 90 百分位为 0.0277。糊图色调证据、几何先验及二者联合排序对已知匹配起点的名次分别为 346、455 和 172。八个优先起点中仍未包含它。[几何排序和实测校验](<F:/Data/Build/visual-analysis-dev/portrait-raw-geometry-order-162/frozen.json>) · [起点名次诊断](<F:/Data/Build/visual-analysis-dev/portrait-raw-geometry-order-162/audit.json>)
+
+新增按起点及每只眼的糊图证据代价逐批生成的枚举器。每个坐标组合有唯一的前驱，以当前优先队列前沿逐个生成，无需预先建全表，所有合法组合仍可访问。用三条独立代价序列按不等式计数，两张已验证成员的名次区间约在第 131.2 亿和第 132.7 亿。首 160 个配方均已从糊图资料生成并精确回放，最高外观分为 0.352，没有联合命中。当前代价仍未能在有限预算内找到匹配成员。309 项仓库测试及 553 项子测试通过，新增数据在 F 盘。[逐批枚举实现](../scripts/portrait_part_composition.py) · [成员名次区间](<F:/Data/Build/visual-analysis-dev/portrait-ranked-recipe-stream-163/rank-audit.json>) · [首批逐项核验](<F:/Data/Build/visual-analysis-dev/portrait-implicit-blind-atlas-161/ranked-proof.json>)
