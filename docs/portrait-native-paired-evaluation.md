@@ -10776,3 +10776,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 编号 41 的光圈 28 与编号 54 的光圈 29 各以一张代表完整认证 531,441 个回放地址，合计 1,062,882 个地址。两域的覆盖位掩膜和地址散列均可复核。分别抽查 12 个地址，从源图配方及位掩膜独立重建，复查整图回放和 15 个原生外观评分。这里的代表覆盖适用于既定成像域、由模糊图确定的固定裁切，以及 0.18926 的自动外观门槛。[编号 41 的证书](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/adaptive-vote-cover-41-28.json>) · [编号 54 的证书](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/adaptive-vote-cover-54-29.json>) · [独立解码及复算](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/adaptive-native-verification.json>)
 
 冻存后才读取两份此前遗漏的原片，并用各原片的评分裁切反向核验整个地址域。编号 41 的 128 尺寸嘴部视图中，每个地址至少有 5,851 个像素超出门槛。编号 54 的 128 尺寸鼻部视图对应下界为 3,687 个像素。两项均超过使该视图失败所需的 3,278 个像素，所以两个域内均无该遗漏原片的匹配。每域再独立抽查八个地址，重新渲染完整视图并核对重模糊。累计仍为 31/192 份参考和 13/96 张输入的两份参考均命中。26 项回归测试及 34 项子测试通过。[整域排除及独立核验](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/paired-exclusions-verification.json>) · [配对结果](<F:/Data/Build/visual-analysis-dev/portrait-scope-votes-281/adaptive-paired-audit.json>)
+
+### 直接改变五官形状后核验重模糊
+
+从 480 张拟合分区照片提取局部形状。用模糊输入的眼距、方向及部位位置配准眼、鼻、嘴和外围轮廓，同时保留输入的低频照明。用已从模糊图估计的两个候选光圈模拟重模糊，按观测误差和提案差异选样，再尝试把鼻和嘴的不同提案组合。五张输入共尝试 150 个局部方案。普通投影通过 144 次，加权保色和边缘的初版求解只通过两次。冻结后评分未发现新增原片命中。[冻结提案](<F:/Data/Build/visual-analysis-dev/portrait-structure-projection-282/geometry-frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-projection-282/geometry-audit.json>)
+
+沿用已冻结的 150 个提案，用对角加权校正降低五官周边的像素改动率。144 个结果通过整数回放，和普通投影逐案对照后，沿目标形状方向保留的改变量比例中位数反而低 0.02995。另从编号 41 和 54 的模糊图直接生成伸缩、开合、弯曲和不对称形变。两张共 96 次尝试通过 7 次，换用对角加权后再得到 14 张通过回放且保留至少 0.34 目标形状改变量的候选。编号 41 再次命中已有的一份原片。[对角加权对照](<F:/Data/Build/visual-analysis-dev/portrait-structure-projection-282/diagonal-frozen.json>) · [单图形状配对](<F:/Data/Build/visual-analysis-dev/portrait-structure-projection-282/raw-diagonal-audit.json>)
+
+在编号 41 与 54 上，再沿较难被指定光圈观测的方向放大局部形状变化，各通过 18 张。对上一轮整域核验的代表图，扩展候选的最大 FLIP 分别为 0.15398、0.11794，仍低于 0.18926 门槛。五批共核验 347 张按每张输入去重的候选，没有新增参考原片命中。累计为 31/192 份参考和 13/96 张输入两份参考均命中。22 项回归测试和 7 项子测试通过。F 盘保留复现脚本和核验记录。[扩大形状核验](<F:/Data/Build/visual-analysis-dev/portrait-structure-projection-282/expanded-audit.json>) · [联合核验](<F:/Data/Build/visual-analysis-dev/portrait-structure-projection-282/final-evidence.json>)
