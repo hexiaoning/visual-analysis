@@ -9573,3 +9573,17 @@ held-2391-16 沿用同一糊图、原生底图、局部配准、分割及整数�
 分别用 585 和 129 张单区基准成图的外观向量估计整脸，预测项外观余弦误差的第 95 百分位为 0.058 和 0.116。每轴补四个交叉探针后，测得 2,665 和 625 张就能把误差降到 0.022 和 0.048。按实测值核对，估计名单仍分别漏掉 474 和 247 张候选。当前生成和评分使用全部实测外观。[单区外观估计](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/appearance-basis.json>) · [交叉探针的误差及覆盖](<F:/Data/Build/visual-analysis-dev/portrait-coherent-and-wider-141/appearance-cross.json>)
 
 后续盲测把上述两档嘴形伸缩固定为全库的生成参数。它应用于 13 种已有整脸布局及每种布局的 529 个纹理配方，预计共 13,754 个新组合位置。嘴部中心从候选自身点位得到，支撑区避开所有眼周纹理实际改过的像素。此路径不按清晰参考挑选起点，之后仍需独立核对覆盖及清晰参考通过数。[嘴形盲测流程](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/blind142.py>)
+
+### 拆开比较五官的中频轮廓与细纹理
+
+对 held-2391-16 复用已冻结的 65 个眼周和 65 个口颌纹理。两处各用原糊图证据和局部中频方向选七个轮廓，再分别从轮廓相近的供体选细纹理相近和较远的两种。每种纹理以两档截频写回，改动只进入对应部位，随后锁定原整数块和值。以原纹理、只替换眼周、只替换口颌、两处都替换四组固定组合对照。读取清晰参考前冻结 484 个实验组合位置及 324 张既有基线，去重后共 792 张。所有成图逐像素回放，并独立重建抽查 256 张。[成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-cross-band-143/band143.py>) · [候选库冻结](<F:/Data/Build/visual-analysis-dev/portrait-cross-band-143/held-2391-16/frozen.json>)
+
+对上轮完整的 4,225 张图库逐图比较，420 张是新散列，其中 116 张的最大外观余弦低于 0.92。按只换眼周、只换口颌和两处都换分别有 14、19 和 83 张超出这个范围。两处都换提供较明显的新外观。420 张均复算五官点位，最佳新图的较差单眼误差为 1.95 像素，嘴部误差为 3.84 像素，外观余弦为 0.395，低于历史整库的 0.463。累计自动联合匹配仍为 9/11。对照中保留的底图发际与清晰参考仍有明显差别。这里沿用已知漏例，生成过程仅用糊图和冻结供体。[全库距离](<F:/Data/Build/visual-analysis-dev/portrait-cross-band-143/held-2391-16/blind-novelty.json>) · [原输入、成图和原片](<F:/Data/Build/visual-analysis-dev/portrait-cross-band-143/held-2391-16/comparison.png>) · [新图逐项联合评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-band-143/held-2391-16/novelty-audit.json>)
+
+同机同时运行共享糊图的逐图评分时，跨频带实验的外观评分采用每批四张的 CPU 路径。抽查每图耗时为 0.166 秒，单张集显路径为 0.224 秒，设备余弦偏差小于 0.000001。共享糊图评分使用实测较快的集显路径。像素投影、区域组合及仿射位移的 62 项测试和 449 项子测试通过。新增实验数据在 F 盘。[跨频带设备记录](<F:/Data/Build/visual-analysis-dev/portrait-cross-band-143/held-2391-16/appearance-device.json>) · [共享糊图设备记录](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/shared-145097/appearance-device.json>)
+
+### 锁定五官后单独变化头发和发际
+
+同一漏例的发际实验保留前轮按糊图证据和覆盖选出的眼周与口颌配方。对原糊图的发区比较色差及轮廓，从已配准图库取六个供体，各写回发区内部纹理和发际过渡两种。两种编辑都锁定已有眼周和口颌支持区及编辑范围外的像素，经平滑整数投影保持原块和值。生成 144 张新图，每张都有眼周和口颌相同的旧库对照。成图全部精确回放，冻结前只读取糊图、供体和候选。[发际成图脚本](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/hair144.py>) · [发际候选库冻结](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/held-2391-16/frozen.json>)
+
+发区内部纹理有 56/72 张提高同配方的外观分，中位增加 0.0042，单张最大提高 0.0242。发际过渡有 9/72 张提高，中位下降 0.0099，个别成图在前额或背景出现重影。两路最佳新图分别为 0.325 和 0.321，均低于此前图库的 0.463。发际实验无新增联合命中。此处证据支持把发区内纹理和发际边界分开检验。[相同五官的前后对照](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/held-2391-16/paired-hair.png>) · [逐组比较](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/held-2391-16/paired-hair.json>) · [联合评分](<F:/Data/Build/visual-analysis-dev/portrait-hair-margin-144/held-2391-16/audit.json>)
