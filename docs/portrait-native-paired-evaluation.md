@@ -10805,3 +10805,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 | 9 | 65 | 60,025 | 35 | 24 | 28 |
 
 对 86 个抽查地址重新合成整幅位移场，核对整数图像及逆采样结果与分区计算逐项一致，并用完整光圈独立复算。86 个地址均通过。冻结地址及候选散列后才读取配对原片，未新增命中。累计仍为 31/192 份参考，13/96 张输入的两份参考均命中。在这四个指定光圈内，未发现六个区域同时变化且通过回放的地址。实验结论限于这批有限地址和指定成像条件。F 盘留存复现代码、地址位图和评分记录。[冻结索引](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/joint-frozen.json>) · [配对结果](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/joint-audit.json>)
+
+### 从单张位图生成和导出多光圈候选集合
+
+对编号 41 和 9 的 96×96 模糊位图分别冷启动，只使用该位图和固定的离线校准资源。每张先给 66 个光圈假设排序，并保留 6 个可验证的光圈。对保留的每个光圈遍历 60,025 个六部位组合。编号 41 得到 1,043 张像素互异的候选，其中 954 个地址同时改变至少两个部位。编号 9 得到 2,184 张，其中 2,093 个地址同时改变至少两个部位。候选先以紧凑地址清单保存，可按序号导出无损 PNG。F 盘保留程序和核验记录。[Windows 启动脚本](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/run-single284.ps1>) · [编号 41 清单](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/single-catalog-41.json>) · [编号 9 清单](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/single-catalog-09-regional.json>)
+
+重新构建两张输入的全部索引，核对地址位图和散列。两组各取 72 个通过地址与 72 个拒绝地址，用完整光圈复算，288 个判定均一致。复算中发现，整图与分区分别迭代求逆时可能在不同迭代轮次结束，使少量整数采样权重不同。解码时按索引使用的分区整数权重合成整图逆采样，再独立执行完整光圈。编号 9 以该方式复核。现有回归测试 30 项及 7 项子测试通过。[编号 41 回放核验](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/single-audit-41.json>) · [编号 9 回放核验](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/single-audit-09-regional.json>)
+
+每组冻结 78 张分散候选后才读取两份测试原片。现有外观门槛下，编号 41 有 7 张匹配第一份原片，其中 1 张是光圈基图。编号 9 有 3 张匹配第一份原片，均为光圈基图。两张输入的第二份原片都尚未命中。累计仍为 31/192 份参考和 13/96 张输入的两份参考均命中。该轮验证针对已入选光圈、有限形变选项和自动外观门槛。[冻结评分样本](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/cold-paired-frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-transport-product-284/cold-paired-audit.json>)
