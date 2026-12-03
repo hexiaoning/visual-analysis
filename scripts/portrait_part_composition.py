@@ -1,5 +1,6 @@
 """Compose disjoint local portrait edits while retaining exact sensor sums."""
 
+from collections import deque
 from heapq import heappop, heappush, merge
 from itertools import combinations, product
 from numbers import Integral
@@ -545,6 +546,31 @@ def pair_interaction_order(states, costs, *, depth, repeat_penalty):
     remainder = np.argsort(costs, kind='stable')
     order.extend(remainder[~taken[remainder]].tolist())
     return order
+
+
+def spread_ordered_choices(count):
+    """Visit both ends, then bisect the remaining rank intervals in rounds.
+
+    The order spreads trials over the supplied rank range and eventually
+    visits every index exactly once. It makes no assumption about a linear
+    distance between the options at those indices.
+    """
+    if not isinstance(count, Integral) or isinstance(count, (bool, np.bool_)) or count < 0:
+        raise ValueError("Expected a nonnegative number of ranked choices")
+    if not count:
+        return
+    yield 0
+    if count == 1:
+        return
+    last = int(count) - 1
+    yield last
+    queue = deque([(0, last)])
+    while queue:
+        left, right = queue.popleft()
+        if right - left > 1:
+            center = (left + right) // 2
+            yield center
+            queue.extend(((left, center), (center, right)))
 
 
 def balanced_eye_part_choices(anchor_count, donor_count, *, start=0):

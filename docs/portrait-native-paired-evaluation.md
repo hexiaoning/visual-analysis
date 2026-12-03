@@ -9939,3 +9939,23 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 在共享糊图的前 256 张里，保留另一生成流程的全部 24 个眼周起点，不按原片评分选图。每张使用同一套带正负方向的 17 组双眼位移，原有 256 张继续按冻结顺序发出，新增图按位移组与起点轮换。最后读取清晰原片，核验各输出长度对两份参考各九个评分位置的覆盖。该步骤以同一开发糊图复测排序后的成图渠道。[冻结的扩展配方](<F:/Data/Build/visual-analysis-dev/portrait-blind-prefix-eye-expansion-223/plan.json>)
 
 408 张扩展成图与前 256 张的散列不重合，每张都逐像素回放。对可能通过任一测试位置的 146 张追加核验点位。前 256 张覆盖两份原片的 9/9 和 6/9，按冻结顺序发到第 331 张时，首次覆盖全部 18 个测试条件。配对复核可从这段前缀找出第 235、284、331 张满足 9、8、7 个条件，后两张覆盖第二份原片的不同位置。此处验证的是固定的单图排序加扩展能够保住这两种已知外观，陌生输入和独立人眼覆盖仍待核验。外观推理使用集显执行 103 个卷积，每图 0.111 秒，CPU 对照约 0.156 秒。[回放散列与冻结顺序](<F:/Data/Build/visual-analysis-dev/portrait-blind-prefix-eye-expansion-223/frozen.json>) · [逐前缀覆盖](<F:/Data/Build/visual-analysis-dev/portrait-blind-prefix-eye-expansion-223/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-blind-prefix-eye-expansion-223/appearance-device.json>)
+
+### 在两个漏例上恢复早先的生成路线
+
+`held-2396-16` 的相对部位位移库有 3,841 张，`held-2391-16` 的修正量选供体库有 17,920 张。使用上一轮的搭配惩罚分别固定顺序，每个新前缀均重建 64 张并对照历史散列和回放。第一份较早的历史命中从第 1,452 张延后到第 2,006 张，第二份已知命中从第 15,645 张延后到第 17,524 张。后一库仍有未做配对评分的候选，这些位置只描述已经核对的命中。三张历史命中均单独重建并复算联合评分。[独立输入的排序和命中复核](<F:/Data/Build/visual-analysis-dev/portrait-mixed-geometry-orders-224/audit.json>)
+
+在 `held-2396-16` 的前 512 张中等距取 16 个底图。从每张底图自身的点位划定两眼支持，比较两眼围绕共同中心变形，以及各绕自身中心变形。六种水平姿态角及纵向开合比例生成 192 张新图，连同底图共 208 张散列互异并逐像素回放。共同变形、分别变形的外观最高分为 0.54269 和 0.52353，底图为 0.48001。共同变形的最高分候选嘴部平均误差仍有 5.68 像素，无新增联合匹配。仿射重采样 CPU 约 14.6 毫秒，OpenCL 约 19.9 毫秒，两者最大通道差一个灰阶，成图使用 CPU 重采样。外观评分使用实际执行 103 个卷积的集显，每图约 0.109 秒，最快 CPU 约 0.147 秒。[冻结图及回放](<F:/Data/Build/visual-analysis-dev/portrait-independent-eye-affine-225/frozen.json>) · [与原片配对](<F:/Data/Build/visual-analysis-dev/portrait-independent-eye-affine-225/audit.json>)
+
+### 对每个供体组合先试位移两端
+
+`held-2391-16` 的 16 张底图各有 16 对供体，每对的候选按相对糊图估计的位置从近到远排为 70 项。遍历先取每对的两端，随后按层二分剩余索引区间，直至包含所有原有配方。前 512 张保证每张底图的每对供体都有两端的候选。验证将这个前缀和历史前 512 张用同一渲染器重建，记录散列和逐像素回放，冻结后才用原片对全部成图计算外观分。端点优先的单元测试明确检查小尺寸、70 项前缀及最终置换。[区间顺序实现](../scripts/portrait_part_composition.py) · [两个等预算前缀](<F:/Data/Build/visual-analysis-dev/portrait-even-motion-rank-prefix-226/plan.json>)
+
+将两个前缀去重后，1008 张都与历史散列一致并逐像素回放。旧前缀的最高外观分为 0.32055，联合命中为零。两端优先在第 430 张达到联合门槛，复现了旧顺序第 15,645 张的像素。该图的外观分为 0.55092，双眼最大平均误差 1.72 像素、嘴部平均误差 4.94 像素。此次直接评分了两个前缀的所有候选。外观向量用集显执行 103 个卷积，每图约 0.113 秒，最快 CPU 对照约 0.171 秒。333 项测试和 553 项子测试通过。[逐图回放和散列](<F:/Data/Build/visual-analysis-dev/portrait-even-motion-rank-prefix-226/frozen.json>) · [两个完整前缀的配对评分](<F:/Data/Build/visual-analysis-dev/portrait-even-motion-rank-prefix-226/audit.json>)
+
+### 同时变化眼周角度和嘴部位置
+
+在 `held-2396-16` 沿用眼周试验所用的 16 张原底图，选择外观最高分为 0.54269 的共同旋转分支。每张底图的眼周保留原样以及正负 5 度、8 度四档，嘴部保留原样并尝试双向平移和纵向开合。各自恢复原块和值，两个区域不相交后才组合。以前次配对诊断确定需要同时变化的部位，本次所有底图和位移组合在读取原片前冻结。[组合配方](<F:/Data/Build/visual-analysis-dev/portrait-coupled-eye-mouth-correction-227/plan.json>)
+
+560 张组合散列互异并逐像素回放。其中 512 张的散列超出上轮眼周试验。只改眼周、只改嘴部和两处都改的外观最高分分别为 0.54269、0.48912、0.54576。两处都改的最高分候选嘴部平均误差为 5.57 像素，较差一侧眼部平均误差为 4.07 像素。该批无新增联合匹配。[成图与散列](<F:/Data/Build/visual-analysis-dev/portrait-coupled-eye-mouth-correction-227/frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-coupled-eye-mouth-correction-227/audit.json>)
+
+在同一 `held-2396-16` 输入上，把旧相对位图库分别按眼周与口颌的移动方向组合、按两个部位的纹理来源组合分组。每组保持糊图证据顺序作为索引，再从两端到中间展开并在组间轮换。冻结之后，用完整旧库的外观向量预筛，再重建并核对全部过筛候选。按移动方向分组时，两张历史匹配提前到第 897、1,435 张，证据顺序原为第 1,452、1,968 张。按纹理分组时则延后到第 2,687、2,996 张。移动方向顺序的前 192 张也无条件重建，散列和逐像素回放均通过。两份开发输入上缩短了找到已知匹配所需的前缀，仍待补充新输入和人眼外观覆盖证据。[冻结排序](<F:/Data/Build/visual-analysis-dev/portrait-two-region-range-order-228/plan.json>) · [独立复算的匹配位置](<F:/Data/Build/visual-analysis-dev/portrait-two-region-range-order-228/audit.json>)

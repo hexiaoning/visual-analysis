@@ -16,7 +16,7 @@ from portrait_part_composition import (
     compare_semantic_texture,
     deform_preimage_texture, disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     pair_interaction_order, part_combinations,
-    replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, staged_eye_shift_choices,
+    replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, spread_ordered_choices, staged_eye_shift_choices,
     transfer_texture_bands, warp_preimage_edit,
 )
 from portrait_preimage import BlockMeanCamera
@@ -56,6 +56,17 @@ def test_pair_interaction_order_counts_joint_settings_and_retains_every_option()
     assert pair_interaction_order(states, costs, depth=7, repeat_penalty=0.) == list(range(len(states)))
     with pytest.raises(ValueError, match="valid depth"):
         pair_interaction_order(states, costs, depth=len(states)+1, repeat_penalty=.23)
+
+
+def test_spread_ordered_choices_reaches_rank_extremes_and_completes_each_round():
+    assert list(spread_ordered_choices(0)) == []
+    assert list(spread_ordered_choices(1)) == [0]
+    assert list(islice(spread_ordered_choices(9), 5)) == [0, 8, 4, 2, 6]
+    assert list(islice(spread_ordered_choices(70), 5)) == [0, 69, 34, 17, 51]
+    for width in range(2, 72):
+        assert sorted(spread_ordered_choices(width)) == list(range(width))
+    with pytest.raises(ValueError, match="nonnegative"):
+        list(spread_ordered_choices(-1))
 
 
 def test_balanced_eye_part_choices_covers_bilateral_pairs_and_resumes():
