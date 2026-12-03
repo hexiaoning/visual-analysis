@@ -10450,3 +10450,21 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 24 个起点的预测布局误差均下降，21 个优于一次直接形变。共核验 368 张响应探针，接受 40 次更新。72 张起点与校正成图按输入去重后共有 70 张，均精确回放。三路的真实原片外观与位置联合达标均为零。[冻结起点和校正过程](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/frozen.json>) · [盲测配对评分](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/audit.json>)
 
 另在四份固定输入上用真实原片点位作诊断。每份从已知原片评分最高的旧整数混合起步。第一轮直接形变的全组最高外观分为 0.58339，闭环两轮达到 0.62881，两路位置达标均为 2/4，联合达标均为零。最高分输入编号 389，把闭环上限增至六轮时，实际接受三次并在第四次停止。外观分为 0.62888，较差单眼和嘴部偏差由起点的 6.69 和 9.31 像素变为 6.87 和 6.50 像素。重新测量减小了口部误差，眼部仍超出门槛。两次诊断都用到真实参考点位，和盲测分别记录。88 项测试、449 项子测试及模拟衰减响应、外观保护、整数回放控制通过。未保存临时成图。[四份已知点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/known-response-audit.json>) · [重复迭代诊断](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/repeated-response-diagnostic.json>) · [散列和接受条件复核](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/verification.json>)
+
+### 优先修正最差部位，并核对评分坐标
+
+沿用前一轮冻结的 24 个起点及其仅由糊图确定的布局。比较同一张一次直接形变图、原有八个局部形变方向上的响应优化，以及在八个方向之外开放整脸水平、垂直和平面转动的优化。每个试探都重建为相容光栅再检测点位。线性模型以三个区域的最大归一化点位误差为目标，采用平滑上界和有界步长。重新成图后，只有最大点位误差实测下降且与起点的外观余弦至少 0.90，才保留更新。
+
+| 路线，每份输入两个起点 | 原始坐标下对预测布局的最大归一化误差中位数 | 真实原片外观最高分 | 原片位置达标 |
+| --- | ---: | ---: | ---: |
+| 起点 | 1.41139 | 0.44997 | 4 / 24 |
+| 一次直接形变 | 0.98765 | 0.43749 | 5 / 24 |
+| 优先校正最差部位，局部一轮 | 0.83439 | 0.42680 | 6 / 24 |
+| 整脸与局部共用响应，优化一轮 | 0.82585 | 0.44980 | 8 / 24 |
+| 整脸与局部共用响应，允许第二轮 | 0.76648 | 0.41802 | 8 / 24 |
+
+两轮整脸和局部联合优化使 24 个起点的原始坐标最大误差均下降，其中 20 个优于一次直接形变。整脸与局部两轮组共接受 35 次更新。120 个候选记录按输入去重后共 105 张，另核验 484 张响应探针，全部逐像素回放。在这一批起点上，所有路线的真实原片外观与位置联合达标均为零。[盲测冻结候选及响应](<F:/Data/Build/visual-analysis-dev/portrait-worst-region-coupled-response-255/frozen.json>) · [盲测配对评分](<F:/Data/Build/visual-analysis-dev/portrait-worst-region-coupled-response-255/audit.json>)
+
+四份已知原片点位对照复用上一轮各自的最高分整数混合。局部最差部位优化的最高外观为 0.62650，开放整脸移动后两轮组为 0.57328，五官位置达标均为 2/4，均无联合达标。编号 389 的整脸两轮输出中，对真实原片点位的原始坐标最大归一化误差为 0.75637，而评分依十个稳定点对齐后，较差单眼仍偏 6.28 像素。该例暴露了优化坐标与评分坐标的差异。[已知点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-worst-region-coupled-response-255/known-worst-region.json>)
+
+修正后，每次成图及每个响应探针都按相同的十个稳定点估计稳健相似变换，再计算双眼和口部的归一化误差。四个盲测的生成仍沿用此前由糊图预测的布局。与原始坐标方案相比，按真实原片评分的最差部位误差两份下降、两份上升，位置达标由 3/4 变为 2/4，联合达标为 0/4。另给编号 389 的诊断输入已知原片点位，原片评分的最大归一化误差由 1.56934 降到 1.33811，外观由 0.57328 升至 0.58243，位置仍超限。15 张候选记录的回放逐像素一致，坐标版误差计算与独立评分核对一致。88 项测试、449 项子测试和相似对齐控制通过。[评分坐标复测](<F:/Data/Build/visual-analysis-dev/portrait-worst-region-coupled-response-255/metric-coordinate-audit.json>) · [误差与回放核验](<F:/Data/Build/visual-analysis-dev/portrait-worst-region-coupled-response-255/metric-coordinate-verification.json>)
