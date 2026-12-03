@@ -214,16 +214,19 @@ float falloff(float x, float y, float width, float height) {
     return weight*weight;
 }
 
-cv::Mat changeFeatures(const cv::Mat& guide, int eye, int nose, int mouth) {
+cv::Mat changeFeatures(const cv::Mat& guide, int leftEye, int rightEye, int nose, int mouth) {
     cv::Mat map(side, side, CV_32FC2), result;
     for (int row = 0; row < side; ++row) {
         for (int col = 0; col < side; ++col) {
             const float x = static_cast<float>(col), y = static_cast<float>(row);
-            const float eyes = (y-231.f)*(falloff(x-198.f,y-231.f,52.f,32.f) +
-                                          falloff(x-316.f,y-231.f,52.f,32.f));
+            const float left = falloff(x-198.f,y-231.f,52.f,32.f);
+            const float right = falloff(x-316.f,y-231.f,52.f,32.f);
+            // Equal settings use the original evaluation order for existing requests.
+            const float eyeMotion = leftEye == rightEye ? leftEye*((y-231.f)*(left+right))
+                                                        : (y-231.f)*(leftEye*left+rightEye*right);
             const float dx = .5f*nose*(x-257.f)*falloff(x-257.f,y-301.f,48.f,44.f) +
                              .24f*mouth*(x-258.f)*falloff(x-258.f,y-359.f,71.f,39.f);
-            const float dy = .55f*eye*eyes + 7.f*mouth*falloff(x-258.f,y-356.f,64.f,39.f);
+            const float dy = .55f*eyeMotion + 7.f*mouth*falloff(x-258.f,y-356.f,64.f,39.f);
             map.at<cv::Point2f>(row, col) = {x+dx,y+dy};
         }
     }
@@ -367,40 +370,62 @@ std::vector<BlockPortraitCamera> proposeBlockPortraitGains(const cv::Mat& observ
 
 BlockPortraitBank buildBlockPortraitBank(const cv::Mat& observation, BlockPortraitCamera camera,
                                          const PortraitVariants& anchors, double radius,
-                                         const std::atomic<bool>& cancel, bool preserveInnerFace) {
+                                         const std::atomic<bool>& cancel, bool preserveInnerFace, bool independentEyes,
+                                         std::size_t baseAnchorCount) {
     const int step = blockSide(observation, camera);
     const auto ranges = sumRanges(step*step, camera);
     const auto face = preserveInnerFace ? protectFace(observation.size()) : FaceProtection{};
     BlockPortraitBank result;
     std::vector<cv::Mat> photos;
     std::vector<std::string> names;
-    for (const auto& [name, input] : anchors) {
-        for (int eye : {0, -1, 1}) {
-            for (int nose : {0, -1, 1}) {
-                for (int mouth : {0, -1, 1}) {
-                    if (cancel)
-                        throw std::runtime_error("Block portrait restoration canceled");
-                    const auto source = eye == 0 && nose == 0 && mouth == 0 ? input : changeFeatures(input, eye, nose, mouth);
-                    auto output = project(source, observation, step, ranges, face);
-                    if (output.empty()) {
-                        ++result.incompatibleFace;
-                        continue;
-                    }
-                    if (!compatible(output, observation, step, ranges))
-                        throw std::logic_error("Block portrait failed exact camera replay");
-                    if (!face.locked.empty() && cv::norm(output, source, cv::NORM_INF, face.locked) != 0.)
-                        throw std::logic_error("Block portrait changed protected pixels");
-                    photos.push_back(std::move(output));
-                    names.push_back(name + "-" + std::to_string(eye+1) + std::to_string(nose+1) +
-                                    std::to_string(mouth+1));
-                }
-            }
+    const auto add = [&](const std::string& name, const cv::Mat& input, int left, int right, int nose, int mouth) {
+        if (cancel)
+            throw std::runtime_error("Block portrait restoration canceled");
+        const auto source = left == 0 && right == 0 && nose == 0 && mouth == 0
+            ? input : changeFeatures(input, left, right, nose, mouth);
+        auto output = project(source, observation, step, ranges, face);
+        if (output.empty()) {
+            ++result.incompatibleFace;
+            return;
         }
+        if (!compatible(output, observation, step, ranges))
+            throw std::logic_error("Block portrait failed exact camera replay");
+        if (!face.locked.empty() && cv::norm(output, source, cv::NORM_INF, face.locked) != 0.)
+            throw std::logic_error("Block portrait changed protected pixels");
+        photos.push_back(std::move(output));
+        const auto eyes = left == right ? std::to_string(left+1) : std::to_string(left+1) + std::to_string(right+1);
+        names.push_back(name + "-" + eyes + std::to_string(nose+1) + std::to_string(mouth+1));
+    };
+    if (baseAnchorCount > anchors.size())
+        throw std::invalid_argument("Base portrait anchor count exceeds the bank");
+    std::size_t baseCandidates = 0;
+    for (std::size_t i = 0; i < anchors.size(); ++i) {
+        const auto& [name, input] = anchors[i];
+        for (int eye : {0, -1, 1})
+            for (int nose : {0, -1, 1})
+                for (int mouth : {0, -1, 1})
+                    add(name, input, eye, eye, nose, mouth);
+        if (i + 1 == baseAnchorCount)
+            baseCandidates = photos.size();
+    }
+    if (independentEyes) {
+        for (const auto& [name, input] : anchors)
+            for (int left : {0, -1, 1})
+                for (int right : {0, -1, 1})
+                    if (left != right)
+                        for (int nose : {0, -1, 1})
+                            for (int mouth : {0, -1, 1})
+                                add(name, input, left, right, nose, mouth);
     }
     result.generated = photos.size();
     if (photos.empty())
         return result;
-    const auto cover = portrait_selection::cover_appearances(photos, radius);
+    std::vector<std::size_t> initial;
+    if (baseCandidates != 0 && baseCandidates < photos.size()) {
+        const auto last = photos.begin() + static_cast<std::ptrdiff_t>(baseCandidates);
+        initial = portrait_selection::cover_appearances(std::vector<cv::Mat>(photos.begin(), last), radius).representatives;
+    }
+    const auto cover = portrait_selection::cover_appearances(photos, radius, initial);
     result.measuredRadius = *std::max_element(cover.distances.begin(), cover.distances.end());
     for (const auto index : cover.representatives)
         result.retained.emplace_back(names[index], photos[index]);

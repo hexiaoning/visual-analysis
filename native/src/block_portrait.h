@@ -40,6 +40,7 @@ std::vector<PortraitVariants> inferBlockPortraitAnchorSets(const std::vector<cv:
                                                            bool preferGpu, const std::atomic<bool>& cancel);
 BlockPortraitBank buildBlockPortraitBank(const cv::Mat& observation, BlockPortraitCamera camera,
                                          const PortraitVariants& anchors, double radius,
-                                         const std::atomic<bool>& cancel, bool preserveInnerFace = false);
+                                         const std::atomic<bool>& cancel, bool preserveInnerFace = false,
+                                         bool independentEyes = false, std::size_t baseAnchorCount = 0);
 
 }

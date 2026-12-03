@@ -129,8 +129,35 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
         throw std::invalid_argument("Block portrait requires the requested local GFPGAN or PCFlow weights");
     const bool preserveInnerFace = request.value("preserve_inner_face", false);
     const bool preferGpu = request.value("prefer_gpu", false);
-    const auto anchors = inferGain ? inferBlockPortraitAnchorSets(guides, models, includePcflow, preferGpu, cancel)
-                                   : std::vector<PortraitVariants>{inferBlockPortraitAnchors(guides.front(), models, includePcflow, preferGpu, cancel)};
+    const bool mirrorAnchors = request.value("mirror_anchors", false);
+    const bool independentEyes = request.value("independent_eyes", false);
+    const auto anchors = [&] {
+        if (!mirrorAnchors) {
+            return inferGain ? inferBlockPortraitAnchorSets(guides, models, includePcflow, preferGpu, cancel)
+                             : std::vector<PortraitVariants>{inferBlockPortraitAnchors(guides.front(), models, includePcflow, preferGpu, cancel)};
+        }
+
+        std::vector<cv::Mat> views;
+        views.reserve(2 * guides.size());
+        for (const auto& guide : guides) {
+            views.push_back(guide);
+            cv::Mat reflected;
+            cv::flip(guide, reflected, 1);
+            views.push_back(std::move(reflected));
+        }
+        auto inferred = inferBlockPortraitAnchorSets(views, models, includePcflow, preferGpu, cancel);
+        std::vector<PortraitVariants> result;
+        result.reserve(guides.size());
+        for (size_t i = 0; i < inferred.size(); i += 2) {
+            auto& group = result.emplace_back(std::move(inferred[i]));
+            for (const auto& [name, reflected] : inferred[i + 1]) {
+                cv::Mat restored;
+                cv::flip(reflected, restored, 1);
+                group.emplace_back(name + "-mirror", std::move(restored));
+            }
+        }
+        return result;
+    }();
     PortraitVariants retained;
     std::map<std::string, BlockPortraitCamera> replayCameras;
     Json exposures = Json::array();
@@ -138,7 +165,9 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
     double bankRadius = 0.;
     for (size_t i = 0; i < profiles.size(); ++i) {
         const auto profile = profiles[i];
-        auto bank = buildBlockPortraitBank(source, profile, anchors[i], radius, cancel, preserveInnerFace);
+        const auto baseAnchorCount = mirrorAnchors ? anchors[i].size()/2 : anchors[i].size();
+        auto bank = buildBlockPortraitBank(source, profile, anchors[i], radius, cancel, preserveInnerFace,
+                                           independentEyes, baseAnchorCount);
         generated += bank.generated;
         incompatibleFace += bank.incompatibleFace;
         bankRadius = std::max(bankRadius, bank.measuredRadius);
@@ -168,6 +197,7 @@ Json portraitBlock(const Json& request, const std::filesystem::path& models, con
                 {"requested_bank_radius", radius}, {"block_side", 512/source.rows},
                 {"exact_replay_verified", true}, {"original_appearance_coverage", "unverified"},
                 {"preserve_inner_face", preserveInnerFace}, {"incompatible_face_candidates", incompatibleFace},
+                {"mirror_anchors", mirrorAnchors}, {"independent_eyes", independentEyes},
                 {"elapsed_ms", std::chrono::duration<double, std::milli>(
                      std::chrono::steady_clock::now() - begin).count()}};
     if (inferGain)

@@ -1,5 +1,31 @@
 # 从一张模糊照片生成人像候选
 
+## 原生 Windows 单图入口
+
+对于已经对齐、符合方块平均模型的低分辨率方形人像，`VisualAnalysis.exe --native-operation portrait.block` 从一张输入图生成候选。程序只读取本地 ONNX 模型和图片。原生输入边长须整除 512。指定新的输出目录，报告会列出候选文件及其精确回放所用的成像参数。
+
+```json
+{
+  "input": "F:/portraits/observed.png",
+  "output": "F:/portraits/candidates",
+  "infer_gain": true,
+  "mirror_anchors": true,
+  "independent_eyes": true,
+  "prefer_gpu": true
+}
+```
+
+```powershell
+Start-Process -FilePath .\VisualAnalysis.exe -ArgumentList @(
+  '--native-operation', 'portrait.block', '--request', 'request.json',
+  '--report', 'report.json', '--models', 'D:/models'
+) -WindowStyle Hidden -Wait -PassThru
+```
+
+`mirror_anchors` 从原向及镜像输入推理并把镜像候选翻回原坐标。`independent_eyes` 在共同开合之外试左右眼各自的开合状态。两个选项均默认为关闭。在相同模型和成像参数下，扩展保留原候选库已选的代表，再加入扩展库所需的代表。`infer_gain` 从输入猜测曝光，已知成像参数时可传 `gain_numerator` 和 `gain_denominator`。候选精确回放属于声明的成像模型。普通照片中的拖影、失焦和未知重采样，以及人眼外观覆盖，仍需另行验证。
+
+## Python 研究入口
+
 在仓库根目录运行以下命令。Python 环境需要 NumPy、OpenCV 和 ONNX Runtime。模型目录需含 `scrfd_10g_bnkps.onnx`、`gfpgan-v1.4-fp32.onnx` 和 `pcflow-bfr-fp32.onnx`。输出目录使用新目录名。
 
 ```powershell

@@ -4,6 +4,7 @@
 #include <array>
 #include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -16,9 +17,10 @@ struct AppearanceCover {
     std::vector<double> distances;
 };
 
-// The first aligned candidate is the starting representative. The radius
-// applies to measured geometry in the supplied bank of candidates.
-AppearanceCover cover_appearances(const std::vector<cv::Mat>& candidates, double radius);
+// Preserve an optional representative prefix. By default the first candidate
+// starts the cover. The radius applies to geometry measured in this bank.
+AppearanceCover cover_appearances(const std::vector<cv::Mat>& candidates, double radius,
+                                  std::span<const std::size_t> initial = {});
 
 struct AppearanceEvidence {
     double observed_detail;

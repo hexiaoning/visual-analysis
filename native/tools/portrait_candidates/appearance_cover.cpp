@@ -348,7 +348,8 @@ std::array<cv::Mat, 4> exposure_replay_images(
 
 }
 
-AppearanceCover cover_appearances(const std::vector<cv::Mat>& candidates, double radius) {
+AppearanceCover cover_appearances(const std::vector<cv::Mat>& candidates, double radius,
+                                  std::span<const std::size_t> initial) {
     if (candidates.empty() || !std::isfinite(radius) || radius < 0. || radius > 2.)
         throw std::invalid_argument("Expected a portrait bank and a finite radius in [0, 2]");
     std::vector<Geometry> features;
@@ -358,8 +359,10 @@ AppearanceCover cover_appearances(const std::vector<cv::Mat>& candidates, double
 
     AppearanceCover result{{}, std::vector<std::size_t>(features.size()),
                            std::vector<double>(features.size(), std::numeric_limits<double>::infinity())};
-    std::size_t representative = 0;
-    for (;;) {
+    const auto add = [&](std::size_t representative) {
+        if (representative >= features.size() ||
+            std::find(result.representatives.begin(), result.representatives.end(), representative) != result.representatives.end())
+            throw std::invalid_argument("Expected distinct starting representatives within the portrait bank");
         result.representatives.push_back(representative);
         for (std::size_t i = 0; i < features.size(); ++i) {
             const double d = i == representative ? 0. : distance(features[i], features[representative]);
@@ -368,10 +371,17 @@ AppearanceCover cover_appearances(const std::vector<cv::Mat>& candidates, double
                 result.distances[i] = d;
             }
         }
+    };
+    if (initial.empty())
+        add(0);
+    else
+        for (const auto representative : initial)
+            add(representative);
+    for (;;) {
         const auto farthest = std::max_element(result.distances.begin(), result.distances.end());
         if (*farthest <= radius)
             return result;
-        representative = static_cast<std::size_t>(farthest - result.distances.begin());
+        add(static_cast<std::size_t>(farthest - result.distances.begin()));
     }
 }
 

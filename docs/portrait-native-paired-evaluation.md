@@ -9959,3 +9959,18 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 560 张组合散列互异并逐像素回放。其中 512 张的散列超出上轮眼周试验。只改眼周、只改嘴部和两处都改的外观最高分分别为 0.54269、0.48912、0.54576。两处都改的最高分候选嘴部平均误差为 5.57 像素，较差一侧眼部平均误差为 4.07 像素。该批无新增联合匹配。[成图与散列](<F:/Data/Build/visual-analysis-dev/portrait-coupled-eye-mouth-correction-227/frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-coupled-eye-mouth-correction-227/audit.json>)
 
 在同一 `held-2396-16` 输入上，把旧相对位图库分别按眼周与口颌的移动方向组合、按两个部位的纹理来源组合分组。每组保持糊图证据顺序作为索引，再从两端到中间展开并在组间轮换。冻结之后，用完整旧库的外观向量预筛，再重建并核对全部过筛候选。按移动方向分组时，两张历史匹配提前到第 897、1,435 张，证据顺序原为第 1,452、1,968 张。按纹理分组时则延后到第 2,687、2,996 张。移动方向顺序的前 192 张也无条件重建，散列和逐像素回放均通过。两份开发输入上缩短了找到已知匹配所需的前缀，仍待补充新输入和人眼外观覆盖证据。[冻结排序](<F:/Data/Build/visual-analysis-dev/portrait-two-region-range-order-228/plan.json>) · [独立复算的匹配位置](<F:/Data/Build/visual-analysis-dev/portrait-two-region-range-order-228/audit.json>)
+
+### 从单张糊图运行 Windows 原生候选生成
+
+使用 `portrait.block` 的离线命令入口，从对齐的低分辨率块均值观测直接读取像素。保留正向 GFPGAN 引导并增加镜像引导，将后者翻回原向，再分别枚举左右眼的开合与鼻、嘴形态。两个设定均由请求显式开启。先按原流程选出正向、双眼联动的代表图并保留，再以相同半径覆盖新增候选。整个生成和选图阶段读取糊图与本地模型，冻结成图及散列后才打开清晰参考。[调用方式](portrait-candidate-set.md) · [本轮复测脚本](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/audit229.py>)
+
+| 输入与设置 | 生成张数 | 保留张数 | 逐像素回放 | 外观分峰值 | 联合通过的原片数 |
+| --- | ---: | ---: | ---: | --- | ---: |
+| `shared-145097`，原方案，CPU | 27 | 5 | 5/5 | 0.42544、0.46892 | 0/2 |
+| `shared-145097`，镜像与左右眼独立，CPU | 162 | 10 | 10/10 | 0.42544、0.47491 | 0/2 |
+| `shared-145097`，镜像与左右眼独立，DirectML | 162 | 10 | 10/10 | 0.42544、0.47494 | 0/2 |
+| `held-2391-16`，镜像与自动曝光，DirectML | 216 | 95 | 95/95 | 0.26769 | 0/1 |
+
+前三行使用同一个已知的 3/4 曝光，CPU 版保留的五张原候选逐像素相同。最后一行的请求只给观测，估出四个曝光，清晰参考所在的 3/4 曝光未被列入。所有保留的 PNG 均独立重新读取并按各自声明的相机参数复算。配对仍用外观与五官点位的联合门槛。这两份输入无法验证一般糊图的人眼外观覆盖。[共用观测回放](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/shared-frozen.json>) · [自动曝光回放](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/blind-frozen.json>) · [共用观测评分](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/shared-audit.json>) · [自动曝光评分](<F:/Data/Build/visual-analysis-dev/portrait-native-input-branches-229/blind-audit.json>)
+
+Windows 11 上固定曝光扩展版 CPU 端到端为 67.85 秒，Intel UHD 630 DirectML 为 141.55 秒，其中 DirectML 会话初始化为 65.68 秒。两边保留的十个候选编号一致，逐通道最大差一个灰阶。运行记录分别确认两次和八次 DirectML 模型执行，CPU 版使用 CPUExecutionProvider。自动曝光总用时为 134.11 秒。
