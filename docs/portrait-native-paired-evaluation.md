@@ -10436,3 +10436,17 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 | 先配准到负方向布局再混合 | 0.30510 | 0.55570 | 13 / 72 |
 
 最高分图较差单眼及嘴部误差仍为 7.43 和 9.51 像素。原候选及四路配准候选均无联合达标。另用真实原片点位，对每份上一轮最高分整数混合做混合前配准、混合后调整及一次点位反馈三路诊断，共 36 张全部精确回放。反馈组最高外观 0.58412，较差单眼及嘴部仍偏 7.36 和 5.98 像素，三路也均无联合达标。该诊断说明在这些冻结端点及形变支持下，提供正确布局仍不足以保住外观并达到点位门槛。60 项测试、449 项子测试及联动点位合成控制通过。未保留成图。[布局拟合和候选散列](<F:/Data/Build/visual-analysis-dev/portrait-layout-conditioned-mixture-253/frozen.json>) · [盲测配对评分](<F:/Data/Build/visual-analysis-dev/portrait-layout-conditioned-mixture-253/audit.json>) · [真实点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-layout-conditioned-mixture-253/known-layout-diagnostic.json>) · [回执核验](<F:/Data/Build/visual-analysis-dev/portrait-layout-conditioned-mixture-253/verification.json>)
+
+### 在精确回放后测量五官对形变的响应
+
+沿用 12 份糊图及上一轮冻结的六张整数混合。每份取一张最接近预测中心布局的候选，再取一张在最接近两种偏移布局的三张内与首张外观距离最大的候选。几何目标和选择只依赖糊图与候选。先按目标直接形变并恢复原拍摄块整数和值。再在左右眼与嘴三个区域试探横纵平移、两眼共同开合及嘴部纵向伸缩，共八个方向。每个试探都在精确投影后重新检测点位，用实测差分拟合响应矩阵。用带惩罚的最小二乘求变形幅度，限制单次系数，并试三档步长。只有重新成图后朝预测布局的综合点位误差下降、与起点的外观余弦至少 0.90，才接受更新。每个起点至多两轮，保护区像素原样保留。
+
+| 盲测路线，每路 24 张 | 对预测布局的归一化点差中位数 | 真实原片外观最高分 | 原片位置达标 |
+| --- | ---: | ---: | ---: |
+| 冻结起点 | 1.93659 | 0.44997 | 4 / 24 |
+| 一次直接形变 | 1.31808 | 0.43749 | 5 / 24 |
+| 按实际响应闭环 | 1.17633 | 0.43806 | 6 / 24 |
+
+24 个起点的预测布局误差均下降，21 个优于一次直接形变。共核验 368 张响应探针，接受 40 次更新。72 张起点与校正成图按输入去重后共有 70 张，均精确回放。三路的真实原片外观与位置联合达标均为零。[冻结起点和校正过程](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/frozen.json>) · [盲测配对评分](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/audit.json>)
+
+另在四份固定输入上用真实原片点位作诊断。每份从已知原片评分最高的旧整数混合起步。第一轮直接形变的全组最高外观分为 0.58339，闭环两轮达到 0.62881，两路位置达标均为 2/4，联合达标均为零。最高分输入编号 389，把闭环上限增至六轮时，实际接受三次并在第四次停止。外观分为 0.62888，较差单眼和嘴部偏差由起点的 6.69 和 9.31 像素变为 6.87 和 6.50 像素。重新测量减小了口部误差，眼部仍超出门槛。两次诊断都用到真实参考点位，和盲测分别记录。88 项测试、449 项子测试及模拟衰减响应、外观保护、整数回放控制通过。未保存临时成图。[四份已知点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/known-response-audit.json>) · [重复迭代诊断](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/repeated-response-diagnostic.json>) · [散列和接受条件复核](<F:/Data/Build/visual-analysis-dev/portrait-rendered-landmark-response-254/verification.json>)
