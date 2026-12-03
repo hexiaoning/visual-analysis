@@ -10057,3 +10057,29 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 用已有配对评分挑出超过外观门槛的 17 张图作定位诊断。在每张图上对左右眼和嘴试 18 组横向位移，步长 4 个成图像素。306 张去重候选全部精确回放。270 张仍超过外观门槛，其中一张同时通过五官点位门槛，外观分 0.57078，左眼、右眼、嘴误差各为 2.74、3.93、4.97 像素。该图颌线误差为 9.75 像素。通过的是既有自动门槛，诊断起点用过原片评分，完整人像的人眼判断仍待核验。[诊断起点和位置配方](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position-ablation-plan.json>) · [逐图回放散列](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position-ablation-frozen.json>) · [诊断配对结果](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position-ablation-audit.json>)
 
 两种由糊图决定的五官修正与固定的 18 种位移按轮组合，得到 13,824 个可按序号生成的配方。在固定顺序的第 10,707 项复算诊断命中，生成过程读取糊图、冻结供体配方和本地模型。输出 PNG 重新读入后，像素散列与诊断图一致，模糊回放逐像素一致。本次定点复核只生成该位置；序号来自诊断结果，常规流程中命中出现得多早仍待整段验证。[定点生成脚本](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position_stream232.py>) · [定点成图核验](<F:/Data/Build/visual-analysis-dev/portrait-blind-geometry-232/position-stream-image-proof.json>)
+
+### 从糊图预测五官和外观来重排候选
+
+两份观测分别重建同一套 384 张双部位底图所用的局部提案。沿用两种局部校正和每种校正的 18 组位移，每份仍有 13,824 项配方。借用底图和单部位提案的实测点位，近似组合后五官的位置，再与糊图给出的八组校准点位比较。相似性保留成套点位的关联，并合入供体此前的观察证据。分组路线在同一底图、替换部位对、相对位移组合内按分数排列，然后在这些组之间轮转。
+
+另用旧的配对外观预测器，从糊图估计中心外观向量和相似校准样本的残差。用底图外观向量加上各局部编辑的向量差，近似预测组合外观。最后按外观和位置的名次加权排序，权重为 0.65 和 0.35。两份评测原片的编号均只在外观训练数据的独立测试段。排序代码只读取糊图、固定模型和候选提案，完整顺序冻结后再查找此前诊断候选的位置。
+
+| `held-2466-32` 已知诊断候选 | 序号 |
+|---|---:|
+| 原顺序 | 10,707 |
+| 位置估计顺序 | 5,901 |
+| 按底图、部位对、位移分组轮转 | 12,675 |
+| 外观和位置联合排序 | 6,793 |
+
+每种顺序均保留全部配方。位置分组路线把已知候选在同一底图、部位对和位移的小组内排到第 30 位，组间轮转因此不能把它提前到较短的前缀。[位置排序](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/ranking-frozen.json>) · [外观排序](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/appearance-ranking-frozen.json>) · [独立序号与数据分组复核](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/independent-rank-diagnostic.json>)
+
+另用每项 128 张的相同预算实测位置排序与外观联合排序。两组在两份输入均未出现外观与五官联合命中。位置排序在 `held-2466-32` 的外观峰值是 0.58409，较差单眼误差为 6.66 像素。外观联合排序在该输入的外观峰值为 0.49382。另一份 `held-2396-16` 的两组峰值分别为 0.26955 和 0.26257。这四个前缀均逐像素回放。40 项组合、点位包络与外观候选测试通过。[位置排序的实测前缀](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/geometry-head-audit.json>) · [外观联合排序的实测前缀](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/forecast-prefix-audit.json>)
+
+用相同预算分别生成原顺序与分组轮转顺序的前缀。每份先冻结顺序、成图像素散列和独立回放结果，随后读取清晰参考。两份输入对照中共有 1,508 张不同序号的候选逐像素复现各自糊图。
+
+| 输入 | 每种顺序的预算 | 原顺序外观峰值 | 分组轮转外观峰值 | 两组联合命中数 |
+|---|---:|---:|---:|---:|
+| `held-2466-32` | 512 | 0.50792 | 0.57629 | 0、0 |
+| `held-2396-16` | 256 | 0.28611 | 0.33705 | 0、0 |
+
+在 `held-2466-32` 的分组峰值图中，较差单眼的点位误差为 6.24 像素，嘴部为 3.22 像素。对实测前缀中的 298 张与 189 张未校正底图另检测点位。用局部提案近似组合图点位时，两份输入的左眼、右眼、嘴的中位数误差分别是 0.36、0.32、0.60 像素及 0.17、0.34、0.25 像素。这项对照只测组合后、位移校正前的点位。此次运行在 Intel 集显上实测执行 103 个外观卷积，每图约 0.113 秒，CPU 对照约 0.151 秒。[等预算回放和散列](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/prefix-frozen.json>) · [等预算配对结果](<F:/Data/Build/visual-analysis-dev/portrait-camera-guided-priority-233/prefix-audit.json>)
