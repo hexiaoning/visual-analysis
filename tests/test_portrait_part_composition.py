@@ -15,7 +15,7 @@ from portrait_part_composition import (
     best_ordered_part_choices, blend_preimage_parts, compose_disjoint_preimage_choices,
     compare_semantic_texture,
     deform_preimage_texture, disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
-    part_combinations,
+    pair_interaction_order, part_combinations,
     replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, staged_eye_shift_choices,
     transfer_texture_bands, warp_preimage_edit,
 )
@@ -38,6 +38,24 @@ def test_ordered_part_choices_streams_complete_cost_order_with_ties():
     assert list(ordered_part_choices([])) == [()]
     with pytest.raises(ValueError, match="finite costs"):
         list(ordered_part_choices([[np.nan]]))
+
+
+def test_pair_interaction_order_counts_joint_settings_and_retains_every_option():
+    states = np.asarray(list(product(range(2), range(2), range(3))))
+    costs = np.linspace(0., 1., len(states))
+    pairs = tuple(combinations(range(states.shape[1]), 2))
+    remaining = list(range(len(states)))
+    expected = []
+    for _ in range(7):
+        chosen = min(remaining, key=lambda i: (costs[i] + .23 * sum(
+            all(states[i, axis] == states[j, axis] for axis in pair)
+            for j in expected for pair in pairs), i))
+        expected.append(chosen)
+        remaining.remove(chosen)
+    assert pair_interaction_order(states, costs, depth=7, repeat_penalty=.23) == expected + remaining
+    assert pair_interaction_order(states, costs, depth=7, repeat_penalty=0.) == list(range(len(states)))
+    with pytest.raises(ValueError, match="valid depth"):
+        pair_interaction_order(states, costs, depth=len(states)+1, repeat_penalty=.23)
 
 
 def test_balanced_eye_part_choices_covers_bilateral_pairs_and_resumes():

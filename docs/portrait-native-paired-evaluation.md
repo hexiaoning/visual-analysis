@@ -9927,3 +9927,15 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 沿用同一糊图的两张旧候选。第一路以 1/20 为步长，使用块内整数舍入保持整个过渡序列的精确回放。第二路先把两张候选的五官分别对齐到各比例下的共同布局，再混合并恢复合法块和值。第三路独立混合眼鼻区与下半脸，以软边界衔接。所有候选冻结后才打开清晰原片，逐张检查能否同时达到两份参考的外观及点位门槛。[插值配方](<F:/Data/Build/visual-analysis-dev/portrait-shared-appearance-interpolation-218/plan.json>)
 
 44 张中间成图和两张原样均散列互异、逐像素回放。每张分别取对两份原片的较低外观分。直接混合、先对齐再混合和分区混合的最高较低分分别为 0.43748、0.40772 和 0.46541。46 张中没有同时达标的图。这个结果记录了三种过渡路线的实际缺口，其他可回放候选能否同时达标仍有待测量。并行运行期间，外观推理在集显执行 103 个卷积，每图约 0.247 秒，最快 CPU 对照约 0.584 秒。[成图冻结及回放](<F:/Data/Build/visual-analysis-dev/portrait-shared-appearance-interpolation-218/frozen.json>) · [两份参考的逐图分数](<F:/Data/Build/visual-analysis-dev/portrait-shared-appearance-interpolation-218/audit.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-shared-appearance-interpolation-218/appearance-device.json>)
+
+### 单图选候选时按姿态和五官搭配控制前缀重复
+
+在共享糊图上把冻结的 14,283 个布局配方与另一轮原曝光成图合并，逐张核对后者的回放并按像素散列去重，补入 38 张。先冻结糊图证据顺序、全局外观距离顺序和两种分组距离顺序，再读取清晰参考。对全库核对外观分，重建并检测 149 张达到外观预筛线的候选。两份参考分别有 4 和 2 张联合命中。糊图证据顺序的两个首达标位置是第 964 和第 7。三种距离顺序的第一份原片首达标分别移动到第 1,418、1,402 和 1,400。[混合候选库和顺序](<F:/Data/Build/visual-analysis-dev/portrait-shared-reference-free-order-220/frozen.json>) · [完整首达标核验](<F:/Data/Build/visual-analysis-dev/portrait-shared-reference-free-order-220/audit.json>)
+
+再采用由糊图证据及配方决定的计数。每排入一张，就对姿态与眼周、姿态与口颌、眼周与口颌三个搭配的出现次数各加一。后继候选的代价由归一化证据与重复次数相加，每次重复的惩罚为 0.23。按新代价排前 1,024 张，其余保留证据顺序。另一生成流程在有候选时每四个名额获得一个。冻结顺序后复用配对核验，两份原片首次联合达标在第 235 和第 16。把 0.23 增至 1.01 时，第一份原片延后到第 1,936。重建软惩罚方案的前 128 张及其外的首达标成图，129 张全部逐像素回放并核对散列。[搭配排序实现](../scripts/portrait_part_composition.py) · [独立冻结的排序及首达标位置](<F:/Data/Build/visual-analysis-dev/portrait-shared-combination-order-221/audit.json>)
+
+仓库实现逐项复现共享糊图的 14,321 个排序位置。把同一惩罚应用到另外三份已冻结候选库，保持该次比较的输入、成图与曝光一致。`held-2466-32` 的两种顺序均在第 2 张首次通过。`held-2396-16` 与 `held-2391-16` 在各自所测库中无联合命中。三个独立输入共重建 372 张成图并核对回放，对首达标图重新跑外观与五官评分。332 项测试及 553 项子测试通过。[三份输入的冻结顺序](<F:/Data/Build/visual-analysis-dev/portrait-combination-order-transfer-222/frozen.json>) · [复测及实际成图回放](<F:/Data/Build/visual-analysis-dev/portrait-combination-order-transfer-222/audit.json>)
+
+在共享糊图的前 256 张里，保留另一生成流程的全部 24 个眼周起点，不按原片评分选图。每张使用同一套带正负方向的 17 组双眼位移，原有 256 张继续按冻结顺序发出，新增图按位移组与起点轮换。最后读取清晰原片，核验各输出长度对两份参考各九个评分位置的覆盖。该步骤以同一开发糊图复测排序后的成图渠道。[冻结的扩展配方](<F:/Data/Build/visual-analysis-dev/portrait-blind-prefix-eye-expansion-223/plan.json>)
+
+408 张扩展成图与前 256 张的散列不重合，每张都逐像素回放。对可能通过任一测试位置的 146 张追加核验点位。前 256 张覆盖两份原片的 9/9 和 6/9，按冻结顺序发到第 331 张时，首次覆盖全部 18 个测试条件。配对复核可从这段前缀找出第 235、284、331 张满足 9、8、7 个条件，后两张覆盖第二份原片的不同位置。此处验证的是固定的单图排序加扩展能够保住这两种已知外观，陌生输入和独立人眼覆盖仍待核验。外观推理使用集显执行 103 个卷积，每图 0.111 秒，CPU 对照约 0.156 秒。[回放散列与冻结顺序](<F:/Data/Build/visual-analysis-dev/portrait-blind-prefix-eye-expansion-223/frozen.json>) · [逐前缀覆盖](<F:/Data/Build/visual-analysis-dev/portrait-blind-prefix-eye-expansion-223/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-blind-prefix-eye-expansion-223/appearance-device.json>)

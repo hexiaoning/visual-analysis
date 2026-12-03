@@ -1,7 +1,7 @@
 """Compose disjoint local portrait edits while retaining exact sensor sums."""
 
 from heapq import heappop, heappush, merge
-from itertools import product
+from itertools import combinations, product
 from numbers import Integral
 import math
 
@@ -505,6 +505,46 @@ def ordered_part_choices(costs):
                 heappush(queue, (cost, child))
             if index:
                 break
+
+
+def pair_interaction_order(states, costs, *, depth, repeat_penalty):
+    """Rank a complete candidate bank while spreading early pair combinations.
+
+    In the first ``depth`` positions, each earlier occurrence of a pair of
+    settings adds ``repeat_penalty`` to a candidate sharing that pair. Ties in
+    this prefix use input order. The rest of the bank follows the original
+    costs in stable order.
+    """
+    states = np.asarray(states)
+    costs = np.asarray(costs)
+    if (states.ndim != 2 or not len(states) or states.shape[1] < 2 or states.dtype.kind not in 'iu'
+            or costs.shape != (len(states),) or costs.dtype.kind not in 'iuf'
+            or not np.isfinite(costs).all()
+            or not isinstance(depth, Integral) or isinstance(depth, (bool, np.bool_))
+            or not 0 <= depth <= len(states) or not math.isfinite(repeat_penalty) or repeat_penalty < 0.):
+        raise ValueError("Expected integral part settings, finite costs, a valid depth, and a nonnegative penalty")
+
+    codes = [np.unique(states[:, pair], axis=0, return_inverse=True)[1]
+             for pair in combinations(range(states.shape[1]), 2)]
+    counts = [np.zeros(int(code.max()) + 1, dtype=np.int64) for code in codes]
+    taken = np.zeros(len(states), dtype=bool)
+    priorities = np.empty(len(states), dtype=np.result_type(costs.dtype, np.float32))
+    order = []
+    for _ in range(depth):
+        priorities.fill(0.)
+        for code, count in zip(codes, counts, strict=True):
+            priorities += count[code]
+        priorities *= repeat_penalty
+        priorities += costs
+        priorities[taken] = np.inf
+        selected = int(np.argmin(priorities))
+        order.append(selected)
+        taken[selected] = True
+        for code, count in zip(codes, counts, strict=True):
+            count[code[selected]] += 1
+    remainder = np.argsort(costs, kind='stable')
+    order.extend(remainder[~taken[remainder]].tolist())
+    return order
 
 
 def balanced_eye_part_choices(anchor_count, donor_count, *, start=0):
