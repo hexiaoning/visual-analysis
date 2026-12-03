@@ -9999,3 +9999,21 @@ Windows 11 原生实测使用 GFPGAN。两次自动曝光运行只接收一张 1
 第一份输入保留了旧测试的 95 张代表图，散列逐张一致。两份输入的外观分最高候选均来自旧曝光档；补齐曝光后，高分候选的五官差异仍然明显。评分比较同时核对了所有可能过外观门槛的候选。当前两份原片的联合通过数为 0/2。
 
 Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，DirectML 分别执行 20 次和 9 次 GFPGAN 推理。在 3/4 曝光的同一正向与镜像引导上，DirectML 模型推理分别为 2.04、2.05 秒，CPU 为 4.53、4.54 秒；第一次 GPU 会话加载另用 77.27 秒。两边 26 张共同候选的整图最大通道差为一个灰阶。独立回放工具的 50 项测试及 476 项子测试通过。[冻结名单、散列与设备记录](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-sweep-230/sweep-gpu-fixed-cpu-transfer-gpu-frozen.json>) · [逐曝光配对评分](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-sweep-230/sweep-gpu-fixed-cpu-transfer-gpu-audit.json>)
+
+### 从糊图独立检索五官供体并组合
+
+用同一批 18,668 张本地 FFHQ 图作为固定图库，从整脸、左眼、右眼、鼻、嘴五个区域分别检索。先用糊图中的亮度、色度和有符号边缘筛选正向和镜像候选，再用留出采样块重排。三张查询图合计选中 109 个不同供体。每个查询的正向输入只含一张糊图。供体直接来自固定图库，原片只在独立配对环节读取。
+
+整脸按糊图注册并独立估计曝光，生成整脸对照。各区域的供体用同一糊图拟合局部平移，在互不重叠的软遮罩内替换。把每个局部提案投影回其整脸底图的整数块和值后，可以在同一底图上交叉组合这些局部提案。每次组合重新检查逐像素回放。这轮用的是离线实验入口，记录供体、配方、图像散列和所用曝光。[冻结的单图检索名单](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/input-plan.json>) · [生成脚本](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/generate231.py>)
+
+第一轮每份输入保留 16 张整脸、64 张单部位替换图和 96 张四部位组合图。独立程序重新读入 528 张图，对每张核对散列和回放。随后复用冻结的局部成图，对每个底图从四个部位任取两处，穷举两处各四种替换。四个底图每份输入共 384 个配方，三份输入的 1,152 个配方逐一生成并复算回放。两轮各自冻结候选或配方后再读取参考原片。
+
+| 独立糊图 | 整脸峰值 | 单部位峰值 | 双部位峰值 | 四部位峰值 | 外观与五官联合命中 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `held-2391-16` | 0.22822 | 0.30659 | 0.33288 | 0.20626 | 0 |
+| `held-2396-16` | 0.25512 | 0.29851 | 0.33409 | 0.26975 | 0 |
+| `held-2466-32` | 0.47946 | 0.57053 | 0.59537 | 0.52758 | 0 |
+
+峰值对应不同候选数，描述各批实际搜索过的成图。`held-2466-32` 排名最高的双部位成图替换右眼和嘴。它相对最高分单部位图的较差单眼误差从 11.08 降至 7.22 像素，嘴部从 6.50 降至 3.92 像素。该例有九张双部位候选达到 0.550 的外观门槛，均仍有五官点位未通过。三份原片联合匹配为 0/3。
+
+第一轮从本地图库索引到冻结共 866 秒，包含四个分片的完整校验和读取。三个查询的成图分别用时 113、82、32 秒。双部位组合与外观向量计算合计约 138 秒。外观推理在 Intel 集显实际执行 103 个卷积，每图约 0.112 秒，最快 CPU 对照约 0.167 秒。48 项候选组合、注册及覆盖测试通过。[独立回放](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/replay-proof.json>) · [第一轮配对评分](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/paired-audit.json>) · [双部位配方](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/two-parts-frozen.json>) · [双部位评分](<F:/Data/Build/visual-analysis-dev/portrait-blind-regional-donor-231/two-parts-audit.json>)
