@@ -13,7 +13,7 @@ from portrait_part_composition import (
     apply_part_shift, apply_part_texture, best_ordered_part_choices, blend_preimage_parts, compare_semantic_texture,
     disjoint_part_masks, limit_texture_change, ordered_part_choices, paired_part_choices,
     part_combinations,
-    replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands,
+    replay_safe_part_edits, replay_safe_part_shifts, semantic_texture_mask, transfer_texture_bands, warp_preimage_edit,
 )
 from portrait_preimage import BlockMeanCamera
 from portrait_thumbnail_registration import warp_local
@@ -75,6 +75,27 @@ def test_add_preimage_edits_combines_overlaps_and_repairs_saturation():
     first[0, 0, 0] += 1
     with pytest.raises(ValueError, match="integer block sums"):
         add_preimage_edits(camera, anchor, (first,))
+
+
+def test_warp_preimage_edit_moves_only_the_signed_detail():
+    camera = BlockMeanCamera(4, Fraction(3, 4))
+    anchor = np.broadcast_to((90 + np.arange(8, dtype=np.uint8))[None, :, None], (8, 8, 3)).copy()
+    support = np.zeros((8, 8), dtype=bool)
+    support[1:3, :4] = True
+    edited = anchor.copy()
+    edited[1, 1] += 40
+    edited[1, 2] -= 40
+    identity = [[1, 0, 0], [0, 1, 0]]
+    np.testing.assert_array_equal(warp_preimage_edit(camera, anchor, edited, identity, support), edited)
+    shifted = [[1, 0, 1], [0, 1, 1]]
+    result = warp_preimage_edit(camera, anchor, edited, shifted, support)
+    expected = anchor.copy()
+    expected[2, 2] += 40
+    expected[2, 3] -= 40
+    np.testing.assert_array_equal(result, expected)
+    np.testing.assert_array_equal(camera.forward(result), camera.forward(anchor))
+    with pytest.raises(ValueError, match="invertible affine"):
+        warp_preimage_edit(camera, anchor, edited, [[1, 0, 0], [0, 0, 0]], support)
 
 
 def test_blended_preimages_share_one_sensor_bin_and_keep_the_exterior():

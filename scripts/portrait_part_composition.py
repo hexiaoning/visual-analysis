@@ -562,6 +562,31 @@ def add_preimage_edits(camera, anchor, edits):
     return camera.project_matching_sums(clipped, anchor, preserve=~support)
 
 
+def warp_preimage_edit(camera, anchor, edited, matrix, support):
+    """Move an edit's signed detail with fixed exterior pixels and sensor sums.
+
+    The affine matrix maps source coordinates to destination coordinates.
+    The anchor stays in place, including its low-frequency color and lighting.
+    """
+    anchor, edited = np.asarray(anchor), np.asarray(edited)
+    matrix = np.asarray(matrix, dtype=np.float32)
+    support = np.asarray(support)
+    if (anchor.ndim != 3 or anchor.shape[2] != 3 or not anchor.size or anchor.dtype != np.uint8
+            or edited.shape != anchor.shape or edited.dtype != np.uint8
+            or support.shape != anchor.shape[:2] or support.dtype != np.bool_
+            or matrix.shape != (2, 3) or not np.isfinite(matrix).all()
+            or np.linalg.det(matrix[:, :2]) == 0.):
+        raise ValueError("Expected matching BGR8 portraits, boolean support and an invertible affine matrix")
+
+    residual = edited.astype(np.float32) - anchor
+    residual[~support] = 0.
+    moved = cv2.warpAffine(residual, matrix, anchor.shape[1::-1],
+                           flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+    moved[~support] = 0.
+    proposal = np.clip(np.rint(anchor + moved), 0, 255).astype(np.uint8)
+    return camera.project_matching_sums(proposal, anchor, preserve=~support)
+
+
 def part_combinations(camera, anchor, families, *, choices=None, observation=None, compatible_only=False):
     """Yield all tuples of exact choices, using the anchor as each zero choice.
 
