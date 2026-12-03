@@ -10654,3 +10654,9 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在稀疏起点上反演观测残差，只将细尺度公共亮度反馈给候选，并用独立整数重模糊检查。单次和逐次更新分别产生 36 张和 54 张合格修正图。编号 25 的第一份参考最低误差由本轮起点的 0.27674 降至 0.25284，第二份最低为 0.22292。编号 47 的第一份由 0.21320 降至 0.20466。用 12 组参考与光圈配对复核，目标细亮度残差在传感器上的 RMS 保留量中位数为 4.91%。在每组内取最接近目标的盲测修正，其与所需细残差的余弦相似度中位数为 0.231。现有修正捕捉到部分可见信号，原片所需细节仍覆盖不足。[单次频带修正](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/highband-audit.json>) · [逐次更新](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/continuation-audit.json>) · [光圈下的信号保留与方向复核](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/fine-observability-audit.json>)
 
 同一 96 输入基准的累计覆盖仍为 30/192 份参考，12/96 份输入同时命中两份参考。39 项相关测试与 2 项子测试通过。F 盘归档只存可复现程序、参数、散列和评分。[独立复核](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-residual-267/verification.json>)
+
+### 从相同模糊输入生成不同的细纹理
+
+在五张输入和六个已冻结光圈上，从 480 张拟合照片的细亮度残差提取 12 个全脸方向。比较训练照片中常见的方向、在传感器上响应较弱的方向，以及在亮度范围和传感器误差约束下联合调整的方向。所有候选冻结后，才读取配对清晰原片。6 张起点及 156 张变体均通过整数重模糊核验。唯一达到外观门槛的仍为编号 9 的第一份参考。累计定量覆盖仍为 30/192 份参考，12/96 份输入同时命中两份参考。[候选冻结清单](<F:/Data/Build/visual-analysis-dev/portrait-weak-detail-ensembles-268/ensemble-frozen.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-weak-detail-ensembles-268/ensemble-audit.json>)
+
+另用 8 组原片与光圈配对做诊断。即使已知原片所需的细亮度残差，在不加成像约束时，这 12 个方向也只能解释其中 0.28% 至 0.92% 的能量。该诊断不计入盲测覆盖。覆盖不足主要表现在全脸纹理方向的表达能力。归档只含程序、参数、候选散列和评分，无成图及权重。[纹理方向诊断](<F:/Data/Build/visual-analysis-dev/portrait-weak-detail-ensembles-268/subspace-diagnostic-audit.json>)
