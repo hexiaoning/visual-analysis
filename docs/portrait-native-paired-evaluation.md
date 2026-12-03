@@ -9909,3 +9909,21 @@ held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 
 对原片的评分位置按横纵各 −0.5、0、0.5 像素重测。第一张历史候选对其原片通过 9/9，第二张通过 6/9，两张的交叉匹配始终未通过。半像素处理只用于评分敏感性，前述精确回放核对使用未移动的原片。进一步用两个历史起点各独立平移左、右眼周支持区。横纵位移均取 −2 到 2 的整数，除原样外每只眼有 24 个组合。成图前冻结两方向的对称网格，固定支持区外及三通道块和值。[眼周位移冻结方法](<F:/Data/Build/visual-analysis-dev/portrait-shared-eye-alignment-216/plan.json>)
 
 96 张新图及两个原样均散列互异，逐像素回放通过。第二份原片在左眼周平移两像素的单张成图上从 6/9 提高到 7/9，原位置外观分为 0.56637；右眼周分支最高仍为 6/9。第一份原片维持 9/9。该次微调以两个已知匹配为起点，只检验位置误差下的稳定性。精确眼周修正每图中位 11 毫秒，外观推理集显每图 0.119 秒，执行 103 个卷积，最快 CPU 对照为 0.261 秒。本轮保存了配方、散列及评分。[逐图冻结和回放](<F:/Data/Build/visual-analysis-dev/portrait-shared-eye-alignment-216/frozen.json>) · [九种位置的测量](<F:/Data/Build/visual-analysis-dev/portrait-shared-eye-alignment-216/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-shared-eye-alignment-216/appearance-device.json>)
+
+### 交叉枚举双眼位置并核对两份原片的覆盖
+
+保留第一张历史候选，将第二张的左右眼周各自 24 个整数位移和原样交叉组合。每个单眼方案先核对旧像素散列，再冻结 25×25 个组合的编号与回放记录。对两份原片分别测九种半像素评分位置。遍历每一张候选的 18 项通过位，合并相同覆盖状态并保留每种状态所需的最少成图数，求覆盖当前可达测试条件的最小子集。此子集使用配对测量，供诊断比较不同成图能否互补。[双眼组合及来源](<F:/Data/Build/visual-analysis-dev/portrait-shared-crossed-eye-alignment-217/plan.json>)
+
+625 张交叉候选与留用的第一张散列互异，逐像素复现同一糊图。第一份原片仍通过 9/9，第二份原片有 37 张通过 8/9。第一张与第二份原片的两张候选合用，可覆盖全部 18 个测试条件。在这批 626 张图的测量里，覆盖全部条件至少须三张。两个最小集成员在第二份原片上的通过数为 8/9 和 7/9，覆盖的位置互补。集显外观推理每图约 0.122 秒，执行 103 个卷积，最快 CPU 对照约 0.405 秒。[成图散列与回放冻结](<F:/Data/Build/visual-analysis-dev/portrait-shared-crossed-eye-alignment-217/frozen.json>) · [覆盖与最小子集](<F:/Data/Build/visual-analysis-dev/portrait-shared-crossed-eye-alignment-217/audit.json>)
+
+再从通过 8/9 的方案中按配对分数选择两个相隔超过一像素的起点。每只眼的横纵坐标都允许独立移动 −0.5、0 或 0.5 像素，冻结后枚举，跳过已测过的整数坐标。四项联动保持各自底图的精确块和值。此处起点依赖上一轮的清晰原片评分，属于已知匹配的稳定性诊断。[半像素组合及起点依据](<F:/Data/Build/visual-analysis-dev/portrait-shared-subpixel-eye-alignment-219/plan.json>)
+
+160 张半像素成图散列互异，均逐像素复现输入且与整数库的散列不重合。27 张在第二份原片的九个位置全部通过。与第一张历史候选合用，整个诊断集的最少成图数从三张减至两张。按九个位置里的最小联合余量挑选第二张，其原位置外观分为 0.57264，九个位置中的最低外观分为 0.55277，最大眼部和嘴部误差分别为 3.68 和 4.47 像素。集显外观推理每图约 0.116 秒，实测 103 个卷积，最快 CPU 对照约 0.178 秒。[半像素逐图回放](<F:/Data/Build/visual-analysis-dev/portrait-shared-subpixel-eye-alignment-219/frozen.json>) · [两张候选的覆盖](<F:/Data/Build/visual-analysis-dev/portrait-shared-subpixel-eye-alignment-219/audit.json>) · [设备对测](<F:/Data/Build/visual-analysis-dev/portrait-shared-subpixel-eye-alignment-219/appearance-device.json>)
+
+独立重建这两张图时，第二张与冻结像素散列一致，眼周以外的像素原样保留，两张均回放到原糊图。用 CPU 外观向量重新核对，两张分别对自身原片通过全部九个位置，交叉均未过线。候选彼此外观余弦为 0.25030。并排检查仍可见候选的胡须细节、唇形和镜片反光与对应原片不一致。数值上的两张覆盖只用于上述配对诊断，人眼外观等同仍需验证。[单独重建及 18 个条件复测](<F:/Data/Build/visual-analysis-dev/portrait-shared-subpixel-eye-alignment-219/verification.json>)
+
+### 检查两种历史外观之间的成图能否同时达标
+
+沿用同一糊图的两张旧候选。第一路以 1/20 为步长，使用块内整数舍入保持整个过渡序列的精确回放。第二路先把两张候选的五官分别对齐到各比例下的共同布局，再混合并恢复合法块和值。第三路独立混合眼鼻区与下半脸，以软边界衔接。所有候选冻结后才打开清晰原片，逐张检查能否同时达到两份参考的外观及点位门槛。[插值配方](<F:/Data/Build/visual-analysis-dev/portrait-shared-appearance-interpolation-218/plan.json>)
+
+44 张中间成图和两张原样均散列互异、逐像素回放。每张分别取对两份原片的较低外观分。直接混合、先对齐再混合和分区混合的最高较低分分别为 0.43748、0.40772 和 0.46541。46 张中没有同时达标的图。这个结果记录了三种过渡路线的实际缺口，其他可回放候选能否同时达标仍有待测量。并行运行期间，外观推理在集显执行 103 个卷积，每图约 0.247 秒，最快 CPU 对照约 0.584 秒。[成图冻结及回放](<F:/Data/Build/visual-analysis-dev/portrait-shared-appearance-interpolation-218/frozen.json>) · [两份参考的逐图分数](<F:/Data/Build/visual-analysis-dev/portrait-shared-appearance-interpolation-218/audit.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-shared-appearance-interpolation-218/appearance-device.json>)
