@@ -7,11 +7,29 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from portrait_embedding_cover import (best_facility_pair, certified_threshold_cover, embedding_cover,
+                                      expand_representative_order,
                                       portrait_appearance_distances, portrait_representative_graph, stratified_minimax_cover,
                                       weighted_embedding_cover, weighted_facility_cover, weighted_threshold_cover)
 
 
 class EmbeddingCoverTest(unittest.TestCase):
+    def test_expands_all_groups_without_dropping_members(self):
+        membership = [1, 2, 0, 0, 0, 1, 2, 0]
+        priority = [0., 0., .3, .1, 0., 0., 0., .1]
+        np.testing.assert_array_equal(
+            expand_representative_order([4, 0, 6], membership, preference=priority),
+            [4, 0, 6, 3, 5, 1, 7, 2],
+        )
+        np.testing.assert_array_equal(expand_representative_order([2, 0, 1], [1, 2, 0]), [2, 0, 1])
+
+    def test_rejects_missing_or_invalid_cover_assignments(self):
+        with self.assertRaisesRegex(ValueError, "valid group"):
+            expand_representative_order([0, 1], [0, 1, -1])
+        with self.assertRaisesRegex(ValueError, "unique"):
+            expand_representative_order([0, 0], [0, 1, 1])
+        with self.assertRaisesRegex(ValueError, "finite preference"):
+            expand_representative_order([0, 2], [0, 0, 1], preference=[0., np.nan, 1.])
+
     def test_distance_respects_both_appearance_and_eye_movement(self):
         points = np.zeros((3, 98, 2))
         points[1, 60:68, 0] = 3.

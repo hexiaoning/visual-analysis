@@ -308,6 +308,41 @@ def weighted_embedding_cover(embeddings, weights, budget, *, radius, start=0):
     return selected, objectives
 
 
+def expand_representative_order(representatives, membership, *, preference=None):
+    """Return every candidate, starting with representatives in their given order.
+
+    Membership stores one position in representatives for each candidate.
+    After the representatives, visit each group once per round. Within a
+    group, lower preference comes first, with candidate index breaking ties.
+    """
+    centers = np.asarray(representatives)
+    groups = np.asarray(membership)
+    if (centers.ndim != 1 or not len(centers) or centers.dtype.kind not in "iu"
+            or groups.ndim != 1 or groups.dtype.kind not in "iu" or not len(groups)
+            or np.any(centers < 0) or np.any(centers >= len(groups))
+            or len(np.unique(centers)) != len(centers)
+            or np.any(groups < 0) or np.any(groups >= len(centers))):
+        raise ValueError("Expected unique representatives and one valid group per candidate")
+    centers = centers.astype(np.intp, copy=False)
+    groups = groups.astype(np.intp, copy=False)
+    if preference is None:
+        priority = np.zeros(len(groups), dtype=np.float64)
+    else:
+        priority = np.asarray(preference, dtype=np.float64)
+        if priority.shape != groups.shape or not np.isfinite(priority).all():
+            raise ValueError("Expected one finite preference per candidate")
+
+    pending = np.ones(len(groups), dtype=bool)
+    pending[centers] = False
+    candidates = np.flatnonzero(pending)
+    grouped = candidates[np.lexsort((candidates, priority[candidates], groups[candidates]))]
+    sizes = np.bincount(groups[grouped], minlength=len(centers))
+    offsets = np.repeat(np.cumsum(sizes) - sizes, sizes)
+    rounds = np.arange(len(grouped)) - offsets
+    interleaved = grouped[np.lexsort((groups[grouped], rounds))]
+    return np.concatenate((centers, interleaved))
+
+
 def certified_threshold_cover(neighbours, *, initial=()):
     """Return a full finite cover and witnesses requiring separate representatives.
 

@@ -9619,3 +9619,17 @@ held-2391-16 复用已经按其糊图检索和配准的 64 张供体。每份分
 新候选与历史候选分别对两份原片独立重测，四张图均逐像素回放为同一个输入。两张候选的外观余弦互为 0.241，与各自原片分别为 0.580 和 0.566。对照图在成图冻结后依照配对结果选图，仍可看见胡须和镜片反光差异。[同一糊图的两个原片及候选](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/two-originals.png>) · [两张候选复算](<F:/Data/Build/visual-analysis-dev/portrait-blind-mouth-shape-142/two-originals.json>)
 
 新选的 96 张整头供体全部配准、分割和重放投影，冻结 192 张新成图，全部超出旧图库的 0.92 外观邻域。两路成图的外观峰值为 0.329、0.339，仍低于本例的历史峰值 0.463。held-2391-16 的联合覆盖缺口仍在。[更新供体成图对比](<F:/Data/Build/visual-analysis-dev/portrait-head-evidence-147/comparison.png>) · [逐图核验](<F:/Data/Build/visual-analysis-dev/portrait-head-evidence-147/audit.json>)
+
+### 剩余漏例的几何控制与独立五官组合
+
+held-2391-16 从宽纹理库的两个盲名单及前轮较高外观起点取 14 张不同的原曝光候选。这次诊断用清晰原片点位，分别定向调整双眼、嘴部及全部评分五官，每组比较平滑点位场和各向异性的软部位变形。84 张诊断成图逐像素回放，74 张经点位重测通过几何门槛。修正图的外观最高为 0.45225，几何过线组最高为 0.45213，均低于修正前的最高分 0.46332，没有联合通过。重采样实测 OpenCL 和 CPU 每张分别为 9.85 和 9.96 毫秒，最大通道差为一个灰阶。该诊断评估这些起点的几何修正能力，使用原片点位的结果不计入盲测覆盖。[辅助成图与评分](<F:/Data/Build/visual-analysis-dev/portrait-geometry-vs-appearance-148/audit.json>) · [五官调整对照](<F:/Data/Build/visual-analysis-dev/portrait-geometry-vs-appearance-148/comparison.png>)
+
+另以原糊图独立构造左右眼、嘴部和口颌外围四个不相交的软支持区，分别从早期 64 张和新增 96 张已配准供体按折间色调、边缘误差及局部差异选 16 张。每部位含保持底图在内的 17 种选择，分别投影以保留底图的整数块和值。两轮以 17 阶有限域排成，使任意两处的全部 17×17 个搭配在每轮各出现一次。逐个核验并冻结全部 578 张不同成图及两套盲名单，清晰原片只在冻结后使用。[独立部位与组合流程](<F:/Data/Build/visual-analysis-dev/portrait-independent-eyes-mouth-149/mix149.py>) · [组合冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-independent-eyes-mouth-149/frozen.json>)
+
+对宽纹理库，577 张为新散列，其中 572 张在旧库的最大外观余弦低于 0.92。新图最高外观余弦为 0.389，较差单眼和嘴部误差分别为 3.11 和 4.82 像素。全部候选均未达到外观门槛，外观最高的 72 张另测点位。本轮集显执行 103 个卷积，每图 0.118 秒，最快 CPU 对照为 0.350 秒。[盲测图库距离](<F:/Data/Build/visual-analysis-dev/portrait-independent-eyes-mouth-149/blind-summary.json>) · [成图与原片](<F:/Data/Build/visual-analysis-dev/portrait-independent-eyes-mouth-149/comparison.png>) · [自动配对评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-eyes-mouth-149/audit.json>) · [设备实测](<F:/Data/Build/visual-analysis-dev/portrait-independent-eyes-mouth-149/appearance-device.json>)
+
+用原片纹理做对照，将其配准到三个已成图的起点。每个起点独立开关四个部位的纹理，48 张组合全部精确回放。两个起点各有 8 张联合通过。仅写入双眼时，这两个起点分别由 0.446、0.452 升至 0.624、0.626，并通过点位门槛。使用全部部位时最高为 0.653。单独调整几何与使用已知眼周纹理的差异表明，当前候选仍缺少匹配的眼周细节。这里使用了清晰参考，累计盲测自动匹配仍为 10/11。[仅写入双眼的对照](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-control-150/eyes-only.png>) · [四部位开关评分](<F:/Data/Build/visual-analysis-dev/portrait-local-texture-control-150/audit.json>)
+
+### 保留代表下所有候选的展开顺序
+
+完整外观代表只作为展示顺序的前缀。随后按代表组轮流展开，每组内部用已冻结的糊图证据分排序。该实现对共享糊图的 14,283 个候选核对索引排列，全部成员恰好出现一次。此前纯代表遗漏的四张联合通过图出现在第 2,827、2,983、3,456 和 5,489 位。展开保留了已生成的候选，但首次命中仍靠后。307 项仓库测试及 553 项子测试通过。新增实验数据在 F 盘。[展开实现](../scripts/portrait_embedding_cover.py) · [完整候选顺序](<F:/Data/Build/visual-analysis-dev/portrait-lossless-expansion-151/schedule.json>) · [四张命中成图的位置](<F:/Data/Build/visual-analysis-dev/portrait-lossless-expansion-151/retention.json>)
