@@ -10997,3 +10997,15 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 加入整段光学证书。对同一正归一化光圈，未舍入的两端重放残差界随路径线性插值。只要所选区间两端的峰值和 RMS 都留出 0.5 个灰阶的舍入余量，区间内每张舍入图像均通过原有成像界。边缘状态按精确整数残差逐个判定。大整数平方和拆为高低位向量相加，八档整数幅度与逐项计算一致。[整数平方和对照](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/exact-square-controls.json>)
 
 10 条路径共核验 20,616 个路径状态。整段证书覆盖 14,869 个，其余 5,747 个逐个核验。20,482 个通过、134 个排除、0 个待判定，去重后得到 20,477 张可重放的 RGB8 候选。冻结后在各路径的通过地址中均匀选取并去重，共评估 475 张。第二份参考最低误差为 0.198552，未达 0.189257。外观评分对应这 475 张采样图。[完整光学路径](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/exact-ray-freeze.json>) · [均匀采样外观评分](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/sample-appearance-review.json>)
+
+### 纹理路径归并和联合覆盖
+
+增量整数重放与整段光学证书独立核验了相同的十条路径。两边逐项核对了 20,616 个状态的参数、RGB8 哈希、判定结果，以及每条路径的起止图像和光圈。结果完全一致，保留 20,477 张不同位图。[两种成像判定逐项核对](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/joint-054/ray-parity.json>)
+
+使用实际 CPU 显示的保守整数外包络。每组固定五官的裁切位置，在 128、256、512 三个显示尺度核验整图、左右眼、鼻和口。十条路径的 20,482 个通过状态全部归并至 68 张不同的代表 PNG，未归并状态为零。独立程序重建每个已归并 RGB8 状态并核对边界，从每组抽取一张直接评分，共复核 1,020 个视图。代表 PNG 均通过读回和独立重模糊核验。[固定视图归并](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/fixed-views-cover.json>) · [独立核验](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/fixed-view-audit.json>) · [代表图清单](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/fixed-view-png/export.json>)
+
+同一光圈下，相位方向和差异块移植方向具有共同起点。三组光圈的两条路径都存在预留半个 RGB8 码值的区间。将四个区间端点作双线性混合，整图光学残差沿用相同的凸权重，最近偶数舍入后的全部位图通过同一成像界。三组区域共通过 84 次独立重模糊和 1,344 项标量有理数舍入对照。另两组光圈因余量不足，本轮未建立联合区域。[联合区域与采样冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/joint-054/joint-freeze.json>)
+
+对联合参数区域进行分割，分别认证 2,304、9,216、2,304 个参数面积单位，每组总面积为 65,536。共核验 420 个独立显示视图。以共同起点为代表时，对任意混合比例分别覆盖最高 6.25%、12.5%、6.25% 的归一化扰动幅度。两种外观证明均使用各组固定的 15 个视图。[任意混合比例的近起点覆盖](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/prefixes-054.json>)
+
+对 471 张已重模糊核验的取样候选冻结后评分，其中 396 张未出现在原有十条路径上。总体和新增候选的最低误差都是 0.198542，高于 0.189257 门槛。此前误差为 0.195272 的候选在 512 整图中有 14,411 个像素超过门槛，其中 13,213 个位于中央椭圆以外，占 91.7%。同一候选的四个五官视图在三个尺度均通过。结果限于编号 54 的 96×96 输入和已冻结的搜索区域。[联合候选总体评分](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/joint-054/all-review.json>) · [新增候选评分](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/joint-054/novel-review.json>) · [整图误差定位](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/baseline-localization.json>)
