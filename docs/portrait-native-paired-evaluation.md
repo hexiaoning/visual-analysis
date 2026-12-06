@@ -11021,3 +11021,15 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 进一步在第一组光圈使用两个由模糊图得到的底图，各块增加相位与移植的反向选择。两组各有 390,625 个独立可重放地址，每组由 161 次局部渲染完成全量整图评分。每组最低误差分别为 0.198644 和 0.198833，命中均为零。两个最接近整图参考的地址均通过直接重模糊，原生 15 视图复核与其整图最低分一致。[有符号组合成像证书](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/signed-054/signed-freeze.json>) · [有符号组合全量整图评分](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/signed-054/signed-exhaustive-review.json>)
 
 第一组光圈的未投影组合另按每张代表图的固定裁切位置，在 128、256、512 尺度与四个五官视图上逐候选验证。8 张代表 PNG 覆盖全部 6,561 个状态，组间无重叠。独立程序核验 PNG 原样读回及成像，对各组抽验共 330 个原生视图。结果限于编号 54 的 96×96 输入、指定光圈和所列组合。[8 张代表图及完整成员](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/cover-054-a0-control/cover-08.json>) · [独立原生视图核验](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/cover-054-a0-control/independent-cover-audit.json>)
+
+### 轮廓位移及光圈中心补偿
+
+将源图外围的平滑位移与相反方向的光圈中心位移配对，比较同一轮廓提案在固定光圈和补偿光圈下的可行性。四个已知整数平移的合成对照中，补偿后内部区域的重模糊像素逐值一致。边界均另行复算。编号 54 有 184 张固定光圈候选和 45 张全量补偿候选，第二份参考的最低误差分别为 0.200760、0.238903；编号 82 分别为 71 张与 22 张，最低误差为 0.227225、0.249202。四组都未达到 0.189257 门槛。[编号 54 固定与补偿](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/comparison-054/contour-freeze.json>) · [编号 82 固定与补偿](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/comparison-082/contour-freeze.json>) · [合成平移对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/comparison-054/translation-control.json>)
+
+把每个角的光圈补偿幅度独立限制在零至一，再交换两组棋盘分块拟合和校验。由保留像素选择的补偿在编号 54 产生 96 张独立回放通过的候选，最低误差为 0.205720。该批与固定光圈成图没有重复。各试验最低误差的成图已导出，全部通过 PNG 回读、整数成像界和独立重模糊核验。[分区拟合和校验](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/crossfit-054/crossfit-freeze.json>) · [本轮成图及校验清单](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/verified-examples/export.json>)
+
+进一步让 RGB8 源图和非负光圈沿同一比例变化。在每个连续子区间，用二次 Bernstein 残差控制点给出峰值和 RMS 充分条件，并为两类舍入保留误差余量。编号 54 的四条路径各将区间分为 32 段，分别证明 14、13、7、8 段内的所有量化状态都可重放。对通过区间中的 92 张不同样张进行了独立重模糊。冻结后外观评分的最低误差为 0.198644。[共同变化的成像区间](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/path-054/joint-contour-paths.json>) · [区间样张外观评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/path-054/contour-path-review.json>)
+
+在盲测冻结后，单独用编号 54 的第二份原片诊断外围误差。基准候选误差为 0.195272。参考辅助的外围位移经成像核验后为 0.193854，平滑全色差变化为 0.178029，细节差变化为 0.160154。后两种在同一光圈下通过回放和外观门槛。这些参考辅助变化仅用于定位可行差异。[参考辅助的轮廓、颜色与细节诊断](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/reference-assisted-outer-diagnosis-054.json>)
+
+仅凭模糊观测交叉拟合外围色彩，得到 163 张可回放候选，最低误差为 0.198644。另从 240 对拟合分区的配对照片提取平滑全色差。在编号 54 上，仅凭模糊输入选择拟合库近邻，以两种符号提案并通过整数回放后冻结 68 张候选。最低误差为 0.197910，仍高于门槛。最佳候选的独立重模糊 RMS 为 0.000795，峰值为 0.004001。[单图观测拟合](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/colour-054/colour-review.json>) · [拟合分区记录](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/colour-fitting-prior-v2/provenance.json>) · [仅凭糊图的学习先验评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/learned-colour-054/learned-colour-review.json>) · [最佳候选的独立成像核验](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/learned-colour-054/independent-learned-colour-export.json>)
