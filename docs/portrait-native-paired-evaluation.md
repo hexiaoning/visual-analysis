@@ -11158,3 +11158,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 第一份原片的误差从上一轮的 0.197309 降至 0.197092，仍高于 0.189257 门槛，右眼仍是误差最大的视图。第二份原片已在固定基准覆盖台账中。累计仍为 32/192 份原片，14/96 张输入的两份原片均命中。自动视图结果继续用于缩小缺失区域，人眼外观覆盖尚未验证。
 
 各路线对第一份原片的最优候选均从原糊图及地址独立生成 PNG，散列与配对评分时的 PNG 一致。局部诊断最接近的候选重放 RMS 为 0.001138，峰值为 0.013533。临时 PNG 和可重建的候选像素缓存均已清理。[单图最优地址的独立复现](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/085-independent.json>) · [局部诊断地址的独立复现](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/085-fine-independent.json>)
+
+### 编号 085 的眼周成像补偿与局部细节提案
+
+在已知对第一份参考误差 0.197309 的起点上，把 128 和 512 像素右眼视图的 FLIP 误差按位置检查。误差最高的 5% 像素在两种尺度下的中位位置均约为距图上缘 25%、距左缘 75%。在单独的参考辅助诊断中，换入原片的眼中心、整块眼部、包含邻近皮肤的眼周区域，完整 15 个视图的最大误差依次为 0.193127、0.185011、0.164839。三种替换均通过固定光圈 11 的整数重模糊约束。把相同的整块眼部目标交给仅可调整眼中心的解算器，误差为 0.191336。允许眼周像素补偿后为 0.184372，低于 0.189257 门槛。此诊断使用了第一份清晰原片，量化可达到的范围，未用于单图候选的生成或累计命中。[误差位置及参考辅助诊断](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/085-oracle-diagnostic.json>)
+
+单图生成使用按模糊观测排序的两个光圈和各四个冻结起点，提出瞳孔平移、眼睑开合、眼睑弯曲、倾斜、对比度及沿运动方向的频带变化。两种求解共冻结 320 张不同候选。仅调整眼部的路线保留 123 张，允许眼周补偿的路线保留 197 张。对两种路线均接受的 120 个提案，眼内保留的目标变化分量中位数从 0.209 增至 0.376。两种路线的第一份原片最小已核验误差分别为 0.199679 和 0.203802。更宽的补偿范围扩大了可重放的变化，候选的实际外观仍取决于提出的眼周纹理和形状。最接近第一份原片的候选已直接从糊图和冻结地址重建 PNG，和配对评分时的 PNG 散列一致。[单图生成入口](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/generate_compensated_eyes.py>) · [单图候选的配对复核](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/085-compensation-audit.json>) · [独立复现](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/085-independent.json>)
+
+另从独立训练分区中的 111 张运动模糊图提取 222 个对齐眼周区域，学习局部清晰图与糊图的残差。按照片标识核对训练分区和留出分区无交集。推理时根据糊图局部亮度和边缘形状检索残差，并由同两种求解器重建。共冻结 190 张候选，其中固定眼部 46 张、眼周补偿 144 张，最坏重模糊 RMS 为 0.001798、峰值为 0.017965。全部候选筛查两个尺度的眼部视图，41 张进入完整 15 视图核验。两组对第一份原片最低已核验误差为 0.200806 和 0.204564，对第二份分别为 0.178317 和 0.178557。几何路线和学习路线对第一份的最优候选均在 512 像素鼻部视图取得各自的最大误差，双眼视图的最大误差也仍高于门槛。固定基准保持 32/192 份原片命中，14/96 张输入的两份原片均命中。[训练分区和权重回执](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/motion-eye-prior.json>) · [单图学习路线](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/generate_learned_eye_surround.py>) · [冻结候选的配对核验](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/085-learned-audit.json>)
+
+学习路线最接近第一份原片的候选已由糊图、冻结地址和独立训练权重重新生成，PNG 散列与评分时一致。清理了临时 PNG、两批生成像素和可用保留脚本从训练分区重建的权重。原始训练资料、冻结参数、独立核验和评分文档保留在当前研究目录。任意清晰原像的人眼外观覆盖仍未验证。[学习候选的独立复现](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/085-learned-independent.json>) · [本批清理回执](<F:/Data/Build/visual-analysis-dev/portrait-ocular-compensation-311/cleanup-receipt.json>)
