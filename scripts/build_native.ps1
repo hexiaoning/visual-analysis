@@ -10,7 +10,6 @@ param(
     [Parameter(Mandatory)][string]$MsvcDirectory,
     [Parameter(Mandatory)][string]$WindowsSdkDirectory,
     [string]$ModelDirectory,
-    [string]$IncidentPythonDirectory = $env:VISUAL_ANALYSIS_INCIDENT_PYTHON,
     [string]$WindowsSdkVersion = "10.0.26100.0"
 )
 
@@ -61,6 +60,9 @@ $Arguments = @(
     (Join-Path $Sources "people.cpp"),
     (Join-Path $Sources "vehicle.cpp"), (Join-Path $Sources "operations.cpp"), (Join-Path $Sources "operations_window.cpp"),
     (Join-Path $Sources "incident_workspace.cpp"),
+    (Join-Path $Sources "incident_classifier.cpp"), (Join-Path $Sources "incident_workbook.cpp"),
+    (Join-Path $Sources "incident_service.cpp"), (Join-Path $Sources "incident_reports.cpp"),
+    (Join-Path $Sources "incident_acceptance.cpp"),
     (Join-Path $Sources "media_operations.cpp"), (Join-Path $Sources "plate_video.cpp"),
     (Join-Path $Sources "preview_native.cpp"), (Join-Path $Sources "workspace_theme.cpp"), (Join-Path $Sources "inference_backend.cpp"),
     (Join-Path $Sources "openvino_model.cpp"),
@@ -73,7 +75,7 @@ $Arguments = @(
     "/libpath:$SdkLink\ucrt\x64", "/libpath:$SdkLink\um\x64",
     $OrtLibrary, $OpenCvLib[0].FullName, (Join-Path $OpenVinoDirectory "libs\openvino.lib"), "/libpath:$FFmpegDirectory\lib",
     "user32.lib", "gdi32.lib", "comdlg32.lib", "shell32.lib", "bcrypt.lib", "winsqlite3.lib", "normaliz.lib",
-    "crypt32.lib", "ole32.lib", "oleaut32.lib", "uuid.lib", "dwmapi.lib", "dxgi.lib", "d3d12.lib"
+    "crypt32.lib", "ole32.lib", "oleaut32.lib", "uuid.lib", "dwmapi.lib", "dxgi.lib", "d3d12.lib", "comctl32.lib"
 )
 $Arguments += @($MediaLibraries | ForEach-Object { "$_.lib" })
 & $Cl @Arguments
@@ -126,8 +128,5 @@ if ($ModelDirectory) {
         }
         Copy-Item -LiteralPath $Source -Destination $ModelOutput -Force
     }
-}
-if ($IncidentPythonDirectory) {
-    & (Join-Path $PSScriptRoot "stage_incident.ps1") -OutputDirectory $Output -PythonDirectory $IncidentPythonDirectory
 }
 Write-Output $Executable

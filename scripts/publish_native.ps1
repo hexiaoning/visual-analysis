@@ -76,20 +76,6 @@ foreach ($File in $Payload) {
     }
     Copy-Item -LiteralPath $RuntimeSource -Destination $Stage
 }
-$IncidentRoot = Join-Path $BuildDirectory "incident"
-$IncidentFiles = @(Get-ChildItem -LiteralPath $IncidentRoot -File -Recurse)
-if (-not $Report.PSObject.Properties["incident_runtime"] -or
-    $IncidentFiles.Count -ne @($Report.incident_runtime.PSObject.Properties).Count) {
-    throw "The incident workspace inventory differs from acceptance."
-}
-foreach ($File in $IncidentFiles) {
-    $Relative = $File.FullName.Substring($IncidentRoot.Length + 1).Replace('\', '/')
-    $Accepted = $Report.incident_runtime.PSObject.Properties[$Relative]
-    if (-not $Accepted -or (Get-FileHash -LiteralPath $File.FullName -Algorithm SHA256).Hash -ine $Accepted.Value) {
-        throw "Incident workspace file differs from acceptance. $Relative"
-    }
-}
-Copy-Item -LiteralPath $IncidentRoot -Destination $Stage -Recurse
 $CrtFiles = @("concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 foreach ($File in $CrtFiles) {
     Copy-Item -LiteralPath (Join-Path $CrtDirectory $File) -Destination $Stage

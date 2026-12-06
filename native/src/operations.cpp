@@ -1,4 +1,5 @@
 #include "operations.h"
+#include "incident_reports.h"
 #include "block_portrait.h"
 #include "people.h"
 #include "vehicle.h"
@@ -378,6 +379,7 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
 Json runOperation(const std::string& action,const Json& request,const std::filesystem::path& models,
                   const std::filesystem::path& worker,const std::atomic<bool>& cancel,DetectionPreview* preview,
                   FaceScanSession* faceQueue) {
+    if(action=="incident.acceptance") return incident::verify(request,cancel);
     if(action=="vehicle.analyze") return analyzeVehicle(request,models,worker,cancel,preview);
     if(action=="plate.video") return plateVideo(request,cancel,preview);
     if(action=="portrait.motion") return portraitMotion(request,models,cancel);

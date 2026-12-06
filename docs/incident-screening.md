@@ -19,4 +19,4 @@
 
 ## 构建
 
-给 scripts/build_native.ps1 传入 -IncidentPythonDirectory，或设置 VISUAL_ANALYSIS_INCIDENT_PYTHON。目录需包含 x64 CPython 3.12、Tk 和已安装的 [锁定依赖](../native/incident_app/requirements.txt)。构建将所需运行库和程序复制到 EXE 旁的 incident 子目录。使用时无需额外安装 Python 或联网下载依赖。
+警情筛选随 `scripts/build_native.ps1` 编译进 `VisualAnalysis.exe`。界面使用 C++/Win32 控件，累计库使用 Windows SQLite，工作簿和大屏输出均在本机生成。
