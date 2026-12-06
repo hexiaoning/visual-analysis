@@ -10920,4 +10920,12 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 ### 外围结构盲生成复测
 
-根据模糊图定位面部，在外围按局部亮度、方向纹理、重模糊残差以及两种成像方式的响应差生成扰动。每个 RGB8 候选限制在已验证的成像盒内，保持原曝光中点，并对两个端点独立回放。编号 54 有 2,344 张不同候选通过回放。在原门槛 0.189257 下，第二份参考命中 0 张，最低误差为 0.197475。外围规则由该样本的区域诊断启发，候选生成只读取模糊图像和由它推断的光圈。编号 82 的 1,496 张对照候选已完成冻结和独立回放。评分仍在运行。[编号 82 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/exterior-082-freeze.json>) [外围生成程序](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/sample_peripheral_exact_sources.py>) · [编号 54 评分](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/exterior-054-review.json>)
+根据模糊图定位面部，在外围按局部亮度、方向纹理、重模糊残差以及两种成像方式的响应差生成扰动。每个 RGB8 候选限制在已验证的成像盒内，保持原曝光中点，并对两个端点独立回放。编号 54 有 2,344 张不同候选通过回放。在原门槛 0.189257 下，第二份参考命中 0 张，最低误差为 0.197475。外围规则由该样本的区域诊断启发，候选生成只读取模糊图像和由它推断的光圈。编号 82 的 1,496 张对照候选已完成独立评分，114 张命中第二份参考，最低误差为 0.186790。[编号 82 评分](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/exterior-082-review.json>) [外围生成程序](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/sample_peripheral_exact_sources.py>) · [编号 54 评分](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/exterior-054-review.json>)
+
+### 收紧联合成像范围并学习形变分布
+
+将有正负权重的相邻观测差、高频残差和近似逆光圈组合成必要约束。编码像素模型按整数 RGB8 通道收紧，线性光强模型在数值边界向外取整，再分别用亮度和暗度区间核验。四组固定及四角光圈穷举对照没有丢失已独立回放的可行原像。在两个约束重叠的算术对照中，各穷举 1,331 个地址并保留全部 9 个可行点。编码像素的自由通道从 0 至 10 收紧到 7，线性光强则保留了对应的分数亮度 17.5。[求解程序](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/tighten_signed_radiometry.py>) · [重叠与分数光强对照](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/signed-overlap-analytic-controls.json>)
+
+编号 54 的十组固定模型中，有八组在原正权重范围上继续收紧。原有七个互不重叠的搜索分支内，进一步去掉被其他模型区间完全包含的项，每个分支剩八个模型区间。对它们做精确并集计数，原像地址的外部上界从约 2^220943.929 降至 2^220911.431。约 32.5 个二进制位的缩减主要来自移除仅存在于合并包围盒、却不落在任何一个模型区间的组合。并集内的地址继续保留为待判定，地址数不等于已验证的外观数。[各光圈的收紧结果](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/signed-frontier-054.json>) · [模型区间精确并集](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/exact-open-union-054.json>)
+
+用训练分区内 420 对图估计形变方向的联合分布。生成阶段根据单张模糊图的梯度特征选取相近的训练样本，再从其形变分布采样。在原有光圈与曝光中点上，分别为编号 54 和 82 生成 320 张和 254 张候选，全部通过独立回放。冻结后评估第二份参考，编号 54 最低误差 0.196203，未命中。编号 82 最低误差 0.185372，命中 1 张。固定基准累计覆盖 31/192 份参考，13/96 张图覆盖两份参考。[学习与生成程序](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/sample_learned_deformation_covariance.py>) · [编号 54](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/learned-deformation-054-review.json>) · [编号 82](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/learned-deformation-082-review.json>)
