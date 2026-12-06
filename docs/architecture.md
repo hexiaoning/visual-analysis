@@ -4,8 +4,6 @@
 
 `VisualAnalysis.exe` 是 Win32 x64 主程序。ONNX Runtime C++ 执行本机模型，OpenCV C++ 做对齐、几何匹配、颜色证据和图像还原处理，FFmpeg C API 读写本机视频。SQLite 使用 Windows 自带的原生 DLL。
 
-主窗口和业务界面使用项目的 C++/Win32 控件及主题。迁移外部工具时，使用原生代码复现其功能、操作流程和布局，保留要求兼容的算法行为和数据。正式程序须能在未安装 Python 的 Windows 上独立运行，发布包禁止包含任何 Python 源码、字节码、运行时或 Python 依赖。Python 可以用于开发和测试。
-
 `VehicleCatalogueWorker.exe` 是车型核验进程，通过 WinHTTP 实时查询公开目录。请求只含候选车型文字和授权网关设置。车型图片和媒体在主程序中处理，报告包含资料链接和查询时间。
 
 ## 本机数据
