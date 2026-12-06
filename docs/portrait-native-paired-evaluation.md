@@ -10969,3 +10969,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在编号 54 已验证的区域上，由全比例 0 至 1 收紧到约 0.026825 至 0.720639，随机抽取的 24 个在原来认证区域里的地址及其可行比例均保留。另用同一光圈、同一模糊输入构造两处局部颜色修改，每处各自有可行比例，其中六组的整图约束彼此冲突。旧算法把这六块像素区域保留为待判定，新算法完成排除。最大的单块含约 2^3246 个 RGB8 地址。独立程序从六块各重放 12 个地址，共 72 个，均未发现可行比例。不同区域的地址数分别报告。[编号 54 比例收紧](<F:/Data/Build/visual-analysis-dev/portrait-shared-mix-297/run-054/shared-mix-054.json>) · [独立排除核验](<F:/Data/Build/visual-analysis-dev/portrait-shared-mix-297/local-challenges-054-audit.json>)
 
 在五组同图估计光圈及同一批形变提案上，联合拟合源图与整图共用的比例。固定比例方法有 70 张可重放候选，联合拟合有 85 张，共享 10 张。其中在各自光圈下只通过内部比例的分别有 50 张和 27 张。第二份参考的最低误差分别为 0.201974 和 0.201833，门槛 0.189257，两组均未命中。固定基准累计仍为 31/192 份参考和 13/96 张图同时覆盖两份参考。实验使用 96×96 RGB8 位图。[固定比例评分](<F:/Data/Build/visual-analysis-dev/portrait-shared-mix-297/adaptive-054/fixed-review.json>) · [联合拟合评分](<F:/Data/Build/visual-analysis-dev/portrait-shared-mix-297/adaptive-054/joint-review.json>)
+
+### 用模糊图预测光圈并定位生成缺口
+
+独立重放编号 54 的两份配对原图。记录的原始光圈下，两张的显示像素 RMS 分别为 0.001537 和 0.001542，均通过峰值及 RMS 门槛。五组此前估计的光圈中，一组可用 0.074043 至 0.136466 的连续亮度混合比例重放第二份参考。前一轮从单图重新推断的九组光圈对两份参考均未通过。此前已有至少一组可用光圈，候选生成对第二份参考也存在覆盖缺口。[原片重放诊断](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/recorded-optics-054-diagnostic.json>)
+
+在 480 张拟合模糊照片及其已知模拟光圈上建立学习库，用 96 张校准输入选择提案规则。每张输入计算全图与四角的分频带功率、方向矩和梯度特征。比较光圈回归与特征近邻的组合，校准选择了特征近邻加光圈空间多样性。对独立 96 张模糊输入，两种规则均只提案八组光圈。先冻结所有光圈，再读取配对清晰图验算。固定通用提案对 192 份参考的物理重放支持为 0，按模糊图提案支持 22 份，其中 10 张输入的两份参考均有支持。最近提案的光圈矩归一化均方误差均值从 1.151747 降到 0.712548。这项统计衡量配对原图能否在光圈提案下重放输入。[光圈学习程序](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/learn_aperture_proposal_bank.py>) · [独立光圈核验](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/optics-test-recheck/apertures-test-audit.json>)
+
+编号 54 的八组学习光圈仍不支持两份原片。单张模糊位图生成并导出 4 张可回放候选。另按四角分别求非负单位和的光圈混合，再改变总曝光强度，得到 19 张候选。两路第二份参考最低外观误差分别为 0.245585 和 0.244962，均未达到 0.189257。[学习光圈候选评分](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/learned-054/learned-optics-review.json>) · [混合光圈候选评分](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/interpolated-054/convex-mix-review.json>)
+
+选取光圈核验中最早一个同时支持两份参考的编号 3 作成图诊断。生成仍从单张模糊图重选八组光圈，未按配对参考指定某一组光圈。独立回读的 6 张候选均可重放输入，两份参考的最低外观误差分别为 0.507513 和 0.524213，未命中。换成按边缘加权的正则化逆解作为起点，在相同八组光圈上生成 35 张可重放候选。其中 9 张来自能够重放两份原片的第八组光圈。该批候选冻结后只对第二份参考评分，最低误差降至 0.338026，仍未达到 0.189257。已确认的固定基准覆盖保持在 31/192 份参考。实验使用 96×96 RGB8 位图，并保持 480 张拟合、96 张校准和 96 张测试的照片编号互不重叠于测试分区。[编号 3 双参考评分](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/learned-003/both-reference-audit.json>) · [正则逆解复测](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/regularized-003/warm-camera-review.json>)
