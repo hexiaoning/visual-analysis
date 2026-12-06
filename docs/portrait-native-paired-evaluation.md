@@ -11211,3 +11211,20 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 085 的两种直接极值求解器在双眼全区域上耗时较长，改用有固定迭代预算的二次投影。该方法将从糊图推定的每种对比方向投影到码值范围与成像峰值限制内，再逐张按整数峰值和 RMS 核验。其对比上界仍由单独的短时线性规划提供，并逐项重算有理数对偶证书。两个固定光圈下共取得 24 个方向上界、146 张像素互异的候选。对缺失第一份原片的最佳完整误差为 0.204934，全部候选均未达门槛。对 146 张逐张核验 512 像素右眼视图，只有两张需要进行完整 15 视图复核即可确定本组最优值。固定基准仍为 32/192 份原片命中、14/96 张输入的两份原片均命中。[有界投影入口](<F:/Data/Build/visual-analysis-dev/portrait-exact-feature-polytope-314/project_bounded_regional_contrast.py>) · [085 有理数证书和冻结候选](<F:/Data/Build/visual-analysis-dev/portrait-exact-feature-polytope-314/085-projected-frozen.json>) · [085 完整候选的必要视图界](<F:/Data/Build/visual-analysis-dev/portrait-exact-feature-polytope-314/085-projected-audit.json>)
 
 015 的联合最佳候选和 085 的区域投影最佳候选均从原糊图及冻结地址独立生成 PNG，并与配对核验的散列一致。两次独立复算各核对了 24 个对比上界。临时 PNG 与可重建的候选缓存已清理。这里的证书覆盖指定区域、光圈及对比量，人眼外观的全覆盖仍未验证。[015 联合候选的独立重建](<F:/Data/Build/visual-analysis-dev/portrait-exact-feature-polytope-314/015-joint-independent.json>) · [085 投影候选的独立重建](<F:/Data/Build/visual-analysis-dev/portrait-exact-feature-polytope-314/085-projected-independent.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-exact-feature-polytope-314/cleanup-receipt.json>)
+
+### 独立 RGB 像素、共享成像能量与通道组合
+
+在固定正光圈下，将每个区域像素的三个 RGB8 通道分别作为变量。用糊图估计的局部对比和色彩方向提出共用亮度、观测颜色方向、正反色度方向四条路线。将模拟残差同时投影到峰值区间及扣除固定区域残差后的 RMS 球，最后用整数卷积核验。对线性对比构造残差乘子，把它分成两项，分别用平方能量和峰值限制取上界，并把不平衡系数用源码值区间封顶。两种上界均可仅用整数和整数平方根独立复算。16 个合成对照共遍历 314,928 个 RGB 地址，所有真实整数最优值都在证书以内。局部试验中 48 项证明与同乘子只用峰值的上界相同。每张图冻结 146 张像素互异的候选，085、015 对各自缺失原片的最佳误差分别为 0.204992 和 0.209939，均为该轮的起点。[生成程序](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/project_joint_rgb_energy.py>) · [整数穷举对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/joint-energy-controls.json>) · [085 的独立证书复算](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/085-independent.json>) · [015 的独立证书复算](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/015-independent.json>)
+
+同一光圈的三个通道有各自的整数峰值残差，整图平方残差为三者之和。将每个通道的像素数组按散列去重，再按能量排序。对每个蓝绿通道对，按剩余能量为红通道记录一个连续的地址区间。独立整数遍历复核了完整索引。下表的计数逐个光圈成立。不同光圈之间的图可重复。
+
+| 输入 | 光圈 | 像素互异且可重模糊的 RGB 组合 |
+| --- | ---: | ---: |
+| 085 | 11 | 357,408 |
+| 085 | 19 | 351,714 |
+| 015 | 0 | 362,372 |
+| 015 | 1 | 357,043 |
+
+每个输入保留原候选和分层抽取的组合，共 288 张，逐张检查缺失原片的必要视图，最好的完整外观误差与原候选相同。另在冻结全集内分别精确选择全图颜色、局部颜色、局部颜色及梯度、加权全图梯度四种平方误差的最优地址，留出参考仅用于这项事后排序。四种最优地址均未降低上述原片外观误差。该诊断核对了平方误差最优地址，未穷举每张图的完整人眼外观。各取一个组合序号，从原糊图及其冻结索引独立生成 PNG，逐通道核对像素和重放能量。固定基准累计仍为 32/192 份原片与 14/96 张双原片均覆盖的输入。[085 通道组合复算](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/085-tuple-independent.json>) · [015 通道组合复算](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/015-tuple-independent.json>) · [085 平方误差诊断](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/085-product-oracle.json>) · [015 平方误差诊断](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/015-product-oracle.json>)
+
+另外将变量支持扩展到头部的大范围区域，085 和 015 分别有 3,799 和 3,018 个源像素位置。以糊图上的亮度高频和色彩方向定义分散的传感器乘子。用同一乘子比较峰值证书与峰值及 RMS 联合证书，085 的 12 个上界缩小 52.6%–57.3%，015 的 12 个上界缩小 45.7%–50.8%。这些是指定对比量的上界缩减。各生成 50 张候选并核对缺失原片的必要视图，最佳误差仍为 0.204992 和 0.209939。两份全区域证书都已用独立整数程序复算，并分别重建一张非起点候选。生成图片和可重建缓存已清理。任意潜在原片的人眼外观覆盖仍未验证。[085 大范围约束复核](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/085-broad-independent.json>) · [015 大范围约束复核](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/015-broad-independent.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-joint-rgb-energy-315/cleanup-receipt.json>)
