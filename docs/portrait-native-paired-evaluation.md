@@ -11178,3 +11178,24 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在光圈 11 的旧候选族中，可以把本轮每个候选相对其起点的像素变化作用到任何冻结的起点地址，然后独立判定整数重放。诊断选用上一轮对第一份原片误差为 0.197309 的起点。对正负六档变化强度共冻结 121 张不同结果，其中 34 张完整核验。两组对第一份原片误差最低的都为起点，改动后的最佳已核验误差为 0.197419。输入光圈匹配路线未扩大该缺失参考的覆盖。固定基准仍为 32/192 份原片命中，14/96 张输入的两份原片均命中。[同光圈变化规则](<F:/Data/Build/visual-analysis-dev/portrait-shutter-matched-eyes-312/085-transfer-family.json>) · [旧起点局部迁移诊断](<F:/Data/Build/visual-analysis-dev/portrait-shutter-matched-eyes-312/085-transfer-audit.json>)
 
 光圈匹配路线对第一份原片最接近的候选和局部诊断的最佳地址，均经独立生成并核对 PNG 散列。清理了临时 PNG、拟合素材缓存和两批可重建的候选数据。算法仍未证明任意清晰原像的人眼外观覆盖。[单图候选的独立复现](<F:/Data/Build/visual-analysis-dev/portrait-shutter-matched-eyes-312/085-independent.json>) · [局部诊断地址的独立复现](<F:/Data/Build/visual-analysis-dev/portrait-shutter-matched-eyes-312/085-transfer-independent.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-shutter-matched-eyes-312/cleanup-receipt.json>)
+
+### 整图反演与同光圈混合的精确证书
+
+针对 085 和 015，从各自单张糊图估计三个固定正光圈。整图同时更新 RGB 像素、水平及垂直梯度和模拟成像残差。梯度采用三种共享的组收缩规则，模拟残差投影到峰值和 RMS 限制的交集，最后由整数 RGB8 反射卷积重新核验。两张各冻结 99 个不同候选。候选亮度梯度 RMS 在 085 为 13.485–16.361 个码值，糊图为 11.311；在 015 为 5.982–8.905 个码值，糊图为 4.785。光学上可行且梯度更强的结果仍可能降低配对外观分。完整核验中，085、015 对缺失原片的最低已核验误差分别为 0.204992、0.209707，均来自输入光圈拟合的起点，比新反演结果接近缺失原片。[整图生成入口](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/solve_whole_portrait.py>) · [光学和梯度核验](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/portfolio-diagnostics.json>) · [085 配对核验](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/085-audit.json>) · [015 配对核验](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/015-audit.json>)
+
+把同一非负、归一化光圈下的源图用非负整数权重混合，权重和为奇数 D。将每个像素四舍五入为 RGB8 时，单通道至多增加 floor(D/2)/(255D) 的成像误差。选取所有顶点均有充足余量的组，可以用有理数运算一次验证其所有权重的峰值及均方重放约束。在有限个像素通道上取各顶点相对首顶点的整数差分矩阵 M，若 D 乘以 M 的逆矩阵无穷范数小于 1，那么两个权重生成相同的舍入像素会要求它们的整数权重差小于 1，因而权重相同。由此直接证明每个地址生成像素互异的图，而无需逐一比较所有输出。
+
+| 输入 | 光圈编号 | 顶点 | 权重和 D | 已证为像素互异的地址数 | 亮度梯度沿观测同向分量的下界 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 085 | 0 | 8 | 7 | 3,432 | 观测的 1.1107 倍 |
+| 085 | 11 | 10 | 5 | 2,002 | 观测的 1.1247 倍 |
+| 085 | 19 | 9 | 5 | 1,287 | 观测的 1.0673 倍 |
+| 015 | 0 | 4 | 9 | 220 | 观测的 1.0579 倍 |
+| 015 | 1 | 6 | 5 | 252 | 观测的 1.0577 倍 |
+| 015 | 11 | 5 | 9 | 715 | 观测的 1.0539 倍 |
+
+表中的互异性逐一以同光圈组为单位核验。亮度梯度下界由各顶点和最坏码值舍入共同给出。两张图分别从最大一组中选择一组多顶点权重，直接从糊图和地址独立重建其顶点、生成 PNG，再与冻结缓存中的像素比较。两组都重建一致。另冻结两两端点混合的 262 和 271 张候选，以及多顶点混合的 149 和 141 张抽查候选。[同光圈地址证明](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/certify_inverse_simplex.py>) · [085 有理数与重建复核](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/085-simplex-independent.json>) · [015 有理数与重建复核](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/015-simplex-independent.json>)
+
+对最大组的全部像素互异地址逐一使用原生 512 像素局部视图计分。085 在缺失第一份原片的右眼视图上逐张检查 3,432 张，最小误差为 0.224911。015 在缺失第二份原片的鼻部视图上逐张检查 715 张，最小误差为 0.209707。两组均没有候选低于 0.189257 的必要视图门槛，因此各自最大的已证组也没有收录缺失的原片。该结论限定到这两个完整枚举的组。固定基准仍为 32/192 份原片命中，14/96 张输入的两份原片均命中。[085 全组右眼核验](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/085-simplex-exhaustive.json>) · [015 全组鼻部核验](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/015-simplex-exhaustive.json>)
+
+按整数序号生成候选时，仅需糊图、由该图生成的证书及所选序号。对两组的全部地址检查了序号编码和解码的双向一致性，分别独立生成 085 的序号 2352 和 015 的序号 461，与之前按权重独立生成的 PNG 散列一致。已清理临时 PNG 和六份可重建缓存。像素互异及光学可行性的证书仍限于固定成像组，任意清晰原像的人眼外观覆盖仍未验证。[按序号生成](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/emit_inverse_simplex.py>) · [085 序号核验](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/085-addressed.json>) · [015 序号核验](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/015-addressed.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-whole-inversion-313/cleanup-receipt.json>)
