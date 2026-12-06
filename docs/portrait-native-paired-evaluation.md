@@ -10989,3 +10989,11 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 另一路只学习局部频带幅度，把符号与相位取自输入图和由它得到的清晰起点。编号 54 的 160 张候选全部通过重模糊，第二份参考的最低误差为 0.196205，接近此前 0.196203 的已记录结果。[保留相位的候选评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/phase-amplitude-054/amplitude-review.json>)
 
 继续对同一批候选的方向估计完整 RGB8 值域允许的幅度，再用相机残差的峰值及均方约束缩小区间。沿允许区间采样，每张量化后的图再独立重放。编号 54 共得到 936 张不同候选，所有候选的最大 RMS 为 0.003202，最大峰值误差为 0.017993。其方向系数中有 624 张超过之前移植实验的系数上限 2.95。第二份参考的最低外观误差降至 0.195272，仍高于门槛 0.189257。该候选来自相位保留方向，系数为 4.062829，独立重建的重放 RMS 为 0.000976，峰值为 0.005860。固定基准确认覆盖保持在 31/192 份参考和 13/96 张图同时覆盖两份参考。本试验覆盖的是选定方向上核验通过的采样点。[按成像约束取样的候选](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/sensor-rays-054/sensor-ray-review.json>) · [最低误差候选的独立复核](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/sensor-rays-054/best-independent-replay.json>)
+
+### 穷尽学习纹理路径上的 RGB8 状态
+
+对编号 54 在五组同图估计光圈上选取相位和移植两种方向。每种方向的两端由模糊输入、通用差异图库和重放约束产生。冻结路径前不读取配对原片。对每条从一个 RGB8 起点到另一个 RGB8 端点的路径，枚举所有半码值断点和相邻区间，并在同时发生舍入时采用偶数舍入。28 组小对照逐一比较了稀疏增量重放与重新求值。[精确舍入和增量核验](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/exact-054/exact-ray-controls.json>)
+
+加入整段光学证书。对同一正归一化光圈，未舍入的两端重放残差界随路径线性插值。只要所选区间两端的峰值和 RMS 都留出 0.5 个灰阶的舍入余量，区间内每张舍入图像均通过原有成像界。边缘状态按精确整数残差逐个判定。大整数平方和拆为高低位向量相加，八档整数幅度与逐项计算一致。[整数平方和对照](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/exact-square-controls.json>)
+
+10 条路径共核验 20,616 个路径状态。整段证书覆盖 14,869 个，其余 5,747 个逐个核验。20,482 个通过、134 个排除、0 个待判定，去重后得到 20,477 张可重放的 RGB8 候选。冻结后在各路径的通过地址中均匀选取并去重，共评估 475 张。第二份参考最低误差为 0.198552，未达 0.189257。外观评分对应这 475 张采样图。[完整光学路径](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/exact-ray-freeze.json>) · [均匀采样外观评分](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/sample-appearance-review.json>)
