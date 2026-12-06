@@ -11286,3 +11286,17 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在固定原片像素上放宽成像模型，允许半径 8 的四角非负光圈各自重新分配权重。041 的两份原片均取得整数回放见证，独立回放 RMS 分别为 0.002201 与 0.002029，峰值分别为 0.017981 与 0.017873。014、042 的四份原片在 110 步搜索内仍待判定。这项原片辅助核验定位了 041 固定光圈与实际可行原像之间的差距。[041 更宽光圈验证](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-alternative-aperture-diagnostic.json>) · [014 更宽光圈诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/014-alternative-aperture-diagnostic.json>) · [042 更宽光圈诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/042-alternative-aperture-diagnostic.json>)
 
 用 041 的同输入储备底图提取局部变化，按预设脸部遮罩生成 20 张候选，并从冻结核开始拟合半径 8 的四角非负光圈。最终有 3 张通过独立回放，其中 2 张是在固定光圈核验未通过后获接纳。候选和整数光圈均先冻结，再评分两份原片，最佳误差分别为 0.210777 和 0.257668，均高于门槛。本轮得到的覆盖边界限于列出的光圈与离散原像范围，任意潜在清晰原像的人眼外观覆盖仍待验证。[041 宽光圈单图生成](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-wide-regional-freeze.json>) · [冻结候选评分](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-wide-regional-audit.json>)
+
+### 联合更新人脸形变及光圈并独立索引两种变化
+
+从糊图定位眼、鼻、口，对局部宽度、开合和上下位置提出 16 组形变。每次根据同一个重模糊残差同时更新 RGB 源像素和四角的光圈权重，在 RGB 值域及非负归一化约束内查找下一步。用相同迭代预算和同一形变目标与固定光圈比较。041 的两个起点和 042 的一个起点分别产生 32 张互异候选，逐张均通过独立整数回放和无损 PNG 回读。三组图像算子和光圈算子的内积核验误差均低于 0.0000013。[联合更新实现](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/joint_shape_camera_continuation.py>) · [041 起点 14](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-joint-deformation-freeze.json>) · [041 起点 16](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-anchor16-joint-freeze.json>) · [042 起点 1](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/042-anchor1-joint-freeze.json>)
+
+| 糊图与起点 | 固定光圈的形变保留比例中位数 | 联合更新的形变保留比例中位数 |
+| --- | ---: | ---: |
+| 041 起点 14 | 13.95% | 14.78% |
+| 041 起点 16 | 14.47% | 15.06% |
+| 042 起点 1 | 8.29% | 9.02% |
+
+对 041 的三个预设变化，另把形变方向的投影长度加入源图约束。从 20% 起步，成功后试 33%。鼻宽变化在固定和联合两路均取得 20% 的见证。嘴部纵向位移仅在联合路线取得见证，最终保留约 21%。两路的嘴部开合和 33% 档均未取得见证。这里的阈值描述在目标像素方向上的变化量。所有主试和最低形变约束候选冻结后评分，本轮没有新增配对原片命中。[最低形变约束和结果](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-minimum-shape-freeze.json>) · [配对外观评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-minimum-shape-audit.json>)
+
+在 041 的两个冻结源图路径上，穷举连续图像混合经 RGB8 取整后的全部互异地址。对每张图分别在 2,048 等分的光圈参数网格上求峰值可行区间，利用平方残差的离散凸性查找可通过的光圈参数。24 个合成对照与 1,560 个网格点的直接整数穷举结果相同。一条图像路径包含 235 个地址，用与源参数绑定的光圈已全部通过。另一条有 2,095 个地址，绑定时通过 2,088 个，独立选择光圈参数后补齐剩余 7 个。新增地址之一已从冻结目录独立导出为 PNG，散列与审计一致。两条路径各自完整判定，受限于给定端点及光圈参数网格。任意潜在原像的人眼外观覆盖仍未验证。[独立光圈地址证书](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-independent-camera-paths.json>) · [新增地址按需生成](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-independent-camera-address-replay.json>)
