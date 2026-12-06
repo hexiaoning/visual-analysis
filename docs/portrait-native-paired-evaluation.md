@@ -11300,3 +11300,21 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 对 041 的三个预设变化，另把形变方向的投影长度加入源图约束。从 20% 起步，成功后试 33%。鼻宽变化在固定和联合两路均取得 20% 的见证。嘴部纵向位移仅在联合路线取得见证，最终保留约 21%。两路的嘴部开合和 33% 档均未取得见证。这里的阈值描述在目标像素方向上的变化量。所有主试和最低形变约束候选冻结后评分，本轮没有新增配对原片命中。[最低形变约束和结果](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-minimum-shape-freeze.json>) · [配对外观评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-minimum-shape-audit.json>)
 
 在 041 的两个冻结源图路径上，穷举连续图像混合经 RGB8 取整后的全部互异地址。对每张图分别在 2,048 等分的光圈参数网格上求峰值可行区间，利用平方残差的离散凸性查找可通过的光圈参数。24 个合成对照与 1,560 个网格点的直接整数穷举结果相同。一条图像路径包含 235 个地址，用与源参数绑定的光圈已全部通过。另一条有 2,095 个地址，绑定时通过 2,088 个，独立选择光圈参数后补齐剩余 7 个。新增地址之一已从冻结目录独立导出为 PNG，散列与审计一致。两条路径各自完整判定，受限于给定端点及光圈参数网格。任意潜在原像的人眼外观覆盖仍未验证。[独立光圈地址证书](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-independent-camera-paths.json>) · [新增地址按需生成](<F:/Data/Build/visual-analysis-dev/portrait-joint-camera-structure-320/041-independent-camera-address-replay.json>)
+
+### 从训练配对提取完整五官区域的变化
+
+只用训练段的 160 组图。以每张训练糊图的双眼方向和间距定位眼、鼻、口，从两份对应清晰图的 RGB 差值提取完整区域变化。151 组由检测器定位，其余使用固定的归一化位置。每个区域保留 32×32 像素，使用糊图的低频系数、对比度和颜色检索供体。生成端只接受单张糊图，按检索距离和供体变化差异选取四组训练供体。对照组沿用同一供体，保留较细频带并按区域总幅度校准。迁移后的源图和光圈联合拟合，RGB8 候选冻结后才读取配对原片评分。[训练来源与范围](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/regional-atlas-manifest.json>) · [区域迁移与回放](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/generate_regional_signed_ambiguity.py>)
+
+| 输入 | 通过重模糊的候选数 | 完整区域组对第一份原片的最佳误差 | 完整区域组对第二份原片的最佳误差 |
+| --- | ---: | ---: | ---: |
+| 015 | 16 | 0.241823 | 0.267331 |
+| 041 | 48 | 0.178360 | 0.230389 |
+| 042 | 16 | 0.508174 | 0.517923 |
+
+041 第一份原片本轮再次通过，两路最佳分别为 0.178360 和 0.178764。对另一个过去按配对分数选出的 041 起点单独做回溯，生成 16 张通过回放的候选。完整区域组对第二份原片的最佳分为 0.206784，细频带组为 0.207227。该起点此前已有 0.205607 的诊断成绩。本轮迁移路径没有补出缺失原片的外观命中。[015 外观评分](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/015-raw-regional-audit.json>) · [041 外观评分](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/041-raw-regional-audit.json>) · [042 外观评分](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/042-raw-regional-audit.json>) · [041 分开的回溯实验](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/041-retrospective-regional-audit.json>)
+
+以同一张糊图选定起点与两个训练供体，让双眼、鼻、口各有两个独立的变化方向。每个方向取五档有符号整数。一组共 390,625 个地址。对照组用相同的供体、系数和光圈，换为细频带变化。先对每个方向消减会在传感器上产生响应的分量，再用整数成像边界逐地址分类。041 的单图起点中，完整区域组的重模糊可行地址从 15 增至 150,000，细频带组从 15 增至 112,500，两组均判定完毕。完整区域组各方向的传感器响应 RMS 平均降至处理前的 12.3%。其中一个地址已独立按系数重建，通过精确回放和 PNG 回读核对。[原始整数地址判定](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/041-blind-regional-census.json>) · [消减传感器响应的实现](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/index_sensor_projected_regional_deltas.py>) · [处理后的地址目录](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/041-blind-projected-census.json>) · [独立地址回放](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/041-projected-census-address-replay.json>)
+
+将可行地址按五官区域距离选出代表并冻结。在 041 两份原片上的完整区域组最佳分分别为 0.207276 和 0.258781。使用过去已按配对分数选出的起点另做回溯，完整区域组接纳 95,625 个。该组冻结代表在第二份原片上的最佳分为 0.205607。读取原片后的全集近邻诊断，第二份原片的对应分为 0.204410，仍高于 0.189257 门槛。联合拟合阶段的第一份原片命中 0.178360 已独立复现。本轮扩大了可通过成像约束的离散区域，尚未补出第二份已知原片的外观命中。任意潜在清晰原像的人眼外观覆盖仍未验证。[单图输入评分](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/041-blind-projected-audit.json>) · [分开的回溯评分](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/041-selected-projected-audit.json>) · [最佳联合候选的独立回放](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/041-regional-best-independent-replay.json>)
+
+评分、成像证明和复现入口保留。临时训练数组和本轮重建的中间候选库共 8.62 MiB 已清理。[文件散列与复现入口](<F:/Data/Build/visual-analysis-dev/portrait-regional-ambiguity-atlas-321/cleanup-receipt.json>)
