@@ -11066,3 +11066,28 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 编号 54 的十条已冻结纹理路径共包含 20,482 个可重放地址，按 RGB8 散列去重后有 20,477 个源图。重新核对十条路径的每个量化地址和每个保留状态的字节散列。此前两条路径中的 4,010 个地址共用 31 张代表，每张代表通过 128、256、512 三个尺度的整图及每尺度 16,384 个裁切位置的外观覆盖核验。其余地址按原像素保留，可按需直接输出。合并同字节图像后共需 16,498 个输出地址，所有源图都可定位到一个代表。对十条路径独立重放 120 个抽查地址，另实测从输出索引生成首尾两张 PNG，验证两者的成像残差与编码往返。实测生成的 PNG 已清理，可按已保存的索引重新生成。[裁切覆盖证明](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/representative-audit.json>) · [十条路径的候选索引](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/frequency-054/complete-ray-output-index.json>) · [按需输出程序](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/materialize_certified_ray_cover.py>)
 
 路径覆盖适用于已冻结的十条轨迹和已核验的显示规则。开放成像条件下的其它原像，以及人眼的外观判定，仍需要独立验证。
+
+
+### 跨光圈局部细节组合
+
+编号 54 和 82 分别从同一张模糊图取得五组和四组盲估正光圈，每组有两个已通过成像约束的源图。选择首组光圈的两个端点作各自的目标底图。每个独立图块从其它光圈的逆解选四种互异的候选差异，并加入两种相位变化。按目标光圈投影到局部弱响应子空间，再对量化后的整个 RGB8 组合做整数残差核验。每个底图有 7¹⁶ 个可重放状态，两个底图的状态互不重叠。生成阶段只读取模糊观测和由该观测推断的源图，配对原片在冻结后才用于评分。[54 冻结及成像核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/cross-054-union.json>) · [82 冻结及成像核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/cross-082-union.json>)
+
+| 编号 | 局部相位最低整图误差 | 跨光圈最低整图误差 | 跨光圈整图最优见证的全部视图最大误差 |
+| --- | ---: | ---: | ---: |
+| 54 | 0.198605 | 0.198426 | 0.198426 |
+| 82 | 0.203020 | 0.191698 | 0.203465 |
+
+跨光圈的四组整图最小值在局部邻域分解和原生整图见证间吻合。对 82 的第一组进一步精确核验 512 鼻部和左眼视图，两处的最低误差分别为 0.202543 和 0.196202，均高于 0.189257 门槛。检查两处可接受像素的计数，无联合命中。[54 整图评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/cross-054-held-whole-review.json>) · [82 整图评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/cross-082-held-whole-review.json>) · [鼻部和左眼的精确下界](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/cross-082-joint-eye-nose-review.json>)
+
+### 不同细节选项的混合与按需输出
+
+在同一底图和同一光圈下，将相位与跨光圈选项逐块合并，去除字节相同的选项。每块用所有选项的整数前向残差极值约束整图。两张图的全部选项均可独立搭配。编号 54 和 82 的精确状态总数分别为 91,899,459,727,144,322 和 118,481,948,077,971,192，已逐块检查两底图之间的交集为空。四组重模糊 RMS 上界小于 0.003483，峰值上界小于 0.017844。每个输入复核 40 个地址的整数编码和独立重模糊，再测试了首尾地址及 2⁵³ 和 2⁵³+1 的 PNG 内存往返，四个地址的输出散列互异。按需输出无需预先保存整组图片。[54 计数和重模糊核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/merged-054-independent-union.json>) · [82 计数和重模糊核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/merged-082-independent-union.json>) · [按需输出入口](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/emit_merged_candidate.py>)
+
+在冻结的混合组中，用 15 个原生视图核对局部搜索得到的见证。编号 54 的最佳见证为 0.198426，编号 82 为 0.203154。82 的见证通过成像核验，重模糊 RMS 为 0.001343，峰值为 0.014878。其最大误差来自右眼视图。局部搜索使用留出原片评分，也保留了搜索过的地址。该结果给出可达见证，混合组合全量的外观最小值仍待求证。[54 搜索和原生核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/merged-054-witness-review.json>) · [82 搜索和原生核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/merged-082-witness-review.json>)
+
+
+### 依据模糊图的五官位置划块
+
+用模糊输入中的左右眼、鼻和口位置确定九个图块，使鼻部远离固定 4×4 网格的边界。重新选取光圈逆解的局部差异，两个输入的每个底图均有 40,353,607 个经整数成像核验的状态。全量整图误差的最低值为 54 的 0.198644、82 的 0.192853，均高于门槛。82 的整图最优见证在 512 右眼视图达到 0.188975，鼻部仍为 0.205858。划块变化改善了该见证的右眼视图，两份原片仍未通过所有视图。[54 五官划块评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/centred-054-held-whole-review.json>) · [82 五官划块评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/centred-082-held-whole-review.json>)
+
+这些验证涵盖两张模糊观测的冻结光圈组合和给定的自动外观视图。其它成像条件下的原像以及人眼外观覆盖仍需验证。
