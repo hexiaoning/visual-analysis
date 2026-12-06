@@ -11248,3 +11248,21 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 第 263 号邻域中，另有一次完整的外观逐张复核。三个系数分别取 −1、0、1，对全部 27 张清晰图均使用中心图作为代表，实测最大外观误差为 0.086583。将这项证明接入完整覆盖后，逐一重查 27 个地址的像素散列及覆盖关系。在 6,561 个原地址全部保留覆盖的前提下，代表数降为 6,535。其他地址各自保留原像。复现入口可按代表序号生成 PNG，核对独立回放与无损解码。[27 张逐张外观复核](<F:/portrait-coverage/spatial-exposure-cover/correlated-portrait-cell-appearance-controls.json>) · [合并后的完整目录](<F:/Data/Build/visual-analysis-dev/portrait-coefficient-appearance-cover-317/085-anchor263-merged-cover.json>) · [候选生成入口](<F:/Data/Build/visual-analysis-dev/portrait-coefficient-appearance-cover-317/replay_coefficient_appearance_cover.py>)
 
 对 085 分别复现两条路线的候选。整数系数候选对第一份原片通过，对第二份原片误差为 0.191910。固定光圈第 14 号形变候选对第二份原片以 0.180885 通过，对第一份原片误差为 0.214527。两张候选彼此的双向外观误差均为 0.171612，低于当前区分门槛，尚未达到明显不同的展示要求。这一组结果只覆盖已冻结光圈内的系数邻域及两份已知配对参考。未知真实原像和任意人眼外观的全覆盖仍未验证。[两候选独立重建及逐视图对比](<F:/Data/Build/visual-analysis-dev/portrait-coefficient-appearance-cover-317/085-complementary-candidate-recheck.json>)
+
+### 扩展整数系数范围并逐地址判定成像可行性
+
+保留先前已通过重模糊的内层系数范围，再沿各个方向向外展开。使用校准权重的上下界，把 RGB8 源码和传感器响应表示为整数系数的仿射函数。区间内的每个坐标按系数符号取精确极值。若最坏峰值和平方残差均达标，则接纳整组。若即使按最有利响应计算也超限，则排除整组。其余地址继续细分或逐点核对。两个合成对照用独立卷积穷举了 686 个地址，逐一核对可行性和通过样本的整数峰值、能量。另以 2,100 个大残差复算平方和，核对分段运算中的溢出处理。[整数边界实现](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/index_signed_coefficient_frontier.py>) · [独立小规模穷举](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/signed-integer-controls.json>)
+
+六维范围最初有 5,056 个待判定地址。逐地址用完整传感器残差核验后，全部得到结论。加速版预先排除在整个范围都不可能越界的像素坐标，按有符号整数 Gram 矩阵计算中心响应的平方能量。用权重区间的最大误差确定能量上下界，无法判定的地址回到完整传感器核验。六维加速版的 15,625 个地址状态与完整残差版目录逐项相同。八维、十二维各等距抽 64 个新地址，均与完整残差判定一致。三个范围的新增判定均未触发完整值回退。[六维逐地址核验](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor603-complete-frontier.json>) · [稀疏约束与精确能量判定](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/census_signed_camera_lattice.py>)
+
+| 085 的起点 | 整数方向数 | 核对地址 | 可重模糊 | 排除 |
+| --- | ---: | ---: | ---: | ---: |
+| 603 | 6 | 15,625 | 5,390 | 10,235 |
+| 263 | 8 | 390,625 | 156,014 | 234,611 |
+| 249 | 12 | 531,441 | 501,487 | 29,954 |
+
+第 249 号起点原来只启用七个方向，有 2,187 个已证地址。现在启用同一冻结基底的全部十二个方向，使先前诊断中所用的方向也能被同一目录寻址。三个范围分别独立计数。像素互异的结论在各自的独立整数基底内成立，跨范围可以有同图。结果保留压缩的地址状态和散列，可按可行地址生成 PNG，无需保留候选图库。六维扩展后新增的一个地址已从目录独立导出，与逐点核验的 PNG 散列相同，临时成图已清理。[六维紧凑目录](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor603-compact-census.json>) · [八维紧凑目录](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor263-compact-census-final.json>) · [十二维紧凑目录](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor249-all-directions-census.json>) · [地址独立重建](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor603-signed-address-replay.json>)
+
+从十二维可行全集按预设眼鼻口方向选图。逐方向搜索最大边缘变化及局部纹理变化，按像素散列去重后冻结 21 张，再打开两份配对原片。七张命中第二份原片，最佳误差为 0.172466。第一份原片的最佳误差为 0.197765，仍高于门槛。上一轮通过第一份原片的候选可用完整目录的第 527,945 号地址独立复现，像素散列一致。这些测试使用同一张已有诊断的观察图，记录为回测，独立盲测台账维持原值。[全范围选图与评分](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor249-compact-extrema-audit.json>) · [既有命中的独立寻址重放](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor249-previous-witness-replay.json>)
+
+在同一个十二维光圈目录内，逐一比较这七张候选与第 527,945 号候选。第 13,626 号与第一份命中候选的双向外观误差最高，两方向分别为 0.201377 和 0.201377，均超过 0.189257 的自动区分门槛。两张候选对各自配对原片的误差分别为 0.188594 和 0.184729，均通过。两张均从冻结目录独立重建，使用同一组光圈权重，整数重模糊通过。此结果补上了本案回测中候选差异不足的问题。自动区分结果待人眼验证。本轮全数判定的范围是列出的整数系数域，尚未验证真实成像域中全部潜在原片的覆盖。[双候选按地址复现和双向外观检查](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor249-mutual-pair-audit.json>)
