@@ -10934,3 +10934,18 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 ### 单张模糊位图的独立生成检查
 
 编号 54 只用一张 96×96 RGB8 模糊位图以及预先训练的通用形变统计重新生成候选。生成时不读取该编号的旧光圈档案与配对参考。尝试七组光圈，其中两组来自图像本身的相位估计，两组来自预设光圈，均找到可独立回放的精确共享曝光中点。冻结后对 228 张候选评分，第二份参考的最低外观误差为 0.207435，高于门槛 0.189257，命中 0 张。冻结档案和光圈档案的 SHA-256 均通过独立核对。累计覆盖仍为 31/192 份参考，13/96 张输入的两份参考均命中。
+
+
+### 独立核验不受固定曝光中点约束的候选
+
+从同一模糊图、同一组估计光圈和同一批由训练形变分布生成的提案出发，分别做固定曝光中点的双端投影和逐张源图投影。两种路径使用相同的 RGB8 独立重放界限。逐张投影得到的图另外检查其在原中点下的补图是否越出 RGB8 值域或重放超界。12×12 的脉冲光圈对照中，黑色观测的固定中点只能由全零图配对。一张带一码绿色扰动的图在传感器容差内，补图须含负数，无法用 RGB8 表示。这个对照验证了独立重放可以保留固定中点会排除的源图。[对照程序](<F:/Data/Build/visual-analysis-dev/portrait-independent-source-295/compare_independent_source.py>)
+
+| 模糊图与光圈来源 | 固定中点候选 | 独立投影新增候选 | 最佳误差，固定中点 | 最佳误差，新增 |
+| --- | ---: | ---: | ---: | ---: |
+| 54，先前冷启动推断 | 121 | 115 | 0.211031 | 0.211070 |
+| 54，另一组已冻结的同图估计 | 154 | 147 | 0.198618 | 0.198599 |
+| 82，本次从单图重新推断 | 32 | 31 | 0.287945 | 0.287945 |
+
+三组分别有 99、140、29 张候选在各自生成的光圈与中点下缺少可回放补图。分组去重以后才评估第二份参考，生成过程未使用参考图。三个对照都未达到 0.189257 的外观门槛。编号 54 已有更低的历史误差，本次没有改善其最佳外观命中。编号 82 的新光圈由输入直接推断，最终使用两组预设正光圈完成上述固定中点对照。固定基准累计仍为 31/192 份参考和 13/96 张图的两份参考均命中。[54 冷启动光圈对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-source-295/cold-054/additional-review.json>) · [54 另一组光圈对照](<F:/Data/Build/visual-analysis-dev/portrait-independent-source-295/frozen-optics-054/additional-review.json>) · [82 单图光圈估计](<F:/Data/Build/visual-analysis-dev/portrait-independent-source-295/one-bitmap-082/cold-physical.json>) · [82 外观评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-source-295/one-bitmap-082/additional-review.json>)
+
+进一步移除寻找初始候选时的配对中点要求，直接从编号 82 的模糊位图和通用训练统计推断五组相位光圈，并加入四组预设正光圈。共导出 61 张 RGB8 PNG，与同图上表的 63 张候选无像素散列重合。独立程序重新打开全部 PNG，核验文件及像素散列并逐张重放。可回放候选中 29 张来自相位光圈，32 张来自预设光圈。生成时最大重放 RMS 为 0.005133，最大像素误差为 0.017930。冻结后，第一份参考命中 1 张，最低外观误差 0.184458。第二份参考的最低误差为 0.212244，未命中。编号 82 已有其他实验候选覆盖两份参考，所以固定基准累计覆盖未增加。该入口在研究环境里验证了 96×96 RGB8 的离线位图生成和导出。[单图导出入口](<F:/Data/Build/visual-analysis-dev/portrait-independent-source-295/export_single_bitmap_sources.py>) · [候选清单](<F:/Data/Build/visual-analysis-dev/portrait-independent-source-295/free-export-082/export.json>) · [独立重放与配对评分](<F:/Data/Build/visual-analysis-dev/portrait-independent-source-295/free-export-082-audit.json>)
