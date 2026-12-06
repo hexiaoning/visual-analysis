@@ -11009,3 +11009,15 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 对联合参数区域进行分割，分别认证 2,304、9,216、2,304 个参数面积单位，每组总面积为 65,536。共核验 420 个独立显示视图。以共同起点为代表时，对任意混合比例分别覆盖最高 6.25%、12.5%、6.25% 的归一化扰动幅度。两种外观证明均使用各组固定的 15 个视图。[任意混合比例的近起点覆盖](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/prefixes-054.json>)
 
 对 471 张已重模糊核验的取样候选冻结后评分，其中 396 张未出现在原有十条路径上。总体和新增候选的最低误差都是 0.198542，高于 0.189257 门槛。此前误差为 0.195272 的候选在 512 整图中有 14,411 个像素超过门槛，其中 13,213 个位于中央椭圆以外，占 91.7%。同一候选的四个五官视图在三个尺度均通过。结果限于编号 54 的 96×96 输入和已冻结的搜索区域。[联合候选总体评分](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/joint-054/all-review.json>) · [新增候选评分](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/joint-054/novel-review.json>) · [整图误差定位](<F:/Data/Build/visual-analysis-dev/portrait-joined-texture-rays-301/baseline-localization.json>)
+
+### 外围独立纹理组合及全量外观判定
+
+上轮十条纹理路径的全量外观评分已完成。20,477 张不同位图中，第二份参考最低误差为 0.198539，高于 0.189257 门槛，命中数为零。[纹理路径全量评分](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/exact-054/exact-ray-review.json>)
+
+这轮将外围划成八块，保持中心不变。每块独立选择原样、相位纹理或移植纹理。采用同一光圈下的整数残差区间，将每块最小和最大贡献分别累加，核验任意组合的峰值及 RMS。对照直接限制纹理的支持区域，试验再通过限制在该区域内的投影降低成像可见残差。RGB 变化范围的平方和为对照的 3.14 至 4.03 倍。三组光圈各有两组组合，每组 6,561 张。独立复算完整图像响应、检验极端地址，并物化哈希去重，得到 39,363 张不同的可回放位图，其中 39,360 张未出现在此前十条路径上。[候选组合冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/product-054/peripheral-products.json>) · [独立成像与去重核验](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/product-054/independent-audit.json>)
+
+512 像素整图中的每个 FLIP 像素只受局部插值及滤波邻域影响。按可能影响它的分块复用误差图，每组只需渲染 49 个局部选择便可计算所有 6,561 个整图误差。每组另以 11 个完整渲染逐像素检查复用结果。六组均未通过整图门槛，最低误差为 0.198833，六组最优地址均保持底图原样。投影扩展了可重放变化范围，尚未缩小第二份参考的外观差距。[独立分块全量整图评分](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/product-054/exhaustive-whole-review.json>)
+
+进一步在第一组光圈使用两个由模糊图得到的底图，各块增加相位与移植的反向选择。两组各有 390,625 个独立可重放地址，每组由 161 次局部渲染完成全量整图评分。每组最低误差分别为 0.198644 和 0.198833，命中均为零。两个最接近整图参考的地址均通过直接重模糊，原生 15 视图复核与其整图最低分一致。[有符号组合成像证书](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/signed-054/signed-freeze.json>) · [有符号组合全量整图评分](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/signed-054/signed-exhaustive-review.json>)
+
+第一组光圈的未投影组合另按每张代表图的固定裁切位置，在 128、256、512 尺度与四个五官视图上逐候选验证。8 张代表 PNG 覆盖全部 6,561 个状态，组间无重叠。独立程序核验 PNG 原样读回及成像，对各组抽验共 330 个原生视图。结果限于编号 54 的 96×96 输入、指定光圈和所列组合。[8 张代表图及完整成员](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/cover-054-a0-control/cover-08.json>) · [独立原生视图核验](<F:/Data/Build/visual-analysis-dev/portrait-peripheral-products-302/cover-054-a0-control/independent-cover-audit.json>)
