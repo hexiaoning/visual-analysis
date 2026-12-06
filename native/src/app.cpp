@@ -35,7 +35,8 @@ constexpr int inset=12;
 struct Tab {const wchar_t* title;int page;};
 constexpr std::array tabs{
     Tab{L"人脸检索",1},Tab{L"人车检测",2},Tab{L"车型识别",0},Tab{L"图像还原",-1},
-    Tab{L"视频车牌",5},Tab{L"以图搜索",3},Tab{L"语义搜索",4},Tab{L"人员库",6},Tab{L"标注库",7},Tab{L"设置",8},
+    Tab{L"视频车牌",5},Tab{L"以图搜索",3},Tab{L"语义搜索",4},Tab{L"人员库",6},Tab{L"标注库",7},
+    Tab{L"警情筛选",int(visual::incidentWorkflow)},Tab{L"设置",8},
 };
 constexpr size_t workflowCount=tabs.size()-1;
 

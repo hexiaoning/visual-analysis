@@ -30,7 +30,7 @@ constexpr UINT chooseBase=200, actionBase=300, cancelAction=500, saveAction=501,
     libraryList=507, selectLibraries=508, clearLibraries=509;
 constexpr char libraryRequired[]="请至少勾选一个目标人脸库。";
 
-enum class Box {Text,Media,Images,Json,Directory,Region,Line};
+enum class Box {Text,Media,Images,Json,Workbook,Directory,Region,Line};
 struct Field {const char* key;const wchar_t* title;Box type=Box::Text;};
 struct Action {const char* name;const wchar_t* label;};
 struct Workflow {
@@ -84,7 +84,10 @@ const std::array workflows{
             {"min_quality",L"最低人脸质量"},{"enrollment_min_quality",L"最低录入质量"},
             {"mirror_augmentation",L"镜像增强（1 或 0）"}},
         {{"settings.load",L"读取现有设置"},{"settings.save",L"保存设置"}}},
+    Workflow{L"警情筛选",{{"source",L"当日警情 Excel",Box::Workbook},{"rules_path",L"筛选规则 JSON（可选）",Box::Json}},
+        {{"incident.screen",L"筛选并复核"},{"incident.export",L"导出筛选 Excel"},{"incident.rules",L"保存默认规则…"}}},
 };
+static_assert(incidentWorkflow==workflows.size()-1);
 
 struct Form {
     fs::path models,worker;
@@ -154,6 +157,7 @@ cv::Mat frameAt(const fs::path& path,int index) {
 }
 
 Json viewable(const Form& form) {
+    if(form.index==incidentWorkflow) return Json::array();
     if(form.last.contains("hits") && form.last["hits"].is_array()) return form.last["hits"];
     if(form.operation=="face.gallery") return form.last;
     if(form.operation=="plate.video" && form.last.contains("candidates")) return form.last["candidates"];
@@ -228,10 +232,11 @@ std::vector<fs::path> chooseFiles(HWND owner,Box mode,bool save=false,bool multi
     dlg.lpstrFile=choices.data();
     dlg.nMaxFile=static_cast<DWORD>(choices.size());
     dlg.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
-    dlg.lpstrFilter=mode==Box::Json ? L"JSON 文件\0*.json\0\0" : mode==Box::Images ?
+    dlg.lpstrFilter=mode==Box::Workbook ? L"Excel 工作簿\0*.xlsx\0\0" :
+        mode==Box::Json ? L"JSON 文件\0*.json\0\0" : mode==Box::Images ?
         L"图片\0*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.tif;*.tiff\0\0" :
         L"图片和视频\0*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.mp4;*.mkv;*.mov;*.avi;*.webm;*.ts;*.wmv\0所有文件\0*.*\0\0";
-    if(save) {dlg.lpstrDefExt=L"json";dlg.Flags|=OFN_OVERWRITEPROMPT;}
+    if(save) {dlg.lpstrDefExt=mode==Box::Workbook?L"xlsx":L"json";dlg.Flags|=OFN_OVERWRITEPROMPT;}
     else {
         dlg.Flags|=OFN_FILEMUSTEXIST;
         if(multiple) dlg.Flags|=OFN_ALLOWMULTISELECT;
@@ -488,14 +493,19 @@ void layout(HWND handle,const Form& state) {
         MoveWindow(resultButtons[index],rightStart+fieldInset+int(index%columns)*(itemWidth+6),
             74+int(index/columns)*30,itemWidth,26,TRUE);
     }
-    const auto result=resultArea(client);
+    auto result=resultArea(client);
+    if(state.index==incidentWorkflow) result.top=controlsTop;
     MoveWindow(state.result,result.left,result.top,result.right-result.left,std::max<LONG>(result.bottom-result.top,40),TRUE);
     InvalidateRect(handle,nullptr,TRUE);
 }
 
 void buttons(Form& state,bool running) {
-    for(auto button:state.buttons) EnableWindow(button,!running);
-    const auto& fields=workflows[state.index].fields;
+    const auto& workflow=workflows[state.index];
+    for(size_t index=0;index<state.buttons.size();++index) {
+        const auto action=std::string_view(workflow.actions[index].name);
+        EnableWindow(state.buttons[index],!running && (action!="incident.export" || state.last.contains("export_request")));
+    }
+    const auto& fields=workflow.fields;
     for(size_t i=0;i<state.choosers.size();++i) if(state.choosers[i]) {
         EnableWindow(state.choosers[i],!running || (state.faceQueue && fields[i].key==std::string_view("source")));
     }
@@ -658,6 +668,11 @@ LRESULT CALLBACK handler(HWND handle,UINT message,WPARAM wparam,LPARAM lparam) {
         state->hitChoice=child(handle,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP|WS_VSCROLL,600);
         state->result=child(handle,L"EDIT",L"",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,800);
         SendMessageW(state->result,EM_SETLIMITTEXT,4*1024*1024,0);
+        if(state->index==incidentWorkflow) {
+            for(const auto control:{state->view,state->play,state->save,state->exportHits,state->hitChoice}) {
+                ShowWindow(control,SW_HIDE);
+            }
+        }
         buttons(*state,false);
         layout(handle,*state);
         return 0;
@@ -708,6 +723,14 @@ LRESULT CALLBACK handler(HWND handle,UINT message,WPARAM wparam,LPARAM lparam) {
         const auto id=LOWORD(wparam);
         try {
             const auto& fields=workflows[state->index].fields;
+            if(state->index==incidentWorkflow && HIWORD(wparam)==EN_CHANGE &&
+               id>=700 && id<700+fields.size() && state->last.contains("export_request")) {
+                state->last=nullptr;
+                SetWindowTextW(state->result,L"");
+                SetWindowTextW(state->activity,L"来源或规则已更新，请重新筛选。");
+                buttons(*state,false);
+                return 0;
+            }
             if(state->index==1 && HIWORD(wparam)==EN_CHANGE && id>=700 && id<700+fields.size() &&
                fields[id-700].key==std::string_view("source")) {
                 SetTimer(handle,sourceTimer,400,nullptr);
@@ -804,6 +827,20 @@ LRESULT CALLBACK handler(HWND handle,UINT message,WPARAM wparam,LPARAM lparam) {
                     if(MessageBoxW(handle,L"确认移除所填 ID 对应的记录？",L"人员库",MB_OKCANCEL|MB_ICONQUESTION)!=IDOK) return 0;
                 }
                 auto request=input(*state,action);
+                if(action=="incident.rules") {
+                    const auto paths=chooseFiles(handle,Box::Json,true);
+                    if(paths.empty()) return 0;
+                    request={{"output",pathText(paths.front())}};
+                } else if(action=="incident.export") {
+                    if(!state->last.contains("export_request")) throw std::runtime_error("请先筛选并核对警情。");
+                    const auto paths=chooseFiles(handle,Box::Workbook,true);
+                    if(paths.empty()) return 0;
+                    request=state->last.at("export_request");
+                    request["output"]=pathText(paths.front());
+                } else if(action=="incident.screen") {
+                    state->last=nullptr;
+                    SetWindowTextW(state->result,L"");
+                }
                 if(action=="face.camera") action="face.scan";
                 if(action=="plate.preview") {request.erase("bbox"); action="plate.video";}
                 if(action=="associate" || action=="reject" || action=="undo_rejection" || action=="remove_association") {
@@ -851,7 +888,14 @@ LRESULT CALLBACK handler(HWND handle,UINT message,WPARAM wparam,LPARAM lparam) {
            state->pending.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
             KillTimer(handle,timer);
             try {
-                state->last=state->pending.get();
+                auto result=state->pending.get();
+                if(state->operation=="incident.export" || state->operation=="incident.rules") {
+                    SetWindowTextW(state->activity,state->operation=="incident.export"?L"已导出筛选 Excel。":L"已保存默认规则。");
+                    state->cancelFlag.reset();
+                    buttons(*state,false);
+                    return 0;
+                }
+                state->last=std::move(result);
                 SendMessageW(state->hitChoice,CB_RESETCONTENT,0,0);
                 const auto rows=viewable(*state);
                 for(size_t i=0;i<rows.size();++i) {
@@ -865,7 +909,9 @@ LRESULT CALLBACK handler(HWND handle,UINT message,WPARAM wparam,LPARAM lparam) {
                 }
                 if(!rows.empty()) SendMessageW(state->hitChoice,CB_SETCURSEL,0,0);
                 const auto description=state->operation=="vehicle.analyze" ? vehicleText(state->last) : wide(state->last.dump(2));
-                SetWindowTextW(state->result,description.c_str());
+                const auto display=state->operation=="incident.screen"
+                    ? wide(state->last.value("review_text",std::string{})) : description;
+                SetWindowTextW(state->result,display.c_str());
                 SetWindowTextW(state->activity,*state->cancelFlag?L"操作已结束。":L"处理完成。");
                 if(state->operation=="settings.load") {
                     const auto& fields=workflows[state->index].fields;

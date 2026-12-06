@@ -15,6 +15,8 @@
 
 神经网络优先使用本机 DirectX 12 显卡。Intel 显卡上的 RT-DETR 人车检测和中文图文编码优先使用 OpenVINO，其余模型使用 DirectML。可用 `VISUAL_ANALYSIS_BACKEND=cpu` 运行兼容模式。人脸库的旧照片和旧特征保存在本机。既有特征的模型档与当前模型不同时，可在「人员库」按原始照片重建特征。
 
+- 「警情筛选」读取本机 .xlsx，结合报警子类、细类、类型、类别和事件详情筛选。否定、咨询、重复告警或分类冲突会标为待复核。可以保存默认规则 JSON 并编辑分类词、叙事关键词、组合词和排除词。导出的 Excel 保留原始字段、文本编号、时间格式，以及筛选证据和状态。
+
 ## 构建与案例检查
 
 用 `scripts/build_native.ps1`，指定 MSVC x64、Windows SDK、ONNX Runtime DirectML 1.24.4、DirectML 1.15.4、OpenVINO 2026.4.1、OpenCV 4.13.0、FFmpeg 8.1 LGPL shared 版和 nlohmann/json 3.12.0 单头文件目录。依赖可预先放在构建机，脚本校验模型权重与 JSON 头文件。[ONNX Runtime C++](https://onnxruntime.ai/docs/get-started/with-cpp.html) · [OpenCV Windows 发布包](https://github.com/opencv/opencv/releases/tag/4.13.0) · [FFmpeg Windows 构建](https://ffmpeg.org/download.html)

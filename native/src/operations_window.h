@@ -7,6 +7,7 @@
 namespace visual {
 
 inline constexpr UINT loadSearchRestoration=WM_APP+15;
+inline constexpr size_t incidentWorkflow=9;
 
 struct SearchRestorationInput {
     cv::Mat image;

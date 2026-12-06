@@ -52,13 +52,14 @@ $Arguments = @(
     "/external:I$FFmpegDirectory\include",
     "/external:I$JsonIncludeDirectory",
     "/external:I$OpenVinoDirectory\include",
-    "/I$MsvcDirectory\include", "/I$SdkHeaders\ucrt", "/I$SdkHeaders\shared", "/I$SdkHeaders\um",
+    "/I$MsvcDirectory\include", "/I$SdkHeaders\ucrt", "/I$SdkHeaders\shared", "/I$SdkHeaders\um", "/external:I$SdkHeaders\winrt",
     "/Fo$Objects\", "/Fe$Executable", (Join-Path $Sources "app.cpp"),
     (Join-Path $Sources "local_images.cpp"), (Join-Path $Sources "portrait.cpp"), (Join-Path $Sources "plate.cpp"),
     (Join-Path $Sources "portrait_video.cpp"),
     (Join-Path $Sources "storage.cpp"), (Join-Path $Sources "vision_models.cpp"),
     (Join-Path $Sources "people.cpp"),
     (Join-Path $Sources "vehicle.cpp"), (Join-Path $Sources "operations.cpp"), (Join-Path $Sources "operations_window.cpp"),
+    (Join-Path $Sources "incident_screen.cpp"),
     (Join-Path $Sources "media_operations.cpp"), (Join-Path $Sources "plate_video.cpp"),
     (Join-Path $Sources "preview_native.cpp"), (Join-Path $Sources "workspace_theme.cpp"), (Join-Path $Sources "inference_backend.cpp"),
     (Join-Path $Sources "openvino_model.cpp"),
@@ -71,7 +72,7 @@ $Arguments = @(
     "/libpath:$SdkLink\ucrt\x64", "/libpath:$SdkLink\um\x64",
     $OrtLibrary, $OpenCvLib[0].FullName, (Join-Path $OpenVinoDirectory "libs\openvino.lib"), "/libpath:$FFmpegDirectory\lib",
     "user32.lib", "gdi32.lib", "comdlg32.lib", "shell32.lib", "bcrypt.lib", "winsqlite3.lib", "normaliz.lib",
-    "crypt32.lib", "ole32.lib", "uuid.lib", "dwmapi.lib", "dxgi.lib", "d3d12.lib"
+    "crypt32.lib", "ole32.lib", "oleaut32.lib", "uuid.lib", "dwmapi.lib", "dxgi.lib", "d3d12.lib"
 )
 $Arguments += @($MediaLibraries | ForEach-Object { "$_.lib" })
 & $Cl @Arguments
