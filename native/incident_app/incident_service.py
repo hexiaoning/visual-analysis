@@ -6,16 +6,15 @@ from datetime import date, timedelta
 from difflib import SequenceMatcher
 from hashlib import sha256
 from pathlib import Path
-from tempfile import TemporaryDirectory
 import json
 import os
 import re
 import sqlite3
-import subprocess
 
 from incident_rules import (BATTERY, CATEGORIES, OTHER, PHONE, ROBBERY, SPECIALTIES, THEFT, THEFT_DETAILS,
-                            choose_primary, screening_signals)
-from workbook_io import CASE_FIELDS, native_fixture, normalized, read_dispatch, text, worksheets
+                            choose_primary)
+from selected_classifier import classify
+from workbook_io import CASE_FIELDS, normalized, read_dispatch, text, worksheets
 
 
 STAT_FIELDS = ("总警情", *CATEGORIES, OTHER)
@@ -83,10 +82,9 @@ class Ledger:
 
     @staticmethod
     def _save(db, record):
-        persistent = {key: value for key, value in record.items() if key not in ("原始列", "原表来源")}
         db.execute("INSERT OR REPLACE INTO incidents VALUES (?,?,?,?)",
                    (record["记录键"], record["报警时间"], record["版本"],
-                    json.dumps(persistent, ensure_ascii=False)))
+                    json.dumps(record, ensure_ascii=False)))
 
     def ingest(self, rows):
         created = updated = 0
@@ -118,8 +116,7 @@ class Ledger:
                 db.execute("INSERT OR REPLACE INTO corrections VALUES (?,?,?,?)",
                            (row["记录键"], row["版本"], mode, value))
                 db.execute("UPDATE incidents SET payload=? WHERE incident_key=? AND revision=?",
-                           (json.dumps({k: v for k, v in corrected.items() if k not in ("原始列", "原表来源")}, ensure_ascii=False),
-                            row["记录键"], row["版本"]))
+                           (json.dumps(corrected, ensure_ascii=False), row["记录键"], row["版本"]))
                 changes.append((row, corrected))
         for row, corrected in changes:
             row.update(corrected)
@@ -165,7 +162,7 @@ def apply_decision(row, mode, category):
     if mode == "exclude":
         row.update(案类=OTHER, 分类标签=[], 专项标签=[], 人工处理="人工排除")
     elif mode == "rejudge":
-        if category not in (*CATEGORIES, OTHER, *row["分类标签"]):
+        if category not in (*CATEGORIES, OTHER):
             raise ValueError("请选择有效的案类。")
         labels = [] if category == OTHER else [category]
         if category in THEFT_DETAILS or category == BATTERY:
@@ -248,43 +245,6 @@ class Jurisdiction:
             mark_address(row)
 
 
-def native_call(exe, action, payload, folder):
-    request = folder / "request.json"
-    response = folder / "response.json"
-    request.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    response.unlink(missing_ok=True)
-    process = subprocess.run([str(exe), "--native-operation", action, "--request", str(request),
-                              "--report", str(response)], timeout=180, creationflags=subprocess.CREATE_NO_WINDOW)
-    if not response.is_file():
-        raise RuntimeError(f"原生筛选未返回结果（退出代码 {process.returncode}）。")
-    result = json.loads(response.read_text(encoding="utf-8-sig"))
-    if process.returncode or not result.get("ok"):
-        raise RuntimeError(result.get("error", "原生筛选请求失败。"))
-    return result["result"]
-
-
-def save_default_rules(exe, target):
-    with TemporaryDirectory(prefix="visual-analysis-incident-") as temp:
-        native_call(exe, "incident.rules", {"output": str(Path(target).resolve())}, Path(temp))
-
-
-def native_signals(exe, rows, rules_path):
-    with TemporaryDirectory(prefix="visual-analysis-incident-") as temp:
-        folder = Path(temp)
-        source = folder / "normalized.xlsx"
-        for offset in range(0, len(rows), 2000):
-            chunk = rows[offset:offset + 2000]
-            native_fixture(source, chunk)
-            request = {"source": str(source)}
-            if rules_path:
-                request["rules_path"] = rules_path
-            result = native_call(exe, "incident.screen", request, folder)
-            if result["total"] != len(chunk):
-                raise RuntimeError("原生筛选返回的记录数与导入表不一致。")
-            hits = {item["row"]: item for item in result["hits"]}
-            yield from (hits.get(i, {}) for i in range(2, len(chunk) + 2))
-
-
 def strip_prefix(value, prefixes):
     while prefix := next((p for p in prefixes if p and value.startswith(p)), ""):
         value = value[len(prefix):].lstrip(" ：:，,")
@@ -301,7 +261,7 @@ def prefix_suggestions(records, known):
             and count * 4 >= len(records)]
 
 
-def classify_records(native_exe, ledger, paths, progress, *, rules_path="", jurisdiction_path="", column_mapping=None):
+def classify_records(ledger, paths, progress, *, jurisdiction_path="", column_mapping=None):
     # Keep the original workbook coordinates and contents, even when its file is reimported.
     by_key = {}
     duplicate = updated = 0
@@ -311,10 +271,8 @@ def classify_records(native_exe, ledger, paths, progress, *, rules_path="", juri
         rows, report = read_dispatch(path, column_mapping)
         reports.append(report)
         for row in rows:
-            origin = (row["源文件"], row["源工作表"], row["源行号"], row["原始列"])
             row["记录键"], row["版本"] = record_keys(row)
             previous = by_key.get(row["记录键"])
-            row["原表来源"] = [*(previous["原表来源"] if previous else ()), origin]
             if previous:
                 for field in CASE_FIELDS:
                     if not row[field]:
@@ -340,14 +298,15 @@ def classify_records(native_exe, ledger, paths, progress, *, rules_path="", juri
         row["事件详情"] = strip_prefix(row["事件详情"], known)
     jurisdiction = Jurisdiction(read_jurisdiction(jurisdiction_path), ledger.aliases())
     progress("分类并核对处置证据", 40)
-    from selected_classifier import classify
-    for row, native in zip(rows, native_signals(native_exe, rows, rules_path), strict=True):
-        result = classify(row, native, screening_signals(row))
+    for index, row in enumerate(rows, 1):
+        result = classify(row)
         labels = list(dict.fromkeys(result["categories"]))
         row.update(案类=choose_primary(labels), 分类标签=labels,
                    专项标签=[category for category in labels if category in SPECIALTIES],
                    待复核=result["review"], 命中依据=result["evidence"],
                    冲突证据=result["conflicts"], 人工处理="")
+        if index % 250 == 0:
+            progress(f"已核对 {index} / {len(rows)} 条警情", 40 + 42 * index // len(rows))
     progress("匹配辖区并写入累计库", 83)
     for row in rows:
         jurisdiction.match(row)
@@ -367,7 +326,7 @@ def category_counts(rows):
         if primary in THEFT_DETAILS:
             labels.add(THEFT)
         counts.update(labels)
-    return {category: counts[category] for category in (*STAT_FIELDS, *sorted(set(counts) - set(STAT_FIELDS)))}
+    return {category: counts[category] for category in STAT_FIELDS}
 
 
 def previous_year(day):

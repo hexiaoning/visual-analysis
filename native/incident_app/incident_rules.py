@@ -96,5 +96,4 @@ def screening_signals(row):
 
 
 def choose_primary(categories):
-    preferred = next((category for category in PRIMARY_ORDER if category in categories), None)
-    return preferred or next((category for category in categories if category not in CATEGORIES), OTHER)
+    return next((category for category in PRIMARY_ORDER if category in categories), OTHER)

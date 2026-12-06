@@ -29,6 +29,7 @@ constexpr UINT_PTR workerTimer = 1;
 constexpr UINT workerPollMs = 100;
 constexpr wchar_t className[] = L"VisualAnalysisNative";
 constexpr size_t restorationTab=3;
+constexpr int incidentPage=9;
 constexpr int headingHeight=48;
 constexpr int navigationHeight=38;
 constexpr int contentTop=headingHeight+navigationHeight+12;
@@ -37,7 +38,7 @@ struct Tab {const wchar_t* title;int page;};
 constexpr std::array tabs{
     Tab{L"人脸检索",1},Tab{L"人车检测",2},Tab{L"车型识别",0},Tab{L"图像还原",-1},
     Tab{L"视频车牌",5},Tab{L"以图搜索",3},Tab{L"语义搜索",4},Tab{L"人员库",6},Tab{L"标注库",7},
-    Tab{L"警情筛选",int(visual::incidentWorkflow)},Tab{L"设置",8},
+    Tab{L"警情筛选",incidentPage},Tab{L"设置",8},
 };
 constexpr size_t workflowCount=tabs.size()-1;
 
@@ -132,8 +133,8 @@ void layout(HWND handle, const Window& state) {
 void activate(HWND owner,Window& state,size_t tab,int page) {
     // Create the destination before hiding the current workspace.
     if(page>=0 && !state.pages[page]) {
-        state.pages[page]=page==int(visual::incidentWorkflow)
-            ?visual::createIncidentWorkspace(owner,state.models,state.worker)
+        state.pages[page]=page==incidentPage
+            ?visual::createIncidentWorkspace(owner,state.worker.parent_path())
             :visual::createWorkflowPage(owner,state.models,state.worker,page);
     }
     if(GetCapture()==owner) ReleaseCapture();
@@ -143,6 +144,7 @@ void activate(HWND owner,Window& state,size_t tab,int page) {
     for(size_t index=0;index<state.pages.size();++index) {
         if(state.pages[index]) ShowWindow(state.pages[index],page==int(index)?SW_SHOW:SW_HIDE);
     }
+    if(page==incidentPage) visual::activateIncidentWorkspace(state.pages[page]);
     for(const auto item:{state.open,state.mode,state.restore,state.recall,state.list,state.save,state.status}) {
         ShowWindow(item,page<0?SW_SHOW:SW_HIDE);
     }
@@ -513,11 +515,7 @@ LRESULT CALLBACK dispatch(HWND handle, UINT message, WPARAM wparam, LPARAM lpara
         auto pendingTab=tabs.size();
         for(size_t index=0;index<tabs.size();++index) {
             const int page=tabs[index].page;
-            if(page<0 || !state->pages[page]) continue;
-            const bool ready=page==int(visual::incidentWorkflow)
-                ?visual::requestIncidentWorkspaceClose(state->pages[page])
-                :visual::requestWorkflowClose(state->pages[page]);
-            if(!ready) {
+            if(page>=0 && page!=incidentPage && state->pages[page] && !visual::requestWorkflowClose(state->pages[page])) {
                 if(pendingTab==tabs.size() || index==state->activeTab) pendingTab=index;
             }
         }

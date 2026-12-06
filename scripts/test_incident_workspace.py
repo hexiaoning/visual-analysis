@@ -1,8 +1,8 @@
 """Run a local acceptance check with synthetic dispatch data."""
 
 import argparse
+from copy import deepcopy
 from hashlib import sha256
-import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -25,12 +25,10 @@ def book(path, columns, rows, title=""):
     return path
 
 
-def verify(executable):
-    component = executable.parent / "incident"
-    sys.path.insert(0, str(component if (component / "main.py").is_file()
-                           else Path(__file__).resolve().parents[1] / "native/incident_app"))
+def verify(component):
+    sys.path.insert(0, str(component))
     from incident_reports import export_dashboard, export_incidents, export_statistics, stat_values
-    from incident_service import Ledger, classify_records, period_stats, save_default_rules
+    from incident_service import Ledger, classify_records, period_stats
     from main import IncidentApp
 
     with TemporaryDirectory(prefix="visual-analysis-incident-acceptance-") as temp:
@@ -59,14 +57,12 @@ def verify(executable):
              "经核实确有入室盗窃。"],
         ])
         digests = {p: sha256(p.read_bytes()).hexdigest() for p in (initial, latest)}
-        rules = folder / "rules.json"
-        save_default_rules(executable, rules)
-        options = dict(jurisdiction_path=str(jurisdiction), rules_path=str(rules))
-        rows, summary = classify_records(executable, ledger, [initial, latest], lambda *_: None, **options)
+        options = dict(jurisdiction_path=str(jurisdiction))
+        rows, summary = classify_records(ledger, [initial, latest], lambda *_: None, **options)
         records = {r["接警单编号"]: r for r in rows}
         assert len(rows) == summary["created"] == 6 and summary["duplicate"] == summary["updated"] == 1
         assert records["00000001"]["案类"] == "入室盗窃" and "盗窃" in records["00000001"]["分类标签"]
-        assert records["00000002"]["专项标签"] == ["涉手机"] and records["00000002"]["原始列"][-1][1] == "原表字段"
+        assert records["00000002"]["专项标签"] == ["涉手机"]
         assert records["00000002"]["报警时间"] == "2026-12-06 09:00:00"
         assert records["00000003"]["待复核"]
         assert records["00000004"]["案类"] == "食药环"
@@ -75,7 +71,7 @@ def verify(executable):
         ledger.assign("未知测试地点", "甲区", "测试甲", rows)
         assert records["00000003"]["案类"] == "其他" and not records["00000003"]["待复核"]
         assert ledger.query("2026-12-06", "2026-12-06")[2]["地址状态"] == "已人工确认"
-        rows, summary = classify_records(executable, ledger, [initial, latest], lambda *_: None, **options)
+        rows, summary = classify_records(ledger, [initial, latest], lambda *_: None, **options)
         assert summary["created"] == 0 and summary["refreshed"] == 6
         assert next(r for r in rows if r["接警单编号"] == "00000003")["人工处理"] == "人工排除"
         ledger.review([next(r for r in rows if r["接警单编号"] == "00000003")], "rejudge", "涉赌")
@@ -100,8 +96,8 @@ def verify(executable):
                 raise AssertionError("Export replaced an input workbook.")
         wb = load_workbook(report)
         try:
-            assert len(wb.sheetnames) == 7 and wb["分类明细"].max_row == 7
-            assert wb["原表字段"].max_row == 8
+            assert wb.sheetnames == ["统计概览", "分类明细", "各民警归属", "待人工复核", "建议确认地址", "完全未识别地址"]
+            assert wb["分类明细"].max_row == 7
             assert wb["分类明细"]["A2"].value == "00000001" and wb["分类明细"]["A2"].data_type == "s"
             assert wb["分类明细"]["B2"].is_date
         finally:
@@ -118,18 +114,17 @@ def verify(executable):
         assert {p: sha256(p.read_bytes()).hexdigest() for p in digests} == digests
         feedback = book(folder / "仅反馈.xlsx", ["接警单编号", "反馈内容"],
                         [["00000002", "经回访已确认报案情况属实。"]])
-        updated, _ = classify_records(executable, ledger, [feedback], lambda *_: None, **options)
+        updated, _ = classify_records(ledger, [feedback], lambda *_: None, **options)
         assert updated[0]["报警时间"] == "2026-12-06 09:00:00" and updated[0]["事件详情"] == "报警人手机被偷。"
         ledger.review(updated, "confirm", "")
-        configured = json.loads(rules.read_text(encoding="utf-8"))
-        configured["rules"].append({"category": "人工自定义", "keywords": ["手机被偷"]})
-        rules.write_text(json.dumps(configured, ensure_ascii=False), encoding="utf-8")
-        custom, _ = classify_records(executable, ledger, [feedback], lambda *_: None, **options)
-        assert "人工自定义" in custom[0]["分类标签"] and custom[0]["待复核"]
+        changed = deepcopy(updated[0])
+        changed["命中依据"].append("测试：升级后的命中依据")
+        ledger.ingest([changed])
+        assert changed["待复核"]
         root = tk.Tk()
         root.withdraw()
         try:
-            app = IncidentApp(root, executable, ledger)
+            app = IncidentApp(root, ledger)
             app.rows, app.summary = rows, summary
             for name in ("files", "results", "stats", "dashboard"):
                 app.show(name)
@@ -137,10 +132,10 @@ def verify(executable):
             assert {"files", "results", "stats", "dashboard"} == set(app.nav)
         finally:
             root.destroy()
-    print("PASS: dual-format workbook mapping, batch update, rules, merged screening, review persistence, jurisdiction memory, period statistics, Excel, dashboard, desktop pages")
+    print("PASS: workbook mapping, batch update, fused classification, review persistence, jurisdiction memory, period statistics, Excel, dashboard, desktop pages")
 
 
 if __name__ == "__main__":
     arg = argparse.ArgumentParser()
-    arg.add_argument("--native", type=Path, required=True)
-    verify(arg.parse_args().native.resolve())
+    arg.add_argument("--component", type=Path, default=Path(__file__).resolve().parents[1] / "native/incident_app")
+    verify(arg.parse_args().component.resolve())

@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 import re
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import load_workbook
 from openpyxl.utils.datetime import from_excel
 
 
@@ -135,12 +135,12 @@ def read_dispatch(path, override=None):
                 if (anchors and relevant) or single_description:
                     score = (2 * len(anchors) + exact + len(mapping), -index)
                     if best is None or score > best[0]:
-                        best = score, sheet, index, columns, mapping
+                        best = score, sheet, index, mapping
                 if index >= 24:
                     break
     if best is None:
         raise ValueError(f"{Path(path).name} 中未找到可识别的警情表头。")
-    _, sheet, header_index, columns, mapping = best
+    _, sheet, header_index, mapping = best
     with worksheets(path) as sheets:
         rows = next(rows for name, rows in sheets if name == sheet)
         for index, row in enumerate(rows, 1):
@@ -158,8 +158,6 @@ def read_dispatch(path, override=None):
             record["源文件"] = str(Path(path).resolve())
             record["源工作表"] = sheet
             record["源行号"] = index
-            record["原始列"] = [(text(name) or f"第{i + 1}列", row[i][0], row[i][1])
-                              for i, name in enumerate(columns) if i < len(row)]
             records.append(record)
     return records, f"{Path(path).name} / {sheet}，第 {header_index} 行表头，{len(records)} 条"
 
@@ -169,16 +167,3 @@ def append_safe(sheet, values):
     for cell in sheet[sheet.max_row]:
         if isinstance(cell.value, str):
             cell.data_type = "s"
-
-
-def native_fixture(path, records):
-    columns = ("报警时间", "报警类别", "报警类型", "报警细类", "报警子类", "事件详情", "反馈内容", "处理结果")
-    book = Workbook()
-    sheet = book.active
-    append_safe(sheet, columns)
-    for row in records:
-        append_safe(sheet, [(row.get("报警类别") or row.get("警情类别")) if name == "报警类别" else row.get(name)
-                            for name in columns])
-        # A stable non-classification value keeps blank and administrative rows aligned.
-        sheet.cell(sheet.max_row, len(columns) + 1, sheet.max_row)
-    book.save(path)

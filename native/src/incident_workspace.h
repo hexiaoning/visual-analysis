@@ -5,7 +5,7 @@
 
 namespace visual {
 
-HWND createIncidentWorkspace(HWND parent,const std::filesystem::path& models,const std::filesystem::path& worker);
-bool requestIncidentWorkspaceClose(HWND workspace);
+HWND createIncidentWorkspace(HWND parent,const std::filesystem::path& installation);
+void activateIncidentWorkspace(HWND workspace);
 
 }

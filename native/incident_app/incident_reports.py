@@ -110,19 +110,6 @@ def export_incidents(path, rows, summary):
     details("建议确认地址", (row for row in rows if row["地址状态"] == "建议确认"))
     details("完全未识别地址", (row for row in rows if row["地址状态"] == "未识别"))
 
-    raw = book.create_sheet("原表字段")
-    original_rows = [origin for row in rows for origin in row.get("原表来源", [
-        (row["源文件"], row["源工作表"], row["源行号"], row["原始列"])])]
-    fields = list(dict.fromkeys((name, i) for _, _, _, cells in original_rows for i, (name, _, _) in enumerate(cells)))
-    append_safe(raw, ["源文件", "源工作表", "源行号", *[name for name, _ in fields]])
-    for source_path, worksheet, line, cells in original_rows:
-        originals = {(name, i): (value, fmt) for i, (name, value, fmt) in enumerate(cells)}
-        append_safe(raw, [source_path, worksheet, line,
-                          *[originals.get(field, (None, None))[0] for field in fields]])
-        for column, field in enumerate(fields, 4):
-            fmt = originals.get(field, (None, None))[1]
-            if fmt:
-                raw.cell(raw.max_row, column).number_format = fmt
     for sheet in book:
         style_table(sheet)
     save_book(book, path, summary.get("sources", ()))
@@ -151,13 +138,11 @@ def export_statistics(path, table, manual, sources=()):
     book = Workbook()
     book.active.title = "全所汇总表"
     officers = book.create_sheet("各民警表")
-    labels = (*STAT_FIELDS, *sorted({label for record in table for counts in record[2:] for label in counts or {}} - set(STAT_FIELDS)))
     for sheet, records in ((book.active, table[:1]), (officers, table[1:])):
-        append_safe(sheet, ["警区／单位", "社区民警", *[f"{label}_{period}" for label in labels for period in PERIOD_LABELS]])
+        append_safe(sheet, ["警区／单位", "社区民警", *[f"{label}_{period}" for label in STAT_FIELDS for period in PERIOD_LABELS]])
         for record in records:
-            zone, officer = record[:2]
-            append_safe(sheet, [zone, officer, *[value for label in labels for value in stat_values(record, label, manual)]])
-            for group, label in enumerate(labels):
+            append_safe(sheet, [*record[:2], *[value for label in STAT_FIELDS for value in stat_values(record, label, manual)]])
+            for group in range(len(STAT_FIELDS)):
                 for period in range(3):
                     if record[period + 2] is None:
                         sheet.cell(sheet.max_row, 3 + group * 5 + period).fill = PatternFill("solid", fgColor="FFF2AF")

@@ -82,7 +82,7 @@ try {
         }
     }
     Get-ChildItem -LiteralPath $Source -File |
-        Where-Object { $_.Extension -in ".py", ".txt" } |
+        Where-Object { $_.Extension -in ".py", ".txt", ".json" } |
         Copy-Item -Destination $Temporary
     & (Join-Path $Runtime "python.exe") -I -B -X utf8 -c 'import tkinter, openpyxl, xlrd, PIL, pptx, sqlite3'
     if ($LASTEXITCODE -ne 0) { throw "The staged incident runtime cannot load the required modules." }

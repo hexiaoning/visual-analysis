@@ -8,9 +8,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$FFprobe,
     [string]$FFmpeg = (Join-Path (Split-Path -Parent $FFprobe) "ffmpeg.exe"),
-    [string]$ExpectedVehicleSeries = "海鸥",
-    [string]$IncidentWorkbook = (Join-Path $PSScriptRoot "..\cases\incidents\公开警情描述样本.xlsx"),
-    [string]$ExpectedIncidentCategory = "涉赌"
+    [string]$ExpectedVehicleSeries = "海鸥"
 )
 
 $ErrorActionPreference = "Stop"
@@ -199,29 +197,10 @@ try {
     Require ($Plate.tracked -ge 1 -and @($Plate.candidates).Count -ge 1) "Multi-frame restoration did not produce a candidate."
     $Checks.video_plate = $true
 
-    $WorkbookHash = (Get-FileHash -LiteralPath $IncidentWorkbook -Algorithm SHA256).Hash
-    $RulesFile = Join-Path $OutputDirectory "incident-rules.json"
-    $Rules = Invoke-NativeOperation "incident.rules" @{ output = $RulesFile }
-    Require ((Test-Path -LiteralPath $RulesFile -PathType Leaf) -and [bool]$Rules) "Default incident rules were not saved."
-    $Incidents = Invoke-NativeOperation "incident.screen" @{ source = $IncidentWorkbook; rules_path = $RulesFile }
-    $ExpectedIncident = @($Incidents.hits | Where-Object { $_.status -eq "命中" -and $_.categories -ccontains $ExpectedIncidentCategory })
-    Require ($Incidents.total -ge 1 -and $ExpectedIncident.Count -ge 1 -and @($ExpectedIncident[0].evidence).Count -ge 1) "Incident screening did not classify the expected workbook row."
-    $FilteredWorkbook = Join-Path $OutputDirectory "警情筛选.xlsx"
-    $ExportRequest = @{
-        source = $IncidentWorkbook; output = $FilteredWorkbook; source_stamp = $Incidents.export_request.source_stamp
-        rules = $Incidents.export_request.rules
-    }
-    $ExportedIncidents = Invoke-NativeOperation "incident.export" $ExportRequest
-    Require (Test-Path -LiteralPath $FilteredWorkbook -PathType Leaf) "No filtered incident workbook was created."
-    $RoundTrip = Invoke-NativeOperation "incident.screen" @{ source = $FilteredWorkbook } "incident-round-trip"
-    Require ($ExportedIncidents.exported -eq ($Incidents.matched + $Incidents.review) -and
-        $RoundTrip.total -eq $ExportedIncidents.exported -and
-        (Get-FileHash -LiteralPath $IncidentWorkbook -Algorithm SHA256).Hash -eq $WorkbookHash) "Incident workbook totals or source preservation changed on export."
-    $Checks.incident_screen = $true
     $IncidentRoot = Join-Path (Split-Path -Parent $Executable) "incident"
     $IncidentPython = Join-Path $IncidentRoot "runtime\python.exe"
     Require (Test-Path -LiteralPath $IncidentPython -PathType Leaf) "The offline incident workspace runtime is missing."
-    & $IncidentPython -E -B -X utf8 (Join-Path $PSScriptRoot "test_incident_workspace.py") --native $Executable
+    & $IncidentPython -E -s -B -X utf8 (Join-Path $PSScriptRoot "test_incident_workspace.py") --component $IncidentRoot
     Require ($LASTEXITCODE -eq 0) "The incident workspace did not pass acceptance."
     $Checks.incident_workspace = $true
     $IncidentRuntime = [ordered]@{}

@@ -4,7 +4,6 @@
 #include "vehicle.h"
 #include "media_operations.h"
 #include "plate_video.h"
-#include "incident_screen.h"
 #include "local_images.h"
 #include "../tools/portrait_screen/screen_restore.h"
 
@@ -380,9 +379,6 @@ Json runOperation(const std::string& action,const Json& request,const std::files
                   const std::filesystem::path& worker,const std::atomic<bool>& cancel,DetectionPreview* preview,
                   FaceScanSession* faceQueue) {
     if(action=="vehicle.analyze") return analyzeVehicle(request,models,worker,cancel,preview);
-    if(action=="incident.screen" || action=="incident.export" || action=="incident.rules") {
-        return incidentOperation(action,request,cancel);
-    }
     if(action=="plate.video") return plateVideo(request,cancel,preview);
     if(action=="portrait.motion") return portraitMotion(request,models,cancel);
     if(action=="portrait.block") return portraitBlock(request,models,cancel);

@@ -20,7 +20,7 @@ from incident_reports import (DETAIL_FIELDS, LEDGER_FIELDS, PERIOD_LABELS, expor
                               export_statistics, stat_key, stat_values)
 from incident_rules import CATEGORIES, OTHER
 from incident_service import (Ledger, STAT_FIELDS, category_counts, classify_records, local_home,
-                              period_stats, read_jurisdiction, save_default_rules)
+                              period_stats, read_jurisdiction)
 from workbook_io import ALIASES, worksheets
 
 
@@ -79,8 +79,8 @@ def attach(root, host):
 
 
 class IncidentApp:
-    def __init__(self, root, exe, ledger):
-        self.root, self.exe, self.ledger = root, exe, ledger
+    def __init__(self, root, ledger):
+        self.root, self.ledger = root, ledger
         self.files, self.rows = [], []
         self.summary = {}
         self.stats = None
@@ -227,9 +227,6 @@ class IncidentApp:
         config = ttk.Frame(self.panel)
         config.pack(fill="x", pady=(0, 8))
         self.button(config, "导入辖区表", self.set_jurisdiction)
-        self.button(config, "选择规则 JSON", self.set_rules)
-        self.button(config, "恢复默认规则", lambda: (self.ledger.remember("rules", ""), self.refresh_files()))
-        self.button(config, "保存默认规则", self.export_rules)
         self.config_status = tk.StringVar()
         ttk.Label(self.panel, textvariable=self.config_status, style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
         self.file_table = self.tree(self.panel, ("文件", "位置"), (300, 680))
@@ -238,9 +235,7 @@ class IncidentApp:
     def refresh_files(self):
         self.fill(self.file_table, [(i, (Path(path).name, str(Path(path).parent))) for i, path in enumerate(self.files)])
         jurisdiction = self.ledger.setting("jurisdiction", "")
-        rules = self.ledger.setting("rules", "")
-        self.config_status.set(f"{len(self.files)} 份工作簿  ·  辖区表 {Path(jurisdiction).name if jurisdiction else '待导入'}"
-                               f"  ·  规则 {Path(rules).name if rules else '默认'}")
+        self.config_status.set(f"{len(self.files)} 份工作簿  ·  辖区表 {Path(jurisdiction).name if jurisdiction else '待导入'}")
 
     def add_files(self):
         files = filedialog.askopenfilenames(parent=self.root, filetypes=FILE_TYPES, title="选择警情工作簿")
@@ -270,17 +265,6 @@ class IncidentApp:
                 self.refresh_files()
             except Exception as error:
                 messagebox.showerror("辖区划分表", str(error), parent=self.root)
-
-    def set_rules(self):
-        path = filedialog.askopenfilename(parent=self.root, filetypes=[("JSON", "*.json")], title="选择原生筛选规则")
-        if path:
-            self.ledger.remember("rules", path)
-            self.refresh_files()
-
-    def export_rules(self):
-        path = filedialog.asksaveasfilename(defaultextension=".json", parent=self.root, filetypes=[("JSON", "*.json")])
-        if path:
-            self.submit(lambda progress: save_default_rules(self.exe, path), lambda _: self.status.set("已保存默认规则。"))
 
     def column_setup(self):
         dialog = tk.Toplevel(self.root)
@@ -315,11 +299,10 @@ class IncidentApp:
             self.status.set("请先添加 Excel 工作簿。")
             return
         files = list(self.files)
-        rules = self.ledger.setting("rules", "")
         jurisdiction = self.ledger.setting("jurisdiction", "")
         columns = self.ledger.setting("columns", {})
-        self.submit(lambda progress: classify_records(self.exe, self.ledger, files, progress, rules_path=rules,
-                    jurisdiction_path=jurisdiction, column_mapping=columns), self.analysis_done)
+        self.submit(lambda progress: classify_records(self.ledger, files, progress, jurisdiction_path=jurisdiction,
+                    column_mapping=columns), self.analysis_done)
 
     def analysis_done(self, result):
         self.rows, self.summary = result
@@ -420,9 +403,7 @@ class IncidentApp:
         dialog = tk.Toplevel(self.root)
         dialog.title("改判案类")
         category = tk.StringVar(value=CATEGORIES[0])
-        shared = set.intersection(*(set(row["分类标签"]) for row in self.selected("review")))
-        choices = (*CATEGORIES, OTHER, *sorted(shared - set(CATEGORIES) - {OTHER}))
-        ttk.Combobox(dialog, state="readonly", textvariable=category, values=choices).pack(padx=16, pady=12)
+        ttk.Combobox(dialog, state="readonly", textvariable=category, values=(*CATEGORIES, OTHER)).pack(padx=16, pady=12)
         ttk.Button(dialog, text="应用改判", command=lambda: (self.apply_review("rejudge", category.get()), dialog.destroy())).pack(pady=(0, 12))
 
     def show_detail(self, scope):
@@ -539,8 +520,6 @@ class IncidentApp:
     def refresh_stats(self):
         if self.stats:
             _, table, manual = self.stats
-            labels = {label for counts in table[0][2:] for label in counts or {}}
-            self.stats_categories.configure(values=(*STAT_FIELDS, *sorted(labels - set(STAT_FIELDS))))
             self.fill(self.stats_table, [(i, (*r[:2], *("" if v is None else v for v in stat_values(r, self.stats_category.get(), manual))))
                                              for i, r in enumerate(table)])
 
@@ -727,14 +706,13 @@ class IncidentApp:
 def main():
     parser = ArgumentParser()
     parser.add_argument("--host", type=int)
-    parser.add_argument("--native", type=Path, required=True)
     parser.add_argument("--home", type=Path)
     args = parser.parse_args()
     root = tk.Tk()
     root.withdraw()
     root.title("Visual Analysis · 警情分析")
     root.geometry("1160x720")
-    app = IncidentApp(root, args.native.resolve(), Ledger(args.home or local_home()))
+    app = IncidentApp(root, Ledger(args.home or local_home()))
     try:
         if args.host:
             attach(root, args.host)

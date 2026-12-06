@@ -2,6 +2,8 @@
 
 import re
 
+from incident_rules import screening_signals
+from structured_evidence import field_signals
 
 THEFT_DETAIL = ("入室盗窃", "盗窃车内财物", "扒窃")
 SPECIAL_TAGS = ("涉手机", "电动车电瓶")
@@ -117,12 +119,16 @@ def _last_conclusions(original, outcome, category):
     return definitive, confirmations, conflicts
 
 
-def classify(row, native, python):
+def classify(row):
+    return _fuse(row, field_signals(row), screening_signals(row))
+
+
+def _fuse(row, native, python):
     grades = {}
     evidence = _strings(native.get("evidence"))
     conflicts = _strings(native.get("conflicts"))
     native_categories = _strings(native.get("categories"))
-    accepted_native = set(native_categories).intersection(ORDER)
+    accepted_native = [category for category in native_categories if category in ORDER]
 
     def offer(category, field, text, grade):
         if category not in ORDER:
@@ -192,7 +198,6 @@ def classify(row, native, python):
         conflicts.append(python_why)
 
     categories = [category for category in ORDER if category in grades]
-    categories.extend(category for category in native_categories if category not in ORDER)
     review = bool(conflicts or 1 in grades.values() or (native_categories and native.get("status") == "待复核"))
     return {"categories": categories, "review": review,
             "evidence": list(dict.fromkeys(evidence)), "conflicts": list(dict.fromkeys(conflicts))}
