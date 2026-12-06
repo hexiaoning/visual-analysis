@@ -11043,3 +11043,7 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 使用各代表图确定固定五官裁切，在 128、256、512 三个尺度核验整图与四个五官视图。编号 54 的同一张代表 PNG 覆盖两个组合。编号 82 各组合对应一张代表 PNG。两输入所列组合均完成覆盖。代表图通过整数重放、独立重模糊、PNG 回读和极值位置的原生视图复核。[54 的单代表图清单](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/colours-054/representatives/representatives.json>) · [82 的双代表图清单](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/colours-082/representatives/representatives.json>)
 
 配对原片只用于冻结后的评分和诊断。即使用原片逐块挑选 RGB 均方误差最小的颜色组合，四组的最优地址也都是各自底图。编号 54 有约 1.03 万个可变通道的参考码值位于允许范围外。其最优 RGB 残差在 0.20 周期每像素以上频带的平方能量占约 78.8%。这一诊断将剩余差距定位到当前平滑颜色选项无法表达的局部像素变化。覆盖结论限于这两个 96×96 输入、所列 RGB8 状态和固定的外观视图。[冻结后的精确 RGB 差距诊断](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/palette-reference-gap-diagnosis.json>)
+
+### 历史实验产物保留
+
+2026-12-07 清理了已评分的历史候选图、候选数组、分割缓存及可重新获取的旧权重。保留评分、冻结参数、复现资料和下载来源。部分历史报告引用的成图路径需要按相应配方重建。原始案例通过 SHA-256 复核，当前单图实验的输入和冻结参数仍可读取。[逐批清理记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/cleanup-summary.md#2026-12-07-0328-已完成实验清理>)
