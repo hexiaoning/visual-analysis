@@ -149,8 +149,12 @@ $progress = [ordered]@{
 }
 . (Join-Path $PSScriptRoot "baidu_upload_progress.ps1")
 trap {
-    Write-ReleaseProgress "failed" @{ error = $_.Exception.Message }
-    throw $_
+    $failure = $_
+    if (Get-Command Write-ReleaseProgress -CommandType Function -ErrorAction SilentlyContinue) {
+        try { Write-ReleaseProgress "failed" @{ error = $failure.Exception.Message } }
+        catch { Write-Warning "Could not record the failed upload: $($_.Exception.Message)" }
+    }
+    throw $failure
 }
 Write-ReleaseProgress "preparing"
 Ensure-NetdiskFolder "." $root

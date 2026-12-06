@@ -20,6 +20,7 @@ Visual Analysis 是 Windows 11 x64 原生视觉分析应用。解压发布包后
 
 - [原生构建参数及案例入口](native/README.md)
 - [离线安装、验收与发布](docs/offline-deployment.md)
+- [开发机百度网盘发布配置](docs/baidu-release.md)
 - [应用与数据结构](docs/architecture.md)
 - [人像及车牌还原方法](docs/restoration.md)
 - [依赖与权重来源](THIRD_PARTY_NOTICES.md)

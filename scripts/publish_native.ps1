@@ -171,7 +171,10 @@ if ($SkipBaiduUpload) { return }
 
 $CredentialsFile = $env:BAIDU_NETDISK_CREDENTIALS_FILE
 if (-not $CredentialsFile) { $CredentialsFile = [Environment]::GetEnvironmentVariable("BAIDU_NETDISK_CREDENTIALS_FILE", "User") }
-if (-not $CredentialsFile) { throw "The configured Baidu Netdisk credentials path is missing." }
+if (-not $CredentialsFile) { $CredentialsFile = Join-Path $env:LOCALAPPDATA "VisualAnalysis\BaiduNetdisk\release-config.json" }
+if (-not (Test-Path -LiteralPath $CredentialsFile -PathType Leaf)) {
+    throw "Baidu Netdisk release settings are missing at $CredentialsFile. Run scripts/setup_bdpan_release.ps1 on this Windows machine."
+}
 & (Join-Path $PSScriptRoot "upload_bdpan_release.ps1") -Archive $Archive -CredentialsFile $CredentialsFile -PrunePrevious
 $Latest = Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA "VisualAnalysis\latest-release.json") -Raw |
     ConvertFrom-Json
