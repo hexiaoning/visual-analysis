@@ -11266,3 +11266,23 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 从十二维可行全集按预设眼鼻口方向选图。逐方向搜索最大边缘变化及局部纹理变化，按像素散列去重后冻结 21 张，再打开两份配对原片。七张命中第二份原片，最佳误差为 0.172466。第一份原片的最佳误差为 0.197765，仍高于门槛。上一轮通过第一份原片的候选可用完整目录的第 527,945 号地址独立复现，像素散列一致。这些测试使用同一张已有诊断的观察图，记录为回测，独立盲测台账维持原值。[全范围选图与评分](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor249-compact-extrema-audit.json>) · [既有命中的独立寻址重放](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor249-previous-witness-replay.json>)
 
 在同一个十二维光圈目录内，逐一比较这七张候选与第 527,945 号候选。第 13,626 号与第一份命中候选的双向外观误差最高，两方向分别为 0.201377 和 0.201377，均超过 0.189257 的自动区分门槛。两张候选对各自配对原片的误差分别为 0.188594 和 0.184729，均通过。两张均从冻结目录独立重建，使用同一组光圈权重，整数重模糊通过。此结果补上了本案回测中候选差异不足的问题。自动区分结果待人眼验证。本轮全数判定的范围是列出的整数系数域，尚未验证真实成像域中全部潜在原片的覆盖。[双候选按地址复现和双向外观检查](<F:/Data/Build/visual-analysis-dev/portrait-signed-optical-frontier-318/085-anchor249-mutual-pair-audit.json>)
+
+### 跨样本的有限原像覆盖与成像诊断
+
+对 014、041 和 042 的冻结光圈，沿十二个独立方向各取整数 −1、0、1。每张糊图的离散范围有 531,441 个可能地址。041 接纳 529,821 个，排除 1,620 个。042 接纳 760 个，排除 530,681 个。014 初次还有 216 个地址落在旧量化网格的峰值边界。保持原始校准权重的精确归一化值，将权重区间的分母从 2²⁰ 提高到 2³⁰，核对区间逐点收紧。216 个地址均通过，最终接纳 351,513 个、排除 179,928 个。直接按存储的二进制有理权重归一化，并对 12 个新增地址独立逐通道重模糊和 PNG 回读，均通过。[041 完整地址判定](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-fixed-census.json>) · [042 完整地址判定](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/042-fixed-census.json>) · [014 精细校准判定](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/014-refined-census.json>) · [014 独立有理数回放](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/014-exact-field-replay.json>)
+
+以眼、鼻、口加权的 RGB8 与纹理梯度构造整数平方距离。每轮从当前代表覆盖最弱的地址新增一张，先冻结所有代表，再读取原片。以同一预算比较 12 张方向极值候选和 12 张逐轮填补覆盖缺口的候选。在全部已接纳地址上计算到最近代表的最大距离，另用直接像素运算复核系数距离。014 的选图使用边界复核前已接纳的 351,297 个地址。
+
+| 糊图 | 方向极值的最坏距离 | 填补覆盖缺口的最坏距离 | 降幅 |
+| --- | ---: | ---: | ---: |
+| 014 | 2.0122 | 1.6556 | 17.7% |
+| 041 | 2.2899 | 1.9947 | 12.9% |
+| 042 | 1.2999 | 1.0874 | 16.3% |
+
+两种选法各先选出自身几何距离最大的五对，再检查每对在标准显示视图下的双向外观差异。填补覆盖缺口的路线在三案各有五对通过区分门槛。方向极值路线依次有四、五、三对。三案在这一轮均未新增配对原片命中。上表的距离衡量加权像素与梯度变化，配对命中依据独立的标准显示评分。[014 选图与配对](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/014-representative-audit.json>) · [041 选图与配对](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-representative-audit.json>) · [042 选图与配对](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/042-representative-audit.json>)
+
+冻结后，用两份清晰原片做误差归因。对每份原片，穷举已接纳地址在加权像素与梯度上的最优值，同时用精确有理数求解无界连续系数的误差下限。三案六份原片中，连续下限已占有限可行最优误差的 94.9%–99.7%。六份原片在本案冻结光圈下也都因峰值过高而未通过重模糊。扩大同一基底的系数幅度只能改变其可表达的分量。这些回测支持同时扩大光圈范围和能表达的源图结构。[014 原像跨度诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/014-span-diagnostic.json>) · [041 原像跨度诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-span-diagnostic.json>) · [042 原像跨度诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/042-span-diagnostic.json>)
+
+在固定原片像素上放宽成像模型，允许半径 8 的四角非负光圈各自重新分配权重。041 的两份原片均取得整数回放见证，独立回放 RMS 分别为 0.002201 与 0.002029，峰值分别为 0.017981 与 0.017873。014、042 的四份原片在 110 步搜索内仍待判定。这项原片辅助核验定位了 041 固定光圈与实际可行原像之间的差距。[041 更宽光圈验证](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-alternative-aperture-diagnostic.json>) · [014 更宽光圈诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/014-alternative-aperture-diagnostic.json>) · [042 更宽光圈诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/042-alternative-aperture-diagnostic.json>)
+
+用 041 的同输入储备底图提取局部变化，按预设脸部遮罩生成 20 张候选，并从冻结核开始拟合半径 8 的四角非负光圈。最终有 3 张通过独立回放，其中 2 张是在固定光圈核验未通过后获接纳。候选和整数光圈均先冻结，再评分两份原片，最佳误差分别为 0.210777 和 0.257668，均高于门槛。本轮得到的覆盖边界限于列出的光圈与离散原像范围，任意潜在清晰原像的人眼外观覆盖仍待验证。[041 宽光圈单图生成](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-wide-regional-freeze.json>) · [冻结候选评分](<F:/Data/Build/visual-analysis-dev/portrait-balanced-blind-cover-319/041-wide-regional-audit.json>)
