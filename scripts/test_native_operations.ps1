@@ -218,6 +218,17 @@ try {
         $RoundTrip.total -eq $ExportedIncidents.exported -and
         (Get-FileHash -LiteralPath $IncidentWorkbook -Algorithm SHA256).Hash -eq $WorkbookHash) "Incident workbook totals or source preservation changed on export."
     $Checks.incident_screen = $true
+    $IncidentRoot = Join-Path (Split-Path -Parent $Executable) "incident"
+    $IncidentPython = Join-Path $IncidentRoot "runtime\python.exe"
+    Require (Test-Path -LiteralPath $IncidentPython -PathType Leaf) "The offline incident workspace runtime is missing."
+    & $IncidentPython -E -B -X utf8 (Join-Path $PSScriptRoot "test_incident_workspace.py") --native $Executable
+    Require ($LASTEXITCODE -eq 0) "The incident workspace did not pass acceptance."
+    $Checks.incident_workspace = $true
+    $IncidentRuntime = [ordered]@{}
+    foreach ($Item in (Get-ChildItem -LiteralPath $IncidentRoot -File -Recurse | Sort-Object FullName)) {
+        $Relative = $Item.FullName.Substring($IncidentRoot.Length + 1).Replace('\', '/')
+        $IncidentRuntime[$Relative] = (Get-FileHash -LiteralPath $Item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
 
     $Restored = Join-Path $OutputDirectory "portrait-video.mkv"
     $env:VISUAL_ANALYSIS_BACKEND = "cpu"
@@ -323,6 +334,7 @@ try {
         ok = $true; exe_sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $Executable).Hash.ToLowerInvariant()
         worker_sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path (Split-Path -Parent $Executable) "VehicleCatalogueWorker.exe")).Hash.ToLowerInvariant()
         models = $Digest
+        incident_runtime = $IncidentRuntime
         native_runtime = $NativeRuntime
         directml_node_events = $Gpu
         openvino_gpu_runs = $IntelGpuRuns

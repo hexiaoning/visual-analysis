@@ -10,6 +10,7 @@ param(
     [Parameter(Mandatory)][string]$MsvcDirectory,
     [Parameter(Mandatory)][string]$WindowsSdkDirectory,
     [string]$ModelDirectory,
+    [string]$IncidentPythonDirectory = $env:VISUAL_ANALYSIS_INCIDENT_PYTHON,
     [string]$WindowsSdkVersion = "10.0.26100.0"
 )
 
@@ -59,7 +60,7 @@ $Arguments = @(
     (Join-Path $Sources "storage.cpp"), (Join-Path $Sources "vision_models.cpp"),
     (Join-Path $Sources "people.cpp"),
     (Join-Path $Sources "vehicle.cpp"), (Join-Path $Sources "operations.cpp"), (Join-Path $Sources "operations_window.cpp"),
-    (Join-Path $Sources "incident_screen.cpp"),
+    (Join-Path $Sources "incident_screen.cpp"), (Join-Path $Sources "incident_workspace.cpp"),
     (Join-Path $Sources "media_operations.cpp"), (Join-Path $Sources "plate_video.cpp"),
     (Join-Path $Sources "preview_native.cpp"), (Join-Path $Sources "workspace_theme.cpp"), (Join-Path $Sources "inference_backend.cpp"),
     (Join-Path $Sources "openvino_model.cpp"),
@@ -125,5 +126,8 @@ if ($ModelDirectory) {
         }
         Copy-Item -LiteralPath $Source -Destination $ModelOutput -Force
     }
+}
+if ($IncidentPythonDirectory) {
+    & (Join-Path $PSScriptRoot "stage_incident.ps1") -OutputDirectory $Output -PythonDirectory $IncidentPythonDirectory
 }
 Write-Output $Executable

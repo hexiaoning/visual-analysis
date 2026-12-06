@@ -2,6 +2,7 @@
 #include "portrait_video.h"
 #include "operations.h"
 #include "operations_window.h"
+#include "incident_workspace.h"
 #include "workspace_theme.h"
 #include "inference_backend.h"
 
@@ -130,7 +131,11 @@ void layout(HWND handle, const Window& state) {
 
 void activate(HWND owner,Window& state,size_t tab,int page) {
     // Create the destination before hiding the current workspace.
-    if(page>=0 && !state.pages[page]) state.pages[page]=visual::createWorkflowPage(owner,state.models,state.worker,page);
+    if(page>=0 && !state.pages[page]) {
+        state.pages[page]=page==int(visual::incidentWorkflow)
+            ?visual::createIncidentWorkspace(owner,state.models,state.worker)
+            :visual::createWorkflowPage(owner,state.models,state.worker,page);
+    }
     if(GetCapture()==owner) ReleaseCapture();
     state.activeTab=tab;
     state.page=page;
@@ -508,7 +513,11 @@ LRESULT CALLBACK dispatch(HWND handle, UINT message, WPARAM wparam, LPARAM lpara
         auto pendingTab=tabs.size();
         for(size_t index=0;index<tabs.size();++index) {
             const int page=tabs[index].page;
-            if(page>=0 && state->pages[page] && !visual::requestWorkflowClose(state->pages[page])) {
+            if(page<0 || !state->pages[page]) continue;
+            const bool ready=page==int(visual::incidentWorkflow)
+                ?visual::requestIncidentWorkspaceClose(state->pages[page])
+                :visual::requestWorkflowClose(state->pages[page]);
+            if(!ready) {
                 if(pendingTab==tabs.size() || index==state->activeTab) pendingTab=index;
             }
         }

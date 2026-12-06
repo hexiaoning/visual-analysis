@@ -18,7 +18,7 @@ $Project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).ProviderPa
 $BuildDirectory = (Resolve-Path -LiteralPath $BuildDirectory).ProviderPath
 $Report = Get-Content -LiteralPath $AcceptanceReport -Raw -Encoding UTF8 | ConvertFrom-Json
 $RequiredChecks = @("people", "annotations", "face_search", "visual_search", "semantic_search",
-    "object_detection", "video_plate", "portrait_video", "vehicle_public", "vehicle_offline", "portrait_standard", "portrait_recall", "face_video_tracking", "face_mixed_sources", "trigger_capture", "gpu")
+    "object_detection", "video_plate", "portrait_video", "vehicle_public", "vehicle_offline", "portrait_standard", "portrait_recall", "face_video_tracking", "face_mixed_sources", "trigger_capture", "gpu", "incident_screen", "incident_workspace")
 if (-not $Report.ok) { throw "Native acceptance is required before packaging." }
 foreach ($Check in $RequiredChecks) {
     if (-not $Report.checks.PSObject.Properties[$Check] -or -not $Report.checks.$Check) {
@@ -76,6 +76,20 @@ foreach ($File in $Payload) {
     }
     Copy-Item -LiteralPath $RuntimeSource -Destination $Stage
 }
+$IncidentRoot = Join-Path $BuildDirectory "incident"
+$IncidentFiles = @(Get-ChildItem -LiteralPath $IncidentRoot -File -Recurse)
+if (-not $Report.PSObject.Properties["incident_runtime"] -or
+    $IncidentFiles.Count -ne @($Report.incident_runtime.PSObject.Properties).Count) {
+    throw "The incident workspace inventory differs from acceptance."
+}
+foreach ($File in $IncidentFiles) {
+    $Relative = $File.FullName.Substring($IncidentRoot.Length + 1).Replace('\', '/')
+    $Accepted = $Report.incident_runtime.PSObject.Properties[$Relative]
+    if (-not $Accepted -or (Get-FileHash -LiteralPath $File.FullName -Algorithm SHA256).Hash -ine $Accepted.Value) {
+        throw "Incident workspace file differs from acceptance. $Relative"
+    }
+}
+Copy-Item -LiteralPath $IncidentRoot -Destination $Stage -Recurse
 $CrtFiles = @("concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 foreach ($File in $CrtFiles) {
     Copy-Item -LiteralPath (Join-Path $CrtDirectory $File) -Destination $Stage
@@ -106,7 +120,7 @@ Copy-Item -LiteralPath (Join-Path $Project "README.md") -Destination (Join-Path 
 Copy-Item -LiteralPath (Join-Path $Project "THIRD_PARTY_NOTICES.md") -Destination $Stage
 $DocStage = Join-Path $Stage "docs"
 New-Item -ItemType Directory -Path $DocStage | Out-Null
-foreach ($File in @("architecture.md", "offline-deployment.md", "restoration.md", "vehicle-catalogues.md")) {
+foreach ($File in @("architecture.md", "offline-deployment.md", "restoration.md", "vehicle-catalogues.md", "incident-screening.md")) {
     Copy-Item -LiteralPath (Join-Path $Project "docs\$File") -Destination $DocStage
 }
 $NativeDocStage = Join-Path $Stage "native"
