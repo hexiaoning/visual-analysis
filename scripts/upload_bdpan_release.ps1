@@ -19,14 +19,17 @@ $cliOptions = @("--config-path", $config, "--no-check-update", "--json")
 
 function Invoke-Netdisk {
     param([Parameter(Mandatory = $true)][string[]]$Arguments)
-    $raw = & $cli @Arguments @cliOptions
-    $exit = $LASTEXITCODE
-    $reply = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
-    if ($exit -ne 0 -or ($reply -is [pscustomobject] -and
-            $reply.PSObject.Properties["code"] -and $reply.code -ne 0)) {
-        throw "Baidu Netdisk command failed: $($Arguments[0]) (exit $exit)."
+    $command = $Arguments[0]
+    $attempts = if ($command -eq "ls") { 3 } else { 1 }
+    for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+        $raw = & $cli @Arguments @cliOptions
+        $exit = $LASTEXITCODE
+        $reply = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
+        $code = if ($reply -is [pscustomobject] -and $reply.PSObject.Properties["code"]) { $reply.code } else { 0 }
+        if ($exit -eq 0 -and $code -eq 0) { return $reply }
+        if ($attempt -lt $attempts) { Start-Sleep -Seconds (2 * $attempt) }
     }
-    $reply
+    throw "Baidu Netdisk command failed: $command (exit $exit, service code $code)."
 }
 
 function Ensure-NetdiskFolder([string]$Parent, [string]$Name) {
