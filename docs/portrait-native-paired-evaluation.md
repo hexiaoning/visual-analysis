@@ -10979,3 +10979,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 编号 54 的八组学习光圈仍不支持两份原片。单张模糊位图生成并导出 4 张可回放候选。另按四角分别求非负单位和的光圈混合，再改变总曝光强度，得到 19 张候选。两路第二份参考最低外观误差分别为 0.245585 和 0.244962，均未达到 0.189257。[学习光圈候选评分](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/learned-054/learned-optics-review.json>) · [混合光圈候选评分](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/interpolated-054/convex-mix-review.json>)
 
 选取光圈核验中最早一个同时支持两份参考的编号 3 作成图诊断。生成仍从单张模糊图重选八组光圈，未按配对参考指定某一组光圈。独立回读的 6 张候选均可重放输入，两份参考的最低外观误差分别为 0.507513 和 0.524213，未命中。换成按边缘加权的正则化逆解作为起点，在相同八组光圈上生成 35 张可重放候选。其中 9 张来自能够重放两份原片的第八组光圈。该批候选冻结后只对第二份参考评分，最低误差降至 0.338026，仍未达到 0.189257。已确认的固定基准覆盖保持在 31/192 份参考。实验使用 96×96 RGB8 位图，并保持 480 张拟合、96 张校准和 96 张测试的照片编号互不重叠于测试分区。[编号 3 双参考评分](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/learned-003/both-reference-audit.json>) · [正则逆解复测](<F:/Data/Build/visual-analysis-dev/portrait-learned-optics-298/regularized-003/warm-camera-review.json>)
+
+### 从同一模糊输入的成对原像学习细节差异
+
+在 192 对拟合原像上取有符号的 RGB 半差，减去低频照明。用相应模糊图的局部梯度方向把差异规范到同一坐标，共得到 12,288 条局部差异记录。给定新的模糊图，从同一训练样本内选取相近位置和局部形状的差异块，经过逆旋转和重叠加权合成整图扰动。对照沿用相同的图库、候选数和训练样本，打乱差异块的放置。两路均保留同图估计的五组光圈，并在 RGB8 重放通过后冻结候选。[训练及图库](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/paired-model/manifest.json>) · [训练与生成程序](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/paired_ambiguity_texture_transport.py>)
+
+在 14 张留出模糊图上先冻结差异方向，再打开配对参考。局部对齐与打乱对照的最佳单方向解释率中位数分别为 0.216% 和 0.145%。用空间交错块拟合方向幅度后，未参与拟合的像素块上，两路相对于零残差预测的解释率中位数分别为 −0.849% 和 −0.425%。在编号 54 上，对齐和打乱路线各有 240 张可回放候选，第二份参考的最低外观误差分别为 0.197669 和 0.198519，均未达到 0.189257。[留出差异方向核验](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/held-subspace-retry/texture-subspace-audit.json>) · [对齐候选评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/transport-054-retry/matched-review.json>) · [打乱对照评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/transport-054-retry/shuffled-review.json>)
+
+另一路只学习局部频带幅度，把符号与相位取自输入图和由它得到的清晰起点。编号 54 的 160 张候选全部通过重模糊，第二份参考的最低误差为 0.196205，接近此前 0.196203 的已记录结果。[保留相位的候选评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/phase-amplitude-054/amplitude-review.json>)
+
+继续对同一批候选的方向估计完整 RGB8 值域允许的幅度，再用相机残差的峰值及均方约束缩小区间。沿允许区间采样，每张量化后的图再独立重放。编号 54 共得到 936 张不同候选，所有候选的最大 RMS 为 0.003202，最大峰值误差为 0.017993。其方向系数中有 624 张超过之前移植实验的系数上限 2.95。第二份参考的最低外观误差降至 0.195272，仍高于门槛 0.189257。该候选来自相位保留方向，系数为 4.062829，独立重建的重放 RMS 为 0.000976，峰值为 0.005860。固定基准确认覆盖保持在 31/192 份参考和 13/96 张图同时覆盖两份参考。本试验覆盖的是选定方向上核验通过的采样点。[按成像约束取样的候选](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/sensor-rays-054/sensor-ray-review.json>) · [最低误差候选的独立复核](<F:/Data/Build/visual-analysis-dev/portrait-paired-residual-299/sensor-rays-054/best-independent-replay.json>)
