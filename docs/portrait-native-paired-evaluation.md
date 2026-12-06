@@ -11114,3 +11114,17 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 这两张候选分别由对应的冻结地址重新生成，各自通过 PNG 写盘、回读和独立成像核验。两张候选各自覆盖两份原片的全部 15 个原生自动外观视图。此前已通过的候选对第二份原片的最大误差为 0.187405，本轮最小的已确认误差为 0.184677。[编号 2 光圈的双原片复核](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/nasal-witness-confirmed-082-2.json>) · [编号 3 光圈的双原片复核](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/nasal-witness-confirmed-082-3.json>) · [先前候选结果](<F:/Data/Build/visual-analysis-dev/portrait-optical-patch-alternatives-291/pair-union-082/paired-scores.json>)
 
 只用于诊断的原片辅助投影表明，编号 54 和 82 在已估计的光圈中分别可达到 0.081033 和 0.080546。两者都通过相同成像限制。这个结果把已测部分的差距进一步定位到候选生成和选择。双原片覆盖仍限于已知配对、成像范围和自动外观视图，开放条件下的人眼外观覆盖仍未验证。[54 原片辅助投影](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/assisted-054-diagnostic.json>) · [82 原片辅助投影](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/assisted-082-diagnostic.json>)
+
+
+### 编号 54 的外围细节和同光圈混合
+
+从编号 54 的模糊图及已冻结的振幅模型重建四个带符号的相位底图。四条起始路径均按固定规则选取接近 4.0 的方向增益，逐张复现先前冻结的像素散列。每个底图保护按模糊图五官定位得到的 3,776 个中央像素。在外围八个可以重叠的窗口中，分别加入沿梯度、沿边缘切向、局部伸缩及中频对比度选项。每套组合均通过 RGB8 值域与独立整数重模糊约束。每个底图各有 43,046,721 个不同状态，四组总计 172,186,884 个。用局部 FLIP 依赖与因子消元计算两组正相位底图的 512 整图误差，两组的最小误差分别为 0.191283 和 0.190998，与原生整图复算的见证吻合。候选冻结前，生成程序仅读取单张模糊图、拟合好的离线模型和由该模糊图得到的光圈及相位路径。[成像与状态计数](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-054-signatures.json>) · [第一组的全量整图证书](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/perimeter-054-exact-review.json>) · [第二组的全量整图证书](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/perimeter-054-side1-exact-review.json>)
+
+加入独立拟合分区的外围细纹，保留所有原选项。四组底图各有 11,019,960,576 个不同状态，精确并集为 44,079,842,304 个。同一归一化非负光圈的前向成像对线性混合保持线性。在整数码值舍入前用任意两张相容源图混合，再给舍入留出解析余量。对原相位组证明所有比例下的混合均可重模糊，RMS 上界 0.004240，峰值上界 0.017927。对加入细纹后的候选组，证明 0/31 到 31/31 的 32 个权重均可重模糊，RMS 上界 0.004302，峰值上界 0.017958。两个混合范围各抽取 24 个独立地址核对整数编码及重放。[扩充后的状态计数](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-atlas-054-signatures.json>) · [两类混合的成像证书](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-mixtures-054.json>)
+
+在冻结的混合族中做配对评分，共核对 887 个地址。以 24/31 混合两张源图的最佳候选，对两份原片的最大自动外观误差为 0.161127 和 0.187653，均低于 0.189257。用两张源图的整数地址和混合权重独立生成 PNG 并重读，所有 15 个视图复算一致。实际重模糊 RMS 为 0.001071，峰值为 0.006228。[冻结混合族的评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-blended-054-review.json>) · [单图地址生成入口](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/emit_perimeter_mixture.py>) · [PNG 回读后的双原片核验](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-054-both-confirmed.json>)
+
+
+另把正负水平和垂直位移作为独立的量化变化叠加到原外围选项上。各平移地址与既有选项共享整数回放和 RGB8 余量。在该方式下，重新生成的另一张 PNG 对两份原片分别达到 0.165751 和 0.187658。它与混合版的 15 个视图最大外观距离为 0.063543。两张测试 PNG 已从本机清理，保留地址和复算记录。[平移候选的独立回读](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-054-translation-confirmed.json>)
+
+按观测散列和基准索引，将 54 的两份原片核验与 82 的已核验结果合并到原有 96 张糊图、192 份原片的台账。新增编号 54 的第二份原片。累计命中由 31/192 变为 32/192，两份参考均命中的输入由 13/96 变为 14/96。该累计包括此前所有已登记路线，各路线的图像域和自动外观标准限于固定配对基准。开放条件下任意原像的人眼外观覆盖仍需验证。[固定配对基准的合并记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/paired-benchmark-union-054.json>)
