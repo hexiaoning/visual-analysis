@@ -2,6 +2,7 @@
 
 import argparse
 from hashlib import sha256
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -28,7 +29,7 @@ def verify(executable):
     component = executable.parent / "incident"
     sys.path.insert(0, str(component if (component / "main.py").is_file()
                            else Path(__file__).resolve().parents[1] / "native/incident_app"))
-    from incident_reports import export_dashboard, export_incidents, export_statistics
+    from incident_reports import export_dashboard, export_incidents, export_statistics, stat_values
     from incident_service import Ledger, classify_records, period_stats, save_default_rules
     from main import IncidentApp
 
@@ -41,12 +42,18 @@ def verify(executable):
         native_columns = ["事件单编号", "报警时间", "事发地址", "报警类别", "报警类型", "报警细类", "事件详情", "处理结果"]
         initial = book(folder / "首批.xlsx", old_columns, [
             ["00000001", "2026-12-06 08:00:00", "模拟一路", "有人进屋偷东西。", "", "", "", "=2+2"],
-            ["00000002", "2026-12-06 09:00:00", "模拟二路", "报警人手机被偷。", "", "", "", "原表字段"],
+            ["00000002", "2026-12-06T09:00:00.123", "模拟二路", "报警人手机被偷。", "", "", "", "原表字段"],
             ["00000003", "2026-12-06 10:00:00", "未知测试地点", "邻居深夜打麻将，疑似扰民。", "", "", "", ""],
             ["00000004", "2025-12-06 10:00:00", "模拟一路", "举报销售过期食品。", "", "", "", ""],
             ["00000005", "2026-11-30 20:00:00", "模拟二路", "报警称遭遇电信诈骗。", "", "", "", ""],
             ["00000006", "2026-12-06 11:00:00", "模拟一路附近", "报警称遭受持刀抢劫。", "", "", "", ""],
         ], "模拟警情总览")
+        first_book = load_workbook(initial)
+        cover = first_book.create_sheet("说明", 0)
+        cover.append(["警情类别填写说明"])
+        cover.append(["这一页只有说明"])
+        first_book.save(initial)
+        first_book.close()
         latest = book(folder / "补录.xlsx", native_columns, [
             ["00000001", "2026-12-06 08:00:00", "模拟一路", "", "", "入室盗窃", "有人进入住宅行窃并盗走现金。",
              "经核实确有入室盗窃。"],
@@ -60,6 +67,7 @@ def verify(executable):
         assert len(rows) == summary["created"] == 6 and summary["duplicate"] == summary["updated"] == 1
         assert records["00000001"]["案类"] == "入室盗窃" and "盗窃" in records["00000001"]["分类标签"]
         assert records["00000002"]["专项标签"] == ["涉手机"] and records["00000002"]["原始列"][-1][1] == "原表字段"
+        assert records["00000002"]["报警时间"] == "2026-12-06 09:00:00"
         assert records["00000003"]["待复核"]
         assert records["00000004"]["案类"] == "食药环"
         assert records["00000006"]["案类"] == "双抢" and records["00000006"]["地址状态"] == "建议确认"
@@ -71,15 +79,29 @@ def verify(executable):
         assert summary["created"] == 0 and summary["refreshed"] == 6
         assert next(r for r in rows if r["接警单编号"] == "00000003")["人工处理"] == "人工排除"
         ledger.review([next(r for r in rows if r["接警单编号"] == "00000003")], "rejudge", "涉赌")
+        ledger.review([next(r for r in rows if r["接警单编号"] == "00000002")], "rejudge", "扒窃")
         _, statistics, manual = period_stats(ledger, "2026-12-01", "2026-12-06")
         assert statistics[0][2]["总警情"] == 4 and statistics[0][2]["涉赌"] == 1
+        assert statistics[0][2]["盗窃"] == 2 and statistics[0][2]["扒窃"] == 1
         assert statistics[0][3]["总警情"] == statistics[0][4]["总警情"] == 1
+        _, no_previous, manual_coverage = period_stats(ledger, "2026-12-06", "2026-12-06")
+        assert stat_values(no_previous[0], "总警情", manual_coverage)[:4] == [4, None, 1, ""]
         report, stats = folder / "筛选结果.xlsx", folder / "统计.xlsx"
         export_incidents(report, rows, summary)
         export_statistics(stats, statistics, manual)
+        alias = folder / "首批引用.xlsx"
+        alias.hardlink_to(initial)
+        for source in (initial, alias):
+            try:
+                export_incidents(source, rows, summary)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Export replaced an input workbook.")
         wb = load_workbook(report)
         try:
             assert len(wb.sheetnames) == 7 and wb["分类明细"].max_row == 7
+            assert wb["原表字段"].max_row == 8
             assert wb["分类明细"]["A2"].value == "00000001" and wb["分类明细"]["A2"].data_type == "s"
             assert wb["分类明细"]["B2"].is_date
         finally:
@@ -92,7 +114,18 @@ def verify(executable):
                 assert image.size == (3840, 2160)
         page = html.read_text(encoding="utf-8")
         assert page.count("data:image/png;base64,") == 3 and "00000001" not in page and "未知测试地点" not in page
+        assert all(label in page for label in ("近30天走势", "24小时时段", "各警区环比", "纠纷处结率", "近7天警情记录"))
         assert {p: sha256(p.read_bytes()).hexdigest() for p in digests} == digests
+        feedback = book(folder / "仅反馈.xlsx", ["接警单编号", "反馈内容"],
+                        [["00000002", "经回访已确认报案情况属实。"]])
+        updated, _ = classify_records(executable, ledger, [feedback], lambda *_: None, **options)
+        assert updated[0]["报警时间"] == "2026-12-06 09:00:00" and updated[0]["事件详情"] == "报警人手机被偷。"
+        ledger.review(updated, "confirm", "")
+        configured = json.loads(rules.read_text(encoding="utf-8"))
+        configured["rules"].append({"category": "人工自定义", "keywords": ["手机被偷"]})
+        rules.write_text(json.dumps(configured, ensure_ascii=False), encoding="utf-8")
+        custom, _ = classify_records(executable, ledger, [feedback], lambda *_: None, **options)
+        assert "人工自定义" in custom[0]["分类标签"] and custom[0]["待复核"]
         root = tk.Tk()
         root.withdraw()
         try:

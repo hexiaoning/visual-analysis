@@ -13,11 +13,13 @@ import re
 import sqlite3
 import subprocess
 
-from incident_rules import CATEGORIES, OTHER, SPECIALTIES, choose_primary, screening_signals
-from workbook_io import native_fixture, normalized, read_dispatch, text, worksheets
+from incident_rules import (BATTERY, CATEGORIES, OTHER, PHONE, ROBBERY, SPECIALTIES, THEFT, THEFT_DETAILS,
+                            choose_primary, screening_signals)
+from workbook_io import CASE_FIELDS, native_fixture, normalized, read_dispatch, text, worksheets
 
 
 STAT_FIELDS = ("总警情", *CATEGORIES, OTHER)
+DEFAULT_PREFIXES = ("高新分局：", "高新分局:", "接警员补充", "警务平台转办")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS incidents(
     incident_key TEXT PRIMARY KEY, alarm_time TEXT NOT NULL, revision TEXT NOT NULL, payload TEXT NOT NULL
@@ -81,7 +83,7 @@ class Ledger:
 
     @staticmethod
     def _save(db, record):
-        persistent = {key: value for key, value in record.items() if key != "原始列"}
+        persistent = {key: value for key, value in record.items() if key not in ("原始列", "原表来源")}
         db.execute("INSERT OR REPLACE INTO incidents VALUES (?,?,?,?)",
                    (record["记录键"], record["报警时间"], record["版本"],
                     json.dumps(persistent, ensure_ascii=False)))
@@ -94,7 +96,11 @@ class Ledger:
                 decision = db.execute("SELECT kind, value FROM corrections WHERE incident_key=? AND revision=?",
                                       (record["记录键"], record["版本"])).fetchone()
                 if decision:
-                    apply_decision(record, *decision)
+                    if decision[0] == "confirm" and decision[1] != review_signature(record):
+                        record["待复核"] = True
+                        record["冲突证据"].append("分类候选或冲突证据有变化，需重新确认。")
+                    else:
+                        apply_decision(record, *decision)
                 exists = db.execute("SELECT 1 FROM incidents WHERE incident_key=?", (record["记录键"],)).fetchone()
                 created += not bool(exists)
                 updated += bool(exists)
@@ -108,10 +114,11 @@ class Ledger:
             for row in rows:
                 corrected = dict(row)
                 apply_decision(corrected, mode, category)
+                value = review_signature(row) if mode == "confirm" else category
                 db.execute("INSERT OR REPLACE INTO corrections VALUES (?,?,?,?)",
-                           (row["记录键"], row["版本"], mode, category))
+                           (row["记录键"], row["版本"], mode, value))
                 db.execute("UPDATE incidents SET payload=? WHERE incident_key=? AND revision=?",
-                           (json.dumps({k: v for k, v in corrected.items() if k != "原始列"}, ensure_ascii=False),
+                           (json.dumps({k: v for k, v in corrected.items() if k not in ("原始列", "原表来源")}, ensure_ascii=False),
                             row["记录键"], row["版本"]))
                 changes.append((row, corrected))
         for row, corrected in changes:
@@ -123,30 +130,52 @@ class Ledger:
                                 (f"{start} 00:00:00", f"{end} 23:59:59"))
             return [json.loads(row[0]) for row in values]
 
+    def count(self):
+        with closing(self.connect()) as db:
+            return db.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
+
+    def existing(self, keys):
+        found = {}
+        with closing(self.connect()) as db:
+            for offset in range(0, len(keys), 500):
+                group = keys[offset:offset + 500]
+                wildcards = ",".join("?" for _ in group)
+                values = db.execute(f"SELECT incident_key,payload FROM incidents WHERE incident_key IN ({wildcards})", group)
+                found.update((key, json.loads(value)) for key, value in values)
+        return found
+
 
 def record_keys(record):
     identifier = record["接警单编号"]
     origin = "|".join(map(str, (record["源文件"], record["源工作表"], record["源行号"])))
     key = "id:" + identifier if identifier else "row:" + sha256(os.fsencode(origin)).hexdigest()
-    evidence = [record[field] for field in ("事件详情", "警情类别", "报警类型", "报警子类", "报警细类", "反馈内容", "处理结果")]
+    evidence = [record[field] for field in ("事件详情", "警情类别", "报警类别", "报警类型", "报警子类",
+                                            "报警细类", "反馈内容", "处理结果")]
     version = sha256(json.dumps(evidence, ensure_ascii=False).encode()).hexdigest()
     return key, version
+
+
+def review_signature(record):
+    evidence = [record["分类标签"], record["命中依据"],
+                [reason for reason in record["冲突证据"] if reason != "分类候选或冲突证据有变化，需重新确认。"]]
+    return sha256(json.dumps([sorted(values) for values in evidence], ensure_ascii=False).encode()).hexdigest()
 
 
 def apply_decision(row, mode, category):
     if mode == "exclude":
         row.update(案类=OTHER, 分类标签=[], 专项标签=[], 人工处理="人工排除")
     elif mode == "rejudge":
-        if category not in CATEGORIES and category != OTHER:
+        if category not in (*CATEGORIES, OTHER, *row["分类标签"]):
             raise ValueError("请选择有效的案类。")
-        if category == OTHER:
-            row.update(分类标签=[], 专项标签=[])
-        elif category in SPECIALTIES:
-            row["专项标签"] = [category]
-            row["分类标签"] = [category, "盗窃"] if category != "涉手机" else [category]
-        else:
-            row.update(分类标签=[category], 专项标签=[])
-        row["案类"] = choose_primary(row["分类标签"]) if category in SPECIALTIES else category
+        labels = [] if category == OTHER else [category]
+        if category in THEFT_DETAILS or category == BATTERY:
+            labels.append(THEFT)
+        if category == PHONE and row["案类"] in (THEFT, ROBBERY, *THEFT_DETAILS):
+            labels.append(row["案类"])
+            if row["案类"] in THEFT_DETAILS:
+                labels.append(THEFT)
+        row.update(案类=choose_primary(labels), 分类标签=labels,
+                   专项标签=[label for label in labels if label in SPECIALTIES])
         row["人工处理"] = f"人工改判为 {category}"
     else:
         row["人工处理"] = "人工确认"
@@ -257,9 +286,8 @@ def native_signals(exe, rows, rules_path):
 
 
 def strip_prefix(value, prefixes):
-    for prefix in prefixes:
-        if value.startswith(prefix):
-            return value[len(prefix):].lstrip(" ：:，,")
+    while prefix := next((p for p in prefixes if p and value.startswith(p)), ""):
+        value = value[len(prefix):].lstrip(" ：:，,")
     return value
 
 
@@ -283,16 +311,29 @@ def classify_records(native_exe, ledger, paths, progress, *, rules_path="", juri
         rows, report = read_dispatch(path, column_mapping)
         reports.append(report)
         for row in rows:
+            origin = (row["源文件"], row["源工作表"], row["源行号"], row["原始列"])
             row["记录键"], row["版本"] = record_keys(row)
             previous = by_key.get(row["记录键"])
+            row["原表来源"] = [*(previous["原表来源"] if previous else ()), origin]
             if previous:
+                for field in CASE_FIELDS:
+                    if not row[field]:
+                        row[field] = previous[field]
+                _, row["版本"] = record_keys(row)
                 duplicate += 1
                 updated += previous["版本"] != row["版本"] or previous["警情地址"] != row["警情地址"]
             by_key[row["记录键"]] = row
     rows = list(by_key.values())
     if not rows:
         raise ValueError("选中的文件没有可分析的警情。")
-    known = sorted(ledger.setting("prefixes", ["接警员补充", "警务平台转办"]), key=len, reverse=True)
+    stored = ledger.existing([row["记录键"] for row in rows if row["接警单编号"]])
+    for row in rows:
+        previous = stored.get(row["记录键"], {})
+        for field in CASE_FIELDS:
+            if not row[field] and previous.get(field):
+                row[field] = previous[field]
+        _, row["版本"] = record_keys(row)
+    known = sorted({*DEFAULT_PREFIXES, *ledger.setting("prefixes", [])}, key=len, reverse=True)
     suggestions = prefix_suggestions(rows, known)
     for row in rows:
         row["警情地址"] = strip_prefix(row["警情地址"], known)
@@ -313,6 +354,7 @@ def classify_records(native_exe, ledger, paths, progress, *, rules_path="", juri
     created, refreshed = ledger.ingest(rows)
     progress("分析完成", 100)
     return rows, {"duplicate": duplicate, "updated": updated, "created": created, "refreshed": refreshed,
+                  "sources": [str(Path(path).resolve()) for path in paths],
                   "reports": reports, "prefixes": suggestions, "officers": dict(jurisdiction.officers)}
 
 
@@ -320,8 +362,12 @@ def category_counts(rows):
     counts = Counter()
     for row in rows:
         counts["总警情"] += 1
-        counts.update(set(row.get("分类标签", [])) or {OTHER})
-    return {category: counts[category] for category in STAT_FIELDS}
+        primary = row.get("案类") or OTHER
+        labels = {primary, *row.get("专项标签", [])}
+        if primary in THEFT_DETAILS:
+            labels.add(THEFT)
+        counts.update(labels)
+    return {category: counts[category] for category in (*STAT_FIELDS, *sorted(set(counts) - set(STAT_FIELDS)))}
 
 
 def previous_year(day):
@@ -347,8 +393,10 @@ def period_stats(ledger, start, end):
         for r in rows:
             groups[(r.get("警区") or "未分派", r.get("社区民警") or "未分派")].append(r)
         grouped.append(groups)
-    table = [("全所", "", *[category_counts(rows) for rows in by_period])]
+    coverage = [bool(rows) for rows in by_period]
+    table = [("全所", "", *[category_counts(rows) if rows else None for rows in by_period])]
     for zone, officer in officer_keys:
-        table.append((zone, officer, *[category_counts(groups.get((zone, officer), [])) for groups in grouped]))
+        table.append((zone, officer, *[category_counts(groups.get((zone, officer), [])) if covered else None
+                                       for groups, covered in zip(grouped, coverage)]))
     prefix = f"stats:{start}:{end}:"
     return periods, table, ledger.setting(prefix, {})

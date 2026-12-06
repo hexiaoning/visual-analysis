@@ -31,6 +31,7 @@ PALETTE = {
 }
 FONT = "Microsoft YaHei UI"
 FILE_TYPES = [("Excel 工作簿", "*.xlsx *.xls")]
+EXPORT_TYPES = [("Excel 工作簿", "*.xlsx")]
 
 
 def attach(root, host):
@@ -43,6 +44,7 @@ def attach(root, host):
     user.SetWindowLongPtrW.restype = c_ssize_t
     user.GetClientRect.argtypes = [hwnd, wintypes.LPRECT]
     user.IsWindow.argtypes = [hwnd]
+    user.IsWindowVisible.argtypes = [hwnd]
     user.SetWindowPos.argtypes = [hwnd, hwnd, wintypes.INT, wintypes.INT, wintypes.INT, wintypes.INT, wintypes.UINT]
     root.overrideredirect(True)
     root.deiconify()
@@ -67,8 +69,10 @@ def attach(root, host):
             size = rect.right - rect.left, rect.bottom - rect.top
             if size != last and min(size) > 0:
                 root.geometry(f"{size[0]}x{size[1]}+0+0")
-                user.SetWindowPos(wrapper, 0, 0, 0, *size, 0x0010 | 0x0020)
+                user.SetWindowPos(wrapper, 0, 0, 0, *size, 0x0010 | 0x0020 | 0x0040)
                 last = size
+            if user.IsWindowVisible(host) and not user.IsWindowVisible(wrapper):
+                user.SetWindowPos(wrapper, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040)
         root.after(110, sync)
 
     sync()
@@ -338,7 +342,9 @@ class IncidentApp:
         self.counts = tk.StringVar()
         self.categories = tk.StringVar()
         ttk.Label(metrics, textvariable=self.counts, style="Title.TLabel").pack(anchor="w")
-        ttk.Label(metrics, textvariable=self.categories, style="Muted.TLabel", wraplength=1190).pack(anchor="w", pady=(4, 7))
+        category_text = ttk.Label(metrics, textvariable=self.categories, style="Muted.TLabel")
+        category_text.pack(fill="x", anchor="w", pady=(4, 7))
+        metrics.bind("<Configure>", lambda event: category_text.configure(wraplength=max(event.width - 12, 250)))
         tabs = ttk.Notebook(self.panel)
         tabs.pack(fill="both", expand=True)
         scoped = (("待复核", "review"), ("建议确认地址", "suggest"), ("未识别地址", "unknown"), ("全部明细", "all"))
@@ -358,8 +364,12 @@ class IncidentApp:
                 if scope == "suggest":
                     self.button(actions, "确认全部建议", self.assign_all)
             self.button(actions, "查看详情", lambda scope=scope: self.show_detail(scope))
-            tree = self.tree(frame, ("时间", "地址", "内容", "案类", "命中／冲突证据", "警区", "民警"),
-                             (146, 175, 315, 108, 400, 95, 100))
+            if scope in ("suggest", "unknown"):
+                tree = self.tree(frame, ("地址", "警情数", "建议警区", "社区民警", "匹配方式", "置信度"),
+                                 (350, 85, 140, 140, 135, 90))
+            else:
+                tree = self.tree(frame, ("时间", "地址", "内容", "案类", "命中／冲突证据", "警区", "民警"),
+                                 (146, 175, 315, 108, 400, 95, 100))
             tree.bind("<Double-Button-1>", lambda event, scope=scope: self.show_detail(scope))
             self.result_trees[scope] = tree
         self.refresh_results()
@@ -370,13 +380,23 @@ class IncidentApp:
         suggest = sum(row["地址状态"] == "建议确认" for row in self.rows)
         unlabeled = sum(row["地址状态"] == "未识别" for row in self.rows)
         self.counts.set(f"总警情 {len(self.rows)}    待复核 {review}    建议确认地址 {suggest}    未识别地址 {unlabeled}")
-        self.categories.set("   ".join(f"{key} {counts[key]}" for key in (*CATEGORIES, OTHER)))
+        self.categories.set("   ".join(f"{key} {value}" for key, value in counts.items() if key != "总警情"))
         selectors = {"review": lambda r: r["待复核"], "suggest": lambda r: r["地址状态"] == "建议确认",
                      "unknown": lambda r: r["地址状态"] == "未识别", "all": lambda r: True}
         for scope, tree in self.result_trees.items():
-            self.fill(tree, [(i, (r["报警时间"], r["警情地址"], r["事件详情"][:240], r["案类"],
-                "；".join(r["命中依据"] + r["冲突证据"])[:280], r["警区"], r["社区民警"]))
-                for i, r in enumerate(self.rows) if selectors[scope](r)])
+            scoped = [(i, r) for i, r in enumerate(self.rows) if selectors[scope](r)]
+            if scope in ("suggest", "unknown"):
+                addresses = {}
+                for i, row in scoped:
+                    address = row["警情地址"]
+                    anchor, _, count = addresses.get(address, (i, row, 0))
+                    addresses[address] = anchor, row, count + 1
+                self.fill(tree, [(i, (address or "未填写", count, row["警区"], row["社区民警"],
+                                 row["匹配方式"], f'{row["匹配置信度"]:.0%}' if row["匹配置信度"] else ""))
+                                 for address, (i, row, count) in addresses.items()])
+            else:
+                self.fill(tree, [(i, (r["报警时间"], r["警情地址"], r["事件详情"][:240], r["案类"],
+                    "；".join(r["命中依据"] + r["冲突证据"])[:280], r["警区"], r["社区民警"])) for i, r in scoped])
 
     def selected(self, scope):
         return [self.rows[int(i)] for i in self.result_trees[scope].selection()]
@@ -400,7 +420,9 @@ class IncidentApp:
         dialog = tk.Toplevel(self.root)
         dialog.title("改判案类")
         category = tk.StringVar(value=CATEGORIES[0])
-        ttk.Combobox(dialog, state="readonly", textvariable=category, values=(*CATEGORIES, OTHER)).pack(padx=16, pady=12)
+        shared = set.intersection(*(set(row["分类标签"]) for row in self.selected("review")))
+        choices = (*CATEGORIES, OTHER, *sorted(shared - set(CATEGORIES) - {OTHER}))
+        ttk.Combobox(dialog, state="readonly", textvariable=category, values=choices).pack(padx=16, pady=12)
         ttk.Button(dialog, text="应用改判", command=lambda: (self.apply_review("rejudge", category.get()), dialog.destroy())).pack(pady=(0, 12))
 
     def show_detail(self, scope):
@@ -462,7 +484,7 @@ class IncidentApp:
             self.refresh_results()
 
     def save_results(self):
-        path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".xlsx", filetypes=FILE_TYPES,
+        path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".xlsx", filetypes=EXPORT_TYPES,
                                             initialfile="警情分析结果.xlsx")
         if path:
             rows, summary = deepcopy(self.rows), dict(self.summary)
@@ -479,15 +501,18 @@ class IncidentApp:
             ttk.Label(inputs, text=label).pack(side="left", padx=(0, 5))
             ttk.Entry(inputs, textvariable=value, width=13).pack(side="left", padx=(0, 9))
         self.button(inputs, "生成统计", self.compute, primary=True)
-        for label, which in (("近 7 天", "recent"), ("本周", "week"), ("本月", "month"), ("本年", "year")):
-            self.button(inputs, label, lambda which=which: self.set_period(which))
+        quick = ttk.Frame(self.panel)
+        quick.pack(fill="x", pady=(0, 8))
+        for label, which in (("近 7 天", "recent"), ("近 30 天", "recent30"), ("本周", "week"),
+                             ("本月", "month"), ("上月", "last"), ("本年", "year")):
+            self.button(quick, label, lambda which=which: self.set_period(which))
         selector = ttk.Frame(self.panel)
         selector.pack(fill="x", pady=(0, 8))
         ttk.Label(selector, text="类别").pack(side="left", padx=(0, 5))
         self.stats_category = tk.StringVar(value="总警情")
-        categories = ttk.Combobox(selector, state="readonly", textvariable=self.stats_category, values=STAT_FIELDS)
-        categories.pack(side="left", padx=(0, 9))
-        categories.bind("<<ComboboxSelected>>", lambda _: self.refresh_stats())
+        self.stats_categories = ttk.Combobox(selector, state="readonly", textvariable=self.stats_category, values=STAT_FIELDS)
+        self.stats_categories.pack(side="left", padx=(0, 9))
+        self.stats_categories.bind("<<ComboboxSelected>>", lambda _: self.refresh_stats())
         self.button(selector, "填报选中行", self.edit_stat)
         self.stats_table = self.tree(self.panel, ("单位／警区", "社区民警", *PERIOD_LABELS), (200, 145, 105, 105, 105, 105, 105))
         self.stats_table.bind("<Double-Button-1>", lambda _: self.edit_stat())
@@ -495,10 +520,12 @@ class IncidentApp:
 
     def set_period(self, which):
         today = date.today()
-        start = {"recent": today - timedelta(days=6), "week": today - timedelta(days=today.weekday()),
-                 "month": today.replace(day=1), "year": today.replace(month=1, day=1)}[which]
+        previous_end = today.replace(day=1) - timedelta(days=1)
+        start = {"recent": today - timedelta(days=6), "recent30": today - timedelta(days=29),
+                 "week": today - timedelta(days=today.weekday()), "month": today.replace(day=1),
+                 "last": previous_end.replace(day=1), "year": today.replace(month=1, day=1)}[which]
         self.start.set(str(start))
-        self.end.set(str(today))
+        self.end.set(str(previous_end if which == "last" else today))
         self.compute()
 
     def compute(self):
@@ -512,7 +539,9 @@ class IncidentApp:
     def refresh_stats(self):
         if self.stats:
             _, table, manual = self.stats
-            self.fill(self.stats_table, [(i, (*r[:2], *stat_values(r, self.stats_category.get(), manual)))
+            labels = {label for counts in table[0][2:] for label in counts or {}}
+            self.stats_categories.configure(values=(*STAT_FIELDS, *sorted(labels - set(STAT_FIELDS))))
+            self.fill(self.stats_table, [(i, (*r[:2], *("" if v is None else v for v in stat_values(r, self.stats_category.get(), manual))))
                                              for i, r in enumerate(table)])
 
     def edit_stat(self):
@@ -531,13 +560,19 @@ class IncidentApp:
         for i, label in enumerate(PERIOD_LABELS[:3]):
             ttk.Label(panel, text=label).grid(row=i + 1, column=0, padx=(0, 10))
             value = tk.StringVar(value=manual.get(stat_key(zone, officer, category, i), ""))
-            ttk.Entry(panel, textvariable=value).grid(row=i + 1, column=1, pady=3)
+            entry = ttk.Entry(panel, textvariable=value)
+            if table[int(selected[0])][i + 2] is not None:
+                value.set(table[int(selected[0])][i + 2].get(category, 0))
+                entry.configure(state="readonly")
+            entry.grid(row=i + 1, column=1, pady=3)
             entries.append(value)
 
         def save():
             updated = dict(manual)
             try:
                 for i, value in enumerate(entries):
+                    if table[int(selected[0])][i + 2] is not None:
+                        continue
                     key = stat_key(zone, officer, category, i)
                     if value.get().strip():
                         count = int(value.get())
@@ -575,10 +610,12 @@ class IncidentApp:
         if not self.stats:
             self.compute()
         if self.stats:
-            path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".xlsx", initialfile="警情统计.xlsx")
+            path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".xlsx", filetypes=EXPORT_TYPES,
+                                                initialfile="警情统计.xlsx")
             if path:
                 _, table, manual = self.stats
-                self.submit(lambda _: export_statistics(path, table, manual), lambda _: self.status.set(f"已导出 {path}"))
+                sources = self.summary.get("sources", self.files)
+                self.submit(lambda _: export_statistics(path, table, manual, sources), lambda _: self.status.set(f"已导出 {path}"))
 
     def build_dashboard(self):
         head = self.title("平安大屏")
@@ -664,10 +701,19 @@ class IncidentApp:
             self.dashboard_notebook.add(frame, text=name)
             if self.dashboard:
                 with Image.open(self.dashboard[0][i]) as image:
-                    image.thumbnail((835, 465))
-                    preview = ImageTk.PhotoImage(image)
-                self.previews.append(preview)
-                ttk.Label(frame, image=preview).pack(expand=True)
+                    image.thumbnail((1500, 845))
+                    source = image.copy()
+                self.previews.append(None)
+                preview = ttk.Label(frame)
+                preview.place(relx=.5, rely=.5, anchor="center")
+                def resize(event, source=source, widget=preview, index=i):
+                    if min(event.width, event.height) < 30:
+                        return
+                    display = source.copy()
+                    display.thumbnail((event.width - 16, event.height - 16), Image.Resampling.LANCZOS)
+                    self.previews[index] = ImageTk.PhotoImage(display, master=self.root)
+                    widget.configure(image=self.previews[index])
+                frame.bind("<Configure>", resize)
             else:
                 ttk.Label(frame, text="生成后可在这里预览。", style="Muted.TLabel").pack(expand=True)
 

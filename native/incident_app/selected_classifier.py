@@ -121,7 +121,8 @@ def classify(row, native, python):
     grades = {}
     evidence = _strings(native.get("evidence"))
     conflicts = _strings(native.get("conflicts"))
-    accepted_native = set(_strings(native.get("categories"))).intersection(ORDER)
+    native_categories = _strings(native.get("categories"))
+    accepted_native = set(native_categories).intersection(ORDER)
 
     def offer(category, field, text, grade):
         if category not in ORDER:
@@ -191,6 +192,7 @@ def classify(row, native, python):
         conflicts.append(python_why)
 
     categories = [category for category in ORDER if category in grades]
-    review = bool(conflicts or 1 in grades.values() or (accepted_native and native.get("status") == "待复核"))
+    categories.extend(category for category in native_categories if category not in ORDER)
+    review = bool(conflicts or 1 in grades.values() or (native_categories and native.get("status") == "待复核"))
     return {"categories": categories, "review": review,
             "evidence": list(dict.fromkeys(evidence)), "conflicts": list(dict.fromkeys(conflicts))}

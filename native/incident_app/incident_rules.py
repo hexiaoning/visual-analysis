@@ -17,6 +17,7 @@ FOOD = "食药环"
 OTHER = "其他"
 CATEGORIES = (THEFT, FRAUD, PHONE, BATTERY, CAR, ROBBERY, VICE, GAMBLING, HOME, POCKET, FOOD)
 SPECIALTIES = {PHONE, BATTERY, CAR}
+THEFT_DETAILS = {HOME, CAR, POCKET}
 PRIMARY_ORDER = (FRAUD, ROBBERY, VICE, GAMBLING, FOOD, HOME, CAR, POCKET, THEFT)
 NUMBERED = dict(zip(CATEGORIES[:8], ("①盗窃", "②电诈", "③涉手机", "④电动车电瓶",
                                       "⑤车内财物", "⑥双抢", "⑦涉黄", "⑧涉赌")))
@@ -95,4 +96,5 @@ def screening_signals(row):
 
 
 def choose_primary(categories):
-    return next((category for category in PRIMARY_ORDER if category in categories), OTHER)
+    preferred = next((category for category in PRIMARY_ORDER if category in categories), None)
+    return preferred or next((category for category in categories if category not in CATEGORIES), OTHER)

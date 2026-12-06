@@ -14,7 +14,8 @@ ALIASES = {
     "报警时间": ("报警时间", "接警时间", "发案时间", "出警时间", "报警日期", "接报时间", "时间"),
     "警情地址": ("接警单警情地址", "警情地址", "事发地址", "案发地址", "报警地址", "发生地点", "地址", "地点"),
     "事件详情": ("事件详情", "警情内容", "报警内容", "简要案情", "警情详情", "报警详情", "案情", "描述"),
-    "警情类别": ("接警单警情类别", "警情类别", "报警类别", "案件类型", "类别", "分类"),
+    "警情类别": ("接警单警情类别", "警情类别", "案件类型", "类别", "分类"),
+    "报警类别": ("报警类别",),
     "报警类型": ("报警类型", "报警方式", "接警方式"),
     "报警子类": ("报警子类", "警情子类", "事件子类"),
     "报警细类": ("报警细类", "警情细类", "事件细类"),
@@ -22,7 +23,7 @@ ALIASES = {
     "处理结果": ("处理结果", "处置结果", "出警结果"),
     "联系电话": ("联系电话", "报警电话", "来电号码", "电话"),
 }
-CASE_FIELDS = ("接警单编号", "报警时间", "警情地址", "事件详情", "警情类别", "报警类型",
+CASE_FIELDS = ("接警单编号", "报警时间", "警情地址", "事件详情", "警情类别", "报警类别", "报警类型",
                "报警子类", "报警细类", "反馈内容", "处理结果", "联系电话")
 
 
@@ -46,7 +47,8 @@ def iso_time(value):
             value = str(int(value))
         else:
             return ""
-    cleaned = re.sub(r"[/年.]", "-", text(value)).replace("月", "-").replace("日", " ").strip()
+    cleaned = re.sub(r"^(\d{4})[./](\d{1,2})[./](\d{1,2})", r"\1-\2-\3", text(value))
+    cleaned = cleaned.replace("年", "-").replace("月", "-").replace("日", " ").strip()
     try:
         return datetime.fromisoformat(cleaned).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     except ValueError:
@@ -118,22 +120,27 @@ def fields(columns, override=None):
 
 def read_dispatch(path, override=None):
     records = []
+    best = None
     with worksheets(path) as sheets:
         for sheet, rows in sheets:
-            candidates = []
             for index, row in enumerate(rows, 1):
                 columns = [item[0] for item in row]
                 mapping = fields(columns, override)
-                if {"事件详情", "警情类别", "报警类型", "报警子类", "报警细类"} & mapping.keys():
-                    candidates.append((len(mapping), index, columns, mapping))
+                anchors = {"接警单编号", "报警时间", "警情地址"} & mapping.keys()
+                relevant = {"事件详情", "警情类别", "报警类别", "报警细类", "报警子类", "反馈内容", "处理结果"} & mapping.keys()
+                single_description = ("事件详情" in mapping and
+                    normalized(columns[mapping["事件详情"]]) in {normalized(x) for x in ALIASES["事件详情"]})
+                exact = sum(normalized(columns[i]) in {normalized(x) for x in (*ALIASES[name], (override or {}).get(name))}
+                            for name, i in mapping.items())
+                if (anchors and relevant) or single_description:
+                    score = (2 * len(anchors) + exact + len(mapping), -index)
+                    if best is None or score > best[0]:
+                        best = score, sheet, index, columns, mapping
                 if index >= 24:
                     break
-            if not candidates:
-                continue
-            _, header_index, columns, mapping = max(candidates, key=lambda item: (item[0], -item[1]))
-            break
-        else:
-            raise ValueError(f"{Path(path).name} 中未找到可识别的警情表头。")
+    if best is None:
+        raise ValueError(f"{Path(path).name} 中未找到可识别的警情表头。")
+    _, sheet, header_index, columns, mapping = best
     with worksheets(path) as sheets:
         rows = next(rows for name, rows in sheets if name == sheet)
         for index, row in enumerate(rows, 1):
@@ -146,6 +153,8 @@ def read_dispatch(path, override=None):
                 record["报警时间"] = iso_time(row[mapping["报警时间"]][0])
             for field in CASE_FIELDS:
                 record.setdefault(field, "")
+            if not record["警情类别"]:
+                record["警情类别"] = record["报警类别"]
             record["源文件"] = str(Path(path).resolve())
             record["源工作表"] = sheet
             record["源行号"] = index
@@ -168,7 +177,8 @@ def native_fixture(path, records):
     sheet = book.active
     append_safe(sheet, columns)
     for row in records:
-        append_safe(sheet, [row.get("警情类别") if name == "报警类别" else row.get(name) for name in columns])
+        append_safe(sheet, [(row.get("报警类别") or row.get("警情类别")) if name == "报警类别" else row.get(name)
+                            for name in columns])
         # A stable non-classification value keeps blank and administrative rows aligned.
         sheet.cell(sheet.max_row, len(columns) + 1, sheet.max_row)
     book.save(path)
