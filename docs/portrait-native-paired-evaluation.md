@@ -11143,3 +11143,18 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 | 085 | 第一份 | 400 | 0.197309 | [PNG 回读](<F:/Data/Build/visual-analysis-dev/portrait-blind-transfer-309/085-independent-pair.json>) |
 
 四张输入的缺失参考均未达到 0.189257 的自动外观门槛。最接近的是 085，仍相差约 0.008052。固定基准累计保持 32/192 份原片，14/96 张输入的两份原片均命中。此轮检查的是固定地址规则及配对参考，任意清晰原像的人眼外观覆盖仍未验证。独立核验的临时 PNG 已删除，保留结果、像素散列、权重和生成入口。[累计配对基准](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/paired-benchmark-union-054.json>)
+
+### 编号 085 的眼部位移、形状和纹理
+
+上一轮候选在缺失的第一份原片上，最大误差来自 512 像素显示的右眼视图。用同一张 96×96 糊图定位双眼并重估光圈。对 66 个估计光圈中的六个可重放光圈，每组按固定规则选择两个起点。分别对双眼采样平移、宽高、旋转、眼睑倾斜、带通对比度和同一糊图的其他光圈底图。将这些变化先投影到固定相机不易观测的方向，再逐个用整数卷积核验重放。冻结 470 张不同候选，其中 12 张是起点，226 张变化集中在左眼，232 张集中在右眼。最坏重放 RMS 为 0.002173，峰值为 0.017952。生成和同一地址的 PNG 重建均仅读取糊图、通用离线代码和冻结参数。[单图候选生成](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/generate_ocular_possibilities.py>) · [冻结地址和回放](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/085-frozen.json>)
+
+两份清晰参考均在候选冻结之后读取。对全部候选筛查 128 和 512 像素的双眼视图，取两份参考的前排候选和各光圈、变化区的代表，共 65 张做 15 个视图的完整核验。又把眼部平移和旋转写成适用于固定光圈 11 的 16,777,216 个原有起点的地址规则，在已知最接近第一份原片的起点上做诊断。该起点来自上一轮配对评分。每只眼各试 146 个离散运动组合，左眼 140 个、右眼 54 个通过独立的 RGB8 和成像限制，连同原起点共 195 张，其中 32 张做完整核验。此诊断只遍历该起点的局部运动，其他起点保留可生成地址。[470 张单图候选的配对核验](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/085-audit.json>) · [完整起点族的局部运动规则](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/085-fine-family.json>) · [已知起点的诊断核验](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/085-fine-audit.json>)
+
+| 路线 | 第一份原片最低已核验误差 | 第二份原片最低已核验误差 |
+| --- | ---: | ---: |
+| 单图固定规则的眼部候选 | 0.203044 | 0.176238 |
+| 已知起点的局部运动诊断 | 0.197092 | 0.185462 |
+
+第一份原片的误差从上一轮的 0.197309 降至 0.197092，仍高于 0.189257 门槛，右眼仍是误差最大的视图。第二份原片已在固定基准覆盖台账中。累计仍为 32/192 份原片，14/96 张输入的两份原片均命中。自动视图结果继续用于缩小缺失区域，人眼外观覆盖尚未验证。
+
+各路线对第一份原片的最优候选均从原糊图及地址独立生成 PNG，散列与配对评分时的 PNG 一致。局部诊断最接近的候选重放 RMS 为 0.001138，峰值为 0.013533。临时 PNG 和可重建的候选像素缓存均已清理。[单图最优地址的独立复现](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/085-independent.json>) · [局部诊断地址的独立复现](<F:/Data/Build/visual-analysis-dev/portrait-ocular-local-310/085-fine-independent.json>)
