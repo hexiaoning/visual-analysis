@@ -11091,3 +11091,26 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 用模糊输入中的左右眼、鼻和口位置确定九个图块，使鼻部远离固定 4×4 网格的边界。重新选取光圈逆解的局部差异，两个输入的每个底图均有 40,353,607 个经整数成像核验的状态。全量整图误差的最低值为 54 的 0.198644、82 的 0.192853，均高于门槛。82 的整图最优见证在 512 右眼视图达到 0.188975，鼻部仍为 0.205858。划块变化改善了该见证的右眼视图，两份原片仍未通过所有视图。[54 五官划块评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/centred-054-held-whole-review.json>) · [82 五官划块评分](<F:/Data/Build/visual-analysis-dev/portrait-cross-aperture-tiles-306/centred-082-held-whole-review.json>)
 
 这些验证涵盖两张模糊观测的冻结光圈组合和给定的自动外观视图。其它成像条件下的原像以及人眼外观覆盖仍需验证。
+
+
+### 允许五官细节重叠的候选组合
+
+从单张糊图定位双眼、鼻和口，建立四个五官窗口和四个外围窗口。四组或五组可重放底图由同一观测的光圈逆解取得。每个窗口提供八种 RGB8 整数差值，允许同一像素叠加多个窗口的变化。生成时按各通道的余量限制每个差值，再独立累加各窗口对同一相机的整数残差上下界。编号 54 有 4,583 个像素同时处于多个窗口，编号 82 有 3,997 个。全量组合均满足 RGB8 范围、重模糊 RMS 0.0055 和峰值 0.018 的限制。
+
+对每项局部变化找只受它影响的通道，逐项核对这些通道足以区分该项的全部选项。对不同底图再找取值范围互不相交的通道。编号 54 和 82 分别有 83,886,080 和 67,108,864 个不同的 RGB8 状态。编号 82 保留原组合后，另加入鼻部平移、高度、偏斜、转动及细节对比度变化。四组底图的鼻部选项均从 8 个增加到 28 个，精确覆盖 234,881,024 个不同状态。用最后一个整数地址实际输出和回读 PNG，重模糊 RMS 为 0.001880、峰值为 0.016937。复核后移除了可重建的临时 PNG。[54 重叠组合核验](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/overlap-054-signatures.json>) · [82 重叠组合核验](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/overlap-082-signatures.json>) · [鼻部扩充及精确计数](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/overlap-nose-082-signatures.json>) · [按地址生成 PNG](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/emit_additive_candidate.py>)
+
+### 两份原片的独立重放和候选评分
+
+独立用基准记录的同一相机重放 82 的两份原片，两者相对同一 RGB8 观察的 RMS 分别为 0.001536 和 0.001534，峰值分别为 0.013517 和 0.013920。编号 54 的两份原片也通过各自的同相机重放。候选构建期间只读取糊图、已由糊图冻结的光圈和局部窗口。原片用于候选冻结后的多视图评分和选取核验见证。编号 54 本轮重叠组合搜索的最低全视图误差为 0.198644，第二份原片仍高于 0.189257 门槛。[基准原片的独立重放](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/original-pair-optical-replay.json>) · [54 候选评分](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/overlap-054-witness-review.json>)
+
+编号 82 的四组盲估光圈均用于最终重模糊约束。使用编号 0、1、2、3 的光圈时，重叠组合搜索的最佳全视图误差分别为 0.196895、0.196911、0.189386 和 0.185682。编号 3 的冻结底图复现了先前已通过的 0.187405，通过组合又降至 0.185682。接着对编号 2、3 的光圈组分别扩充鼻部选项，搜索得到的全视图误差进一步降至 0.188733 和 0.184677。[四组光圈的冻结后评分](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/all-apertures-082-witness-review.json>) · [扩充鼻部选项后的评分](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/overlap-nose-082-alternate-apertures-review.json>)
+
+
+| 编号 82 的候选光圈 | 第一份原片最大误差 | 第二份原片最大误差 | 重模糊 RMS | 重模糊峰值 |
+| --- | ---: | ---: | ---: | ---: |
+| 2 | 0.186942 | 0.188733 | 0.000998 | 0.012044 |
+| 3 | 0.180719 | 0.184677 | 0.001027 | 0.011545 |
+
+这两张候选分别由对应的冻结地址重新生成，各自通过 PNG 写盘、回读和独立成像核验。两张候选各自覆盖两份原片的全部 15 个原生自动外观视图。此前已通过的候选对第二份原片的最大误差为 0.187405，本轮最小的已确认误差为 0.184677。[编号 2 光圈的双原片复核](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/nasal-witness-confirmed-082-2.json>) · [编号 3 光圈的双原片复核](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/nasal-witness-confirmed-082-3.json>) · [先前候选结果](<F:/Data/Build/visual-analysis-dev/portrait-optical-patch-alternatives-291/pair-union-082/paired-scores.json>)
+
+只用于诊断的原片辅助投影表明，编号 54 和 82 在已估计的光圈中分别可达到 0.081033 和 0.080546。两者都通过相同成像限制。这个结果把已测部分的差距进一步定位到候选生成和选择。双原片覆盖仍限于已知配对、成像范围和自动外观视图，开放条件下的人眼外观覆盖仍未验证。[54 原片辅助投影](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/assisted-054-diagnostic.json>) · [82 原片辅助投影](<F:/Data/Build/visual-analysis-dev/portrait-overlap-features-307/assisted-082-diagnostic.json>)
