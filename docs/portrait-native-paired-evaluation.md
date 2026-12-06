@@ -10892,3 +10892,18 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 取第二份参考仅作留出诊断，将它的颜色及局部细节分别向五个冻结成像盒投影。30 张试验图均能回放，9 张通过第二份参考外观门槛，最低误差 0.184804，分别来自编号从零开始的盒 0、2。原始五个成像盒的下界可排除盒 4 的两端，两个整图下界 0.214333 和 0.205008 均高于门槛。其他四个盒的下界未达到排除条件。[原盒下界及留出投影](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/held-box-diagnostic-054.json>)
 
 继续放开成像盒的逐像素范围，保留每对曝光的精确整数中点，并同时投影两端的传感器误差。仅凭单张模糊图生成并冻结 160 张可回放候选，其中 35 张通过第一份参考门槛，第二份参考最低误差 0.198629。另用第二份参考做事后诊断，经投影后五种中点分别能生成通过外观门槛的图。最小改动的结果只改变 4 个 RGB8 通道值，每个相差一码，并完整复现模糊观测。五个结果均超出原冻结盒，说明精确中点允许的外观范围比已验证的逐像素盒更广。留出参考只参与这个诊断，单图成绩按参考读取之前的冻结候选统计。[两端联合投影](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/project_coupled_endpoints292.py>) · [单图评分](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/pair-projected-054-review.json>) · [留出投影与盒外核验](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/held-projection-membership-054.json>)
+
+### 恢复完整的第二份参考评分并扩大原像外部范围
+
+从原生成程序重建三个暂停前的候选池，逐项对照生成路线并核实冻结的 RGB8 散列。评分先逐张检查之前遗漏的第二份参考，每 64 张落盘记录，继续时绑定同一候选集合和同一评分参数。编号 54 的第一份参考在两组内均找到通过门槛的候选。编号 82 完成两份参考的逐张独立评分。[可恢复的评分程序](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/finish_frozen_scoring.py>)
+
+| 输入与候选来源 | 逐张检查第二份参考 | 第二份命中数 | 第二份最低误差 |
+| --- | ---: | ---: | ---: |
+| 54 固定中点形变 | 720 | 0 | 0.195815 |
+| 54 光学同伴像素组合 | 1,200 | 0 | 0.196938 |
+| 54 局部结构组合 | 586 | 0 | 0.196234 |
+| 82 固定中点形变 | 356 | 11 | 0.187001 |
+
+编号 54 的最佳固定中点候选在原已认证成像盒内，通过独立回放。局部组合从同一盒的参考无关候选估计前向误差、局部细节与方向，在两个格点密度下按块选出多个来源并平滑组合。全部 586 张均重新通过独立回放，再读取留出参考评分。编号 82 的第一份参考有 153 张命中，最低误差 0.169284。外观门槛为 0.189257。当前固定基准已验证覆盖 31/192 份参考，13/96 张图覆盖两份参考。[54 固定中点评分进度](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/inverted-054-checkpoint.json>) · [54 光学同伴评分进度](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/peer-optical-054-checkpoint.json>) · [54 局部组合评分](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/coupled-patch-054-audit.json>) · [82 两份参考评分](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/inverted-082-audit.json>)
+
+对编号 54 的五组已从模糊图推断的固定光圈，各从完整 96×96 RGB8 格点传播传感器峰值和 RMS 约束。五组分别收紧 1,302、1,337、1,546、3,403 和 6,799 个通道的取值，均完整包含先前验证过的两个端点成像范围。按像素区间的交集做容斥得到五个外部范围的精确并集大小，候选空间的上界从约 2^221184 降至 2^220911.437。该并集用于保留可能的原像并排除区间外的值，内部仍需成像与外观核验。结论适用于这五组光圈和当前噪声模型。[外部范围并集及包含性核验](<F:/Data/Build/visual-analysis-dev/portrait-pair-fixed-point-292/outer-union-054.json>)
