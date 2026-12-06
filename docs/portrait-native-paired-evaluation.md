@@ -11033,3 +11033,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 在盲测冻结后，单独用编号 54 的第二份原片诊断外围误差。基准候选误差为 0.195272。参考辅助的外围位移经成像核验后为 0.193854，平滑全色差变化为 0.178029，细节差变化为 0.160154。后两种在同一光圈下通过回放和外观门槛。这些参考辅助变化仅用于定位可行差异。[参考辅助的轮廓、颜色与细节诊断](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/reference-assisted-outer-diagnosis-054.json>)
 
 仅凭模糊观测交叉拟合外围色彩，得到 163 张可回放候选，最低误差为 0.198644。另从 240 对拟合分区的配对照片提取平滑全色差。在编号 54 上，仅凭模糊输入选择拟合库近邻，以两种符号提案并通过整数回放后冻结 68 张候选。最低误差为 0.197910，仍高于门槛。最佳候选的独立重模糊 RMS 为 0.000795，峰值为 0.004001。[单图观测拟合](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/colour-054/colour-review.json>) · [拟合分区记录](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/colour-fitting-prior-v2/provenance.json>) · [仅凭糊图的学习先验评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/learned-colour-054/learned-colour-review.json>) · [最佳候选的独立成像核验](<F:/Data/Build/visual-analysis-dev/portrait-contour-shutter-303/learned-colour-054/independent-learned-colour-export.json>)
+
+### 独立颜色组合的成像与外观覆盖
+
+从编号 54、82 的单张模糊输入分别取得正光圈下的两个已核验底图。把外围划为 12 块，每块含原样和六种有符号颜色变化。每组保留 13,841,287,201 个不同 RGB8 状态。按不相交像素支持累加整数重放残差的下界和上界，证明每个组合都能在门槛内重放模糊观测。两组底图在固定像素处存在差异，每个输入的两组合计恰为 27,682,574,402 个状态。[54 成像与计数复核](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/colours-054/independent-catalogue-audit.json>) · [82 成像与计数复核](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/colours-082/independent-catalogue-audit.json>)
+
+对固定视图的每个显示像素，只列出它的插值和 FLIP 滤波邻域可能受影响的块。用该局部组合表计算给定阈值下的像素计数，再用因子消元求所有 RGB8 状态中的计数极值。512 整图评分的消元过程中一次最多合并三个块的索引。对 24 组小测试分别验证最小和最大计数，共 48 项独立穷举对照。大组见证也逐一用完整图像复算，四组 95% 分位数下界和最优见证的双精度分数相等。编号 54 和 82 对第二份原片的最低整图误差分别为 0.198494 和 0.211825，都高于 0.189257 门槛。[54 全量整图下界](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/colours-054/held-whole-review.json>) · [82 全量整图下界](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/colours-082/held-whole-review.json>) · [四组最小值复算](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/held-four-minima-audit.json>)
+
+使用各代表图确定固定五官裁切，在 128、256、512 三个尺度核验整图与四个五官视图。编号 54 的同一张代表 PNG 覆盖两个组合。编号 82 各组合对应一张代表 PNG。两输入所列组合均完成覆盖。代表图通过整数重放、独立重模糊、PNG 回读和极值位置的原生视图复核。[54 的单代表图清单](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/colours-054/representatives/representatives.json>) · [82 的双代表图清单](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/colours-082/representatives/representatives.json>)
+
+配对原片只用于冻结后的评分和诊断。即使用原片逐块挑选 RGB 均方误差最小的颜色组合，四组的最优地址也都是各自底图。编号 54 有约 1.03 万个可变通道的参考码值位于允许范围外。其最优 RGB 残差在 0.20 周期每像素以上频带的平方能量占约 78.8%。这一诊断将剩余差距定位到当前平滑颜色选项无法表达的局部像素变化。覆盖结论限于这两个 96×96 输入、所列 RGB8 状态和固定的外观视图。[冻结后的精确 RGB 差距诊断](<F:/Data/Build/visual-analysis-dev/portrait-colour-factor-304/palette-reference-gap-diagnosis.json>)
