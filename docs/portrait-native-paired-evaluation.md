@@ -11128,3 +11128,18 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 另把正负水平和垂直位移作为独立的量化变化叠加到原外围选项上。各平移地址与既有选项共享整数回放和 RGB8 余量。在该方式下，重新生成的另一张 PNG 对两份原片分别达到 0.165751 和 0.187658。它与混合版的 15 个视图最大外观距离为 0.063543。两张测试 PNG 已从本机清理，保留地址和复算记录。[平移候选的独立回读](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-054-translation-confirmed.json>)
 
 按观测散列和基准索引，将 54 的两份原片核验与 82 的已核验结果合并到原有 96 张糊图、192 份原片的台账。新增编号 54 的第二份原片。累计命中由 31/192 变为 32/192，两份参考均命中的输入由 13/96 变为 14/96。该累计包括此前所有已登记路线，各路线的图像域和自动外观标准限于固定配对基准。开放条件下任意原像的人眼外观覆盖仍需验证。[固定配对基准的合并记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/paired-benchmark-union-054.json>)
+
+### 四张单侧覆盖输入的冷启动复测
+
+使用同一 96×96 配对基准中仅命中过一份原片的编号 009、015、041 和 085。每次从一张模糊图和同一个离线振幅模型估计六个归一化非负光圈，生成可重叠的五官及外围细节、正负相位底图和组合。地址规则在读取清晰参考之前冻结。24 个光圈中有 2 个能对 0/31 到 31/31 的整组权重给出重模糊证明，其余 22 个的全组证明只覆盖端点。对编号 041 的五个端点组另做逐候选整数成像核验，180 个内部混合均通过回放，最佳外观误差仍为 0.220464。[单图生成入口](<F:/Data/Build/visual-analysis-dev/portrait-blind-transfer-309/generate_single_input_blends.py>) · [逐候选核验](<F:/Data/Build/visual-analysis-dev/portrait-blind-transfer-309/041-exact-mixes-review.json>)
+
+各轮用缺失的一份参考对冻结地址评分，将该参考的最佳候选独立输出为 PNG 并重读，复算两份原片的各 15 个原生外观视图。所有见证的重模糊 RMS 为 0.001006–0.001233，峰值误差为 0.006491–0.010652，均在既定门槛内。
+
+| 输入 | 缺失参考 | 核对过的地址 | 缺失参考的最小最大外观误差 | 独立复核 |
+| --- | --- | ---: | ---: | --- |
+| 009 | 第二份 | 400 | 0.216034 | [PNG 回读](<F:/Data/Build/visual-analysis-dev/portrait-blind-transfer-309/009-independent-pair.json>) |
+| 015 | 第二份 | 418 | 0.205009 | [PNG 回读](<F:/Data/Build/visual-analysis-dev/portrait-blind-transfer-309/015-independent-pair.json>) |
+| 041 | 第二份 | 426 | 0.205607 | [PNG 回读](<F:/Data/Build/visual-analysis-dev/portrait-blind-transfer-309/041-independent-pair.json>) |
+| 085 | 第一份 | 400 | 0.197309 | [PNG 回读](<F:/Data/Build/visual-analysis-dev/portrait-blind-transfer-309/085-independent-pair.json>) |
+
+四张输入的缺失参考均未达到 0.189257 的自动外观门槛。最接近的是 085，仍相差约 0.008052。固定基准累计保持 32/192 份原片，14/96 张输入的两份原片均命中。此轮检查的是固定地址规则及配对参考，任意清晰原像的人眼外观覆盖仍未验证。独立核验的临时 PNG 已删除，保留结果、像素散列、权重和生成入口。[累计配对基准](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/paired-benchmark-union-054.json>)
