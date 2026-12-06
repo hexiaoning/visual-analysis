@@ -10929,3 +10929,8 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 编号 54 的十组固定模型中，有八组在原正权重范围上继续收紧。原有七个互不重叠的搜索分支内，进一步去掉被其他模型区间完全包含的项，每个分支剩八个模型区间。对它们做精确并集计数，原像地址的外部上界从约 2^220943.929 降至 2^220911.431。约 32.5 个二进制位的缩减主要来自移除仅存在于合并包围盒、却不落在任何一个模型区间的组合。并集内的地址继续保留为待判定，地址数不等于已验证的外观数。[各光圈的收紧结果](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/signed-frontier-054.json>) · [模型区间精确并集](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/exact-open-union-054.json>)
 
 用训练分区内 420 对图估计形变方向的联合分布。生成阶段根据单张模糊图的梯度特征选取相近的训练样本，再从其形变分布采样。在原有光圈与曝光中点上，分别为编号 54 和 82 生成 320 张和 254 张候选，全部通过独立回放。冻结后评估第二份参考，编号 54 最低误差 0.196203，未命中。编号 82 最低误差 0.185372，命中 1 张。固定基准累计覆盖 31/192 份参考，13/96 张图覆盖两份参考。[学习与生成程序](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/sample_learned_deformation_covariance.py>) · [编号 54](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/learned-deformation-054-review.json>) · [编号 82](<F:/Data/Build/visual-analysis-dev/portrait-signed-radiometry-294/learned-deformation-082-review.json>)
+
+
+### 单张模糊位图的独立生成检查
+
+编号 54 只用一张 96×96 RGB8 模糊位图以及预先训练的通用形变统计重新生成候选。生成时不读取该编号的旧光圈档案与配对参考。尝试七组光圈，其中两组来自图像本身的相位估计，两组来自预设光圈，均找到可独立回放的精确共享曝光中点。冻结后对 228 张候选评分，第二份参考的最低外观误差为 0.207435，高于门槛 0.189257，命中 0 张。冻结档案和光圈档案的 SHA-256 均通过独立核对。累计覆盖仍为 31/192 份参考，13/96 张输入的两份参考均命中。
