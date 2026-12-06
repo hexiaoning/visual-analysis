@@ -10917,3 +10917,7 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 独立重建编号 54 此前最佳的单图候选，并验证其像素散列。第二份参考评分的限制项是 512 尺度的整图，现有四个人脸分区均通过门槛。整图有 14,509 个像素超过门槛，其中 13,273 个位于中心椭圆之外。另用留出参考定位缺口，将调整限制在该椭圆之外并保持同一精确曝光中点，RGB8 两端继续通过独立回放，整图最低误差为 0.187775。此结果用于定位遗漏，单图生成成绩仍按参考读取前冻结的候选统计。[区域定位及独立回放](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/held-054-localization.json>)
 
 对联合划分增加一个同时含有接收、排除和边界地址的穷举对照。15,625 个像素地址的独立回放中，9,285 个符合联合模型，其中 200 个仅符合编码像素模型，7,604 个仅符合线性光强模型。划分在三个节点处保存并恢复，初次完成后还保留 266 个位于传感器容差边界的离散地址。对这些单点改用 44 位整数定标和有理数幂比较重算，确认其中 132 个通过、134 个排除。最终 9,285 个通过、6,340 个排除，逐地址与独立回放一致。另用恒定光圈和四角变光圈各做 30 次独立回放检查，接受与排除各 15 次，没有观测到误差区间界被直接回放超出。闭合结论适用于该有限对照，原像大范围分区仍在继续。[联合划分恢复对照](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/mixed-radiometry-split-control.json>) · [高精度边界核验](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/precise-radiometry-split-control.json>) · [四角光圈对照](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/precise-radiometry-field-controls.json>)
+
+### 外围结构盲生成复测
+
+根据模糊图定位面部，在外围按局部亮度、方向纹理、重模糊残差以及两种成像方式的响应差生成扰动。每个 RGB8 候选限制在已验证的成像盒内，保持原曝光中点，并对两个端点独立回放。编号 54 有 2,344 张不同候选通过回放。在原门槛 0.189257 下，第二份参考命中 0 张，最低误差为 0.197475。外围规则由该样本的区域诊断启发，候选生成只读取模糊图像和由它推断的光圈。编号 82 的 1,496 张对照候选已完成冻结和独立回放。评分仍在运行。[编号 82 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/exterior-082-freeze.json>) [外围生成程序](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/sample_peripheral_exact_sources.py>) · [编号 54 评分](<F:/Data/Build/visual-analysis-dev/portrait-linear-light-293/exterior-054-review.json>)
