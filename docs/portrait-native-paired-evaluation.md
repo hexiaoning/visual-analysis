@@ -11047,3 +11047,22 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 ### 历史实验产物保留
 
 2026-12-07 清理了已评分的历史候选图、候选数组、分割缓存及可重新获取的旧权重。保留评分、冻结参数、复现资料和下载来源。部分历史报告引用的成图路径需要按相应配方重建。原始案例通过 SHA-256 复核，当前单图实验的输入和冻结参数仍可读取。[逐批清理记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/cleanup-summary.md#2026-12-07-0328-已完成实验清理>)
+
+### 局部相位与细纹理组合
+
+对编号 54 和 82 分别从单张糊图取得同一正光圈下的两个底图。把整张图分为 16 块，每块提供原样、四个亚像素位移、锐化和减弱细节七种选项。用各块在已估计光圈中的残差恢复可用余量，再量化为 RGB8。检查每组支持区正好分割整图，以不相交像素支持独立累加每种选项的整数重模糊残差范围。每个底图有 7¹⁶ 个可重放状态，每个输入的两组在固定块内的 RGB 选项没有共同值，合计 66,465,861,139,202 个不同状态。四组重放 RMS 上界均低于 0.003321，峰值上界均低于 0.017844。每个输入复核 40 个整数地址的往返解码和独立重模糊。[54 组合计数及独立重放](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/frequency-054/optical-union.json>) · [82 组合计数及独立重放](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/frequency-082/optical-union.json>)
+
+在冻结候选后打开第二份配对原片。用 512 整图的局部 FLIP 邻域分解评分，四组均精确求出 95% 分位数，分位数内插的下界与实际见证相等。每组使用约 2.3 万至 2.6 万次局部渲染，消元结果在独立整图上复算。整图门槛为 0.189257。
+
+| 编号 | 底图 1 最低整图误差 | 底图 2 最低整图误差 | 早先平滑颜色组合的最低整图误差 |
+| --- | ---: | ---: | ---: |
+| 54 | 0.198605 | 0.198833 | 0.198494 |
+| 82 | 0.203020 | 0.204131 | 0.211825 |
+
+编号 82 的两个整图最优见证在完整视图组的最大误差分别为 0.227657 和 0.226512。两张原片在本次组合里仍未通过门槛。另对 54 的第一个底图做了独立的盲选压力测试，两组均找到可重模糊候选，512 整图相对该底图的原生误差分别达到 0.232047 和 0.232252。该底图单独展示会遗漏部分组合的外观。[54 全量整图下界与见证](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/frequency-054/held-whole-review.json>) · [82 全量整图下界与见证](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/frequency-082/held-whole-review.json>) · [单底图代表的盲选反例](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/frequency-054/anchor-stress.json>)
+
+### 纹理路径的按需候选
+
+编号 54 的十条已冻结纹理路径共包含 20,482 个可重放地址，按 RGB8 散列去重后有 20,477 个源图。重新核对十条路径的每个量化地址和每个保留状态的字节散列。此前两条路径中的 4,010 个地址共用 31 张代表，每张代表通过 128、256、512 三个尺度的整图及每尺度 16,384 个裁切位置的外观覆盖核验。其余地址按原像素保留，可按需直接输出。合并同字节图像后共需 16,498 个输出地址，所有源图都可定位到一个代表。对十条路径独立重放 120 个抽查地址，另实测从输出索引生成首尾两张 PNG，验证两者的成像残差与编码往返。实测生成的 PNG 已清理，可按已保存的索引重新生成。[裁切覆盖证明](<F:/Data/Build/visual-analysis-dev/portrait-exact-texture-rays-300/compact-054/representative-audit.json>) · [十条路径的候选索引](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/frequency-054/complete-ray-output-index.json>) · [按需输出程序](<F:/Data/Build/visual-analysis-dev/portrait-phase-product-305/materialize_certified_ray_cover.py>)
+
+路径覆盖适用于已冻结的十条轨迹和已核验的显示规则。开放成像条件下的其它原像，以及人眼的外观判定，仍需要独立验证。
