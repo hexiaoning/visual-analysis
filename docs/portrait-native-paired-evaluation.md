@@ -11475,3 +11475,17 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 
 联合域实际复测的 111 张候选全部通过第一份原片，第二份最佳误差仍为 0.194054。边缘范围与组合方向的试验设计参考了 054 的前序误差诊断。生成只读取模糊图和此前由该图冻结的光圈与像素资料，按原片定位的 0.192034 不计入单图生成成绩。第二份原片仍未达到 0.189257，任意单图全部可能原像的人眼外观覆盖仍未验证。[联合域单图候选评分](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-coherent-edge-luma-audit.json>)
+
+### 054 联合域的全覆盖几何划分与相关外观界
+
+将此前经过整数重模糊证明的 25,937,424,601 个联合地址，按十个区域选项递归拆成 128 个互不重叠的子域。每个子域选择一个代表，再对单区平方差和两区交叉项计算整数上界，保证子域任一地址到代表的加权 RGB8 与梯度距离落在界内。用 960 个小规模地址穷举复核上界。按同一划分比较，新代表集的全域最大几何距离上界为 1.637142，原 111 张代表的上界为 2.110758。逐域精确搜索最远地址后，新代表集按该划分分配的最大距离为 1.598298。将最远地址作为额外代表的局部分裂没有进一步缩小该最大值。几何距离的完备性限于冻结的联合域及所定义的度量。[完整域与上界](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-full-product-partition-freeze.json>) · [精确逐域半径](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-product-exact-radii-freeze.json>) · [新增代表的划分对照](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-refined-full-geometry-cover.json>)
+
+新划分的 128 张代表、每域最远的 128 张候选，以及由同一糊图的全图和边缘细节引导选择的 29 张候选，全部通过第一份留出原片。第二份原片在三组中的最低误差分别为 0.194864、0.202491 和 0.198419，均高于本案已有的 0.194054。[几何代表评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-full-product-partition-audit.json>) · [最远候选评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-product-exact-radii-audit.json>) · [单图引导评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-product-blind-guides-audit.json>)
+
+为缩小外观证明中因逐像素独立放宽产生的间隙，将每个区域选项的成组像素变化一起送入定点三次缩放和 FLIP 线性滤波。再对各区域的滤波结果求上下界，并另计量化及色彩变换的误差。对四个子域的 256 和 512 像素全图视图，逐像素区间的外观误差上界为 0.610334–0.612714，保留成组相关性后的上界为 0.297958–0.327079。近 3,932 万个实际缩放通道值及对应 FLIP 误差的对照均落在新上界内。新上界还高于 0.189257。针对收紧选项的子域进行了裁切证明尝试，现有证书仍未覆盖联合域内的全部外观。[成组显示上界](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-correlated-whole-appearance.json>) · [裁切子域尝试](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-appearance-subcells.json>)
+
+
+另用与测试划分隔离的训练配对学习边缘残差。小型双分支卷积模型从糊图和像素位置预测左右边缘的中高频像素残差。对 96 张独立测试图，边缘加权残差平均绝对误差从 0.024827 降为 0.024205，其中 67 张有改善。两分支的平均像素残差差异仅 0.000279（按 0–1 归一化），这组拟合生成的两种细节仍然很接近。保留用于候选推理的分支参数及划分记录，清理了已替换的对称初始化参数。[拟合和验证划分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/boundary-detail-asymmetric-fit.json>) · [独立测试划分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/boundary-detail-complete-holdout.json>)
+
+
+用该模型生成的 48 张候选全部通过整数重模糊和第一份留出原片的检查，第二份原片最低误差为 0.200926。本轮没有刷新 054 的单图生成最佳误差 0.194054。全域几何覆盖获得了可复核的证明，外观等同的证明与任意单图全部可能原像的覆盖仍待完成。[学习边缘候选评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-boundary-neural-audit.json>)
