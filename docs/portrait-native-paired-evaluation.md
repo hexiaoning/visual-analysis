@@ -11426,3 +11426,20 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 
 两个代表地址已分别独立生成，PNG 散列与盲测冻结记录一致。实验目录仅保存参数、评分、证书及复算程序。[041 地址复算](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/041-residual-phase-replay.json>) · [015 地址复算](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/015-residual-phase-replay.json>)
+
+### 054 的可行域去重与地址双向校验
+
+在一张 96×96 的模糊输入上，55 个像素区间域各有可独立复算的整数成像证书。用此前按组计算的外观上界，16 张代表覆盖这 55 个域。每张代表均复算了重模糊，并核对 128、256、512 三个显示尺度下各 16,384 个裁切位置的证书。
+
+这些区间域的上下界沿编号逐像素单调排列。对当前域而言，它与较早区间域并集的交集等于它与前一域的交集。逐域扣除交集后，去重地址总数的二进制对数为 8,520.833088。新增反向查找先定位包含该像素阵列的首个域，再扣除交集中排在它前面的地址，从而为每个成员算出唯一全局地址，并找到该域所用的代表。112 个小规模枚举对照与正反计算一致。在真实输入上，对各域首、中、末地址共 145 张候选做了往返核验和整数重模糊复算。归一化 RMS 最大为 0.004100，峰值最大为 0.017989。地址和代表按需生成，未保存候选图集。
+
+这项覆盖证明的范围是 55 个已认证区间域及现有外观度量。域外可行原像、人眼外观等同和任意模糊输入的全覆盖仍未验证。[完整区间域与代表](<F:/portrait-coverage/spatial-exposure-cover/conditional-appearance-partition-v1/sample-054-grouped-final-continuation.json>) · [去重计数](<F:/portrait-coverage/spatial-exposure-cover/conditional-appearance-partition-v1/sample-054-ordered-union-complete.json>) · [双向验算](<F:/portrait-coverage/spatial-exposure-cover/conditional-appearance-partition-v1/sample-054-bidirectional-address-audit.json>) · [反向地址实现](<F:/portrait-coverage/spatial-exposure-cover/audit_optical_union_rank.py>)
+
+
+另从同一模糊图的四角空间变化光圈分支选取一个可行起点，对确定性的格点子集引入每色道最多一个 RGB8 码值的浮动。扩张得到一个新整数像素域，其地址数为 2 的 25,072.521799 次方量级。逐域求交确认它与原先 55 个域完全不相交。新域的归一化重模糊 RMS 上界为 0.002853，峰值上界为 0.005337。一张代表通过全部三个显示尺度的裁切证明，另按地址独立复算四张成员。合并后共 56 个区间域和 17 张经认证的代表。这里的地址数统计可行像素阵列，每个阵列对应的外观由所在区间域的代表给出。[空间变化光圈的扩张证明](<F:/portrait-coverage/spatial-exposure-cover/conditional-appearance-partition-v1/sample-054-nonstationary-append.json>) · [复算程序](<F:/portrait-coverage/spatial-exposure-cover/extend_optical_union_with_corner_product.py>)
+
+
+新增代表与原 16 张代表逐张作双向比较，以新增图为参考时最接近分数为 0.217848，以旧图为参考时为 0.218737，均高于现有的 0.189257 等同门槛。冻结后测试同一模糊图的两份独立原片。新增代表对第一份原片以 0.152547 通过，对第二份的误差为 0.198504，仍高于门槛。两份原片的像素都在新增域之外。新增域对两份原片的全图分数下界都低于门槛，因此这些下界不足以排除域内还有更接近第二份原片的成员。[新增代表的逐尺度评分](<F:/portrait-coverage/spatial-exposure-cover/conditional-appearance-partition-v1/sample-054-corner-center-distinctiveness.json>) · [新增域的留出原片诊断](<F:/portrait-coverage/spatial-exposure-cover/conditional-appearance-partition-v1/sample-054-new-corner-bound.json>)
+
+
+对原 55 个域另外计算了每个成员在 512 像素全图视图上的外观误差下界。按原片分别取 55 个下界中的最小值，第一份为 0.204308，第二份为 0.239524，均高于外观门槛。每域用两个像素端点和最接近原片的 RGB8 投影做读回对照。两份原片都在原 55 个域之外，16 张代表的最佳分分别为 0.232667、0.263081。参考辅助的逐像素投影最低为 0.231027、0.262424。新增光圈分支补上了第一份原片的外观，第二份原片和全部可能外观的覆盖仍待验证。[55 个区间域的逐域诊断](<F:/portrait-coverage/spatial-exposure-cover/conditional-appearance-partition-v1/sample-054-fully-covered-box-paired-gap.json>)
