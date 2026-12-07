@@ -11458,3 +11458,20 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 将同一亮度生成办法放到水平扩散、垂直扩散、较短曝光三个光圈上复测。初始逆解按各光圈下的重模糊 RMS 选择。三个光圈分别认证 1,771,561、1,771,561、793,881 个互异地址。地址互异性按单套光圈证明，光圈之间的重复像素未去重。独立程序复算了各光圈的全域成像界，并重建各 48 个地址。142 张展示候选中，140 张通过第一份原片，最低误差 0.148992。第二份原片最佳误差为 0.195022，原光圈亮度组合的 0.194054 仍较低。[跨光圈冻结评分](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-cross-luma-audit.json>) · [跨光圈独立复算](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-cross-luma-replay.json>)
 
 对原光圈得分最低的第 531,468 号候选复算外观误差图。决定总分的是 512 像素全图视图。14,103 个误差超过门槛的像素中，1,189 个位于固定的画面中央椭圆区内，约 92% 位于椭圆区外。这项留出原片诊断限定了下一轮需要优先补充的画面区域，第二份原片以及任意输入的全部可能外观仍未达到覆盖目标。[外观误差位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-display-error-diagnostic.json>)
+
+### 054 的画面边缘与图外成像
+
+上一轮全图分数的超阈值像素主要集中在两侧边缘。用留出原片做位置诊断时，在 96 像素宽的工作图上仅补入左侧 6 像素宽范围内的已知细节，再投影回原光圈，误差从 0.194054 降到 0.182832。仅补右侧同宽范围时为 0.170981，两侧同时补入为 0.161813。已知原片的细节可在满足重模糊门槛的情况下改善外观。此项诊断使用了原片，单图试验的候选在评分前另外冻结。[边缘位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-peripheral-reference-diagnostic.json>)
+
+把图外 5 像素宽的成像区域加入正向模型，并分别从反射、边缘重复、线性外推等边界起点求解图内和图外像素。反射对照与已有模型的回放峰值差小于 0.0000001。独立整数求和和滤波回放都通过的 23 张候选，对第一份留出原片的最佳误差为 0.152629，对第二份为 0.197720。图外成像条件单独变化尚未补上第二份原片的外观。[图外成像冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-optical-viewport-freeze.json>) · [留出原片复测](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-optical-viewport-audit.json>)
+
+用模糊图上的轮廓法线和切线，在八个外围扇区构造方向。每区可选原样，或对轮廓位置、中高频亮度和成像残差进行有符号变化。两个单图起点的域各有 214,358,881 个经整数成像验证的互异地址，跨域未去重。每域独立回放 81 个地址。160 张展示候选均通过第一份原片，第二份最佳误差为 0.197259。新增精确分支定界先在 7,450 个小规模地址上与穷举对照，再按加权 RGB 和梯度距离查找各大域的最近地址。第二份原片在每域的最接近地址都是 150,578,889，其外观误差为 0.194839。这项几何最近地址诊断使用了留出原片。[外围轮廓域](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-peripheral-contour-freeze.json>) · [候选评分](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-peripheral-contour-audit.json>) · [全域最近地址与独立回放](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-peripheral-contour-replay.json>)
+
+
+针对图外成像，另构造一组稀疏的图内整数区间，并让 6,060 个图外 RGB8 码值独立浮动。正向模型对整个区间给出的归一化重模糊 RMS 上界为 0.001062，峰值上界为 0.005521。在三个显示尺度上，一张代表都通过了 16,384 个裁切位置的外观证明。新增可见地址数的二进制对数为 2,738.815201，与此前 56 个已覆盖区间域的交集为空。图外像素的变化未计入可见地址数。三个可见地址和各自的图外像素经独立重模糊复算。这使有外观代表证书的域从 56 个增到 57 个，当前证书仍限于已描述的成像模型与外观门槛。[图外稀疏区间证书](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-exterior-sparse-interval.json>)
+
+
+从同一模糊图得到的 28 个既有光圈候选中，按条带区域的回放残差和细节变化选择供体，分别迁移左右边缘的整段像素或中高频。共冻结 140 张有效候选，全部通过第一份原片。第二份原片的最低误差为 0.198583。进一步把亮度域的六组选项与左、右两侧的四组轮廓方向组合，用独立整数基和成像上界认证 25,937,424,601 个互异地址，归一化 RMS 上界为 0.002357，峰值上界为 0.013667。独立复算 113 个地址。在完整组合域上，按 RGB 与梯度距离查找第二份原片的最近地址，定位到 18,050,972,358，其外观误差为 0.192034。这一地址的选择使用了留出原片，精确最优性仅适用于定义的几何距离。[边缘供体评分](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-edge-transfer-audit.json>) · [联合域冻结证书](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-coherent-edge-luma-freeze.json>) · [联合域的独立复算与最近地址](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-coherent-edge-luma-replay.json>)
+
+
+联合域实际复测的 111 张候选全部通过第一份原片，第二份最佳误差仍为 0.194054。边缘范围与组合方向的试验设计参考了 054 的前序误差诊断。生成只读取模糊图和此前由该图冻结的光圈与像素资料，按原片定位的 0.192034 不计入单图生成成绩。第二份原片仍未达到 0.189257，任意单图全部可能原像的人眼外观覆盖仍未验证。[联合域单图候选评分](<F:/Data/Build/visual-analysis-dev/portrait-exterior-optics-331/054-coherent-edge-luma-audit.json>)
