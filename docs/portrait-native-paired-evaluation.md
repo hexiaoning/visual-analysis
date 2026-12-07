@@ -11443,3 +11443,18 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 
 对原 55 个域另外计算了每个成员在 512 像素全图视图上的外观误差下界。按原片分别取 55 个下界中的最小值，第一份为 0.204308，第二份为 0.239524，均高于外观门槛。每域用两个像素端点和最接近原片的 RGB8 投影做读回对照。两份原片都在原 55 个域之外，16 张代表的最佳分分别为 0.232667、0.263081。参考辅助的逐像素投影最低为 0.231027、0.262424。新增光圈分支补上了第一份原片的外观，第二份原片和全部可能外观的覆盖仍待验证。[55 个区间域的逐域诊断](<F:/portrait-coverage/spatial-exposure-cover/conditional-appearance-partition-v1/sample-054-fully-covered-box-paired-gap.json>)
+
+### 054 单图光圈变化与中高频亮度组合
+
+从上一轮四角空间变化光圈的候选出发，试验两条单图路线。一条对各角非负光圈的像素权重做整数守恒搬移，分别试水平与垂直扩散、剪切、径向运动等，再解以原候选为起点的光学逆问题。另一条把模糊回放残差投到交叠傅里叶窗中，对响应较弱的频点增加不同的局部相位。两条路线的候选都在读取留出原片前冻结，并通过各自光圈的整数重模糊校验。含起点在内，光圈路线复测 67 张，相位路线复测 65 张。第二份留出原片的最佳外观误差分别为 0.197080 和 0.197732，起点为 0.198504。外观通过门槛为 0.189257。[光圈变化复测](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-optical-transport-audit.json>) · [局部相位复测](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-sensor-phase-audit.json>)
+
+在冻结后用第二份原片的已知信息诊断缺口。把原片逐色道裁到前一轮认证的像素区间域，误差为 0.190962。通过相同光圈复算时，单独补入原片低频的误差为 0.198246，补中频为 0.153069，补高频为 0.098441。只补原片亮度的误差为 0.088221，只补原片色度为 0.172381。单独换入已知局部相位或振幅时，误差为 0.159211 和 0.173796。这些诊断均使用原片，说明中高频细节的估计仍是单图生成的主要缺口。[留出原片分量诊断](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-corner-held-component-diagnostic.json>)
+
+随后用独立拟合资料和模糊图计算六个区域的同色道亮度扰动，候选方向包括中、高频对比、测量残差校正、拟合分支均值和分支间细节。每区可选原样或五种方向的两种符号。用整数基独立性和回放上界认证同一光圈下 1,771,561 个互异地址。归一化重模糊 RMS 上界为 0.001671，峰值上界为 0.006573。独立程序复算了 48 张展示候选及全域成像证书。48 张候选对第一份原片全数通过，最佳分为 0.149171。对第二份最佳分为 0.194054。另在全部地址中按 RGB 和梯度联合距离查找参考最近地址，其第二份原片外观分为 0.194554。全域距离最优地址与外观分最优候选可能不同。[亮度组合证书](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-regional-luma-freeze.json>) · [冻结后评分](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-regional-luma-audit.json>) · [全域外观距离诊断与独立回读](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-regional-luma-replay.json>)
+
+把上述全部亮度地址放进一个逐色道外包区间后，128 像素全图外观误差上界为 0.543103。这项放宽后的上界尚不足以证明一张代表能覆盖整个亮度域。[共同代表上界试验](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-regional-luma-common-representative-test.json>)
+
+
+将同一亮度生成办法放到水平扩散、垂直扩散、较短曝光三个光圈上复测。初始逆解按各光圈下的重模糊 RMS 选择。三个光圈分别认证 1,771,561、1,771,561、793,881 个互异地址。地址互异性按单套光圈证明，光圈之间的重复像素未去重。独立程序复算了各光圈的全域成像界，并重建各 48 个地址。142 张展示候选中，140 张通过第一份原片，最低误差 0.148992。第二份原片最佳误差为 0.195022，原光圈亮度组合的 0.194054 仍较低。[跨光圈冻结评分](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-cross-luma-audit.json>) · [跨光圈独立复算](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-cross-luma-replay.json>)
+
+对原光圈得分最低的第 531,468 号候选复算外观误差图。决定总分的是 512 像素全图视图。14,103 个误差超过门槛的像素中，1,189 个位于固定的画面中央椭圆区内，约 92% 位于椭圆区外。这项留出原片诊断限定了下一轮需要优先补充的画面区域，第二份原片以及任意输入的全部可能外观仍未达到覆盖目标。[外观误差位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-aperture-transport-330/054-display-error-diagnostic.json>)
