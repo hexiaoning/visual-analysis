@@ -11406,3 +11406,23 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 另一方面，从每张糊图的候选为六个区域构建水平、垂直两种弱响应相位偏移，各区域可选择原样或四种有符号偏移。用可见分量消减后的线性 RGB8 差量来编码选项，并使用相互独立的整数基。每个区域同时只启用一个选择，因此对每个像素及传感器通道取区内最大改动，再跨区合并，得到覆盖全部 15,625 个互异地址的整数证书。041 的四套估计光圈均取得证明。015 初次通过三套，剩余的第 11 号光圈从源像素边界预留候选的变化空间，调整底图的 RMS 为 0.0324 个码值，修复后也得到完整证明。这使两案各有四个可独立寻址的产品，合计每案 62,500 个按光圈区分的地址。不同光圈间的重复像素不作去重累计。[局部相位产品证明](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/certify_region_spectral_delay.py>) · [041 完整产品](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/041-certified-phase-menu.json>) · [015 初次完整产品](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/015-certified-phase-menu.json>) · [015 额外光圈的边界修复](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/015-repaired-phase-menu.json>)
 
 逐一核对第 1 号光圈的 15,625 个地址后，041 对第二份原片的几何最近图外观误差为 0.217756。015 在修复后的第 11 号光圈下，第二份原片的展示图最佳误差为 0.207907。独立解码复核了代表地址、PNG 和成像证明。本轮可按地址生成并验证这些清晰像素，已知两案遗漏的原片以及全部可能原像的人眼外观覆盖仍待验证。新增实验文件只含系数、地址、评分和复算入口。[041 全域最近地址](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/041-phase-product-nearest.json>) · [015 全域最近地址](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/015-phase-product-nearest.json>) · [015 修复后评分](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/015-repaired-phase-audit.json>) · [041 独立地址复算](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/041-certified-phase-independent.json>) · [015 修复光圈地址复算](<F:/Data/Build/visual-analysis-dev/portrait-optical-local-phase-328/015-repaired-phase-independent.json>)
+
+### 局部相位的曲率、残差与频点数量
+
+用独立的 104 个拟合配对、共 5,096 个局部窗口，学习八项奇对称相位基，包含两个线性位移方向和六个相位曲率方向。按水平、垂直、混合纹理分组，线性基剩余的相位能量中位数分别为 95.1%、92.5%、93.0%。加入曲率后降至 85.9%、81.2%、82.1%。再从拟合残差学习每组五个反对称频谱方向，它们分别解释各组剩余能量的 9.76%、9.20%、9.04%。[曲率拟合结果](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/phase-curvature-fit.json>) · [残差拟合结果](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/residual-phase-fit.json>)
+
+两个单图方法均在读取清晰参考前冻结可寻址候选域。用 RGB8 边界和基于光圈的整数重模糊界认证每个域。地址仅在同一光圈内证明互异，各光圈的计数相加时未去重。下表的最佳外观误差来自冻结后的展示图评分，外观测试门槛为 0.189257。
+
+| 方法 | 模糊图 | 按光圈计的地址数 | 第一份原片 | 第二份原片 |
+| --- | --- | ---: | ---: | ---: |
+| 局部相位曲率 | 041 | 470,596 | 0.173514 | 0.221290 |
+| 局部相位曲率 | 015 | 412,972 | 0.153618 | 0.208581 |
+| 局部相位残差 | 041 | 1,609,948 | 0.167941 | 0.218596 |
+| 局部相位残差 | 015 | 1,609,948 | 0.153256 | 0.207673 |
+
+各样例的残差版本由三套各 531,441 个地址的光圈域和一套 15,625 地址的光圈域组成。最接近第二份原片的展示地址分别为 041 的光圈 44、地址 250400，015 的光圈 11、地址 323938。两案的第二份原片仍高于门槛。全部可产生同一模糊图的清晰原像的人眼覆盖尚未验证。[041 曲率评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/041-curvature-audit.json>) · [015 曲率评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/015-curvature-audit.json>) · [041 残差评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/041-residual-phase-audit.json>) · [015 残差评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/015-residual-phase-audit.json>)
+
+在冻结后用第二份原片的已知相位作回测。每个窗口按原片相位变化排序，015 替换 80 对共轭频点时误差已降至 0.184779。用糊图排序时，80 对的误差为 0.189783，160 对为 0.182120。041 两种排序在 160 对时的误差分别为 0.191410 和 0.193097，测试中只有换完全部 478 对时通过门槛，误差为 0.187967。排序实验均使用已知原片相位值。这些结果显示两案需要表达的局部相位变化范围，单图生成仍需要从输入推断这些变化。[041 频点数量回测](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/041-phase-budget-diagnostic.json>) · [015 频点数量回测](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/015-phase-budget-diagnostic.json>)
+
+
+两个代表地址已分别独立生成，PNG 散列与盲测冻结记录一致。实验目录仅保存参数、评分、证书及复算程序。[041 地址复算](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/041-residual-phase-replay.json>) · [015 地址复算](<F:/Data/Build/visual-analysis-dev/portrait-phase-curvature-329/015-residual-phase-replay.json>)
