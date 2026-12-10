@@ -11825,3 +11825,15 @@ D、F 两盘共清理 1685 份已完成研究的可重获取或可重建文件�
 085 的独立成像证书进一步验证双向枚举的 29,646 种颜色查找表与原先轮廓域的组合。固定裁切上界覆盖
 103,369,210,352,046 个 RGB8 地址，三个尺度各验证 16,384 个裁切位置。五个独立解码地址均可重放，离代表图的
 最高原生 FLIP 为 0.045470。该证书的范围是这些轮廓和颜色组合。[085 扩展证书](<F:/portrait-coverage/spatial-exposure-cover/near-gate-locked-reblur-v1/sample-085-contour-palette-static-crop-exact.json>)
+
+### 均衡训练与成对差异
+
+从第 4 轮模型继续训练两轮，让三个预测方向分摊成对训练损失。只用同一选择集挑检查点，将每个方向的正负候选分别分配给两份
+参考，允许交换分配顺序。原有留出集用于回顾比较，成对像素 RMS 第 90 百分位由 18.7811 变为 18.6436。留出集的
+96 组原像半差仍全部由同一个方向拟合得最好，三个方向中最佳方向所能解释的半差能量中位数为 0.0454%。
+[均衡训练程序](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/fine_tune_balanced_portrait_pairs.py>) · [两版留出对照](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/balanced-pair-held.json>)
+
+沿用三案各自的光学约束和三套相机，冻结后对每案 24 张候选、两份原像逐张计算全部十五个视图。015、041、054 第二份原像的
+正负候选分支最低 FLIP 分别为 0.215180、0.231636、0.207546。三案各有 9 对完整正负候选，无一对同时通过。
+每案回放后两张候选的最大 RGB8 RMS 差为 0.692、0.635、0.507，比原先候选更接近。两版未采用的权重已清理，
+训练配方、冻结散列和评分保留。[015](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/015-balanced-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/041-balanced-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/054-balanced-audit.json>) · [权重清理记录](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/retired-pair-weights.json>)
