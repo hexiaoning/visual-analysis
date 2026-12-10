@@ -11641,3 +11641,25 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 冻结后，以整数光学响应的上下界直接检查两份原片自身。015 的三套光圈都能容纳两份原片。041 的第一套能容纳两份，另两套从峰值上严格排除第二份。054 的三套初估光圈均严格排除两份原片，独立回放中的最小原片峰值分别为 0.066021 和 0.081714，远高于 0.018。成像归属只核对原片像素与给定光圈的相容性。[015 成像归属](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/015-source-camera-membership.json>) · [041 成像归属](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/041-source-camera-membership.json>) · [054 成像归属](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-source-camera-membership.json>)
 
 用 054 先前从同一张糊图冻结的 35 套混合光圈，从系数空间的中心起按最大最小距离选 12 套。每套试 12 个方向，得到 12 张底图、48 张单步候选和 44 张连续步进候选。冻结后检查原片自身，光圈 4、11、27 均可容纳两份原片，另有光圈 14 只容纳第二份。第一份原片出现完整命中，第二份原片在底图、单步和连续候选中的最小完整误差分别是 0.197080、0.199101 和 0.201760，仍未过线。该测试把成像模型包含两份参考和生成候选命中两份参考分别核验。原片外观的普遍覆盖仍未验证。[混合光圈冻结](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-mixed-camera-walk-freeze.json>) · [混合光圈成像归属](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-mixed-camera-membership.json>) · [混合光圈外观评分](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-mixed-camera-walk-audit.json>)
+
+### 分离传感器影响区域的组合候选
+
+从糊图和同一批已估计光圈的逆解提取局部色彩差、位移和带通结构。根据定点正光圈的实际稀疏像素关系，选择源像素和成像后受影响像素都互不重叠的编辑区。每区检查离散步长的色域和峰值，计算该选项相对底图的精确残差平方和增量。增量可以为负。由于各区的成像影响不重叠，组合时只需在同一精确 RMS 预算内相加。用分半组合计数和累积有序和完成顺序地址的双向映射，同一增量可对应不同像素选项。对超过 64 位的正负增量、小范围穷举和最优测量计数分别做了回归。[精确预算及地址实现](../scripts/portrait_separable_budget.py) · [根据糊图生成候选](<F:/Data/Build/visual-analysis-dev/portrait-separable-sensor-342/compile_disjoint_sensor_catalogue.py>)
+
+015 和 041 各核验三套光圈。每套均得到十二个独立区域，各有九个不同选项，完整成像预算接受全部 9¹² 个组合，即每套 282,429,536,481 个可寻址 RGB8 像素阵列。每案从其三套光圈各取 22 张候选，逐张核对无损回读和独立重模糊，原片在候选冻结后才参与评分。015 和 041 的第二份原片仍无完整命中，抽查到的最低误差分别为 0.209707 和 0.220252。[015 组合候选评分](<F:/Data/Build/visual-analysis-dev/portrait-separable-sensor-342/015-sensor-catalogue-audit.json>) · [041 组合候选评分](<F:/Data/Build/visual-analysis-dev/portrait-separable-sensor-342/041-sensor-catalogue-audit.json>)
+
+054 沿先前的糊图光圈系数排序取前六套，每套也接受同样数量的成像地址。132 张抽查候选全部命中第一份原片，第二份最小完整误差为 0.197080。三案合计 12 套光圈，分域计数为 3,389,154,437,772 个地址，跨光圈的相同像素未去重。[054 组合候选评分](<F:/Data/Build/visual-analysis-dev/portrait-separable-sensor-342/054-sensor-catalogue-audit.json>)
+
+为核验抽查是否漏掉合格地址，另对第二份留出原片做 512 像素整图门槛筛查。按已核验的定点放大与 FLIP 局部滤波支持，把显示像素按影响它们的区域选项分组。每一组仅渲染所需的局部组合，再用完整图渲染复核分组误差。对互不影响的组，可用精确成像预算求组内过线像素数的最大和。对存在交叠的组，允许各组分别取最有利的选项，其和仍是所有真实组合可过线像素数的上界。若低于第 95 百分位所需的 249,036 个像素，则整个光圈域中的候选均无法通过完整门槛。[全域外观筛查入口](<F:/Data/Build/visual-analysis-dev/portrait-separable-sensor-342/bound_whole_catalogue_view.py>)
+
+054 的六套光圈均有 152,719 个显示像素处于全部候选编辑的影响之外。光圈 0 有 13,424 个固定显示像素高于误差门槛，已超过整图容许的 13,108 个。只调整现有编辑区内的像素，即使扩大其可选颜色和纹理，也无法使该域通过整图门槛。其余光圈的固定像素超线数低于这个上限。[固定显示像素核验](<F:/Data/Build/visual-analysis-dev/portrait-separable-sensor-342/054-cat-fixed-display.json>)
+
+12 套光圈的全部成像地址均完成筛查。各域没有因渲染预算而放弃任何显示像素。共渲染 1,548 张局部组合和 60 张完整对照。三案所有组合均未达到第二份原片的 0.189257 整图门槛。下表的下界取每案各套光圈中最低的一项。[逐域审查汇总](<F:/Data/Build/visual-analysis-dev/portrait-separable-sensor-342/full-catalogue-verification.json>)
+
+| 样本 | 已审查光圈 | 每个物理域最少的组合地址 | 第二份原片的整图误差下界 |
+| --- | ---: | ---: | ---: |
+| 015 | 3 | 282,429,536,481 | 0.198591 |
+| 041 | 3 | 282,429,536,481 | 0.211475 |
+| 054 | 6 | 282,429,536,481 | 0.196435 |
+
+地址数很大仍可能缺少目标外观。这项排除覆盖规定的十二个区域组合域，适用度量为固定显示上的自动整图指标。尚不能保证覆盖任意清晰原像的人眼外观。F 盘保留约 1.22 MiB 的程序、散列和评测记录，候选均在内存中生成。
