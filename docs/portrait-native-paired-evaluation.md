@@ -12107,3 +12107,9 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 将同一批区间的四个区域分别放宽。每次尝试仍检查整个说明范围的整数成像和十五视图，沿用原来的 20 张代表图。20 个区间均严格扩大，仍两两不相交，合计约 1.61×10^2161 个 RGB8 像素数组。扩展后的最大外观距离上界为 0.187113，回放 RMS 上界最大为 0.002325，峰值上界最大为 0.017969。60 个独立解码的地址均通过回放。该扩展仅使用糊图和冻结的局部选项。[分区扩展证明与回放](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-expanded-regional-pixel-boxes.json>) · [扩展脚本](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/expand_independent_region_bounds.py>)
 
 本轮相关测试通过 15 项及 6 项子测试。未落盘保存候选图。区间覆盖适用于 054 的拟合相机、这 20 个源区间和预先指定的外观视图。任意模糊人像的全部可能清晰原像仍待验证。
+
+## 从糊图派生外缘纹理与位移组合
+
+沿用 054 已冻结的 1,768 个底图，在每个底图使用相同的对角区域加强规则。以取景外缘的四个不重叠窗口生成选项。每块保留底图、减弱局部高频纹理，或沿糊图估计的灰度梯度向两个方向亚像素移动，得到四档局部像素。每个变化执行两次受窗口约束的传感器分量消减，按可用回放余量限制步长并舍入至 RGB8。设计沿用了前一轮整图误差分析。新候选的起点、方向、幅度、像素散列和回放检查在读取清晰参考之前冻结。用于 512 像素整图评分的四个误差图支持范围在计入插值与 FLIP 滤波半径后仍不重叠。
+
+所有底图均得到完整的 256 个可回放组合地址，共 452,608 个。1,765 个底图使用初始步长比例 0.76，三个降至 0.56。整数成像检查为每个区域的每个选项分别求有符号像素变化对应的传感器界，再将各区域的界合并后验证整个组合。28 个独立抽查地址的最大回放 RMS 为 0.001821，最大峰值为 0.017162。另用 32 组整数模型穷举共 2,592 个组合，与合并的保守成像界逐项对照，结果一致。候选在内存中检查，F 盘仅保留复现和评分记录。[生成脚本](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/freeze_lateral_scene_products.py>) · [分片一](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/054-lateral-freeze-part-0.json>) · [分片二](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/054-lateral-freeze-part-1.json>) · [分片三](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/054-lateral-freeze-part-2.json>) · [分片四](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/054-lateral-freeze-part-3.json>)
