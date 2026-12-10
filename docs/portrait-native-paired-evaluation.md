@@ -12077,3 +12077,21 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 对全部 5,294 条变化，按底图地址和方法固定轮换 1.85、2.45、3.10 倍的目标幅度，并根据成像余量限制实际步长。得到 4,708 张进一步变化且通过独立回放的候选。同一旧最佳地址的 2.45 倍候选在十五视图上的分数为 0.193664。对这条从原底图到加强候选的整数线段逐张复核，335 个量化状态全部通过光学证书，其中最低外观分为 0.191332。排查线段沿用参考评分选出的地址，盲搜索结果单独按完整冻结集统计。[幅度扩展分片一](<F:/Data/Build/visual-analysis-dev/portrait-scene-detail-ray-extension-362/054-detail-extension-part-0.json>) · [幅度扩展分片二](<F:/Data/Build/visual-analysis-dev/portrait-scene-detail-ray-extension-362/054-detail-extension-part-1.json>) · [既有地址的量化状态评分](<F:/Data/Build/visual-analysis-dev/portrait-scene-detail-ray-extension-362/054-scene-detail-amplitude-path.json>)
 
 重建全部 4,708 张加强幅度图并完成两片原生十五视图筛选。以已验证的 0.191491 为起点，两个分片的最低值均保持 0.191491。这批图与前一批 5,294 张合计为 10,002 张互异候选。现有两批盲生成仍未覆盖 054 第二份参考在 0.189257 门槛内的外观。[加强候选评分分片一](<F:/Data/Build/visual-analysis-dev/portrait-scene-detail-ray-extension-362/054-amplified-alternate-part-0.json>) · [加强候选评分分片二](<F:/Data/Build/visual-analysis-dev/portrait-scene-detail-ray-extension-362/054-amplified-alternate-part-1.json>)
+
+## 分区域细节与整图评分
+
+从同一张 054 糊图派生的 1,768 个底图出发，每个底图分成四个不重叠区域，中心线各侧留八像素，区域内边缘用四像素作渐变。每一区域独立在普通细节交换、加强交换和反向细节中选择。去除每个区域逐字节相同的选项后，共得到 139,851 个组合地址。每个区域的整数成像投影分别取上下界，再合计验证整图 RMS 0.0055 和峰值 0.018 的限制，全部组合通过。两片各抽 14 个地址用独立回放复核。生成和上述复核均未使用清晰参考。
+
+按糊图定位的十五个视图检查 20 个事先选定的区域组合族。其中两个组合族的全部 99 个地址，可分别以每族一张代表图满足最大 FLIP 第 95 百分位 0.1892572045 的限制。结论适用于所测固定相机和指定视图。
+
+在 512 像素整图中，按三次插值和 FLIP 核的支持范围扩张每块区域。扩张后互不重叠时，可复用原生误差图，通过整数累加高误差像素计数来筛选整图第 95 百分位，必要时直接计算十五视图。四个评分分片按存储清理要求中止。第二份参考已测最低值从 0.1914909333 降到 0.1912223101，仍高于 0.1892572045。该地址在底图 1366 上只加强右上和左下两区。全量最低值和该地址的最终独立整图复核尚未完成。实验中的人像测试通过 408 项及 615 项子测试。本轮未落盘保存候选图。
+
+## 2026-12-11 追加归档和清理
+
+本批清理 20 份已完成实验的可重取产物，按删除文件大小计约 2.49 GiB。D 盘删除 16 份，共 2,503,174,340 字节。F 盘删除四份，共 165,376,000 字节。复核时 D 盘可用 208.30 GiB，F 盘可用 195.63 GiB。
+
+D 盘删去两份 ResShift 历史性能跟踪、两套退役 Python 环境中 11 份能由原安装包恢复的文件，以及 GPEN 1024、GPEN 512 和 DINOv2 ViT-B/14 的三份历史权重。运行文件与各自 wheel 的 RECORD 校验一致。三份权重分别核对发布方 SHA-256、CRC64 和分段 ETag。评分、参数、包版本、下载地址和校验值均有留档。[跟踪回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/doc-only-20261211-trace-followup.json>) · [旧运行环境回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/doc-only-20261211-wheels-followup.json>) · [GPEN 1024 与 DINOv2 回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/doc-only-20261211-public-models-followup.json>) · [GPEN 512 回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/doc-only-20261211-gpen512-followup.json>)
+
+F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入口，以及后续仍引用的两份数据库。三张用户原图的 SHA-256 与案例清单一致。原生应用、车型工作进程与代表性在用模型在原路径复核存在。分区域评分的未完成部分保留复现程序及约 2.4 MiB 冻结参数，供后续从糊图重算。[数据库清理回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/doc-only-20261211-journals-followup.json>)
+
+七份只读编译缓存的强制删除被终端策略阻止。另有一份 237.76 MiB 的旧 PyTorch DLL 返回访问拒绝，仍位于旧环境。
