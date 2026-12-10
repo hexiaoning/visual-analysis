@@ -11908,3 +11908,26 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 [015](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/015-nullspace-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/041-nullspace-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/054-nullspace-audit.json>) · [085](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/085-nullspace-audit.json>) · [058](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/058-camera-control-audit.json>) · [079](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/079-camera-control-audit.json>)
 
 267 项人像单元测试通过。72 组独立小矩阵线性求解对照的最大系数误差为 5.72×10⁻⁸。
+
+## 限制细节变化幅度与空间变化相机
+
+从冻结记录重新生成四案的既有整数候选，逐张核对像素散列。沿同一相机下逆解起点到已核验变更终点的线段，再取 1/8、2/8、3/8、4/8、6/8。线段在量化前保有相机回放约束，量化后逐张独立核验。每案增加 800 张。下表以 15 个视图中的最大 FLIP 距离衡量每张候选，再在该案候选并集中求最小值。门槛 0.189257，分数越低越接近。
+
+| 输入 | 候选数 | 第一份参考最佳分 | 第二份参考最佳分 |
+| --- | ---: | ---: | ---: |
+| 015 | 974 | 0.157263 | 0.206618 |
+| 041 | 974 | 0.166621 | 0.211494 |
+| 054 | 986 | 0.146831 | 0.194549 |
+| 085 | 974 | 0.197176 | 0.174650 |
+
+较小幅变化缩小了部分漏配参考的差距，四案仍各漏掉一份参考。[015](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/015-strength-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/041-strength-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/054-strength-audit.json>) · [085](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/085-strength-audit.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/search_camera_suppressed_portraits.py>)
+
+为检查固定相机的局限，分别从输入的两个保留区域估计局部光圈，由四角参数组成空间变化相机，再生成通过像素回放的候选并冻结。冻结后，另用合成样本记录的真实相机做诊断逆解。该诊断使用单张糊图和额外的真实相机参数，分数单列。已从冻结参数重新生成候选，校验逐张像素散列后再评分。
+
+| 输入 | 盲估相机候选 | 盲估第一份 | 盲估第二份 | 已知相机第一份 | 已知相机第二份 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 036 | 11 | 0.462724 | 0.478678 | 0.205934 | 0.214979 |
+| 054 | 9 | 0.182422 | 0.233963 | 0.141377 | 0.195188 |
+| 058 | 9 | 0.545411 | 0.550633 | 0.279156 | 0.283395 |
+
+058 的记录相机四角运动长度为 12.58、12.50、6.37、6.29 像素。两份原像均未通过任一盲估相机的回放约束。用已知相机后，两份参考的距离均显著降低，仍高于门槛。这三组采用已知参考的合成配对，当前记录衡量此测试集和外观门槛上的覆盖。[036](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/036-field-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/054-field-audit.json>) · [058](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/058-field-audit.json>) · [复核程序](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/search_blind_spatial_shutter.py>)
