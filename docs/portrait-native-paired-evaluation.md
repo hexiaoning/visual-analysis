@@ -11727,3 +11727,11 @@ D 盘移除四份历史实验产物，包括可重新下载的 DMDNetSharp 与 G
 另按局部混合的 RGB8 区间宽度排序，给已认证地址寻找可覆盖整组的代表图。已完成的 147、97 两组各有 81 张互异的相容图，其中 80 张无法由各自端点的任一全图固定比例生成。两组共 162 张，由两张全图中点代表图覆盖。每组的证书均通过 128、256、512 三个尺度各 16,384 个裁切位置。该证书覆盖两个已核验的有限子族。[外观区间证明程序](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/certify_local_blend_appearance.py>) · [前两组的证明回执](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/054-regional-appearance-proof-checkpoint-2.json>)
 
 另对冻结的 456 对端点统一补上 4/31、12/31、20/31、28/31 四档全图混合，新增 1,768 张，与前几轮候选均无重复。第一份原片精查 50 张，46 张通过，最低为 0.155527。第二份精查 26 张，最好的完整分为 0.193020，较原先稀疏比例的 0.194060 降低 0.001040，仍高于 0.189257。最佳图使用 20/31，独立成像 RMS 为 0.001110、峰值为 0.007362。[全图比例补点程序](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/freeze_signed_weight_midpoints.py>) · [比例补点评分](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/054-uniform-midpoints-shortlist.json>) · [区间证明批量运行入口](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/run_regional_appearance_proof.py>)
+
+## 054 的完整 RGB8 区间覆盖
+
+四个局部混合子族的成像及外观区间证明均已完成。先在各区内增加整数混合档位，逐区去重后得到 37,620、22,800、22,800 和 9,856 张，合计 93,076 张互异原像。四个区间中的三尺度外观证明继续适用。六对区间各有至少一个像素通道的允许值严格分离。[密集局部混合地址回执](<F:/Data/Build/visual-analysis-dev/portrait-joint-box-cover-348/054-dense-regional-appearance.json>)
+
+再以同一套整数相机逐组重新验证整个 RGB8 区间的峰值与 RMS 约束，四组均通过。于是每组范围内的通道都可独立选择任一允许整数值。每组用一张原生代表图覆盖，三种尺度的整图及各 16,384 个裁切位置均已证明。按通道区间宽度相乘得到精确地址数，凭互不相交的通道见证可相加，合计约 2.968 × 10^562 张相容 RGB8 图。12 个重新解码的角点或随机地址均通过独立重放，和代表图比较的最高原生 FLIP 为 0.024194。[区间计数和查址](../scripts/portrait_box_cover.py) · [完整区间及独立复算](<F:/Data/Build/visual-analysis-dev/portrait-joint-box-cover-348/054-full-regional-rgb8-cover.json>)
+
+这些地址均属于同一个已核验相机模型下的四个小范围像素变化，外观覆盖以既定 FLIP 门限为准。四份代表图分别和配对原片复核，第一份最低 0.176373，第二份最低 0.225356。候选全集中上一轮的 0.193020 仍优于这四份代表图对第二份原片的结果，也仍高于 0.189257 门槛。以单个原有代表图为锚点直接合并多个区间未通过前 6 个种子的预筛；邻近两族的实测合并上界最低约 0.204626。区间上界超过门槛时，单独图对仍可能通过。250 项人像单元测试通过。[配对原片评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-box-cover-348/054-complete-box-representatives-held.json>) · [区间合并的邻域试算](<F:/Data/Build/visual-analysis-dev/portrait-joint-box-cover-348/054-joint-neighbor-pretest.json>)
