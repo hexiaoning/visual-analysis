@@ -11964,3 +11964,31 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 | 058 | 2 | 0 | 7 | 10 | 0.552955 / 0.544540 |
 
 036 的两份分数均低于上轮空间变化盲估相机的 0.462724 和 0.478678，仍高于门槛。补回的四套相机也无法重放对应清晰参考。证书表明光学合法性、逆解是否找到候选以及候选是否覆盖参考外观需要分别验证。仅归档参数、评分、证书和程序。[036 的投影复查](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/036-box-audit.json>) · [054 的投影复查](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/054-box-audit.json>) · [058 的排除复算](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/058-box-proof.json>)
+
+## 细频段缺口及单图二次曝光逆解
+
+将 054 已发表的盲生成成图按地址重建，第二份原像的十五视图分数仍为 0.193020，主要误差出现在 512 像素整图。在独立诊断中逐组替换由参考提取的误差。只替换细频段后，512 整图分降至 0.062924；只替换中频或更宽尺度亮度时分别为 0.174027 和 0.193000。替换整个外围区对 512 整图的影响也大于替换中央区。[分区域及分频带对照](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/054-error-components.json>)
+
+固定已估计相机，对细频段编辑独立复算 RGB8 回放。全部颜色通道的细频段替换仍通过原成像界限，回放 RMS 为 0.001831、峰值为 0.014887。沿来自参考的全图细频段及外围细频段各取 21 档，逐张核对。两路首个过线的试验档均为 10%，相对原候选的 RGB8 改动 RMS 分别为 0.459 和 0.373 个码值，十五视图最高分为 0.181468 和 0.184095。两路所有档位均通过回放。这些候选由清晰参考限定变化方向，盲生成统计只计算冻结之前从糊图产生的候选。[回放和光学投影对照](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/054-compatible-detail-diagnostic.json>) · [逐档回放及外观](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/054-fine-detail-ray.json>)
+
+从同一张糊图已生成的 1,768 张图中，用亮度、边缘和细频段统计选取 24 个代表。根据糊图的边缘方向产生明暗过冲抑制、细频对比度变化以及法向或切向位移。再从 12 个代表出发，用 16 个正交的四乘四区域符号组合同时改变各地细节。两路分别生成并核验 672 张和 768 张。冻结后对所有候选按十五视图评分，最好的联合候选从地址独立重建并在内存中编解码 PNG，第二份原像对应的回放 RMS 为 0.001050、峰值为 0.007566。下表以 0.189257 为外观门槛。
+
+| 054 分支 | 第一份参考 | 第二份参考 |
+| --- | ---: | ---: |
+| 24 个糊图派生代表 | 0.159963 | 0.200075 |
+| 局部亮度边缘变化 | 0.158572 | 0.199047 |
+| 全图联合分区变化 | 0.158460 | 0.198173 |
+| 既有 1,768 张库的最优完整复核 | 0.155527 | 0.193020 |
+
+[局部边缘评分](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/054-ordered-audit.json>) · [联合分区评分](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/054-coupled-tiles-audit.json>) · [联合候选独立回放](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/054-coupled-tiles-replay.json>)
+
+另用拟合相机再次模糊输入，将二次曝光恢复至原糊图作为单图滤波器训练任务。在交错的四组空间块上选择正则强度。对原糊图使用同一滤波器，再沿训练图上未充分确定的滤波方向构造变体，逐张通过实际拟合相机的独立回放。四案共保留 970 张 RGB8 候选，结果按完整候选最小分计算。
+
+| 输入 | 候选数 | 第一份参考 | 第二份参考 |
+| --- | ---: | ---: | ---: |
+| 015 | 246 | 0.158529 | 0.208410 |
+| 041 | 246 | 0.171207 | 0.219189 |
+| 054 | 244 | 0.149003 | 0.198331 |
+| 085 | 234 | 0.200168 | 0.172178 |
+
+本轮三路盲生成合计核验 2,410 张，四案各有一份参考仍高于门槛。054 的成像约束能接受已知正确方向上的小幅改动，生成流程尚缺从单张糊图提出这些方向的能力。保存地址、参数、分数和散列，候选图在内存中生成和核对。[单图拟合与候选生成](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/fit_double_exposure_inverse.py>) · [015](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/015-self-inverse-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/041-self-inverse-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/054-self-inverse-audit.json>) · [085](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/085-self-inverse-audit.json>)
