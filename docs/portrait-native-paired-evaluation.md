@@ -11122,7 +11122,7 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 加入独立拟合分区的外围细纹，保留所有原选项。四组底图各有 11,019,960,576 个不同状态，精确并集为 44,079,842,304 个。同一归一化非负光圈的前向成像对线性混合保持线性。在整数码值舍入前用任意两张相容源图混合，再给舍入留出解析余量。对原相位组证明所有比例下的混合均可重模糊，RMS 上界 0.004240，峰值上界 0.017927。对加入细纹后的候选组，证明 0/31 到 31/31 的 32 个权重均可重模糊，RMS 上界 0.004302，峰值上界 0.017958。两个混合范围各抽取 24 个独立地址核对整数编码及重放。[扩充后的状态计数](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-atlas-054-signatures.json>) · [两类混合的成像证书](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-mixtures-054.json>)
 
-在冻结的混合族中做配对评分，共核对 887 个地址。以 24/31 混合两张源图的最佳候选，对两份原片的最大自动外观误差为 0.161127 和 0.187653，均低于 0.189257。用两张源图的整数地址和混合权重独立生成 PNG 并重读，所有 15 个视图复算一致。实际重模糊 RMS 为 0.001071，峰值为 0.006228。[冻结混合族的评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-blended-054-review.json>) · [单图地址生成入口](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/emit_perimeter_mixture.py>) · [PNG 回读后的双原片核验](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-054-both-confirmed.json>)
+在冻结的混合族中，以第二份原片引导比较 887 个地址。以 24/31 混合两张源图的最佳候选，对两份原片的最大自动外观误差为 0.161127 和 0.187653，均低于 0.189257。用两张源图的整数地址和混合权重独立生成 PNG 并重读，所有 15 个视图复算一致。实际重模糊 RMS 为 0.001071，峰值为 0.006228。[冻结混合族的评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-blended-054-review.json>) · [单图地址生成入口](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/emit_perimeter_mixture.py>) · [PNG 回读后的双原片核验](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-054-both-confirmed.json>)
 
 
 另把正负水平和垂直位移作为独立的量化变化叠加到原外围选项上。各平移地址与既有选项共享整数回放和 RGB8 余量。在该方式下，重新生成的另一张 PNG 对两份原片分别达到 0.165751 和 0.187658。它与混合版的 15 个视图最大外观距离为 0.063543。两张测试 PNG 已从本机清理，保留地址和复算记录。[平移候选的独立回读](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/phase-perimeter-054-translation-confirmed.json>)
@@ -11480,7 +11480,7 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 将此前经过整数重模糊证明的 25,937,424,601 个联合地址，按十个区域选项递归拆成 128 个互不重叠的子域。每个子域选择一个代表，再对单区平方差和两区交叉项计算整数上界，保证子域任一地址到代表的加权 RGB8 与梯度距离落在界内。用 960 个小规模地址穷举复核上界。按同一划分比较，新代表集的全域最大几何距离上界为 1.637142，原 111 张代表的上界为 2.110758。逐域精确搜索最远地址后，新代表集按该划分分配的最大距离为 1.598298。将最远地址作为额外代表的局部分裂没有进一步缩小该最大值。几何距离的完备性限于冻结的联合域及所定义的度量。[完整域与上界](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-full-product-partition-freeze.json>) · [精确逐域半径](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-product-exact-radii-freeze.json>) · [新增代表的划分对照](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-refined-full-geometry-cover.json>)
 
-新划分的 128 张代表、每域最远的 128 张候选，以及由同一糊图的全图和边缘细节引导选择的 29 张候选，全部通过第一份留出原片。第二份原片在三组中的最低误差分别为 0.194864、0.202491 和 0.198419，均高于本案已有的 0.194054。[几何代表评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-full-product-partition-audit.json>) · [最远候选评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-product-exact-radii-audit.json>) · [单图引导评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-product-blind-guides-audit.json>)
+新划分的 128 张代表、每域最远的 128 张候选，以及由同一糊图的全图和边缘细节引导选择的 29 张候选，全部通过第一份留出原片。第二份原片在三组中的最低误差分别为 0.194864、0.202491 和 0.198419，均高于前述亮度组合实验的 0.194054。[几何代表评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-full-product-partition-audit.json>) · [最远候选评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-product-exact-radii-audit.json>) · [单图引导评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-product-blind-guides-audit.json>)
 
 为缩小外观证明中因逐像素独立放宽产生的间隙，将每个区域选项的成组像素变化一起送入定点三次缩放和 FLIP 线性滤波。再对各区域的滤波结果求上下界，并另计量化及色彩变换的误差。对四个子域的 256 和 512 像素全图视图，逐像素区间的外观误差上界为 0.610334–0.612714，保留成组相关性后的上界为 0.297958–0.327079。近 3,932 万个实际缩放通道值及对应 FLIP 误差的对照均落在新上界内。新上界还高于 0.189257。针对收紧选项的子域进行了裁切证明尝试，现有证书仍未覆盖联合域内的全部外观。[成组显示上界](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-correlated-whole-appearance.json>) · [裁切子域尝试](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-appearance-subcells.json>)
 
@@ -11488,7 +11488,7 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 另用与测试划分隔离的训练配对学习边缘残差。小型双分支卷积模型从糊图和像素位置预测左右边缘的中高频像素残差。对 96 张独立测试图，边缘加权残差平均绝对误差从 0.024827 降为 0.024205，其中 67 张有改善。两分支的平均像素残差差异仅 0.000279（按 0–1 归一化），这组拟合生成的两种细节仍然很接近。保留用于候选推理的分支参数及划分记录，清理了已替换的对称初始化参数。[拟合和验证划分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/boundary-detail-asymmetric-fit.json>) · [独立测试划分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/boundary-detail-complete-holdout.json>)
 
 
-用该模型生成的 48 张候选全部通过整数重模糊和第一份留出原片的检查，第二份原片最低误差为 0.200926。本轮没有刷新 054 的单图生成最佳误差 0.194054。全域几何覆盖获得了可复核的证明，外观等同的证明与任意单图全部可能原像的覆盖仍待完成。[学习边缘候选评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-boundary-neural-audit.json>)
+用该模型生成的 48 张候选全部通过整数重模糊和第一份留出原片的检查，第二份原片最低误差为 0.200926。本轮分数高于前述亮度组合实验预先冻结候选所取得的 0.194054。全域几何覆盖获得了可复核的证明，外观等同的证明与任意单图全部可能原像的覆盖仍待完成。[学习边缘候选评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-boundary-neural-audit.json>)
 
 ### 两抽头与三抽头的完整整数反解
 
@@ -11524,7 +11524,7 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 3 倍域的四套光圈共接纳 26,276 张互异源图，比单独用原光圈多 1,496 张。5 倍域共接纳 112 张，多 52 张。两个域的共同中心只计一次，共 26,387 张。四套光圈下的接纳与排除均已判定。候选生成阶段共冻结 179 张代表，逐张做独立重模糊与内存 PNG 编解码核验。磁盘只保留索引、参数、散列和评测记录。[冻结地址与回放校验](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-apertures-frozen.json>)
 
-独立稀疏整数算子复核了 557 个地址，其中 331 个通过、46 个因成像误差排除、180 个超出色域。优化版先排除无法回到色域的组内选项，复算的八份完整索引和 179 个候选的顺序散列均与原版一致。179 张候选对两份原片的最低外观误差分别为 0.152548 和 0.198504，第一份有 18 张通过 0.189257 门槛。第二份按 RGB 和梯度距离遍历两个可行域，再对各域最近的五张打分，最低外观误差为 0.198273。该值来自事后按原片选址，054 的单图最佳值仍为 0.194054。[独立成像复核](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-sparse-verification.json>) · [单图候选评分](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-apertures-audit.json>) · [事后最近地址评分](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-nearest-reference.json>)
+独立稀疏整数算子复核了 557 个地址，其中 331 个通过、46 个因成像误差排除、180 个超出色域。优化版先排除无法回到色域的组内选项，复算的八份完整索引和 179 个候选的顺序散列均与原版一致。179 张候选对两份原片的最低外观误差分别为 0.152548 和 0.198504，第一份有 18 张通过 0.189257 门槛。第二份按 RGB 和梯度距离遍历两个可行域，再对各域最近的五张打分，最低外观误差为 0.198273。该值来自事后按原片选址，前述亮度组合实验预先冻结候选所取得的 0.194054 仍低于本轮分数。[独立成像复核](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-sparse-verification.json>) · [单图候选评分](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-apertures-audit.json>) · [事后最近地址评分](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-nearest-reference.json>)
 
 冻结光圈后，用两份原片诊断四套光圈的连续凸组合。用一组混合系数控制四角时，联合最优峰值的整数下界为 0.01188335。量化所得同一套光圈对两份原片的独立回放峰值为 0.01188438、0.01188406，RMS 为 0.00179493、0.00177239，均通过成像门槛。允许四角分别混合时，联合峰值下界为 0.01169071，实际最大峰值为 0.01169214。连续混合可以同时容纳两份原片。这个求解过程读取了参考，只用于检验现有光圈族的覆盖能力。[连续光圈优化和上下界](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-continuous-blind-camera-mixture.json>)
 
@@ -11536,7 +11536,7 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 328 条方向的 1,075 个地址去重后得到 759 张源图。独立程序重建 570 个可行端点，核对端点外相邻的 656 个地址，其中 34 个超出色域，622 个未通过保守成像界。生成时从 657 张提案中冻结 78 张用于外观评测，全部通过重模糊与内存 PNG 编解码核验。两份原片的最佳外观误差为 0.149688 和 0.197080，第一份有 50 张过线，第二份仍高于 0.189257 阈值。候选文件可从地址与方向重建，磁盘保存参数、散列和评测记录。[单图方向与冻结地址](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-freeze.json>) · [完整地址去重与独立边界校验](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-independent.json>) · [外观评测](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-audit.json>)
 
-打开参考后，遍历全部 759 张互异源图，分别按全图 RGB 与梯度距离、外缘加权 RGB 距离选取近邻复评分。两份原片最低外观误差为 0.149043 和 0.196080。以原片选址的成绩用于诊断当前方向能表达的外观，054 的单图最佳误差仍为 0.194054。[全域近邻诊断](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-nearest-reference.json>)
+打开参考后，遍历全部 759 张互异源图，分别按全图 RGB 与梯度距离、外缘加权 RGB 距离选取近邻复评分。两份原片最低外观误差为 0.149043 和 0.196080。以原片选址的成绩用于诊断当前方向能表达的外观，前述亮度组合实验预先冻结候选所取得的 0.194054 仍低于本轮分数。[全域近邻诊断](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-nearest-reference.json>)
 
 将亮度、曲率、横向形变、纵向形变和颜色变化组合，在 12 套混合光圈内共判定 21,000 个地址。独立重建全部地址索引，按实际像素比对，得到 1,781 张互异的可回放源图，与整数方向域共有 224 张。两种域的并集共 2,316 张，另用原始稀疏成像矩阵复核 166 个组合地址。冻结的 96 张代表对两份原片的最低误差分别为 0.150229 和 0.197080，第一份有 52 张过线，第二份未过线。该实验仅验证模拟配对 054 及声明的光圈和源图变化，全部可能清晰原像的人眼外观覆盖仍待验证。[组合地址冻结](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-freeze.json>) · [像素去重和重模糊复核](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-independent.json>) · [冻结代表的外观评分](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-audit.json>)
 
@@ -11550,9 +11550,15 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 初次并行核验中，OpenCV 在候选渲染线程默认启用 IPP，参考及串行复核关闭 IPP。对 22 个地址切换设置，候选地址和像素数据均能重建。维持线程默认设置时，22 个全图分数逐项复现。将并行线程显式切换为关闭 IPP 后，其分数均与串行一致，抽查中设置变化造成的最大分差为 0.000138074。正式评分统一用关闭 IPP 的设置生成全部参考和候选视图。[渲染设置复核](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-exhaustive-render-parity-diagnostic.json>)
 
-统一渲染设置后，2,316 张均完成原生 512 像素全图核验，最低全图误差为 0.195857510，高于 0.189257205，第二份原片的门槛命中数为 0。该全图最低地址在其余 14 个视图上的误差均未超过 0.195857510，故此值也是完整并集的最小最坏视图误差。当前两个有限源图索引的候选本身缺少达到外观门槛的结果。054 此前的单图最佳误差 0.194054 仍保留，三张用户图和全部可能清晰原像的人眼外观覆盖仍待验证。[一致设置下的 2,316 张原生评分与最佳地址](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-canonical-exhaustive-appearance.json>)
+统一渲染设置后，2,316 张均完成原生 512 像素全图核验，最低全图误差为 0.195857510，高于 0.189257205，第二份原片的门槛命中数为 0。该全图最低地址在其余 14 个视图上的误差均未超过 0.195857510，故此值也是完整并集的最小最坏视图误差。当前两个有限源图索引的候选本身缺少达到外观门槛的结果。前述亮度组合实验预先冻结候选所取得的 0.194054 低于本轮最小值，三张用户图和全部可能清晰原像的人眼外观覆盖仍待验证。[一致设置下的 2,316 张原生评分与最佳地址](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-canonical-exhaustive-appearance.json>)
 
 独立复核重建全部 2,316 个候选地址，并对 33 张抽查候选重算原生全图分数。调整后续尺度和裁切的检查顺序后，最优分数与过线集合一致。[独立重建与门槛复核](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-canonical-appearance-independent.json>)
+
+### 054 归档结果的选址核对
+
+0.194054 是上述亮度组合实验在打开原片前冻结候选所得的第二份原片分数。此前使用“单图最佳”时遗漏了 054 归档中另一种选址方式。该归档在已认证的混合域内，用第二份原片引导比较了 887 个地址。选出的地址由两张源图以 24/31 混合，两份原片的最坏视图误差分别为 0.161127 和 0.187653，均通过 0.189257 门槛。
+
+用原糊图和固定整数地址独立生成时，PNG 的 SHA-256 与归档完全一致，15 个视图的误差逐项复现。重模糊归一化 RMS 为 0.001071，峰值为 0.006228。这个结果证明该外观存在于已验证的混合域。原片参与了地址选择，配对汇总也包含这类事后选址记录。评估仅用糊图的算法时，须使用查阅原片前已冻结的候选和代表。[归档选址程序](<F:/Data/Build/visual-analysis-dev/portrait-phase-perimeter-308/audit_perimeter_mixture.py>) · [独立重建记录](<F:/Data/Build/visual-analysis-dev/portrait-cross-case-cover-338/054-reference-selected-archival-replay.json>)
 
 ### 轮廓移动、旧方向下界与头部外观
 
@@ -11565,3 +11571,18 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 用糊图关键点固定头部矩形，从 2,316 张已认证的有限源图中选择头部 RGB 平方距离总和最小的代表。该选择过程不读取原片。按 512 像素误差图的头部第 95 百分位，其一张代表覆盖 2,314 张源图。原片打开后，同一张代表对两份原片的头部误差为 0.138468、0.172467，均低于 0.189257；全图误差分别为 0.152551 和 0.206191。第二份原片仍未通过全图门槛。头部度量结果基于模拟样本中固定的关键点矩形。[单图代表与全库头部评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-independent-blur-head-cover.json>) · [同一代表对两份原片的头部与全图评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-independent-blur-head-cover-audit.json>)
 
 逐个以有限库源图作为参考重新测算，2,316 张的头部及全图分数与交换参考顺序前逐项一致。两张未被第一张代表覆盖的头部源图可共用第二张代表，二者的头部误差为 0.036757。在同一 512 像素画面上同时要求头部和全图达到门槛时，第一张代表覆盖 2,304 张，其余 12 张也能共用一张额外代表。两种覆盖均为源图到所分配代表的直接评分，适用范围为模拟样本 054 的有限源图库、固定头部矩形、512 像素显示及所用 FLIP 门槛。两份留出原片的头部评分通过这一门槛，第二份的全图评分仍未通过。真实案例及所有可能原像的人眼外观覆盖尚未验证。[以源图为参考的头部覆盖](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-directed-blur-head-cover.json>) · [头部与全图同时过线的完整有限库分配](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-joint-head-whole-cover.json>)
+
+### 015 和 041 的候选覆盖与配对复测
+
+对两个独立糊图分别重建四套已认证的光圈与源图组合。每案在各套光圈内穷举整数地址，合计核算 1,609,948 个地址，其中三套各 531,441 个，另一套 15,625 个。跨光圈可能出现相同像素。以糊图确定头部矩形，在整数 RGB8 特征空间复算每套光圈中心到最远地址的平方误差。015 的四套最大 RMS 为 1.378、1.442、1.499、0.451 个码值，041 对应为 2.158、2.354、2.484、0.597。这是对指定地址域和固定矩形的几何计算。
+
+每套光圈选取 44 张包含中心、几何最远点和分散地址的样本。每案 176 张像素互异的图逐一核验重模糊和 PNG 回读。先在头部 RGB 上选取距离总和最小的代表，再用各源图作为参考直接检查 512 像素的头部和全图 FLIP。任一分数超过 0.189257 时，该代表不能覆盖该图。015 用一张代表覆盖 176 张。041 的第一张覆盖 132 张，再用一张覆盖余下 44 张。生成和选择在读取原片前冻结，评分在 Windows 上离线执行。感知覆盖的核验范围为每案选出的 176 张。[复测程序](<F:/Data/Build/visual-analysis-dev/portrait-cross-case-cover-338/test_complete_phase_domain_cover.py>) · [015 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-cross-case-cover-338/015-cross-case-cover-freeze.json>) · [041 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-cross-case-cover-338/041-cross-case-cover-freeze.json>)
+
+| 样本 | 留出原片 | 头部过线数 | 15 视图最低最坏误差 | 15 视图过线数 | 过线的代表数 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 015 | 第一份 | 132 | 0.153256 | 132 | 1 |
+| 015 | 第二份 | 4 | 0.207096 | 0 | 0 |
+| 041 | 第一份 | 131 | 0.161498 | 47 | 1 |
+| 041 | 第二份 | 0 | 0.212769 | 0 | 0 |
+
+015 的四次第二份原片头部命中均未被选为代表，最佳头部误差为 0.188594，代表为 0.191578。代表覆盖候选库的判定不能沿匹配路径传递到未知原片。041 的第二份原片在整个抽查库中的头部最低误差为 0.203915。这里的两种失败分别暴露了代表压缩和有限生成域的风险。尚未验证真实照片的人眼同貌覆盖。候选只在内存中生成，保留冻结地址、评分和复现程序。[015 留出原片核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-case-cover-338/015-cross-case-cover-audit.json>) · [041 留出原片核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-case-cover-338/041-cross-case-cover-audit.json>)
