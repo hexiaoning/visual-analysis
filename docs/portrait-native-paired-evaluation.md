@@ -11663,3 +11663,15 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 | 054 | 6 | 282,429,536,481 | 0.196435 |
 
 地址数很大仍可能缺少目标外观。这项排除覆盖规定的十二个区域组合域，适用度量为固定显示上的自动整图指标。尚不能保证覆盖任意清晰原像的人眼外观。F 盘保留约 1.22 MiB 的程序、散列和评测记录，候选均在内存中生成。
+
+### 全图频域合成与观测残差反演
+
+将从同一张糊图得到的多套光圈逆解切为重叠的 32×32 窗口，用窗口中心的光圈传递幅度加权。分别改变频域幅度、相位和两者的复数系数，再以对称加窗恢复全图。低频沿用该光圈的底图。相位另试两个偏置方向，计算权重时保留共轭对的对称性。所有候选均量化为 RGB8，独立验证重模糊和 PNG 回读后冻结，留出原片只用于评分。[频域合成实现](../scripts/portrait_spectral_consensus.py) · [离线成图入口](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/project_whole_spectral_portraits.py>)
+
+在 015、041 和 054 上分别得到 32、32、64 张通过成像检查的频域合成候选。相对于对应逆解底图，各案变化最多的候选改动了 9,137、9,144 和 9,138 个源像素，均超过 96×96 像素的 99%。第二份原片的最低完整外观误差分别为 0.214637、0.259059、0.197082，相应底图为 0.209707、0.220420、0.197080。054 的第一份原片最低误差从 0.150229 改善到 0.147496。第二份原片均未过线。相位偏置另生成 16、12 和 32 张可行候选，第二份原片仍无完整命中。[015 频域评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/015-spectral-audit.json>) · [041 频域评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/041-spectral-audit.json>) · [054 频域评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/054-spectral-audit.json>) · [054 相位偏置复测](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/054-directional-phase-audit.json>)
+
+另用正向光学算子和真实转置求解全图二次校正。目标同时计算观测残差、相对起点的像素改变量和跨相邻像素的改变量差。依据不同光圈逆解的一致性与糊图边缘确定权重。每案比较从相机底图和局部频域合成两路出发，随后对量化图重新做原生整数重模糊。得到 92 张通过核验的候选，其中 89 张的名义观测残差 RMS 比各自起点更低。80 张达到设置的线性求解收敛门槛，其余候选也已逐张通过独立成像校验。015 的第二份原片最低完整误差从本轮底图的 0.209707 降为 0.208504，最低头部误差为 0.187776。041 与 054 的第二份原片最低完整误差为 0.220473、0.197080。原片覆盖仍不足。[反演实现](../scripts/portrait_inverse_refinement.py) · [015 反演评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/015-inverse-refined-audit.json>) · [041 反演评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/041-inverse-refined-audit.json>) · [054 反演评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/054-inverse-refined-audit.json>)
+
+按同一套光圈比较 054 从底图直接校正的 24 张结果。独立重模糊 RMS 全部下降，对第二份原片的 512 像素整图 FLIP 分数下降 3 张、持平 4 张、上升 17 张。仅按重模糊残差排列这些候选会遗漏外观差异。[同一光圈评分及重放数据](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/054-inverse-refined-audit.json>)
+
+根据糊图定位头部后，对头部和外围分别施加软权重。两个版本都允许改动全图，每个版本另保留从相机底图与频域合成图两种起点的结果。在相同三案做探索性复测，分别新增 32、32、63 张通过重模糊核验的候选。第二份原片最低完整误差分别为 0.208553、0.220295、0.196887。015 的最低头部误差降至 0.187551。054 的外围校正略优于本轮相机底图的 0.197080，此前亮度组合冻结候选取得的 0.194054 仍较低。全图源像素可以变化以后，三案仍未补上第二份原片的完整外观匹配。任意清晰原像的人眼同貌覆盖尚未验证。[015 空间加权评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/015-priority-refined-audit.json>) · [041 空间加权评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/041-priority-refined-audit.json>) · [054 空间加权评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/054-priority-refined-audit.json>)
