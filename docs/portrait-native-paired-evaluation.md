@@ -12033,3 +12033,13 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 | F | 8,587 | 7.97 | 195.56 |
 
 三张原始人像通过案例清单的 SHA-256 校验，Windows 原生应用、车型工作进程和正在使用的模型与实验输入均已检查。CelebA 高清验证压缩包的本机散列与发布方记录不同，原文件留存。[清理汇总及恢复记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/cleanup-summary.md#2026-12-11-已完成实验与旧运行环境清理>)
+
+## 从糊图定位裁切并复核跨区域细节组合
+
+重新核验 054 中地址为 442 的拟合线段包围盒。1,591 个 RGB8 通道可独立取值，整数成像区间证明允许盒内全部约 9.30×10^602 个数组。整个盒的回放 RMS 上界为 0.001421，峰值上界为 0.012939。用糊图确定左眼、右眼、鼻和嘴的裁切位置，加上整图，在三个显示尺度核对。选择盒内的一个整数代表图，十五视图中最大的 FLIP 第 95 百分位上界为 0.124333，低于 0.189257。用五个混合进制地址跨三个尺度复核 14,745,600 个显示颜色分量，均在推导的区间内。采用该代表图可覆盖所证明的成像区间和这组固定视图。先前的全裁切证明在 128 尺度仍有一个位置的直接上界达到 0.189374。[固定视图证书](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-fixed-input-views-box.json>) · [全裁切直接复核](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-source-box-representatives.json>)
+
+对 96 张独立留出糊图，在每图 20 个位置比较两路局部细节生成。一路分别匹配各位置的供体，另一路按全部位置的综合描述距离选择同一训练供体，并保留其两张清晰图的对应关系。每路冻结八个整图细节组合，之后才用留出清晰参考评分。包含原底图时，按整图组合取优的 RGB8 RMS 依次为 2.325377 和 2.325767 个码值，原底图为 2.325767。分别为各局部取优时均值为 1.989954 和 2.001550。要求一对组合同时匹配两份参考、以较差一份计分时，两路均为 2.527499，96 张中没有超过 10^-6 个码值的配对改善。局部候选的覆盖提升尚未转化成整图配对改善。[留出菜单](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/paired-transfer-freeze.json>) · [留出评分](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/paired-transfer-held.json>)
+
+054 在相同的 96 个盲底图上分别生成 768 张局部供体和整图供体候选。全部通过独立回放，两路与底图合计为 1,632 张互异 RGB8 图。另用两个有限域排列表覆盖 20 个位置中任意两处的九种局部选择，每个底图用同一个固定表，共核验 1,528 张互异图，包括八个底图。固定表在每对位置上均检查了全部 81 种选择，整图可达外观仍需用冻结候选的评分验证。[整图供体候选](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-paired-transfer-freeze.json>) · [两位置组合候选](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-pairwise-local-product-freeze.json>)
+
+清理后按文件名筛选运行仓库人像测试，399 项及 609 项子测试通过。
