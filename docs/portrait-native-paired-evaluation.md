@@ -11515,3 +11515,17 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 ### 已完成实验的存储清理
 
 清理已完成的人像实验时保留评分、参数、权重来源和复现入口，移除可重建的训练数组、旧模型导出、编译缓存与预览图。三张原始案例通过 SHA-256 校验，当前单图实验输入和 Windows 原生构建所需文件保留。逐文件清单含原路径、恢复依据和实测剩余空间。[本地清理记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/cleanup-summary.md>)
+
+### 八组亮度与轮廓变化的二维光圈检验
+
+由 054 的单图冻结资料选择八个区域，每组取两个线性独立的像素变化方向。每组选原值或沿任一方向增减，按 3 倍与 5 倍分别检验 390,625 个地址。整个基底在模 257 下满列秩，同一倍率的不同地址对应不同源图。两个新域与此前只允许单位倍率的域最多共享同一个中心像素阵列。以一个原光圈和三组此前由同一糊图冻结的候选光圈判定可行性。
+
+对每个地址先检查 RGB8 取值，再检查光圈回放的峰值和 RMS。对所有位置计算保守的定点权重范围，按组缓存残差内积，用整数能量和误差界筛选，再对靠近门槛的地址逐像素核验。索引以两个比特记录接纳、排除或待判。穷举对照覆盖 1,920 个小域地址，包括需要缩放累加的有符号大整数响应。
+
+3 倍域的四套光圈共接纳 26,276 张互异源图，比单独用原光圈多 1,496 张。5 倍域共接纳 112 张，多 52 张。两个域的共同中心只计一次，共 26,387 张。四套光圈下的接纳与排除均已判定。候选生成阶段共冻结 179 张代表，逐张做独立重模糊与内存 PNG 编解码核验。磁盘只保留索引、参数、散列和评测记录。[冻结地址与回放校验](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-apertures-frozen.json>)
+
+独立稀疏整数算子复核了 557 个地址，其中 331 个通过、46 个因成像误差排除、180 个超出色域。优化版先排除无法回到色域的组内选项，复算的八份完整索引和 179 个候选的顺序散列均与原版一致。179 张候选对两份原片的最低外观误差分别为 0.152548 和 0.198504，第一份有 18 张通过 0.189257 门槛。第二份按 RGB 和梯度距离遍历两个可行域，再对各域最近的五张打分，最低外观误差为 0.198273。该值来自事后按原片选址，054 的单图最佳值仍为 0.194054。[独立成像复核](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-sparse-verification.json>) · [单图候选评分](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-apertures-audit.json>) · [事后最近地址评分](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-categorical-nearest-reference.json>)
+
+冻结光圈后，用两份原片诊断四套光圈的连续凸组合。用一组混合系数控制四角时，联合最优峰值的整数下界为 0.01188335。量化所得同一套光圈对两份原片的独立回放峰值为 0.01188438、0.01188406，RMS 为 0.00179493、0.00177239，均通过成像门槛。允许四角分别混合时，联合峰值下界为 0.01169071，实际最大峰值为 0.01169214。连续混合可以同时容纳两份原片。这个求解过程读取了参考，只用于检验现有光圈族的覆盖能力。[连续光圈优化和上下界](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-continuous-blind-camera-mixture.json>)
+
+把单张糊图得到的四套光圈按 1/4 步长遍历共 35 组混合系数，并用同样系数混合四张此前冻结的单图底图。35 张混合候选均通过成像核验。打开原片后发现，35 套固定光圈中有 9 套同时通过两份原片的成像门槛。35 张候选对两份原片的最低外观误差分别为 0.148903 和 0.196903。第二份仍高于 0.189257 门槛，现有源图候选仍缺这份配对原片的外观。此结果基于模拟基准 054，三张用户原图和任意单图人眼覆盖仍待验证。[单图固定混合网格](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-blind-quarter-aperture-grid.json>) · [冻结后的配对评分](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-blind-quarter-aperture-grid-audit.json>)
