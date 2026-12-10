@@ -12104,4 +12104,6 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 
 从事先确定的 20 个组合族出发，在各通道的端点范围内允许独立取整数码值。以原代表图为中心逐档缩小区间，直到整个区间同时满足固定相机的整数成像上界与十五视图的外观上界。全部 20 个区间有成对分离通道，容纳约 6.48×10^1438 个不同的 RGB8 像素数组，最多有 3,761 个通道可独立变化。每个区间使用一张来自糊图的代表图。最大全区间回放 RMS 上界为 0.001894，峰值上界为 0.017969，最大外观距离上界为 0.180205。80 个按混合进制地址独立解码的控制图均通过回放。区间、裁切位置与代表图均在没有读取清晰参考的情况下确定。[区间证明与抽查回放](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-regional-pixel-boxes.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/certify_regional_pixel_boxes.py>)
 
+将同一批区间的四个区域分别放宽。每次尝试仍检查整个说明范围的整数成像和十五视图，沿用原来的 20 张代表图。20 个区间均严格扩大，仍两两不相交，合计约 1.61×10^2161 个 RGB8 像素数组。扩展后的最大外观距离上界为 0.187113，回放 RMS 上界最大为 0.002325，峰值上界最大为 0.017969。60 个独立解码的地址均通过回放。该扩展仅使用糊图和冻结的局部选项。[分区扩展证明与回放](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-expanded-regional-pixel-boxes.json>) · [扩展脚本](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/expand_independent_region_bounds.py>)
+
 本轮相关测试通过 15 项及 6 项子测试。未落盘保存候选图。区间覆盖适用于 054 的拟合相机、这 20 个源区间和预先指定的外观视图。任意模糊人像的全部可能清晰原像仍待验证。
