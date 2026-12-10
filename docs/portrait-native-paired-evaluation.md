@@ -11992,3 +11992,23 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 | 085 | 234 | 0.200168 | 0.172178 |
 
 本轮三路盲生成合计核验 2,410 张，四案各有一份参考仍高于门槛。054 的成像约束能接受已知正确方向上的小幅改动，生成流程尚缺从单张糊图提出这些方向的能力。保存地址、参数、分数和散列，候选图在内存中生成和核对。[单图拟合与候选生成](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/fit_double_exposure_inverse.py>) · [015](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/015-self-inverse-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/041-self-inverse-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/054-self-inverse-audit.json>) · [085](<F:/Data/Build/visual-analysis-dev/portrait-ordered-edge-preimage-356/085-self-inverse-audit.json>)
+
+## 按成像响应选择局部细节与有界组合
+
+从单张糊图配准低频轮廓相似的局部区域，对同一个拟合相机计算供体和接收区对高频变化的响应。保留按轮廓匹配和按局部成像响应选出的两路供体。每张候选在 RGB8 量化后独立回放。054 的 96 个同位置配对在冻结后对照参考细节。对第一份参考，按成像选择让原始编辑方向的平均余弦从 0.312 升至 0.361；第二份从 0.284 降至 0.272。这组比较在光学补偿之前计算。整图试验继续按成像约束投影并进行十五视图复核。[单图供体生成](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/search_repeated_camera_detail.py>) · [局部方向诊断](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-patch-direction-audit.json>) · [独立回放](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-patch-replay.json>)
+
+另从 480 张独立拟合图的每张 22 个位置提取两份相容原像相对逆解的细频残差。用糊图的局部亮度和轮廓匹配残差库。在 96 张留出图的 480 个位置，对每个位置和每份参考从相同预算的八个变体中取误差最小值，并保留原逆解。原逆解、随机残差库、轮廓匹配库的平均 RGB8 通道 RMS 为 1.514、1.492、1.460。匹配库与随机库之差为 0.032 个码值，按图像重抽样的 95% 区间为 0.018 至 0.048。选择最近的两个供体相比选择最近及其差异最大的残差，在两份参考取较差值时更好，分别为 1.629 和 1.634。此处的最小误差用到清晰参考，仅衡量局部候选是否含有更好的方向。[训练分区及散列](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/patch-residual-library-freeze.json>) · [等预算随机对照](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/patch-library-random-control.json>) · [两候选组合规则](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/patch-library-two-menu.json>)
+
+从糊图直接检索残差后，将其分别和联合投影到相机约束内。也用整个图像中各原生位置的残差方向，按可见频率变化和相机响应求联合变化。候选冻结前不读入该输入对应的清晰参考。三路共核验 2,596 张，扣除同一输入内跨路线重复的底图后为 2,583 张。评分越小越接近，门槛为 0.189257。表中只比较本轮盲生成。
+
+| 输入及分支 | 回放通过 | 第一份参考 | 第二份参考 |
+| --- | ---: | ---: | ---: |
+| 015 同图供体 | 191 | 0.161735 | 0.208234 |
+| 041 同图供体 | 185 | 0.174240 | 0.219810 |
+| 054 同图供体 | 582 | 0.164379 | 0.199898 |
+| 085 同图供体 | 183 | 0.204992 | 0.176706 |
+| 041 局部训练残差 | 291 | 0.172986 | 0.218393 |
+| 054 局部训练残差 | 680 | 0.159746 | 0.199600 |
+| 054 联合训练残差 | 484 | 0.165198 | 0.200075 |
+
+另查 054 现有最接近第二份原像的 0.193020 候选。底图沿用既有参考评分选出的地址。先锁定 40 个位置及各自从糊图检索的残差模板，再读取清晰参考拟合系数。对每块允许非负权重之和不超过 1，回放认证后的外观分为 0.190749。对固定模板允许各系数在 -1 至 1 取值，外观分为 0.187875，独立回放 RMS 为 0.001460，峰值为 0.011679。扩大到未限制系数的拟合范围时，40 块能表达目标细频残差平方能量的约 5.55%，最好分为 0.186414。正负系数的有界域内已经存在过线候选，现有单图检索及联合方向采样仍未找到对应权重。参考拟合结果只用于检查表示能力。[局部训练残差盲测](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-learned-audit.json>) · [联合变化盲测](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-coupled-learned-audit.json>) · [有界系数与回放](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-bounded-span-audit.json>) · [扩大范围的表示能力](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-wider-patch-span-audit.json>)
