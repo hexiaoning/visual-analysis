@@ -11857,7 +11857,7 @@ D、F 两盘共清理 1685 份已完成研究的可重获取或可重建文件�
 | 085 | 4.512 | 0.206023 | 0.211353 |
 
 两条路线共 96 对候选，无一对同时达标。共同复放后的候选差异比上一轮均衡网络留得更多。四案目前仍各有一份清晰参考
-未被这一轮候选覆盖。261 项仓库人像单元测试通过。48 组小规模约束投影与独立 SLSQP 求解的最大欧氏差为 8.22×10⁻⁸。
+未被这一轮候选覆盖。261 项仓库人像单元测试通过。48 组小规模约束投影迭代 500 轮后，与独立 SLSQP 求解的最大欧氏差为 8.22×10⁻⁸。
 [015 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/015-symmetric-audit.json>) · [041 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/041-symmetric-audit.json>) · [054 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/054-symmetric-audit.json>) · [085 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/085-symmetric-audit.json>)
 
 ### 四种五官变化的整数混合
@@ -11870,3 +11870,20 @@ D、F 两盘共清理 1685 份已完成研究的可重获取或可重建文件�
 候选和散列在打开参考前冻结。证明覆盖这一组离散五官变化和所选相机。以原生 512 像素整图 FLIP 为下界，留出评估只跳过
 已能排除的其他视图。单个分数仍是自动化外观指标。
 [整数混合程序](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/search_integer_face_mixtures.py>) · [015 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/015-mixed-freeze.json>) · [041 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/041-mixed-freeze.json>) · [054 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/054-mixed-freeze.json>) · [085 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/085-mixed-freeze.json>)
+
+#### 统一线程设置后的留出评分
+
+同一候选在 OpenCV 主线程和默认工作线程的 512 像素整图评分略有不同。核查 054 的三张相机逆解后确认，工作线程仍启用
+IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁用 IPP，重新核对四案全部整数候选的两个精确最优分。
+
+| 留出图 | 第一份清晰参考 | 第二份清晰参考 | 通过门槛的参考份数 |
+| --- | ---: | ---: | ---: |
+| 015 | 0.158338 | 0.208768 | 1/2 |
+| 041 | 0.174809 | 0.219414 | 1/2 |
+| 054 | 0.150229 | 0.197939 | 1/2 |
+| 085 | 0.204188 | 0.178317 | 1/2 |
+
+对每张候选先检查更可能成为上限的视图。该视图分数达到当前最优完整分时，这张候选无法进一步降低最优值，可以省略其余
+视图。四案共考察 1,548 张候选对两份参考的分数，使用 3,418 次原生视图评分。逐张逐参考计算十五视图需 46,440 次。
+与上一节双向候选合并去重后，每案有 435 张通过成像约束的候选。四案仍各有一份相容原像高于 0.189257 的自动外观门槛。
+264 项人像单元测试通过。[逐视图最小值算法](../scripts/portrait_multiview_minimum.py) · [015](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/015-canonical-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/041-canonical-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/054-adaptive-audit.json>) · [085](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/085-adaptive-audit.json>)
