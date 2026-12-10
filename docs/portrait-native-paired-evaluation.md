@@ -11623,3 +11623,21 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 差值候选保留了 015、041 第一份原片的完整命中。与同一相机的底图相比，025 第一份原片的最佳分数改善约 0.00045，071 第二份改善约 0.00292，仍未过线。其他留出原片也未新增完整命中。[015 差值候选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/015-anchor-variation-audit.json>) · [041 差值候选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/041-anchor-variation-audit.json>) · [025 差值候选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/025-anchor-variation-audit.json>) · [071 差值候选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/071-anchor-variation-audit.json>)
 
 将差值限制在六个互不重叠的区域，每区保留底图和两个差别最大的变化。每套光圈有 729 个整数地址，逐地址精确累加上下光学响应和残差平方和。在 015 与 041 各三套光圈上，此设定只通过各套底图。随后先尝试在更严的成像门槛下细调底图，同时把差值增益由 3.2 降为 1.8。015 仍只通过三张底图，041 在其中一套光圈下得到一张新增成图。后一成图也命中第一份原片，第二份原片的最低完整误差仍为 0.220420。候选均在内存中生成，F 盘留存约 2 MiB 的可复现资料。各已验证模型的覆盖仍达不到任意清晰原像的人眼同貌目标。[015 整数地址核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/015-indexed-margin-audit.json>) · [041 整数地址核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/041-indexed-margin-audit.json>)
+
+### 连续整数步进与留出原片的成像归属
+
+以模糊图上的头部范围和光圈方向确定局部形变及波纹支撑。用固定光圈的正向和伴随算子减去部分可观测变化，将候选方向量化为整数。给定某张可回放的图，每次同时计算 RGB8 色域、固定光圈的峰值和 RMS 所允许的整数步长。选择非零步长后，在同一步更新像素及传感器响应上下界。末帧另从像素重新计算光学残差，结果与累积状态逐值一致。小规模对照覆盖连续两次更新及单像素无法移动、联动仍可通过的情况。[整数步进实现](../scripts/portrait_integer_walk.py) · [冻结候选生成](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/generate_integer_source_trajectories.py>)
+
+每张糊图用三套初估光圈，各试 42 个局部方向。分别记录从底图出发的单步候选，以及从上一可行点继续移动的候选。015、041 和 054 各得到 25、32、32 张连续步进图，逐张通过独立重模糊和 PNG 回读。对 015、041 的六套光圈，旧相位方向的秩为 24，加入新源图变化后，整数模运算给出的秩下界分别为 31–34、34–35。相对底图的 RGB8 RMS 最大分别为 3.32、5.01 个码值。空间维数扩大后，两份原片的全套外观门槛仍未同时通过。[015 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/015-source-walk-freeze.json>) · [041 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/041-source-walk-freeze.json>)
+
+| 样本 | 单步候选数 | 第一份原片单步／连续最低误差 | 第二份原片单步／连续最低误差 |
+| --- | ---: | ---: | ---: |
+| 015 | 42 | 0.159417／0.161624 | 0.207439／0.208600 |
+| 041 | 42 | 0.174809／0.191788 | 0.220024／0.220024 |
+| 054 | 42 | 0.191717／0.207800 | 0.240567／0.252960 |
+
+第二份原片的完整阈值为 0.189257。015 的第二份原片在底图和单步组出现头部过线，单步最低为 0.188596。041 和 054 的第二份原片均未通过头部门槛。[015 外观评测](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/015-source-walk-audit.json>) · [041 外观评测](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/041-source-walk-audit.json>) · [054 外观评测](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-source-walk-audit.json>)
+
+冻结后，以整数光学响应的上下界直接检查两份原片自身。015 的三套光圈都能容纳两份原片。041 的第一套能容纳两份，另两套从峰值上严格排除第二份。054 的三套初估光圈均严格排除两份原片，独立回放中的最小原片峰值分别为 0.066021 和 0.081714，远高于 0.018。成像归属只核对原片像素与给定光圈的相容性。[015 成像归属](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/015-source-camera-membership.json>) · [041 成像归属](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/041-source-camera-membership.json>) · [054 成像归属](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-source-camera-membership.json>)
+
+用 054 先前从同一张糊图冻结的 35 套混合光圈，从系数空间的中心起按最大最小距离选 12 套。每套试 12 个方向，得到 12 张底图、48 张单步候选和 44 张连续步进候选。冻结后检查原片自身，光圈 4、11、27 均可容纳两份原片，另有光圈 14 只容纳第二份。第一份原片出现完整命中，第二份原片在底图、单步和连续候选中的最小完整误差分别是 0.197080、0.199101 和 0.201760，仍未过线。该测试把成像模型包含两份参考和生成候选命中两份参考分别核验。原片外观的普遍覆盖仍未验证。[混合光圈冻结](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-mixed-camera-walk-freeze.json>) · [混合光圈成像归属](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-mixed-camera-membership.json>) · [混合光圈外观评分](<F:/Data/Build/visual-analysis-dev/portrait-adaptive-source-walk-341/054-mixed-camera-walk-audit.json>)
