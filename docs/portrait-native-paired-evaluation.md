@@ -11837,3 +11837,25 @@ D、F 两盘共清理 1685 份已完成研究的可重获取或可重建文件�
 正负候选分支最低 FLIP 分别为 0.215180、0.231636、0.207546。三案各有 9 对完整正负候选，无一对同时通过。
 每案回放后两张候选的最大 RGB8 RMS 差为 0.692、0.635、0.507，比原先候选更接近。两版未采用的权重已清理，
 训练配方、冻结散列和评分保留。[015](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/015-balanced-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/041-balanced-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/054-balanced-audit.json>) · [权重清理记录](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/retired-pair-weights.json>)
+
+## 两张候选共用成像约束的五官变化
+
+以单张糊图拟合相机逆解和五官位置。每套相机下分别提出眼距、睁眼幅度、鼻宽和张嘴幅度变化。在相机逆解两侧搜索同一个 RGB8
+位移的正负候选。给定中心残差 \(r\) 和位移的相机响应 \(u\)，同时限制 \(r+u\) 与 \(r-u\) 的峰值和 RMS。
+浮点搜索后对两张整数候选分别复放，并进行 PNG 无损回读。对照路线用相同的五官变化目标、像素范围和相机，单独求每个符号的候选。
+[共同成像约束实现](../scripts/portrait_symmetric_projection.py) · [复测程序](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/search_symmetric_face_changes.py>)
+
+共复核 015、041、054、085 的 204 张候选。四案各有 12 对共同约束候选和 12 对独立投影候选，均通过精确复放。
+参考图在候选冻结后才读取，对每张候选的两份参考均计算 15 个原生 FLIP 视图。下表将每对候选分别分配给两份参考，
+允许交换分配顺序，列出两份参考中较差分数的最优值。门槛为 0.189257。
+
+| 留出图 | 同时复放候选的对内 RGB8 RMS 中位数 | 两份参考联合分（共同约束） | 两份参考联合分（独立投影） |
+| --- | ---: | ---: | ---: |
+| 015 | 3.295 | 0.217452 | 0.226641 |
+| 041 | 4.509 | 0.221943 | 0.226107 |
+| 054 | 4.312 | 0.213237 | 0.212311 |
+| 085 | 4.512 | 0.206023 | 0.211353 |
+
+两条路线共 96 对候选，无一对同时达标。共同复放后的候选差异比上一轮均衡网络留得更多。四案目前仍各有一份清晰参考
+未被这一轮候选覆盖。261 项仓库人像单元测试通过。48 组小规模约束投影与独立 SLSQP 求解的最大欧氏差为 8.22×10⁻⁸。
+[015 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/015-symmetric-audit.json>) · [041 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/041-symmetric-audit.json>) · [054 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/054-symmetric-audit.json>) · [085 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/085-symmetric-audit.json>)
