@@ -12095,3 +12095,13 @@ D 盘删去两份 ResShift 历史性能跟踪、两套退役 Python 环境中 11
 F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入口，以及后续仍引用的两份数据库。三张用户原图的 SHA-256 与案例清单一致。原生应用、车型工作进程与代表性在用模型在原路径复核存在。分区域评分的未完成部分保留复现程序及约 2.4 MiB 冻结参数，供后续从糊图重算。[数据库清理回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/doc-only-20261211-journals-followup.json>)
 
 七份只读编译缓存的强制删除被终端策略阻止。另有一份 237.76 MiB 的旧 PyTorch DLL 返回访问拒绝，仍位于旧环境。
+
+## 区域组合完整评分与独立 RGB8 区间
+
+用保留的冻结参数重新生成 054 的区域选项，逐一核对 1,768 个底图及区域选项的散列，完成全部 139,851 个组合地址的评分筛选。512 像素整图中，139,847 个地址可用高误差像素计数排除，另一个地址用完整整图百分位排除，三个地址进入十五视图完整评分。32 个抽查地址的组合误差图与逐张原生计算逐像素相同。最佳地址仍为 1366 的右上、左下加强组合，第二份清晰参考的最佳分从 0.1914909333 降到 0.1912223101，高于 0.1892572045 门槛约 0.001965。最佳图的独立回放 RMS 为 0.001111，峰值为 0.007165。最高分来自 512 像素整图。十二个五官裁切中的最大分为 0.161117。[分片一](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-regional-product-audit-part-0.json>) · [分片二](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-regional-product-audit-part-1.json>) · [分片三及最佳地址回放](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-regional-product-audit-part-2.json>) · [分片四](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-regional-product-audit-part-3.json>)
+
+复算最佳图和原最佳图的 512 像素整图原生误差。两者高于 0.1892572045 的像素数分别为 13,521 和 13,601。最佳图按固定四行四列分块，最右一列共有 7,954 个高误差像素，占 58.8%。其中自上而下第三块的 3,643 个高误差像素在两次评分中相同。此项分析在候选冻结后使用清晰参考，供定位剩余误差。[整图误差分布](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-regional-product-whole-tail.json>)
+
+从事先确定的 20 个组合族出发，在各通道的端点范围内允许独立取整数码值。以原代表图为中心逐档缩小区间，直到整个区间同时满足固定相机的整数成像上界与十五视图的外观上界。全部 20 个区间有成对分离通道，容纳约 6.48×10^1438 个不同的 RGB8 像素数组，最多有 3,761 个通道可独立变化。每个区间使用一张来自糊图的代表图。最大全区间回放 RMS 上界为 0.001894，峰值上界为 0.017969，最大外观距离上界为 0.180205。80 个按混合进制地址独立解码的控制图均通过回放。区间、裁切位置与代表图均在没有读取清晰参考的情况下确定。[区间证明与抽查回放](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/054-regional-pixel-boxes.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-local-detail-products-363/certify_regional_pixel_boxes.py>)
+
+本轮相关测试通过 15 项及 6 项子测试。未落盘保存候选图。区间覆盖适用于 054 的拟合相机、这 20 个源区间和预先指定的外观视图。任意模糊人像的全部可能清晰原像仍待验证。
