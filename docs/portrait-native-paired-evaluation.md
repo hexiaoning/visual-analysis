@@ -11931,3 +11931,36 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 | 058 | 9 | 0.545411 | 0.550633 | 0.279156 | 0.283395 |
 
 058 的记录相机四角运动长度为 12.58、12.50、6.37、6.29 像素。两份原像均未通过任一盲估相机的回放约束。用已知相机后，两份参考的距离均显著降低，仍高于门槛。这三组采用已知参考的合成配对，当前记录衡量此测试集和外观门槛上的覆盖。[036](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/036-field-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/054-field-audit.json>) · [058](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/058-field-audit.json>) · [复核程序](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/search_blind_spatial_shutter.py>)
+
+## 分区频带变化与相机排除复核
+
+从单张糊图确定眼、鼻、口与外部区域。分别平移中频轮廓和更细的边缘，再把各区域的变化组成联合候选。用拟合相机降低变化在传感器上的响应，按光度和回放约束缩放，逐张核验量化后的 RGB8。四份输入共保留 2,168 张候选，每案内散列均不同。054 的连续色域约束和先截断再计算回放两路，生成的有序像素散列完全一致。
+
+| 输入 | 候选数 | 第一份参考最佳分 | 第二份参考最佳分 |
+| --- | ---: | ---: | ---: |
+| 015 | 549 | 0.160240 | 0.207956 |
+| 041 | 549 | 0.169955 | 0.217327 |
+| 054 | 521 | 0.149018 | 0.198231 |
+| 085 | 549 | 0.200475 | 0.175174 |
+
+各案最佳候选来自区域联合变化。与此前幅度扫描合并，四案仍各漏一份参考。漏配的最差视图分别落在鼻部、嘴部、全图和右眼。门槛为 0.189257，低分表示 FLIP 距离较小，此处用合成配对的十五视图自动分数。[复现程序](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/search_regional_band_transport_clipped.py>) · [015](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/015-clipped-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/041-clipped-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/054-clipped-audit.json>) · [085](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/085-clipped-audit.json>)
+
+另用单张糊图不同位置的方向频谱估计相机四角二阶矩。480 张用于拟合，96 张用于选参，再在另外 96 张上检查误差。下表统计每个相机角点协方差矩阵差的 Frobenius 范数均方根，单位为像素平方。空间变化相机得益于局部估计，定常相机使用全图汇总误差更低。
+
+| 留出输入 | 数量 | 固定训练均值 | 全图汇总 | 各位置估计 |
+| --- | ---: | ---: | ---: | ---: |
+| 全部 | 96 | 5.424 | 4.693 | 4.259 |
+| 空间变化模糊 | 48 | 6.236 | 5.898 | 5.018 |
+| 定常模糊 | 48 | 4.467 | 3.041 | 3.330 |
+
+把估计的二阶矩转成四角非负快门，再沿选参集的残差方向扩展。036、054、058 各提出 19 套相机，最初分别得到 9、18、2 张能通过回放的候选。在读取参考前冻结候选。所有这些相机中，两份参考都无法满足相机各自的回放界限。这个结果验收了角点矩估计的误差及当前快门构造的覆盖，两项分别计分。[训练和留出审计](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/local-moments-audit.json>) · [候选相机生成](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/project_spectral_shutter_modes.py>)
+
+对初次未找到解的相机再次搜索。用整数光学下界和噪声支持上界逐张独立复核排除证书；浮点迭代用于寻找对偶方向。表中的排除适用于对应那一套相机和整个 RGB8 像素域。未决项达到 320 步预算，仍缺可行原像或排除证书。对 058 的 7 个证书，将实数噪声上限向外扩大后复算仍成立。
+
+| 输入 | 首次回放通过 | 复查补回 | 排除 | 未决 | 此路线两份参考最佳分 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 036 | 9 | 3 | 1 | 6 | 0.426181 / 0.425429 |
+| 054 | 18 | 1 | 0 | 0 | 0.258717 / 0.286109 |
+| 058 | 2 | 0 | 7 | 10 | 0.552955 / 0.544540 |
+
+036 的两份分数均低于上轮空间变化盲估相机的 0.462724 和 0.478678，仍高于门槛。补回的四套相机也无法重放对应清晰参考。证书表明光学合法性、逆解是否找到候选以及候选是否覆盖参考外观需要分别验证。仅归档参数、评分、证书和程序。[036 的投影复查](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/036-box-audit.json>) · [054 的投影复查](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/054-box-audit.json>) · [058 的排除复算](<F:/Data/Build/visual-analysis-dev/portrait-regional-band-transport-355/058-box-proof.json>)
