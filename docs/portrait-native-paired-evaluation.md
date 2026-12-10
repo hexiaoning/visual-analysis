@@ -11784,3 +11784,15 @@ D 盘移除四份历史实验产物，包括可重新下载的 DMDNetSharp 与 G
 ## 2026-12-11 历史实验存储清理补记
 
 D、F 两盘共清理 1685 份已完成研究的可重获取或可重建文件，文件大小合计约 1.89 GiB。其中 D 盘约 1.07 GiB，F 盘约 0.81 GiB。逐张核对并清理 1602 张历史候选图，另清理 Restormer 候选数组、旧训练权重、公开模型权重及闲置 SDK 组件。逐项回执记录保留的评分、散列、参数及复现入口。三张原始案例复核散列通过，当前单图实验输入、配对数据和代表性 Windows x64 运行文件都已复查。[本地清理汇总](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/cleanup-summary.md#2026-12-11-历史候选训练权重与-sdk-组件清理补记>)
+
+
+## 015、054 的轮廓复算与 085 的共同成像区间
+
+两份轮廓候选清单通过独立解码、RGB8 散列和相机约束复核。015 的两个复核分片连续覆盖 761 张候选，054 的三个分片连续覆盖
+737 张。对第二份清晰原像，两案的原生十五视图最佳最高 FLIP 分别为 0.193844 和 0.191173，均高于 0.189257 门槛。
+起始候选使用了回顾性线索，这两组数值只衡量已有轮廓变化能接近原像的程度。[015 分片总表](<F:/portrait-coverage/spatial-exposure-cover/near-gate-locked-reblur-v1/sample-015-contour-mesh-audit.json>) · [054 分片总表](<F:/portrait-coverage/spatial-exposure-cover/near-gate-locked-reblur-v1/sample-054-contour-mesh-audit.json>)
+
+085 在固定的轮廓相容域上再加入共享颜色查找表的变化，复核 3,486,784,401 个轮廓地址与 448 个可区分颜色地址，共
+1,562,079,411,648 个不同的 RGB8 地址。128、256、512 三个尺度各验证 16,384 个裁切位置。分散选取的五个地址独立
+解码后，均通过同一相机的重放，离代表图最远的原生 FLIP 为 0.041038。该证书覆盖这一轮廓与颜色组合域，整体人眼同貌
+覆盖仍待验证。[085 颜色与轮廓联合证书](<F:/portrait-coverage/spatial-exposure-cover/near-gate-locked-reblur-v1/sample-085-combined-contour-palette-coherent.json>)
