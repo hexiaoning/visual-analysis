@@ -11796,3 +11796,32 @@ D、F 两盘共清理 1685 份已完成研究的可重获取或可重建文件�
 1,562,079,411,648 个不同的 RGB8 地址。128、256、512 三个尺度各验证 16,384 个裁切位置。分散选取的五个地址独立
 解码后，均通过同一相机的重放，离代表图最远的原生 FLIP 为 0.041038。该证书覆盖这一轮廓与颜色组合域，整体人眼同貌
 覆盖仍待验证。[085 颜色与轮廓联合证书](<F:/portrait-coverage/spatial-exposure-cover/near-gate-locked-reblur-v1/sample-085-combined-contour-palette-coherent.json>)
+
+## 原生网格成对生成的 96 张留出复核
+
+在 96×96 的原始像素网格使用 22,684 参数的残差网络，预测中点及三组成对的正负变化。训练损失允许交换同一对原像的顺序。
+拟合、选择、留出分别使用 480、96、96 张独立照片。六轮训练按选择集较差原像的第 90 百分位选择第 4 轮，
+权重冻结后才打开留出原像。[训练程序](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/train_coherent_native_pair_model.py>) · [训练冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/native-pair-fit.json>)
+
+在留出集，对原图、中点、完整候选集分别计算每份原像的最近候选，取两份原像中较高的 RGB8 RMS。三组第 90 百分位分别为
+20.1941、18.7817、18.7811。96 组中，82 组的两份原像指向同一张最近候选，96 组的成对差异都由同一个预测
+方向拟合得最好。允许从三个方向选取最佳符号和实数缩放后，所能解释的原像半差能量中位数为 0.0418%。这些数值衡量像素
+误差和方向匹配，不能作为人眼同貌的测量。[留出评分](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/native-pair-held.json>) · [候选区分与方向诊断](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/native-pair-assignment-held.json>)
+
+对 015、041、054 各从糊图选择三套相机。每案保留相机逆解、中点及正负候选共 24 张，全部通过独立整数光学回放。
+候选冻结后对两份原像逐张计算全部十五个原生 FLIP 视图。下表是对第二份原像取每张候选十五视图的最高分后，再取每个分支的最低分。
+越低越接近参考，门槛为 0.189257。[成像和外观复算程序](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/project_neural_pair_alternatives.py>)
+
+| 留出图 | 相机逆解 | 网络中点 | 正负候选 | 同一相机与方向的成对通过数 |
+| --- | ---: | ---: | ---: | ---: |
+| 015 | 0.209707 | 0.215785 | 0.215461 | 0/9 |
+| 041 | 0.220420 | 0.231620 | 0.231611 | 0/9 |
+| 054 | 0.197939 | 0.208035 | 0.207828 | 0/9 |
+
+同一相机与方向下，回放后的正负候选间 RGB8 RMS 最大为 2.424、2.624、2.630。模型带来的像素误差下降主要来自中点，
+光学投影后仍未补齐各案的第二份原像。首轮检查点已清理，其复现参数与评分保留。仓库的 258 项人像测试通过。
+[015 复核](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/015-selected-audit.json>) · [041 复核](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/041-selected-audit.json>) · [054 复核](<F:/Data/Build/visual-analysis-dev/portrait-native-grid-pair-model-352/054-selected-audit.json>)
+
+085 的独立成像证书进一步验证双向枚举的 29,646 种颜色查找表与原先轮廓域的组合。固定裁切上界覆盖
+103,369,210,352,046 个 RGB8 地址，三个尺度各验证 16,384 个裁切位置。五个独立解码地址均可重放，离代表图的
+最高原生 FLIP 为 0.045470。该证书的范围是这些轮廓和颜色组合。[085 扩展证书](<F:/portrait-coverage/spatial-exposure-cover/near-gate-locked-reblur-v1/sample-085-contour-palette-static-crop-exact.json>)
