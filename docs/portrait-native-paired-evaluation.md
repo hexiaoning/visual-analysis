@@ -11715,3 +11715,15 @@ D 盘移除四份历史实验产物，包括可重新下载的 DMDNetSharp 与 G
 1,890 张完成整图初筛。第一份原片的原生复核中 51 张通过，最低为 0.161306。第二份原片精查 27 张，最低为 0.215668，512 整图仍为最差视图。最小化糊图派生特征残差使这一轮偏离了第二份清晰外观。[联合选址外观复测](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/054-coupled-exterior-shortlist.json>)
 
 再沿 23 个带符号方向取两端，其中 13 个由糊图颜色和结构导出，10 个由图集可用变化的方差导出。固定方向后，各块的整数选项独立取该线性特征的极值。混合时枚举同向和反向的两端。另冻结 1,518 张候选，与前两组无重复。对全部候选做整图初筛后，第一份原片精查 51 张，其中 46 张通过，最低为 0.156003。第二份原片精查 27 张，最好的原生完整分为 0.194060。该图独立回放的 RMS 为 0.001099，峰值为 0.008308。相对同一图集上一轮的 0.195272 减少 0.001212，仍高于 0.189257 门槛。两种路线的参考图都在候选冻结后才参与评分。[方向端点生成](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/freeze_signed_exterior_extremes.py>) · [端点冻结与回放](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/054-signed-extremes-freeze.json>) · [端点外观复测](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/054-signed-extremes-shortlist.json>)
+
+## 054 的外围局部混合与整数成像
+
+上一轮对两个端点使用同一个全图混合比例。本轮从 456 对冻结的带符号端点出发，中心保持 16/31，在由糊图关键点确定的四个外围区中分别使用三档比例。交界和面部边界处平滑过渡。整图以整数分子做最近偶数舍入。每区变化在不同源像素上相加，成像约束仍检查整张图的峰值和 RMS。
+
+对 36,936 个地址逐项建立整数传感器索引，认证 36,909 个、排除 27 个。根据原生像素距离在认证地址中冻结 2,280 张，与前三轮候选的 RGB8 散列均无重复。每张图都记录一对通道，其舍入容许区间严格分离，因此同一对输入端点不存在任何实数全图比例能合成该图。16 张独立抽检最高 RMS 为 0.001486、峰值为 0.016026。245 项人像单元测试通过。[RGB8 混合及区间见证](../scripts/portrait_local_blend.py) · [区域生成程序](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/freeze_local_signed_blends.py>) · [候选与整数索引](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/054-local-blend-freeze.json>)
+
+对 2,280 张做缓存整图初筛，随后对第一份、第二份原片分别原生复核 51 张和 27 张。第一份有 43 张通过，最好为 0.167102。第二份最好为 0.206238，未达 0.189257。[局部混合外观复测](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/054-local-blend-shortlist.json>)
+
+另按局部混合的 RGB8 区间宽度排序，给已认证地址寻找可覆盖整组的代表图。已完成的 147、97 两组各有 81 张互异的相容图，其中 80 张无法由各自端点的任一全图固定比例生成。两组共 162 张，由两张全图中点代表图覆盖。每组的证书均通过 128、256、512 三个尺度各 16,384 个裁切位置。该证书覆盖两个已核验的有限子族。[外观区间证明程序](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/certify_local_blend_appearance.py>) · [前两组的证明回执](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/054-regional-appearance-proof-checkpoint-2.json>)
+
+另对冻结的 456 对端点统一补上 4/31、12/31、20/31、28/31 四档全图混合，新增 1,768 张，与前几轮候选均无重复。第一份原片精查 50 张，46 张通过，最低为 0.155527。第二份精查 26 张，最好的完整分为 0.193020，较原先稀疏比例的 0.194060 降低 0.001040，仍高于 0.189257。最佳图使用 20/31，独立成像 RMS 为 0.001110、峰值为 0.007362。[全图比例补点程序](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/freeze_signed_weight_midpoints.py>) · [比例补点评分](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/054-uniform-midpoints-shortlist.json>) · [区间证明批量运行入口](<F:/Data/Build/visual-analysis-dev/portrait-local-blend-347/run_regional_appearance_proof.py>)
