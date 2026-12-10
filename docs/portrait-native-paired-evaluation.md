@@ -12043,3 +12043,23 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 054 在相同的 96 个盲底图上分别生成 768 张局部供体和整图供体候选。全部通过独立回放，两路与底图合计为 1,632 张互异 RGB8 图。另用两个有限域排列表覆盖 20 个位置中任意两处的九种局部选择，每个底图用同一个固定表，共核验 1,528 张互异图，包括八个底图。固定表在每对位置上均检查了全部 81 种选择，整图可达外观仍需用冻结候选的评分验证。[整图供体候选](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-paired-transfer-freeze.json>) · [两位置组合候选](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-pairwise-local-product-freeze.json>)
 
 清理后按文件名筛选运行仓库人像测试，399 项及 609 项子测试通过。
+
+### 裁切位置与整图评分复核
+
+以糊图检测的四个位置为中心，允许每个坐标轴移动五个像素，并逐一核验每个位置。各尺度覆盖 484 个互异裁切位置和整图，128、256、512 尺度的最大 FLIP 上界分别为 0.126889、0.087583、0.093417。仍使用同一套固定相机和完整 RGB8 区间。对保留部分可变通道的子盒，单张代表加上三个尺度各 16,384 个裁切位置的证明也通过。该子盒约含 8.23×10^574 个像素数组。[裁切位置移动证书](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-local-landmark-displacements.json>) · [子盒全裁切证书](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-balanced-integer-guides.json>)
+
+| 054 的冻结候选集 | 第一份参考 | 第二份参考 |
+| --- | ---: | ---: |
+| 96 个底图 | 0.157573 | 0.202777 |
+| 分别匹配局部供体 | 0.158197 | 0.202801 |
+| 多区域共用训练供体 | 0.158658 | 0.202781 |
+| 八个两位置组合试验底图 | 0.164157 | 0.204048 |
+| 两位置组合，含八个底图 | 0.164157 | 0.203866 |
+
+两位置组合使这八个底图的第二份参考最佳值降低约 0.000182。该案已有完整候选库的第二份参考最佳值仍为 0.193020，门槛为 0.189257。[两种供体完整评分](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-paired-transfer-audit.json>) · [两位置组合完整评分](<F:/Data/Build/visual-analysis-dev/portrait-source-box-representatives-359/054-pairwise-local-product-audit.json>)
+
+区间滤波只在可能受像素变化影响的位置及其滤波邻域计算。40 组 054 裁切和局部变动对照中，受影响位置的最大数值差为 2.84×10^-15。小范围变动组的耗时中位比约为 25.95，原裁切对照组为 1.03。外观筛选在 512 像素整图逐块计算原生误差，当已测得的高误差像素数能证明第 95 百分位不低于当前最优值时结束该候选。48 张冻结底图的调试复核得到相同最优地址及分数，42 张无需完整整图评分，抽查的九份整图误差图逐像素一致。[局部区间实现](../scripts/portrait_local_filter.py) · [局部区间对照](<F:/Data/Build/visual-analysis-dev/portrait-crop-interval-refinement-360/054-local-filter-parity.json>) · [原生整图逐块对照](<F:/Data/Build/visual-analysis-dev/portrait-crop-interval-refinement-360/054-tiled-whole-view-audit.json>)
+
+在相同的 96 张冻结底图上对照两种方式。逐块筛选保留了相同的最优地址 985 和分数 0.202777，91 张提前结束整图评分。按进程 CPU 时间测量，完整逐张评分为 19.39 秒，逐块筛选为 8.84 秒。另尝试合并裁切边缘处映射到同一 128 像素视图坐标的三次插值系数。34 个裁切对照中有 11 个像素区间收紧，原先超过门槛的裁切仍为 0.189374。仓库人像测试通过 404 项及 615 项子测试。[逐块筛选实现](../scripts/portrait_multiview_minimum.py) · [本机 CPU 对照](<F:/Data/Build/visual-analysis-dev/portrait-crop-interval-refinement-360/054-tiled-native-cpu-benchmark.json>) · [反射裁切复核](<F:/Data/Build/visual-analysis-dev/portrait-crop-interval-refinement-360/054-folded-reflection-controls.json>)
+
+逐张按散列重建全部 1,528 张两位置组合图，再接入十五视图筛选。与原流程对第二份参考的最低分逐位一致，仍为 0.20386630296707153。1,517 张在出具足够的原生像素计数证明后结束了当前视图的计算。[十五视图复核](<F:/Data/Build/visual-analysis-dev/portrait-crop-interval-refinement-360/054-pairwise-certified-tail-audit.json>)
