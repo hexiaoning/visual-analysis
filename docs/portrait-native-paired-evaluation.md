@@ -11586,3 +11586,19 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 | 041 | 第二份 | 0 | 0.212769 | 0 | 0 |
 
 015 的四次第二份原片头部命中均未被选为代表，最佳头部误差为 0.188594，代表为 0.191578。代表覆盖候选库的判定不能沿匹配路径传递到未知原片。041 的第二份原片在整个抽查库中的头部最低误差为 0.203915。这里的两种失败分别暴露了代表压缩和有限生成域的风险。尚未验证真实照片的人眼同貌覆盖。候选只在内存中生成，保留冻结地址、评分和复现程序。[015 留出原片核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-case-cover-338/015-cross-case-cover-audit.json>) · [041 留出原片核验](<F:/Data/Build/visual-analysis-dev/portrait-cross-case-cover-338/041-cross-case-cover-audit.json>)
+
+### 以成像假设组织候选并扩展变化方向
+
+对 015、041 的既有 176 张候选，比较统一排序与按光圈轮流取样。两种排序都从各自的几何中心候选起步，随后选择与已选结果相距最远的候选。特征等权包含全图像素、头部像素和头部亮度梯度。按光圈分组能在前四张覆盖四种成像假设。这个约束控制光圈的抽样范围，同一光圈内的不同原片外观仍可能漏选。
+
+此外，将糊图确定的头部划成六区，头部以外按四个象限取区域，构造水平和垂直亮度梯度的带符号相关量。每个相关量对源图像素是线性的，固定光圈下各组合位的贡献可分别取最大和最小，再直接解码为两个真实整数地址。候选逐张通过独立重模糊和 PNG 回读。首次试验将 OpenCV 的蓝红通道系数互换。保留该轮记录用于复核，并按正确的 BGR 亮度权重重新冻结候选和排序。[候选排序实现](../scripts/portrait_stratified_portfolio.py) · [正确亮度权重的复测入口](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/evaluate_camera_stratification_bgr.py>)
+
+在原候选库中，统一排序的 015 前 8 张和前 16 张分别保留第二份原片的 1 次与 2 次头部命中。分组排序在 4、8、16、32 张名额下均漏掉该份原片。041 前四张内第一份原片的完整门槛命中由 1 张增至 3 张。按正确亮度权重新增 015 的 148 张候选、041 的 116 张候选。第二份原片的最低头部误差分别降至 0.188362、0.202421。头部过线数为 3、0，完整 15 视图最低误差为 0.207268、0.219321，均未过线。015 的三次头部命中也未被直接覆盖选出的代表保留。[015 排序与极值复测](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/015-luma-portfolio-audit.json>) · [041 排序与极值复测](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/041-luma-portfolio-audit.json>)
+
+对首次试验排序中的各光圈六条方向，分别用正光圈的整数上下界求出可行步长区间。逐条验证两端和紧接区间外的两个整数点。每案共 24 条射线，015 和 041 得到的最大绝对步长为 3 和 5，分别生成 12 和 26 张此前未出现的候选。第二份原片的最佳 15 视图误差分别为 0.211264 和 0.218807，均未通过 0.189257 的门槛。[015 步长与外观复核](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/015-phase-ray-audit.json>) · [041 步长与外观复核](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/041-phase-ray-audit.json>)
+
+以四套光圈各自的源图中心建立仿射空间，用原片做事后几何诊断。即使允许旧方向取任意实数系数，和第二份原片相比，015、041 各自四套空间中仍有至少约 94.66%、90.66% 的全图 RGB 与梯度误差能量留在空间外。头部 RGB 的对应下界为 93.55%、86.95%，头部以外为 96.13%、91.00%。这是指定变换与几何度量下的精确误差下界，独立于整数步长和候选名额。增加相同步长方向的组合或振幅对这部分几何差距无效。[015 有理数消元结果](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/015-phase-span-ceiling.json>) · [041 有理数消元结果](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/041-phase-span-ceiling.json>)
+
+把不同光圈的中心图按全图、头部和外部三个区域进行组合，再投影回其中一套光圈的可行范围。两档组合权重为二分之一和六分之五。015、041 各生成 67、69 张互异且通过整数成像校验的候选。第二份原片的最佳头部分别为 0.189411 和 0.206618，完整 15 视图误差分别为 0.209390 和 0.223445，两案仍无完整命中。候选的地址和校验值先冻结，再打开原片。此路径的输入来自糊图估计的成像模型。[015 区域组合核验](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/015-camera-bridge-audit.json>) · [041 区域组合核验](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/041-camera-bridge-audit.json>)
+
+同一组合方法另设单图入口，直接从糊图估计光圈与逆解，无需为该图预先建立地址库。025、071 在此入口分别得到 115、129 张满足重模糊约束的互异候选。025 的两份原片相应最低 15 视图误差为 0.321203、0.276639，071 为 0.317402、0.367842，四份均未过线。两案有大量精确可回放的候选，留出的清晰外观仍未覆盖。当前尚无结果可以支持对任意原片的人眼同貌保证。实验候选只在内存中生成，F 盘保留地址与评分。[单图入口](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/run_camera_bridges_from_blur.py>) · [025 留出核验](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/025-direct-camera-bridge-audit.json>) · [071 留出核验](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/071-direct-camera-bridge-audit.json>)
