@@ -11705,3 +11705,13 @@ D 盘移除四份历史实验产物，包括可重新下载的 DMDNetSharp 与 G
 四个基底共用同一套非负整数光圈。混合证书给出全域 RMS 不超过 0.004302、峰值不超过 0.017958。对十二组各按散列顺序选出一张，从整数地址重建并在内存中重新编解码 PNG，另用独立成像核验的最高 RMS 为 0.001323、最高峰值为 0.013735。保留地址、散列和复算记录。240 项人像单元测试通过。[冻结程序](<F:/Data/Build/visual-analysis-dev/portrait-factor-design-345/audit_blind_perimeter_factor_design.py>) · [独立整数重放](<F:/Data/Build/visual-analysis-dev/portrait-factor-design-345/054-pairwise-optical-controls.json>)
 
 对全部 4,216 张做缓存版 512 整图 FLIP 初筛。第一份原片的最低初筛分为 0.154077，第二份为 0.195206。对两份原片分别选出 50 张和 26 张重算三个尺度的整图与四个五官区域，其中第一份有 49 张通过，最好为 0.154134。第二份的最低完整分为 0.195272，高于 0.189257 门槛，复核短名单无命中。抽样整图原生与缓存分相差最多 0.000202。另行启动全量原生复算。本轮已核对的分数未重现早期借助第二份原片选址的 0.187653。后者说明混合域内存在过线外观，普通两因素排布尚未把该外观选入经核验的候选。[全量缓存初筛及原生短名单](<F:/Data/Build/visual-analysis-dev/portrait-factor-design-345/054-pairwise-shortlist.json>)
+
+## 054 的相邻外围联合选址
+
+上一轮的第二份原片复核中，最好的十五视图分数为 0.195272，最大误差出现在 512 像素整图。对于同一张糊图和同一外围图集，本轮将各块对低频颜色、边缘中频与梯度的影响合在一起求解。对相邻外围以及两份底图上对应区域允许同时换档。十四种输入派生的结构及色调目标、两种中频加权和九档混合权重，用于保留不同的联合变化。
+
+从逐块求解出发，1,512 次联合尝试中有 720 次降低了上述特征残差，其中 354 次改变至少三个档位。按原生像素去重后冻结 1,890 张候选，与上一轮 4,216 张无重复。冻结在独立外观评测开始前完成。12 张独立整数重放的最高 RMS 为 0.001471，最高峰值为 0.014025，与存档光学证书一致。242 项人像单元测试通过。[联合选址实现](../scripts/portrait_factor_objective.py) · [糊图派生目标及生成程序](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/freeze_coupled_exterior_portraits.py>) · [候选与独立成像记录](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/054-coupled-exterior-freeze.json>)
+
+1,890 张完成整图初筛。第一份原片的原生复核中 51 张通过，最低为 0.161306。第二份原片精查 27 张，最低为 0.215668，512 整图仍为最差视图。最小化糊图派生特征残差使这一轮偏离了第二份清晰外观。[联合选址外观复测](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/054-coupled-exterior-shortlist.json>)
+
+再沿 23 个带符号方向取两端，其中 13 个由糊图颜色和结构导出，10 个由图集可用变化的方差导出。固定方向后，各块的整数选项独立取该线性特征的极值。混合时枚举同向和反向的两端。另冻结 1,518 张候选，与前两组无重复。对全部候选做整图初筛后，第一份原片精查 51 张，其中 46 张通过，最低为 0.156003。第二份原片精查 27 张，最好的原生完整分为 0.194060。该图独立回放的 RMS 为 0.001099，峰值为 0.008308。相对同一图集上一轮的 0.195272 减少 0.001212，仍高于 0.189257 门槛。两种路线的参考图都在候选冻结后才参与评分。[方向端点生成](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/freeze_signed_exterior_extremes.py>) · [端点冻结与回放](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/054-signed-extremes-freeze.json>) · [端点外观复测](<F:/Data/Build/visual-analysis-dev/portrait-coupled-exterior-346/054-signed-extremes-shortlist.json>)
