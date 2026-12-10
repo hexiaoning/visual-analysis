@@ -11735,3 +11735,22 @@ D 盘移除四份历史实验产物，包括可重新下载的 DMDNetSharp 与 G
 再以同一套整数相机逐组重新验证整个 RGB8 区间的峰值与 RMS 约束，四组均通过。于是每组范围内的通道都可独立选择任一允许整数值。每组用一张原生代表图覆盖，三种尺度的整图及各 16,384 个裁切位置均已证明。按通道区间宽度相乘得到精确地址数，凭互不相交的通道见证可相加，合计约 2.968 × 10^562 张相容 RGB8 图。12 个重新解码的角点或随机地址均通过独立重放，和代表图比较的最高原生 FLIP 为 0.024194。[区间计数和查址](../scripts/portrait_box_cover.py) · [完整区间及独立复算](<F:/Data/Build/visual-analysis-dev/portrait-joint-box-cover-348/054-full-regional-rgb8-cover.json>)
 
 这些地址均属于同一个已核验相机模型下的四个小范围像素变化，外观覆盖以既定 FLIP 门限为准。四份代表图分别和配对原片复核，第一份最低 0.176373，第二份最低 0.225356。候选全集中上一轮的 0.193020 仍优于这四份代表图对第二份原片的结果，也仍高于 0.189257 门槛。以单个原有代表图为锚点直接合并多个区间未通过前 6 个种子的预筛；邻近两族的实测合并上界最低约 0.204626。区间上界超过门槛时，单独图对仍可能通过。250 项人像单元测试通过。[配对原片评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-box-cover-348/054-complete-box-representatives-held.json>) · [区间合并的邻域试算](<F:/Data/Build/visual-analysis-dev/portrait-joint-box-cover-348/054-joint-neighbor-pretest.json>)
+
+## 015 与 041 的联合成像弱响应方向
+
+从每张糊图单独估计三套正光圈，基于糊图关键点构造双眼、鼻、口周围的局部位移和纹理变化，并加入相邻光圈逆解的整图差异。对这些方向的整图或五官可见变化与加权传感器响应求广义特征分解。加权时提高接近成像误差峰值上限的采样点权重。这样可显式测试多个部位同时变化后在传感器中互相抵消的组合。与单方向对照共用同一套原像范围、峰值和 RMS 约束。
+
+逐张冻结并独立整数重放。015 得到 20 张联合方向候选和 3 张单方向对照，041 得到 194 张联合方向候选和 38 张对照，两案各保留 3 张原光圈逆解。两组都在读取清晰参考之前完成候选冻结。252 项人像单元测试通过，包括联合变化在声称保留可见差异的同时抵消合成传感器响应的对照。[方向求解实现](../scripts/portrait_observation_modes.py) · [生成程序](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/generate_joint_observation_modes.py>) · [015 冻结](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/015-coupled-source-freeze.json>) · [041 冻结](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/041-coupled-source-freeze.json>)
+
+另把更多联合方向投影回传感器容差内，015 和 041 分别得到 81 张和 87 张独立可回放候选。投影后相对光圈逆解的 RGB8 变化 RMS 中位数分别为 3.39 和 3.51 个码值。下表只比较本轮各分支对第二份原片的原生十五视图复核。全部候选先做整图初筛，再在各分支独立选短名单作原生复核。
+
+| 样本 | 光圈逆解 | 单方向 | 联合方向 | 投影后 |
+| --- | ---: | ---: | ---: | ---: |
+| 015 | 0.209707 | 0.211753 | 0.210234 | 0.211024 |
+| 041 | 0.220420 | 0.217627 | 0.216749 | 0.222054 |
+
+041 的联合方向优于同轮光圈逆解和单方向对照。两案第二份原片仍高于 0.189257，投影增加了实际可回放的变化幅度。联合方向结果仍高于先前从糊图冻结的相关候选族在 015、041 上的 0.207096、0.212769。[015 光圈与联合方向复核](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/015-coupled-source-audit.json>) · [041 光圈与联合方向复核](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/041-coupled-source-audit.json>) · [投影程序](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/project_coupled_source_guides.py>) · [015 投影复测](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/015-projected-coupled-audit.json>) · [041 投影复测](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/041-projected-coupled-audit.json>)
+
+同一套单图光圈估计也用于生成一码 RGB8 变化区间。先按相机对原像的反传残差确定逐通道变化方向，再在整数峰值和 RMS 限制下扩大可独立变化的通道集合。完整区间在 015 和 041 上分别通过 27,641 和 27,648 个通道的成像检查，但完整区间的外观证书未通过。随后用固定的三相位分散约束保留 9,212 和 9,216 个独立二值通道。
+
+两案的分散区间分别包含 2^9212 和 2^9216 张相容 RGB8 图。每案用一张光圈逆解代表图覆盖，均通过 128、256、512 三个尺度每档 16,384 个裁切位置的 FLIP 区间上界。逐案独立解码四个地址，015、041 和各自代表图的最高原生 FLIP 分别为 0.041319 和 0.040656。证书只覆盖相应的单码幅度变化区间。[跨样本分散区间生成](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/certify_dispersed_sensor_headroom_boxes.py>) · [015 完整区间与复放](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/015-dispersed-headroom-cover.json>) · [041 完整区间与复放](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/041-dispersed-headroom-cover.json>)
