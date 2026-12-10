@@ -11602,3 +11602,24 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 把不同光圈的中心图按全图、头部和外部三个区域进行组合，再投影回其中一套光圈的可行范围。两档组合权重为二分之一和六分之五。015、041 各生成 67、69 张互异且通过整数成像校验的候选。第二份原片的最佳头部分别为 0.189411 和 0.206618，完整 15 视图误差分别为 0.209390 和 0.223445，两案仍无完整命中。候选的地址和校验值先冻结，再打开原片。此路径的输入来自糊图估计的成像模型。[015 区域组合核验](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/015-camera-bridge-audit.json>) · [041 区域组合核验](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/041-camera-bridge-audit.json>)
 
 同一组合方法另设单图入口，直接从糊图估计光圈与逆解，无需为该图预先建立地址库。025、071 在此入口分别得到 115、129 张满足重模糊约束的互异候选。025 的两份原片相应最低 15 视图误差为 0.321203、0.276639，071 为 0.317402、0.367842，四份均未过线。两案有大量精确可回放的候选，留出的清晰外观仍未覆盖。当前尚无结果可以支持对任意原片的人眼同貌保证。实验候选只在内存中生成，F 盘保留地址与评分。[单图入口](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/run_camera_bridges_from_blur.py>) · [025 留出核验](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/025-direct-camera-bridge-audit.json>) · [071 留出核验](<F:/Data/Build/visual-analysis-dev/portrait-camera-stratified-339/071-direct-camera-bridge-audit.json>)
+
+### 配对监督的局部候选与成像核验
+
+用 480 张拟合糊图及各自两份兼容清晰图，学习糊图到清晰图的带符号颜色残差。96 张用于选择参数，另 96 张用于留出评测。三个划分的原片身份互不重叠。先拟合一张共享残差和六种备选。从训练样本的残差协方差初始化备选方向，再按每份清晰目标中误差最小的方向交替更新。仅在参数冻结后评估留出像素。整图预测保留的 40 个方向解释了 27.41% 的训练残差能量。该路线在留出集的平均 RMS 为 13.47 个 RGB8 码值，糊图本身为 13.10。已清理整图权重，保留数据指纹、复现实验和评分。[残差拟合实现](../scripts/portrait_conditional_residual.py) · [整图拟合和留出结果](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/conditional-residual-held.json>)
+
+局部路线使用 30,720 个训练窗口，根据附近 11×11 区域的颜色、梯度及位置预测 7×7 残差。保留的 24 个方向解释 87.79% 的训练窗口残差能量。重叠窗口加权还原到整图，推理只读取糊图和冻结参数。相对于糊图本身，单张共享预测将留出集的平均 RMS 从 13.10 降到 11.76 个码值，七种候选逐份取最小误差时为 11.72。每张取较难原片误差的第 90 百分位分别为 20.19、18.51、18.46。这些是像素误差，七种候选采用事后取最小值统计召回。[局部拟合与参数冻结](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/conditional-patch-fit.json>) · [96 张留出复核](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/conditional-patch-held.json>)
+
+在 015、041、025、071 上分别估计成像模型，以局部拟合图作为初值，调整到对应的可行域。四案分别生成 72、72、24、42 张条件候选。逐图验证整数重模糊与 PNG 回读后，第二份原片最低的 15 视图误差分别为 0.223940、0.259146、0.551570、0.568604。对应成像逆解底图的误差分别为 0.209707、0.220420、0.270118、0.367925。本路线改善了留出集的像素误差，在四张实测糊图的全套外观评分上退步。[015 核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/015-conditional-residual-audit.json>) · [041 核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/041-conditional-residual-audit.json>) · [025 核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/025-conditional-residual-audit.json>) · [071 核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/071-conditional-residual-audit.json>)
+
+改用各相机逆解作底图，只叠加条件候选相对共享预测的差值。三档差值增益为 0.85、1.8、3.2。以共享预测和底图的小比例混合为对照。所有结果先通过相同的重模糊检查并冻结，再核对原片。
+
+| 样本 | 已验证的差值候选 | 第一份原片最佳 15 视图误差 | 第二份原片最佳 15 视图误差 |
+| --- | ---: | ---: | ---: |
+| 015 | 108 | 0.172074 | 0.211763 |
+| 041 | 108 | 0.178842 | 0.227566 |
+| 025 | 99 | 0.319718 | 0.270727 |
+| 071 | 105 | 0.324394 | 0.365003 |
+
+差值候选保留了 015、041 第一份原片的完整命中。与同一相机的底图相比，025 第一份原片的最佳分数改善约 0.00045，071 第二份改善约 0.00292，仍未过线。其他留出原片也未新增完整命中。[015 差值候选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/015-anchor-variation-audit.json>) · [041 差值候选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/041-anchor-variation-audit.json>) · [025 差值候选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/025-anchor-variation-audit.json>) · [071 差值候选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/071-anchor-variation-audit.json>)
+
+将差值限制在六个互不重叠的区域，每区保留底图和两个差别最大的变化。每套光圈有 729 个整数地址，逐地址精确累加上下光学响应和残差平方和。在 015 与 041 各三套光圈上，此设定只通过各套底图。随后先尝试在更严的成像门槛下细调底图，同时把差值增益由 3.2 降为 1.8。015 仍只通过三张底图，041 在其中一套光圈下得到一张新增成图。后一成图也命中第一份原片，第二份原片的最低完整误差仍为 0.220420。候选均在内存中生成，F 盘留存约 2 MiB 的可复现资料。各已验证模型的覆盖仍达不到任意清晰原像的人眼同貌目标。[015 整数地址核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/015-indexed-margin-audit.json>) · [041 整数地址核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-residual-340/041-indexed-margin-audit.json>)
