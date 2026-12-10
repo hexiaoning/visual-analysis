@@ -11539,3 +11539,17 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 打开参考后，遍历全部 759 张互异源图，分别按全图 RGB 与梯度距离、外缘加权 RGB 距离选取近邻复评分。两份原片最低外观误差为 0.149043 和 0.196080。以原片选址的成绩用于诊断当前方向能表达的外观，054 的单图最佳误差仍为 0.194054。[全域近邻诊断](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-nearest-reference.json>)
 
 将亮度、曲率、横向形变、纵向形变和颜色变化组合，在 12 套混合光圈内共判定 21,000 个地址。独立重建全部地址索引，按实际像素比对，得到 1,781 张互异的可回放源图，与整数方向域共有 224 张。两种域的并集共 2,316 张，另用原始稀疏成像矩阵复核 166 个组合地址。冻结的 96 张代表对两份原片的最低误差分别为 0.150229 和 0.197080，第一份有 52 张过线，第二份未过线。该实验仅验证模拟配对 054 及声明的光圈和源图变化，全部可能清晰原像的人眼外观覆盖仍待验证。[组合地址冻结](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-freeze.json>) · [像素去重和重模糊复核](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-independent.json>) · [冻结代表的外观评分](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-audit.json>)
+
+### 完整候选并集的原生外观穷举
+
+重建两种源图索引的 2,316 个互异像素阵列，并在打开第二份原片前冻结每个来源地址和散列。逐张计算 512 像素全图的原生 FLIP 第 95 百分位。全图分数是各尺度及裁切中最大分数的下界。按该值排序，以原生评分补算仍可能过线或刷新最小值的候选，直到尚未计算的候选下界全部超出判定门槛和当前最优值。此方法对有限候选全集判定门槛及最小外观误差，覆盖范围由原来的代表集扩大到完整并集。[完整地址冻结](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-exhaustive-source-union.json>)
+
+另用不重叠的 480 张拟合照片和 96 张验证照片拟合外缘细节。特征只由糊图的亮度、颜色、多尺度方向导数计算，按外缘和较大残差提高权重。另 96 张独立照片的外缘像素第 95 百分位误差从直接采用糊图的 0.116283 / 0.116918 降至 0.102699 / 0.104594，仅按外缘加权的平方误差拟合为 0.102748 / 0.104502。两种拟合的尾部误差接近。此处是像素误差，最终候选仍另做原生外观评分及重模糊核验。[拟合及验证划分](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/exterior-tail-fit.json>) · [96 张独立测试](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/exterior-tail-independent-test.json>)
+
+由该拟合在 054 的八套单图混合光圈下生成 96 张外缘组合候选。逐张验证整数成像门槛，并用独立重模糊和内存 PNG 回读检查。96 张候选都通过第一份原片的外观门槛，最佳误差为 0.151334。第二份最佳误差为 0.200985，未达到 0.189257 门槛。外缘像素误差的变化没有转化为这份原片的覆盖提升。[96 张单图候选冻结](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-exterior-tail-candidates.json>) · [两份原片评测](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-exterior-tail-audit.json>)
+
+初次并行核验中，OpenCV 在候选渲染线程默认启用 IPP，参考及串行复核关闭 IPP。对 22 个地址切换设置，候选地址和像素数据均能重建。维持线程默认设置时，22 个全图分数逐项复现。将并行线程显式切换为关闭 IPP 后，其分数均与串行一致，抽查中设置变化造成的最大分差为 0.000138074。正式评分统一用关闭 IPP 的设置生成全部参考和候选视图。[渲染设置复核](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-exhaustive-render-parity-diagnostic.json>)
+
+统一渲染设置后，2,316 张均完成原生 512 像素全图核验，最低全图误差为 0.195857510，高于 0.189257205，第二份原片的门槛命中数为 0。该全图最低地址在其余 14 个视图上的误差均未超过 0.195857510，故此值也是完整并集的最小最坏视图误差。当前两个有限源图索引的候选本身缺少达到外观门槛的结果。054 此前的单图最佳误差 0.194054 仍保留，三张用户图和全部可能清晰原像的人眼外观覆盖仍待验证。[一致设置下的 2,316 张原生评分与最佳地址](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-canonical-exhaustive-appearance.json>)
+
+独立复核重建全部 2,316 个候选地址，并对 33 张抽查候选重算原生全图分数。调整后续尺度和裁切的检查顺序后，最优分数与过线集合一致。[独立重建与门槛复核](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-canonical-appearance-independent.json>)
