@@ -12012,3 +12012,13 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 | 054 联合训练残差 | 484 | 0.165198 | 0.200075 |
 
 另查 054 现有最接近第二份原像的 0.193020 候选。底图沿用既有参考评分选出的地址。先锁定 40 个位置及各自从糊图检索的残差模板，再读取清晰参考拟合系数。对每块允许非负权重之和不超过 1，回放认证后的外观分为 0.190749。对固定模板允许各系数在 -1 至 1 取值，外观分为 0.187875，独立回放 RMS 为 0.001460，峰值为 0.011679。扩大到未限制系数的拟合范围时，40 块能表达目标细频残差平方能量的约 5.55%，最好分为 0.186414。正负系数的有界域内已经存在过线候选，现有单图检索及联合方向采样仍未找到对应权重。参考拟合结果只用于检查表示能力。[局部训练残差盲测](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-learned-audit.json>) · [联合变化盲测](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-coupled-learned-audit.json>) · [有界系数与回放](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-bounded-span-audit.json>) · [扩大范围的表示能力](<F:/Data/Build/visual-analysis-dev/portrait-camera-conditioned-patches-357/054-wider-patch-span-audit.json>)
+
+## 留出传感器拟合与完整量化路径
+
+从 054 糊图确定的 28 个位置各检索三个训练供体，使用每个供体的两份成对残差。对原有 1,768 个盲生成底图，按传感器上的空间块留出样本，根据糊图拟合介于 -1 和 1 的有界权重。得到 1,768 张互异 RGB8 候选，独立回放 RMS 最大为 0.001630，峰值最大为 0.017927。冻结后再用十五视图查两份清晰参考，最低分分别为 0.155623 和 0.193020。第二份仍高于 0.189257 门槛。[分片一](<F:/Data/Build/visual-analysis-dev/portrait-held-sensor-mixtures-358/054-sensor-fold-0-audit.json>) · [分片二](<F:/Data/Build/visual-analysis-dev/portrait-held-sensor-mixtures-358/054-sensor-fold-1-audit.json>)
+
+另取 104 个糊图派生底图，分开拟合、正则强度选择及最终检查的空间块。独立检查的四折回放误差比中位数为 0.999896、0.999786、0.999820、1.000187。改善的数量分别为 61、70、89、36，分母均为 104。独立像素上的回放误差变化很小。[留出复核](<F:/Data/Build/visual-analysis-dev/portrait-held-sensor-mixtures-358/054-nested-sensor-analysis.json>)
+
+对 12 条预先选定的拟合线段，按有理数精确枚举半码值交点和交点之间的 RGB8 图，纳入只在舍入交点出现的图。201 张互异图全部通过独立回放，与各自底图的十五视图最大距离为 0.047556。沿四个底图的拟合方向正反延长，八条路径共出现 1,892 个量化状态，1,802 个状态通过独立回放，其中两条路径各有部分状态超出成像界限。延长路径仅评估回放。对四个拟合线段的 RGB8 包围盒，四个全部通过成像区间证明，三个同时通过整图及三个尺度各 16,384 个裁切的外观上界检验。这三个包围盒互不相交，覆盖 7,421,705,584,672 个 RGB8 数组。外观证书限定于指定区间、固定拟合相机与所用图像距离。[量化路径实现](../scripts/portrait_quantized_path.py) · [完整线段](<F:/Data/Build/visual-analysis-dev/portrait-held-sensor-mixtures-358/054-complete-segments-freeze.json>) · [延长回放](<F:/Data/Build/visual-analysis-dev/portrait-held-sensor-mixtures-358/054-extended-camera-freeze.json>) · [包围盒证书](<F:/Data/Build/visual-analysis-dev/portrait-held-sensor-mixtures-358/054-fit-box-cover.json>)
+
+仓库人像测试共通过 412 项及 614 项子测试。另以独立的有理数参考程序比对 256 条小规模路径和 10,773 个量化状态。
