@@ -11754,3 +11754,15 @@ D 盘移除四份历史实验产物，包括可重新下载的 DMDNetSharp 与 G
 同一套单图光圈估计也用于生成一码 RGB8 变化区间。先按相机对原像的反传残差确定逐通道变化方向，再在整数峰值和 RMS 限制下扩大可独立变化的通道集合。完整区间在 015 和 041 上分别通过 27,641 和 27,648 个通道的成像检查，但完整区间的外观证书未通过。随后用固定的三相位分散约束保留 9,212 和 9,216 个独立二值通道。
 
 两案的分散区间分别包含 2^9212 和 2^9216 张相容 RGB8 图。每案用一张光圈逆解代表图覆盖，均通过 128、256、512 三个尺度每档 16,384 个裁切位置的 FLIP 区间上界。逐案独立解码四个地址，015、041 和各自代表图的最高原生 FLIP 分别为 0.041319 和 0.040656。证书只覆盖相应的单码幅度变化区间。[跨样本分散区间生成](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/certify_dispersed_sensor_headroom_boxes.py>) · [015 完整区间与复放](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/015-dispersed-headroom-cover.json>) · [041 完整区间与复放](<F:/Data/Build/visual-analysis-dev/portrait-observation-eigenmodes-349/041-dispersed-headroom-cover.json>)
+
+## 015 与 041 的可逆几何变化与成像补偿
+
+依据糊图关键点提出鼻部偏移与张合、眼距、下颌和头部轮廓变化。将位移场固定在图像边界，并约束双线性场的最大范数李普希茨上界。求解变形后的逆采样坐标后，用 1/16 像素的正权重将同一前向形变复合到成像模型。独立重放按先采样、再过光圈的两步整数运算执行，并与稀疏复合矩阵逐项比较。残差超过峰值或 RMS 上限时，尝试将候选投影回容差内，再重新整数核对。254 项人像单元测试通过。[逆形变闭合实现](../scripts/portrait_inverse_deformation.py) · [盲生成与两步重放](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/freeze_counterwarped_portraits.py>)
+
+015 和 041 分别冻结 90 张和 84 张几何候选，最大源像素位移分别为 3.84、4.11。每张候选都通过复合成像，且被该样本的三套原始光圈模型严格排除。候选冻结后独立进行参考评分，第二份原片的复核最低分别为 0.298695 和 0.347570；同轮未形变逆解分别为 0.209707 和 0.220420。新几何可行范围带来外观差异，两份参考的漏配仍未改善。[015 几何库](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/015-counterwarped-freeze.json>) · [041 几何库](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/041-counterwarped-freeze.json>) · [015 配对评分](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/015-counterwarped-audit.json>) · [041 配对评分](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/041-counterwarped-audit.json>)
+
+015 从五个独立重建的候选中选取鼻部张合代表图。与原始逆解比较，该代表图的原生十五视图最高 FLIP 为 0.566577。保留由补偿相机认证并被三套原相机整体排除的 5,529 个独立二值 RGB8 通道，得到 2^5529 张相容原像。相对于新几何代表图，三个尺度各 16,384 个裁切位置的 FLIP 上界均通过。独立解码的三个地址最高原生 FLIP 为 0.037023。[015 独立几何重放](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/015-counterwarped-independent.json>) · [新几何区间证书](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/015-counterwarped-appearance-box.json>)
+
+041 的独立过程复算出 5 张与冻结散列一致的候选，与各自原始逆解比较的最高原生 FLIP 为 0.659963。另一个横向鼻部位移地址的前向相机系数可复现，投影后的 RGB8 散列不一致，逐项记录并排除于独立验证和区间证明的代表选择。[041 独立重放与未复现地址](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/041-counterwarped-independent.json>)
+
+041 从通过独立复算的地址中选出下半脸抬升代表图，与该源逆解比较的原生十五视图最高 FLIP 为 0.659963。其区间包含 6,912 个独立可变的二值通道，即 2^6912 张 RGB8 原像，整体被三套原始光圈排除。全区间通过补偿后的整数相机的光学约束，以及三个尺度各 16,384 个裁切位置的外观区间上界。独立地址的最高原生 FLIP 为 0.038807。两案的证书各覆盖一个新几何外观周围的原像区间，原片人工同貌的全域覆盖仍待验证。[041 下半脸区间证明及独立复算](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/041-counterwarped-appearance-box.json>)
