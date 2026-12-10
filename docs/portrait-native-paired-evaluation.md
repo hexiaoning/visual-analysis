@@ -11887,3 +11887,24 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 视图。四案共考察 1,548 张候选对两份参考的分数，使用 3,418 次原生视图评分。逐张逐参考计算十五视图需 46,440 次。
 与上一节双向候选合并去重后，每案有 435 张通过成像约束的候选。四案仍各有一份相容原像高于 0.189257 的自动外观门槛。
 264 项人像单元测试通过。[逐视图最小值算法](../scripts/portrait_multiview_minimum.py) · [015](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/015-canonical-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/041-canonical-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/054-adaptive-audit.json>) · [085](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/085-adaptive-audit.json>)
+
+## 全图细节变化与相机范围的诊断
+
+用数据集记录的相机分别重放两个参考原像。015、041、054、085 均通过 RMS 和峰值界限，两份原像的 RGB8 RMS 差为
+5.48 至 7.56 个码值。用标准差 1.1 像素的高斯滤波平滑差异后，其 RMS 只保留原差异的 17% 至 26%。在 96 张
+留出输入上，该比例的中位数为 31.85%。这个分布来自当前测试集构造方法，评估以高频细节和局部形变差异为主。
+[配对数据与生成证书](<F:/portrait-coverage/spatial-exposure-cover/shared-blur-paired-data/data.json>)
+
+按单张糊图拟合并保留更多可重放相机，再提出全图形变与细节变化。用加权共轭梯度解相机响应，允许传感器较难观测的部分
+保留。浮点阶段的相机响应 RMS 降到变更前的 1.9% 至 2.5%（各案中位数）。四案共留下 708 张整数候选并通过独立回放。
+在同样的目标变化和光学限制下，普通共同投影的对内差异中位数为 5.76 至 6.83 个码值，相机响应补偿后为 10.45 至 12.04。
+新增的细节变化使与参考的外观评分下降。相机范围扩大只让 054 漏配参考的最佳分从 0.197939 降到 0.197080，门槛为 0.189257。
+[相机响应补偿](../scripts/portrait_capture_nullspace.py) · [首次试验程序](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/search_camera_suppressed_portraits-as-frozen.py>)
+
+将四案漏配的参考原像直接回放，在已估计的相机中分别有 5、1、4、1 套可满足 015、041、054、085 的成像限制。
+这些相机在生成阶段只从糊图估计，参考原像在冻结后用于诊断。作为额外检查，在 011、029、058、079 分别比较前三个与
+扩展至十四个相机逆解。011 延续两份参考都达标，另外三案两份参考均未达标。058 的两份参考在十四套相机中均无法回放。
+079 扩展后的两份最佳分为 0.364407 和 0.441433。
+[015](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/015-nullspace-audit.json>) · [041](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/041-nullspace-audit.json>) · [054](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/054-nullspace-audit.json>) · [085](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/085-nullspace-audit.json>) · [058](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/058-camera-control-audit.json>) · [079](<F:/Data/Build/visual-analysis-dev/portrait-capture-nullspace-354/079-camera-control-audit.json>)
+
+267 项人像单元测试通过。72 组独立小矩阵线性求解对照的最大系数误差为 5.72×10⁻⁸。
