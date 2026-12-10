@@ -11489,3 +11489,21 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 
 
 用该模型生成的 48 张候选全部通过整数重模糊和第一份留出原片的检查，第二份原片最低误差为 0.200926。本轮没有刷新 054 的单图生成最佳误差 0.194054。全域几何覆盖获得了可复核的证明，外观等同的证明与任意单图全部可能原像的覆盖仍待完成。[学习边缘候选评分](<F:/Data/Build/visual-analysis-dev/portrait-full-domain-cover-332/054-boundary-neural-audit.json>)
+
+### 两抽头与三抽头的完整整数反解
+
+对正权重的水平曝光模型，以两个或三个相邻 RGB8 源像素做加权平均并四舍五入为观测码值。每行和每个颜色通道独立，源图在水平上多出抽头数减一列。将观测码值换算成整数加权和的闭区间，动态规划记录所有允许的后缀数量。逐行逐通道使用混合进制，因此在声明的成像模型下，每个可行像素阵列都有唯一地址。程序可计数、按地址生成、反向查找，以及从可行域中找出与单图引导最接近的平方误差解。用直接穷举校验了小模型的计数、双向地址、最优解、逐像素极值和不同权重的交集。反解相关测试共 82 项通过。[反解实现](../scripts/portrait_tap_preimage.py) · [穷举回归](../tests/test_portrait_tap_preimage.py)
+
+对 054 和 015 的 96×96 观测，分别在五组固定双抽头权重下计数。先计算同一张源图同时适配各权重子集的数量，再用容斥计算去重总数。两案所有跨权重的像素阵列交集均为空，去重地址数的二进制对数分别为 29,556.084373、28,904.227256。[054 固定光圈去重](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/054-two-tap-weight-union-replayed.json>) · [015 固定光圈去重](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/015-two-tap-weight-union-replayed.json>)
+
+054 另按行允许切换双抽头权重，同一行的三个颜色通道共用一组权重。逐行计算源像素交集并去重后，再组合全部行。与固定权重模型相比，新增地址数的二进制对数为 29,447.878332。独立重建的一个源图逐行精确回放，逐一检查五组固定权重时均出现不同的观测码值。该证据证明按行变化的成像模型扩大了可行域。[逐行曝光与回放](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/054-scanline-shutter-family.json>) · [固定权重排除与源图校验](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/054-scanline-exclusive-source-and-radius-packing.json>)
+
+在 054 的等权双抽头模型下，完整原像域中单色道像素的可达区间跨度中位数为 123，最大为 219。按全图最大色道误差衡量，单张合格代表的最优最坏误差为 110 个码值，代表已逐码值重模糊复算。若要求所有源图距代表最多 32 个码值，可以在 288 个独立行与颜色通道中分别选取相差超过 64 个码值的端点，构造至少 2 的 288 次方个两两分离的源图。因此该像素距离下需要至少这么多代表。人眼外观等同所需的候选数仍须另行验证。[全域最优单代表](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/054-two-tap-minimax.json>) · [多代表下界核算](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/054-scanline-exclusive-source-and-radius-packing.json>)
+
+054 和 015 的两份配对原片各用五组双抽头、一组三抽头和所有声明的水平对齐方式复算。52 组对照均有图内观测码值不符。由于检查只用完全落在已知源像素内的抽头，补充画面外像素无法消除这些差异。完整反解证明只覆盖所声明的水平抽头模型，配对原片仍需更广的成像模型。[已知原片的成像兼容性](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/015-054-held-tap-compatibility.json>)
+
+
+权重为 1、2、1 的三抽头整图反解在 054 上处理完 96 行三色通道。源图为 96×98，全部可行地址数的二进制对数为 56,294.399512。取四个地址逐行解码、回编码，并在整图上逐码值重放输入。四张候选均通过 PNG 无损解码复核。原像全集以地址索引表达，实验只保留计数、地址和校验证据。另求出每个色道码值的精确可达极值，跨度中位数为 164，最大为 255。按最大色道误差衡量，一张代表的最优最坏误差至少为 128。[三抽头可达极值](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/054-three-tap-marginals.json>) · [三抽头整图反解](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/054-three-tap-rgb8-preimages.json>)
+
+
+以模糊图、两档细节增强及此前单图光圈候选为引导，在各双抽头可行域中求整图最小平方误差解。40 张裁切候选均来自可逐码值回放的完整源图。对 054 两份原片，最佳外观误差分别为 0.258252 和 0.279028，均高于 0.189257。本轮仍保留此前单图最佳分，完整的人眼外观覆盖尚未验证。[冻结后的双抽头评分](<F:/Data/Build/visual-analysis-dev/portrait-exact-tap-inverse-333/054-two-tap-nearest-audit.json>)
