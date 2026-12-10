@@ -11691,3 +11691,9 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 另把中间形态到两套相机坐标的重采样纳入成像模型。双线性采样点量化到十六分之一像素，直接叠加两套非负整数成像矩阵。验收时另用四邻点采样、两套整数卷积和加和复算残差，结果与稀疏复合矩阵逐项一致。采用同光圈降质后的位移时，015、041、054 分别得到 15、14、24 张回放合格候选，三案的第二份原片完整外观均未过线。[定点重采样实现](../scripts/portrait_camera_warp.py) · [复合成像核验](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/compose_registered_optical_cameras.py>)
 
 把清晰逆解估计的位移放大三倍和六倍，再按往返一致性及梯度限幅生成中间形态。015、041 和 054 各得到 14、12 和 24 张复合相机可回放的候选。另从糊图逐张重建并核对 PNG 散列，再判定两套未形变的父光圈是否都严格排除相同像素。三案符合这项排除的分别有 8、6、0 张，说明前两案的复合模型确实加入了原父光圈范围之外的成图。第二份原片最低完整误差分别为 0.209716、0.216448、0.196740，均未过线，054 也未优于此前冻结候选的 0.194054。成图在内存中核验，F 盘保留整数重放、位移配方、散列和评分。任意可能原像的人眼同貌覆盖仍未验证。[015 父光圈排除](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/015-amplified-parent-membership.json>) · [041 父光圈排除](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/041-amplified-parent-membership.json>) · [054 放大位移评分](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/054-amplified-audit.json>)
+
+## 2026-12-11 已完成实验产物清理
+
+D 盘移除四份历史实验产物，包括可重新下载的 DMDNetSharp 与 GCFSR 权重、可重导出的 GFPGAN 空间条件模型，以及一份 SHA-256 与保留副本一致的 DINOv2 权重。F 盘核对 11 轮已完成实验的冻结或评测散列后移除 3,506 张候选成图，另移除 54 份可由保留的 RealJ 模型重新编译的缓存。保留评分、复现程序、候选参数和原始输入。三张用户原图均通过 SHA-256 校验，当前单图实验的输入、冻结参数和 Windows 原生应用文件均已复查。
+
+两盘实测合计释放约 2.60 GiB，其中 D 盘约 1.29 GiB，F 盘约 1.30 GiB。自动审批拒绝强制删除一份约 376 MiB 的只读 RealJ 编译缓存，该文件留在原路径。[逐文件回执及下载来源](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/cleanup-summary.md#2026-12-11-已完成实验产物清理>)
