@@ -11553,3 +11553,15 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 统一渲染设置后，2,316 张均完成原生 512 像素全图核验，最低全图误差为 0.195857510，高于 0.189257205，第二份原片的门槛命中数为 0。该全图最低地址在其余 14 个视图上的误差均未超过 0.195857510，故此值也是完整并集的最小最坏视图误差。当前两个有限源图索引的候选本身缺少达到外观门槛的结果。054 此前的单图最佳误差 0.194054 仍保留，三张用户图和全部可能清晰原像的人眼外观覆盖仍待验证。[一致设置下的 2,316 张原生评分与最佳地址](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-canonical-exhaustive-appearance.json>)
 
 独立复核重建全部 2,316 个候选地址，并对 33 张抽查候选重算原生全图分数。调整后续尺度和裁切的检查顺序后，最优分数与过线集合一致。[独立重建与门槛复核](<F:/Data/Build/visual-analysis-dev/portrait-exhaustive-appearance-336/054-canonical-appearance-independent.json>)
+
+### 轮廓移动、旧方向下界与头部外观
+
+对 054 的 12 套既有混合光圈，取每套光圈下的非平凡源图变化方向，并允许其系数取任意实数。用整数 RGB 与梯度特征建立 Gram 矩阵，以有理数消元求出原片到各仿射空间的最小平方距离。对第二份原片，误差能量最少仍有 73.07% 在旧方向之外。在其中已验证同时支持两份原片的三套光圈下，最少仍有 88.80% 在旧方向之外。这是所定义几何度量的下界，说明增加旧方向的组合数量无法消除这部分差异。八张固定轮廓候选的能量各有 40.61%–61.31% 落在相应旧方向之外。[旧方向精确下界与新方向复现](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-exact-missing-source-span.json>)
+
+单图生成从八套混合光圈的底图和候选间位移估计构造非线性轮廓变形，并用稀疏正光圈及其转置修正回放。在固定全部所选边缘的初步试验中，96 个变形试验均未得到通过成像门槛的候选。将固定范围缩至边缘脊线后，得到 8 张候选，每张恰好保留 546–813 个移动后的像素。以同样变形和自由修正生成 96 张对照，再让边缘脊线上已移动的码值按符号至少保留四分之三、二分之一或四分之一的位移，分别得到 9、8、43 张互异候选。上述三组候选对第二份原片的最低全门槛外观误差分别为 0.231622、0.207507、0.207395，均高于 0.189257。生成只读取模糊图衍生的光圈与锚图，参考评分在冻结后进行。[固定与自由修正对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-pinned-contour-transport-audit.json>) · [部分保留位移的冻结参数](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-bounded-contour-transport-freeze.json>) · [部分保留位移的外观评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-bounded-contour-transport-audit.json>)
+
+重新定位 2,316 张全图穷举中最接近第二份原片的地址。在同一张 512 像素原生 FLIP 误差图上支取糊图关键点定义的区域，得到面部椭圆 0.153977、头部矩形 0.168413、全图 0.195858。独立渲染的十二个眼、鼻及口部裁切中，最大误差为 0.163337。头部矩形外占全图像素的 15.56%，包含 14,496 个超出门槛像素中的 7,933 个。头部范围为关键点推定的矩形，包含部分周边像素。局部结果与完整范围的结果均保留。[同一候选的误差位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-canonical-appearance-by-raw-region.json>)
+
+用糊图关键点固定头部矩形，从 2,316 张已认证的有限源图中选择头部 RGB 平方距离总和最小的代表。该选择过程不读取原片。按 512 像素误差图的头部第 95 百分位，其一张代表覆盖 2,314 张源图。原片打开后，同一张代表对两份原片的头部误差为 0.138468、0.172467，均低于 0.189257；全图误差分别为 0.152551 和 0.206191。第二份原片仍未通过全图门槛。头部度量结果基于模拟样本中固定的关键点矩形。[单图代表与全库头部评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-independent-blur-head-cover.json>) · [同一代表对两份原片的头部与全图评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-independent-blur-head-cover-audit.json>)
+
+逐个以有限库源图作为参考重新测算，2,316 张的头部及全图分数与交换参考顺序前逐项一致。两张未被第一张代表覆盖的头部源图可共用第二张代表，二者的头部误差为 0.036757。在同一 512 像素画面上同时要求头部和全图达到门槛时，第一张代表覆盖 2,304 张，其余 12 张也能共用一张额外代表。两种覆盖均为源图到所分配代表的直接评分，适用范围为模拟样本 054 的有限源图库、固定头部矩形、512 像素显示及所用 FLIP 门槛。两份留出原片的头部评分通过这一门槛，第二份的全图评分仍未通过。真实案例及所有可能原像的人眼外观覆盖尚未验证。[以源图为参考的头部覆盖](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-directed-blur-head-cover.json>) · [头部与全图同时过线的完整有限库分配](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-337/054-joint-head-whole-cover.json>)
