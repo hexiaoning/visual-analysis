@@ -11675,3 +11675,19 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 按同一套光圈比较 054 从底图直接校正的 24 张结果。独立重模糊 RMS 全部下降，对第二份原片的 512 像素整图 FLIP 分数下降 3 张、持平 4 张、上升 17 张。仅按重模糊残差排列这些候选会遗漏外观差异。[同一光圈评分及重放数据](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/054-inverse-refined-audit.json>)
 
 根据糊图定位头部后，对头部和外围分别施加软权重。两个版本都允许改动全图，每个版本另保留从相机底图与频域合成图两种起点的结果。在相同三案做探索性复测，分别新增 32、32、63 张通过重模糊核验的候选。第二份原片最低完整误差分别为 0.208553、0.220295、0.196887。015 的最低头部误差降至 0.187551。054 的外围校正略优于本轮相机底图的 0.197080，此前亮度组合冻结候选取得的 0.194054 仍较低。全图源像素可以变化以后，三案仍未补上第二份原片的完整外观匹配。任意清晰原像的人眼同貌覆盖尚未验证。[015 空间加权评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/015-priority-refined-audit.json>) · [041 空间加权评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/041-priority-refined-audit.json>) · [054 空间加权评分](<F:/Data/Build/visual-analysis-dev/portrait-whole-spectral-343/054-priority-refined-audit.json>)
+
+### 对齐相机逆解与复合成像验证
+
+对同一糊图产生的两套相机逆解估计双向位移。光流分别在清晰逆解和采用同一组混合光圈降质后的逆解上估计。依据往返位移误差减小不一致区域的形变，再限制位移和空间梯度。在两个中间位置分别反向重采样两张图，再合成并投影到对应的固定光圈。用相同供体及比例的未配准合成作对照。生成只读取糊图及其派生逆解，所有候选先验证整数重模糊及 PNG 回读，再打开留出原片。[配准及反向重采样](../scripts/portrait_registered_blend.py) · [单图成图入口](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/register_camera_inverse_pairs.py>)
+
+| 样本 | 每路合成候选 | 第二份原片，未配准 | 直接在逆解上配准 | 同光圈降质后配准 |
+| --- | ---: | ---: | ---: | ---: |
+| 015 | 15 | 0.209583 | 0.209583 | 0.209633 |
+| 041 | 15 | 0.216977 | 0.216556 | 0.216347 |
+| 054 | 31 | 0.197043 | 0.196920 | 0.197029 |
+
+三案的清晰逆解光流中位幅度通常不足 0.17 个源像素，054 约为 0.023。041 的第二份原片从本轮底图的 0.220420 降至 0.216347，054 降至 0.196920，仍高于完整外观门槛 0.189257。[015 配准对照](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/015-registered-audit.json>) · [041 配准对照](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/041-registered-audit.json>) · [054 配准对照](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/054-registered-audit.json>)
+
+另把中间形态到两套相机坐标的重采样纳入成像模型。双线性采样点量化到十六分之一像素，直接叠加两套非负整数成像矩阵。验收时另用四邻点采样、两套整数卷积和加和复算残差，结果与稀疏复合矩阵逐项一致。采用同光圈降质后的位移时，015、041、054 分别得到 15、14、24 张回放合格候选，三案的第二份原片完整外观均未过线。[定点重采样实现](../scripts/portrait_camera_warp.py) · [复合成像核验](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/compose_registered_optical_cameras.py>)
+
+把清晰逆解估计的位移放大三倍和六倍，再按往返一致性及梯度限幅生成中间形态。015、041 和 054 各得到 14、12 和 24 张复合相机可回放的候选。另从糊图逐张重建并核对 PNG 散列，再判定两套未形变的父光圈是否都严格排除相同像素。三案符合这项排除的分别有 8、6、0 张，说明前两案的复合模型确实加入了原父光圈范围之外的成图。第二份原片最低完整误差分别为 0.209716、0.216448、0.196740，均未过线，054 也未优于此前冻结候选的 0.194054。成图在内存中核验，F 盘保留整数重放、位移配方、散列和评分。任意可能原像的人眼同貌覆盖仍未验证。[015 父光圈排除](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/015-amplified-parent-membership.json>) · [041 父光圈排除](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/041-amplified-parent-membership.json>) · [054 放大位移评分](<F:/Data/Build/visual-analysis-dev/portrait-registered-camera-344/054-amplified-audit.json>)
