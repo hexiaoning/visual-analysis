@@ -11766,3 +11766,17 @@ D 盘移除四份历史实验产物，包括可重新下载的 DMDNetSharp 与 G
 041 的独立过程复算出 5 张与冻结散列一致的候选，与各自原始逆解比较的最高原生 FLIP 为 0.659963。另一个横向鼻部位移地址的前向相机系数可复现，投影后的 RGB8 散列不一致，逐项记录并排除于独立验证和区间证明的代表选择。[041 独立重放与未复现地址](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/041-counterwarped-independent.json>)
 
 041 从通过独立复算的地址中选出下半脸抬升代表图，与该源逆解比较的原生十五视图最高 FLIP 为 0.659963。其区间包含 6,912 个独立可变的二值通道，即 2^6912 张 RGB8 原像，整体被三套原始光圈排除。全区间通过补偿后的整数相机的光学约束，以及三个尺度各 16,384 个裁切位置的外观区间上界。独立地址的最高原生 FLIP 为 0.038807。两案的证书各覆盖一个新几何外观周围的原像区间，原片人工同貌的全域覆盖仍待验证。[041 下半脸区间证明及独立复算](<F:/Data/Build/visual-analysis-dev/portrait-inverse-source-warp-350/041-counterwarped-appearance-box.json>)
+
+## 整脸配对差异的条件先验与表示能力
+
+使用 480 张拟合糊图及各自两份相容原像。在同一套全图 RGB 基中分开表达两份原像的中点和半差。用糊图的色彩、梯度及带符号结构特征拟合中点，用相近糊图的半差二阶矩生成成对的正负候选。交换任何训练对的两份原像不改变模型的二阶矩。96 张参数选择图和 96 张留出图分别与拟合分区隔离。256 项人像测试通过；加入相机响应的后验单元测试后为 258 项。[配对先验代码](../scripts/portrait_paired_prior.py) · [拟合程序](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/fit_paired_covariance_prior.py>) · [冻结参数与分区](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/whole-pair-prior-freeze.json>)
+
+96 张独立留出输入按每份原像最近候选计算像素 RMS。直接使用糊图、全局差异和条件差异的均值分别为 13.0986、13.1626、13.1633，较差参考的九十百分位分别为 20.1941、20.2249、20.2228 个码值。冻结后再查表示能力，48 个全图基向量对留出原像半差的像素平方能量解释率中位数为 1.80%，对中点残差为 3.36%。使用真实残差计算像素最小二乘投影作为诊断，015、041、054 第二份原像的原生十五视图最高 FLIP 依次为 0.282389、0.344307、0.279521。该诊断依赖清晰原像，候选生成过程未使用这些投影。[留出像素评估](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/whole-pair-prior-held.json>) · [固定基的表示能力诊断](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/whole-pair-representation-limit.json>)
+
+对 015、041、054 各用三套由糊图确定的相机，每案冻结 54 张带先验的可重放候选。再将候选相机的响应纳入半差协方差，分别冻结 27 张后验候选。相机更新使入选方向的加权传感器响应平方能量降低约 7.5% 至 12.7%。在冻结后的第二份原像复核中，三案的最佳相机逆解分别为 0.209707、0.220420、0.197939；局部条件先验为 0.222583、0.235310、0.211249；相机后验为 0.222542、0.235296、0.211358。加入先验与相机条件的两路在三案均未补齐第二份原像。[生成及成像投影](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/project_whole_pair_prior.py>) · [相机后验程序](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/project_camera_conditioned_pair_prior.py>) · [015 后验评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/015-camera-conditional-audit.json>) · [041 后验评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/041-camera-conditional-audit.json>) · [054 后验评分](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/054-camera-conditional-audit.json>)
+
+054 的两因素图集全量原生复算已经完成。4,216 张候选的整图全部复算，对第一份原片，共 3,937 张通过十五视图门槛，最低为 0.154077。对第二份原片，没有任何候选的 512 像素整图分通过，完整最低为 0.195206。[全量原生审核](<F:/Data/Build/visual-analysis-dev/portrait-factor-design-345/054-pairwise-audit.json>)
+
+本轮整脸先验没有改善盲测配对命中。可重建的 5.3 MB 训练权重已在全部相关复核完毕后清除，训练程序、参数选择记录、权重 SHA-256 和评分保留。
+
+另用模糊图上检测到的四个五官位置作整脸相似配准。以同一批 192 张训练图和同样的 48 维，只拟合成对清晰图的半差。96 张留出图中有 93 张取得配准点位。回到原始 RGB8 坐标评估时，原坐标基的半差能量解释率中位数为 2.98%，配准后为 0.95%；两次插值的无压缩往返对照为 78.62%。该受限整脸线性表示在留出图上仍未保住多数高频成对差异。[整脸配准与留出对照](<F:/Data/Build/visual-analysis-dev/portrait-paired-covariance-351/registered-residual-capacity-audit.json>)
