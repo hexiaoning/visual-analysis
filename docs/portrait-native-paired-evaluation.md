@@ -11529,3 +11529,13 @@ Intel UHD 630 的两次自动曝光实测分别为 311.17 秒和 100.50 秒，Di
 冻结光圈后，用两份原片诊断四套光圈的连续凸组合。用一组混合系数控制四角时，联合最优峰值的整数下界为 0.01188335。量化所得同一套光圈对两份原片的独立回放峰值为 0.01188438、0.01188406，RMS 为 0.00179493、0.00177239，均通过成像门槛。允许四角分别混合时，联合峰值下界为 0.01169071，实际最大峰值为 0.01169214。连续混合可以同时容纳两份原片。这个求解过程读取了参考，只用于检验现有光圈族的覆盖能力。[连续光圈优化和上下界](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-continuous-blind-camera-mixture.json>)
 
 把单张糊图得到的四套光圈按 1/4 步长遍历共 35 组混合系数，并用同样系数混合四张此前冻结的单图底图。35 张混合候选均通过成像核验。打开原片后发现，35 套固定光圈中有 9 套同时通过两份原片的成像门槛。35 张候选对两份原片的最低外观误差分别为 0.148903 和 0.196903。第二份仍高于 0.189257 门槛，现有源图候选仍缺这份配对原片的外观。此结果基于模拟基准 054，三张用户原图和任意单图人眼覆盖仍待验证。[单图固定混合网格](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-blind-quarter-aperture-grid.json>) · [冻结后的配对评分](<F:/Data/Build/visual-analysis-dev/portrait-two-dimensional-aperture-334/054-blind-quarter-aperture-grid-audit.json>)
+
+### 混合二维光圈下的完整整数方向搜索
+
+在 054 的 35 套单图混合光圈中，按混合系数之间的距离选取 12 套。在各自底图上，从像素亮度、外缘曲率、位移及色彩产生有符号整数方向。对同一方向的全部整数步长同时施加 RGB8 色域、峰值及 RMS 约束。色域与峰值给出线性步长界，已知中心满足能量门槛，保守残差平方和沿整数方向为凸函数，因此可以查得连续的整数可行区间。该区间适用于声明的正光圈和校准权重上下界。64 个小规模正光圈穷举对照与返回区间一致，包含超出 64 位平方累加范围的输入。
+
+328 条方向的 1,075 个地址去重后得到 759 张源图。独立程序重建 570 个可行端点，核对端点外相邻的 656 个地址，其中 34 个超出色域，622 个未通过保守成像界。生成时从 657 张提案中冻结 78 张用于外观评测，全部通过重模糊与内存 PNG 编解码核验。两份原片的最佳外观误差为 0.149688 和 0.197080，第一份有 50 张过线，第二份仍高于 0.189257 阈值。候选文件可从地址与方向重建，磁盘保存参数、散列和评测记录。[单图方向与冻结地址](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-freeze.json>) · [完整地址去重与独立边界校验](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-independent.json>) · [外观评测](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-audit.json>)
+
+打开参考后，遍历全部 759 张互异源图，分别按全图 RGB 与梯度距离、外缘加权 RGB 距离选取近邻复评分。两份原片最低外观误差为 0.149043 和 0.196080。以原片选址的成绩用于诊断当前方向能表达的外观，054 的单图最佳误差仍为 0.194054。[全域近邻诊断](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-rays-nearest-reference.json>)
+
+将亮度、曲率、横向形变、纵向形变和颜色变化组合，在 12 套混合光圈内共判定 21,000 个地址。独立重建全部地址索引，按实际像素比对，得到 1,781 张互异的可回放源图，与整数方向域共有 224 张。两种域的并集共 2,316 张，另用原始稀疏成像矩阵复核 166 个组合地址。冻结的 96 张代表对两份原片的最低误差分别为 0.150229 和 0.197080，第一份有 52 张过线，第二份未过线。该实验仅验证模拟配对 054 及声明的光圈和源图变化，全部可能清晰原像的人眼外观覆盖仍待验证。[组合地址冻结](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-freeze.json>) · [像素去重和重模糊复核](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-independent.json>) · [冻结代表的外观评分](<F:/Data/Build/visual-analysis-dev/portrait-mixed-aperture-source-rays-335/054-source-categorical-audit.json>)
