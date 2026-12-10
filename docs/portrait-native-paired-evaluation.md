@@ -11859,3 +11859,14 @@ D、F 两盘共清理 1685 份已完成研究的可重获取或可重建文件�
 两条路线共 96 对候选，无一对同时达标。共同复放后的候选差异比上一轮均衡网络留得更多。四案目前仍各有一份清晰参考
 未被这一轮候选覆盖。261 项仓库人像单元测试通过。48 组小规模约束投影与独立 SLSQP 求解的最大欧氏差为 8.22×10⁻⁸。
 [015 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/015-symmetric-audit.json>) · [041 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/041-symmetric-audit.json>) · [054 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/054-symmetric-audit.json>) · [085 复核](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/085-symmetric-audit.json>)
+
+### 四种五官变化的整数混合
+
+把每套相机下的眼距、睁眼幅度、鼻宽和张嘴幅度位移取整为四个方向。对每个方向重新验证三步的正负端点。令各方向步数
+为整数，且绝对值之和不超过 3。每个组合都是中心和已证实端点的凸组合，因此同时满足该相机的 RGB8 像素范围、峰值、RMS
+约束。用模素数行消元确认四个方向独立，每套相机中的 129 个整数地址分别对应不同位图。
+
+015、041、054、085 各有三套相机，每案 387 张不同位图，共 1,548 张。每套相机均另取五个地址独立复放，60 张通过。
+候选和散列在打开参考前冻结。证明覆盖这一组离散五官变化和所选相机。以原生 512 像素整图 FLIP 为下界，留出评估只跳过
+已能排除的其他视图。单个分数仍是自动化外观指标。
+[整数混合程序](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/search_integer_face_mixtures.py>) · [015 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/015-mixed-freeze.json>) · [041 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/041-mixed-freeze.json>) · [054 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/054-mixed-freeze.json>) · [085 冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-symmetric-optical-search-353/085-mixed-freeze.json>)
