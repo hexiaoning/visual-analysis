@@ -12063,3 +12063,13 @@ IPP。工作线程禁用 IPP 后与主线程的结果一致。在同一线程禁
 在相同的 96 张冻结底图上对照两种方式。逐块筛选保留了相同的最优地址 985 和分数 0.202777，91 张提前结束整图评分。按进程 CPU 时间测量，完整逐张评分为 19.39 秒，逐块筛选为 8.84 秒。另尝试合并裁切边缘处映射到同一 128 像素视图坐标的三次插值系数。34 个裁切对照中有 11 个像素区间收紧，原先超过门槛的裁切仍为 0.189374。仓库人像测试通过 404 项及 615 项子测试。[逐块筛选实现](../scripts/portrait_multiview_minimum.py) · [本机 CPU 对照](<F:/Data/Build/visual-analysis-dev/portrait-crop-interval-refinement-360/054-tiled-native-cpu-benchmark.json>) · [反射裁切复核](<F:/Data/Build/visual-analysis-dev/portrait-crop-interval-refinement-360/054-folded-reflection-controls.json>)
 
 逐张按散列重建全部 1,528 张两位置组合图，再接入十五视图筛选。与原流程对第二份参考的最低分逐位一致，仍为 0.20386630296707153。1,517 张在出具足够的原生像素计数证明后结束了当前视图的计算。[十五视图复核](<F:/Data/Build/visual-analysis-dev/portrait-crop-interval-refinement-360/054-pairwise-certified-tail-audit.json>)
+
+## 全底图的同场景细节交换与量化路径复核
+
+从同一张糊图派生的 1,768 个底图中，为每个底图检索低频布局接近、且细频确有差异的供体。对资料中同一相机的每个底图，分别尝试交换外围高频、沿全图细节差的反方向变化，以及按底图地址轮换既有的两位置组合。三路分别获得 1,768、1,768、1,758 张互异候选，共 5,294 张，量化后逐张独立回放。生成时未读取清晰参考。三路的 RGB8 通道改动 RMS 中位数分别为 0.627、0.486、0.484 个码值。[冻结候选偶数地址](<F:/Data/Build/visual-analysis-dev/portrait-fine-detail-360-sources/054-new-detail-part-0.json>) · [冻结候选奇数地址](<F:/Data/Build/visual-analysis-dev/portrait-fine-detail-360-sources/054-new-detail-part-1.json>) · [改动幅度](<F:/Data/Build/visual-analysis-dev/portrait-fine-detail-360-sources/054-scene-detail-diversity.json>)
+
+在读取参考前逐张重建 5,294 张并核对散列。以原先的完整候选库最佳值为起点，两个分片均完成原生十五视图的精确筛选。054 的第二份参考从 0.1930197328 降到 0.1914909333，距离 0.189257 门槛还有约 0.002234。最佳新图在底图 1366 上使用供体 1430 的外围细节差。按独立实现重放，RMS 为 0.001113，峰值为 0.007165。[原生评分分片一](<F:/Data/Build/visual-analysis-dev/portrait-fine-detail-360-sources/054-expanded-detail-alternate-part-0.json>) · [原生评分分片二](<F:/Data/Build/visual-analysis-dev/portrait-fine-detail-360-sources/054-expanded-detail-alternate-part-1.json>)
+
+整数端点之间，位移相同且起始值同奇偶的通道具有完全相同的最近偶数舍入增量。先投影每组通道的掩码，再在有理数事件处累加各组的整数变化。这样不用为每张中间图重新做一次完整成像计算，仍保留仅在同时跨越多个半码位时出现的边界图。三路各取 24 条固定路径，路径内共计 6,002 个量化状态，全部通过固定相机的整数回放证书。对独立抽取的 12 条路径按未分组方式复算 1,102 个状态，事件时刻、像素和误差分子均一致。406 项人像测试及 615 项子测试通过。[分组舍入实现](../scripts/portrait_quantized_path.py) · [整数回放复核](<F:/Data/Build/visual-analysis-dev/portrait-fine-detail-360-sources/054-grouped-scene-ray-certificates.json>)
+
+从已通过整数回放的三组路径各均匀取八条。对每条路径，从量化状态中选一张代表图，用连续变化的通道区间包住该路径的全部量化状态，并按糊图定位的十五个视图检验外观上界。24 条路径各只需要一张代表图，合计覆盖 1,827 个互异 RGB8 状态，最高外观距离上界为 0.169250。这个证书适用于固定相机下的所选路径和这组视图。[路径代表及外观证书](<F:/Data/Build/visual-analysis-dev/portrait-fine-detail-360-sources/054-grouped-scene-ray-appearance.json>)

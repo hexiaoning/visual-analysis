@@ -50,3 +50,36 @@ def rounded_source_path(start, displacement, units_per_code):
             following = boundaries[index + 1] if index + 1 < len(boundaries) else Fraction(1)
             inside = (parameter + following) / 2
             yield inside, codes.reshape(start.shape).astype(np.uint8)
+
+
+def grouped_rounded_source_path(start, end):
+    """Return channel groups and a compact sequence of signed RGB8 changes.
+
+    On an integer-endpoint segment, channels with the same displacement and
+    the same starting parity round by the same amount at every parameter,
+    including ties. The returned array labels each changing channel with the
+    index of its offset in the sequence. A label of -1 marks unchanged pixels.
+    """
+    start, end = np.asarray(start), np.asarray(end)
+    if not start.size or start.dtype != np.uint8 or end.dtype != np.uint8 or start.shape != end.shape:
+        raise ValueError("Expected two nonempty RGB8 endpoints of matching shape")
+    initial = start.ravel()
+    displacement = end.ravel().astype(np.int16) - initial
+    changed = np.flatnonzero(displacement)
+    groups = np.full(initial.shape, -1, dtype=np.intp)
+    # Encode displacement and starting parity together. The shift keeps the
+    # identifier nonnegative without changing equality between channels.
+    keys = 2 * (255 + displacement[changed]) + (initial[changed] % 2)
+    _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
+    groups[changed] = inverse
+    representatives = changed[first]
+    first_codes = initial[representatives]
+
+    def sequence():
+        if not first_codes.size:
+            yield Fraction(0), np.empty(0, dtype=np.int16)
+            return
+        for t, codes in rounded_source_path(first_codes, displacement[representatives], 1):
+            yield t, codes.astype(np.int16) - first_codes
+
+    return groups.reshape(start.shape), sequence()

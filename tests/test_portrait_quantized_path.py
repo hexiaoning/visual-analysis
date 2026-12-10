@@ -3,7 +3,7 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-from portrait_quantized_path import rounded_source_path
+from portrait_quantized_path import grouped_rounded_source_path, rounded_source_path
 
 
 def test_mixed_parity_keeps_the_isolated_half_code_raster():
@@ -53,3 +53,36 @@ def test_path_matches_exact_direct_rounding_at_all_events_and_intervals(units, c
 def test_reject_an_out_of_gamut_endpoint():
     with pytest.raises(ValueError):
         list(rounded_source_path(np.uint8([1]), np.int16([-5]), 4))
+
+
+def test_grouped_path_expands_to_every_ungrouped_raster():
+    rng = np.random.default_rng(642)
+    for _ in range(20):
+        start = rng.integers(0, 256, (7, 9, 3), dtype=np.uint8)
+        end = (start.astype(np.int16) + rng.integers(-8, 9, start.shape)).clip(0, 255).astype(np.uint8)
+        groups, path = grouped_rounded_source_path(start, end)
+        changed = groups >= 0
+        assert np.array_equal(changed, start != end)
+        actual = []
+        for parameter, offsets in path:
+            pixels = start.copy()
+            pixels[changed] = start[changed].astype(np.int16) + offsets[groups[changed]]
+            actual.append((parameter, pixels.tobytes()))
+        expected = [
+            (parameter, pixels.tobytes())
+            for parameter, pixels in rounded_source_path(start, end.astype(np.int16)-start, 1)
+        ]
+        assert actual == expected
+
+
+def test_grouped_singletons_and_parity_at_ties():
+    start = np.uint8([0, 2, 5, 7, 255])
+    end = np.uint8([1, 3, 6, 8, 255])
+    groups, path = grouped_rounded_source_path(start, end)
+    assert groups.tolist() == [0, 0, 1, 1, -1]
+    assert [(t, d.tolist()) for t, d in path] == [
+        (0, [0, 0]), (Fraction(1, 2), [0, 1]), (Fraction(3, 4), [1, 1]),
+    ]
+    stationary, path = grouped_rounded_source_path(start, start)
+    assert np.all(stationary == -1)
+    assert [(t, d.tolist()) for t, d in path] == [(0, [])]
