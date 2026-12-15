@@ -117,7 +117,12 @@ def coverage_views(raw, result, images, errors, landmarks, preview, residuals, l
     return [proposals[pool[i]] for i in indices]
 
 
-def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None, extra_limit=None):
+def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None, extra_limit=None,
+            flow_model=None, transfer_flow=False):
+    if transfer_flow and flow_model is None:
+        raise ValueError("Flow transfer requires a conditional model")
+    if flow_model is not None and residuals is not None:
+        raise ValueError("Choose either conditional flow or residual modes")
     if extra_limit is not None and residuals is None:
         raise ValueError("The extra view limit requires residual statistics")
     identity = shapes.grid((), (0., 0., 0.))
@@ -131,13 +136,22 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     faces = list(light.predictions(raw, restore))
     fixed = light.choose(raw, faces, predict=restore, landmarks=landmarks)
     proxy = feedback.screen_input(raw)
-    coverage = coverage or residuals is not None
+    coverage = coverage or residuals is not None or flow_model is not None
     if coverage:
         images, errors = ensemble.render(proxy, head, encode, decode)
-        if residuals is not None:
+        if residuals is not None or flow_model is not None:
             def decode_draft(pic):
                 return decode((*encode(pic), identity))
-            additional, residual_errors = modes.render(proxy, head, residuals, decode_draft)
+            if flow_model is not None:
+                import portrait_conditional_flow as flow
+                additional, residual_errors, _ = flow.render(proxy, flow_model, decode_draft)
+                if transfer_flow:
+                    from portrait_flow_transfer import transfer
+                    # Keep the original proposals' errors: exact projection must
+                    # not turn a poor match into a free pass.
+                    additional = [transfer(proxy, images[0], p) for p in additional]
+            else:
+                additional, residual_errors = modes.render(proxy, head, residuals, decode_draft)
             images += additional
             errors += residual_errors
         if extra_limit is None:
@@ -163,7 +177,8 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     return study
 
 
-def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None, extra_limit=None):
+def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None, extra_limit=None,
+            flow_model=None, transfer_flow=False):
     functions = None
     device = 'CPU' if cpu else 'GPU'
 
@@ -173,8 +188,13 @@ def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=
             try:
                 if functions is None:
                     functions = feedback.split_runner(model, device, transform=shapes.steer)
+                if device == 'CPU' and flow_model is not None and hasattr(flow_model[0], 'gpu'):
+                    flow_model[0].gpu = None
                 study = analyze(raw, head, *functions[:2], landmarks, coverage=coverage,
-                                residuals=residuals, extra_limit=extra_limit)
+                                residuals=residuals, extra_limit=extra_limit, flow_model=flow_model,
+                                transfer_flow=transfer_flow)
+                if flow_model is not None and hasattr(flow_model[0], 'devices'):
+                    study['flow_devices'] = sorted(flow_model[0].devices)
                 return dict(study, devices=functions[2])
             except RuntimeError:
                 if device == 'CPU':
@@ -196,25 +216,35 @@ def main():
     parser.add_argument('--aligned', action='store_true', help='Inputs are already 512px aligned crops')
     parser.add_argument('--coverage', action='store_true',
                         help='Keep default views and explore distinct additional shapes and a reflected pass')
-    parser.add_argument('--residual-modes', type=Path,
+    learned = parser.add_mutually_exclusive_group()
+    learned.add_argument('--conditional-flow', type=Path,
+                         help='Offline velocity model for four flow proposals, implies --coverage')
+    learned.add_argument('--residual-modes', type=Path,
                         help='32px learned statistics for four extra proposals, implies --coverage')
+    parser.add_argument('--transfer-flow', action='store_true',
+                        help='Transfer only coherent motion onto the center, requires --conditional-flow')
     parser.add_argument('--extra-limit', type=int, choices=range(1, 13),
                         help='Select up to this many extra views by contour coverage, requires --residual-modes')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.transfer_flow and args.conditional_flow is None:
+        parser.error('--transfer-flow requires --conditional-flow')
     if args.extra_limit is not None and args.residual_modes is None:
         parser.error('--extra-limit requires --residual-modes')
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     landmarks = opening.runner(args.landmarks, not args.cpu) if args.landmarks else None
-    residuals = None
+    residuals = flow_model = None
+    if args.conditional_flow:
+        from portrait_flow_device import load_screen
+        flow_model = load_screen(args.conditional_flow, cpu=args.cpu)
     if args.residual_modes:
         from portrait_residual_training import load_checked
         residuals = load_checked(args.residual_modes, 32, args.joint_heads)
     run = runner(args.models/'gfpgan-v1.4-fp32.onnx', joint.runner(args.joint_heads),
                  cpu=args.cpu, landmarks=landmarks, coverage=args.coverage, residuals=residuals,
-                 extra_limit=args.extra_limit)
+                 extra_limit=args.extra_limit, flow_model=flow_model, transfer_flow=args.transfer_flow)
     studies = []
     for path in args.sources:
         pic = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)

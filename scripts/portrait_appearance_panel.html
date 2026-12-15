@@ -23,7 +23,7 @@ img{display:block;width:100%;border-radius:5px;margin-bottom:5px}
 <nav><button id="back">上一组</button><div><button id="none">均不符合</button> <button id="unsure">无法判断</button></div><button id="next">下一组</button></nav>
 <main><div id="ref"><img id="reference" alt="清晰参考图">清晰参考</div><div id="options"></div></main>
 <footer><span id="done" aria-live="polite"></span><span>仅在本页记录，刷新前请复制结果。</span></footer>
-<details><summary>查看并复制评审记录</summary><p>记录仅包含图像散列和选择。未回答和无法判断均不计为命中。外观评价不能用于确认身份。</p><textarea readonly aria-label="评审记录"></textarea></details>
+<details><summary>查看并复制评审记录</summary><p>同一输入的所有参考都至少选中一张时，才计入整组覆盖。统计仅限本次展示的参考。记录仅包含图像散列和选择。未回答和无法判断均不计为命中。外观评价不能用于确认身份。</p><textarea readonly aria-label="评审记录"></textarea></details>
 <script>
 const data=/*PAYLOAD*/;
 const get=id=>document.querySelector(id);
@@ -34,10 +34,16 @@ function update(){
  const finished=answers.filter(x=>x.state!=="pending").length;
  const hit=answers.filter(x=>x.state==="match").length;
  const unsure=answers.filter(x=>x.state==="unsure").length;
- get("#pos").textContent="第 "+(at+1)+" / "+answers.length+" 组";
+ const covered=new Map();
+ data.items.forEach((item,i)=>{
+  const prior=covered.get(item.input)??true;
+  covered.set(item.input,prior&&answers[i].state==="match");
+ });
+ const complete=[...covered.values()].filter(Boolean).length;
+ get("#pos").textContent="第 "+(at+1)+" / "+answers.length+" 张参考";
  get("#back").disabled=at===0;
  get("#next").disabled=at+1===answers.length||a.state==="pending";
- get("#done").textContent="已评 "+finished+" 组，符合 "+hit+" 组，无法判断 "+unsure+" 组";
+ get("#done").textContent="已评 "+finished+" 张，符合 "+hit+" 张，无法判断 "+unsure+" 张。整组覆盖 "+complete+" / "+covered.size;
  for(const state of ["none","unsure"])get("#"+state).setAttribute("aria-pressed",a.state===state);
  data.items[at].choices.forEach((key,j)=>{
   const btn=get("#options").children[j], yes=a.selected.includes(key);
