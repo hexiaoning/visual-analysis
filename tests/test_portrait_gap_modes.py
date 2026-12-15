@@ -50,3 +50,30 @@ class DirectionTests(unittest.TestCase):
             directional_moments(x, x[..., 0], 1.)
         with self.assertRaises(ValueError):
             directional_moments(x, x[..., 0], x[..., 1], 0)
+
+    def test_proposals_preserve_center_and_calibrated_strength(self):
+        from portrait_gap_modes import paired_proposals
+        from portrait_ordered_inverse import features
+
+        rng = np.random.default_rng(370)
+        raw = rng.integers(0, 256, size=(14, 17, 3), dtype=np.uint8)
+        psf = np.ones((3, 3))
+        k = features(raw, psf)[1].shape[-1]
+        weights = [rng.normal(size=(k, n)) for n in (2, 1, 4)]
+        for anchor in [None, raw]:
+            generated = dict(paired_proposals(raw, psf, *weights, 6., anchor=anchor))
+            self.assertEqual(len(generated), 17 if anchor is None else 16)
+            mid = generated['center'] if anchor is None else raw.astype(float)
+            scales = [(.25, .5, .75, 1.), (.64,) * 4] if anchor is None else [
+                (.08, .16, .32, .64), (.25,) * 4]
+            for method, gains in zip(('one', 'modes'), scales):
+                for i, gain in enumerate(gains):
+                    a, b = [generated[f'{method}/{i}/{s}'] for s in (-1, 1)]
+                    np.testing.assert_allclose((a+b)*.5, mid, atol=1.e-10)
+                    self.assertAlmostEqual(np.sqrt(np.mean((b-a)**2)), 6 * gain)
+        with self.assertRaises(ValueError):
+            list(paired_proposals(raw, psf, *weights, -1.))
+        with self.assertRaises(ValueError):
+            list(paired_proposals(raw, psf, *weights, 1., anchor=raw[:-1]))
+        with self.assertRaises(ValueError):
+            list(paired_proposals(raw, psf, *weights[::-1], 1.))

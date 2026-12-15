@@ -62,3 +62,49 @@ def fit_directions(moments, count, *, ridge=.001, steps=10):
         if np.array_equal(weights, previous):
             break
     return weights
+
+
+def paired_proposals(image, psf, inverse, one, modes, amplitude, *, anchor=None):
+    """Yield named, unrounded proposals for subsequent physical replay.
+
+    The fitted PSF and optional RGB8 anchor must come from the input blur.
+    Amplitude is a training-set estimate of the gap RMS in 8-bit code units.
+    No label of the test portrait participates in proposal generation.
+    """
+    from portrait_ordered_inverse import features
+
+    start, x = features(image, psf)
+    if not np.isscalar(amplitude) or not np.isfinite(amplitude) or amplitude < 0.:
+        raise ValueError("Expected a finite nonnegative gap")
+    k = x.shape[-1]
+
+    def coefficients(value, width):
+        value = np.asarray(value, dtype=np.float64)
+        if value.shape != (k, width) or not np.isfinite(value).all():
+            raise ValueError("Unexpected coefficient table")
+        return value
+
+    inverse = coefficients(inverse, 2)
+    one = coefficients(one, 1)
+    modes = coefficients(modes, 4)
+    if anchor is None:
+        center = (start[..., None] + x @ inverse).clip(0., 255.).mean(axis=-1)
+        levels, wide, narrow = (.25, .5, .75, 1.), 1., .64
+        yield 'center', center.copy()
+    else:
+        center = np.asarray(anchor)
+        if center.shape != start.shape or center.dtype != np.uint8:
+            raise ValueError("Expected a matching RGB8 anchor")
+        center = center.copy()
+        levels, wide, narrow = (.125, .25, .5, 1.), .64, .25
+
+    # The single direction shares a denominator across four amplitudes.
+    # The four distinct directions each have their own normalization.
+    for name, fields, scale in (('one', (x @ one) * np.array(levels), wide),
+                                ('modes', x @ modes, narrow)):
+        unit = fields[..., -1:] if name == 'one' else fields
+        rms = np.sqrt(np.mean(unit**2, axis=(0, 1, 2))).clip(1.e-9)
+        changes = .5 * amplitude * scale * fields / rms
+        for index in range(4):
+            for sign in (-1, 1):
+                yield f'{name}/{index}/{sign}', center + sign * changes[..., index]
