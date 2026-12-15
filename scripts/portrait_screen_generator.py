@@ -118,7 +118,9 @@ def coverage_views(raw, result, images, errors, landmarks, preview, residuals, l
 
 
 def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None, extra_limit=None,
-            flow_model=None, transfer_flow=False, shape_model=None):
+            flow_model=None, transfer_flow=False, shape_model=None, texture_bank=None):
+    if texture_bank is not None and landmarks is None:
+        raise ValueError('Texture sampling requires landmarks')
     if shape_model is not None and (landmarks is None or residuals is not None):
         raise ValueError("Shape atlas requires landmarks and excludes residual modes")
     if transfer_flow and flow_model is None:
@@ -138,7 +140,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     faces = list(light.predictions(raw, restore))
     fixed = light.choose(raw, faces, predict=restore, landmarks=landmarks)
     proxy = feedback.screen_input(raw)
-    coverage = coverage or shape_model is not None or residuals is not None or flow_model is not None
+    coverage = coverage or texture_bank is not None or shape_model is not None or residuals is not None or flow_model is not None
     if coverage:
         images, errors = ensemble.render(proxy, head, encode, decode)
         if residuals is not None or flow_model is not None:
@@ -173,6 +175,10 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     if shape_model is not None:
         from portrait_screen_atlas import explore
         alternatives += explore(raw, proxy, [*result, *alternatives], landmarks, shape_model)
+    if texture_bank is not None and result:
+        from portrait_screen_texture import expand
+        alternatives += expand(raw, proxy, [*result, *alternatives], landmarks, texture_bank,
+                               images[0], errors[0], restore, shape_model=shape_model)
     # Regional compositions use previous outputs and require no further decoder call.
     study = light.format_rows(raw, result, tested+min(10, len(images)))
     if coverage:
@@ -183,7 +189,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
 
 
 def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None, extra_limit=None,
-            flow_model=None, transfer_flow=False, shape_model=None):
+            flow_model=None, transfer_flow=False, shape_model=None, texture_bank=None):
     functions = None
     device = 'CPU' if cpu else 'GPU'
 
@@ -197,7 +203,8 @@ def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=
                     flow_model[0].gpu = None
                 study = analyze(raw, head, *functions[:2], landmarks, coverage=coverage,
                                 residuals=residuals, extra_limit=extra_limit, flow_model=flow_model,
-                                transfer_flow=transfer_flow, shape_model=shape_model)
+                                transfer_flow=transfer_flow, shape_model=shape_model,
+                                texture_bank=texture_bank)
                 if flow_model is not None and hasattr(flow_model[0], 'devices'):
                     study['flow_devices'] = sorted(flow_model[0].devices)
                 return dict(study, devices=functions[2])
@@ -223,6 +230,8 @@ def main():
                         help='Keep default views and explore distinct additional shapes and a reflected pass')
     parser.add_argument('--shape-atlas', type=Path,
                         help='32px calibrated shape statistics, requires --landmarks and implies --coverage')
+    parser.add_argument('--local-textures', type=Path,
+                        help='Grayscale training crops for texture hypotheses, requires --landmarks')
     learned = parser.add_mutually_exclusive_group()
     learned.add_argument('--conditional-flow', type=Path,
                          help='Offline velocity model for four flow proposals, implies --coverage')
@@ -235,6 +244,8 @@ def main():
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.local_textures and not args.landmarks:
+        parser.error('--local-textures requires --landmarks')
     if args.shape_atlas and (not args.landmarks or args.residual_modes):
         parser.error('--shape-atlas requires --landmarks and excludes --residual-modes')
     if args.transfer_flow and args.conditional_flow is None:
@@ -245,6 +256,10 @@ def main():
     cv2.ipp.setUseIPP(False)
     landmarks = opening.runner(args.landmarks, not args.cpu) if args.landmarks else None
     residuals = flow_model = shape_model = None
+    texture_bank = None
+    if args.local_textures:
+        from portrait_local_texture import TextureBank
+        texture_bank = TextureBank(np.load(args.local_textures, mmap_mode='r', allow_pickle=False))
     if args.shape_atlas:
         from portrait_shape_statistics import load
         shape_model = load(args.shape_atlas, 32, args.landmarks)
@@ -257,7 +272,7 @@ def main():
     run = runner(args.models/'gfpgan-v1.4-fp32.onnx', joint.runner(args.joint_heads),
                  cpu=args.cpu, landmarks=landmarks, coverage=args.coverage, residuals=residuals,
                  extra_limit=args.extra_limit, flow_model=flow_model, transfer_flow=args.transfer_flow,
-                 shape_model=shape_model)
+                 shape_model=shape_model, texture_bank=texture_bank)
     studies = []
     for path in args.sources:
         pic = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)

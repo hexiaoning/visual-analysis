@@ -56,6 +56,11 @@ def explore(raw, proxy, existing, infer, model, limit=4):
                 raise ValueError("Overlapping shape key")
             pictures[key] = image
             options[key] = (key, image, dict(metrics, joint=True))
+    return select(pictures, fixed, options, infer, limit, landmarks)
+
+
+def select(pictures, fixed, options, infer, limit, landmarks):
+    """Check visible differences against the full set of already chosen faces."""
     if not options:
         return []
     visual = patterns.supplement(pictures, motion.signatures(pictures, None))
