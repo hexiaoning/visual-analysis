@@ -13050,3 +13050,21 @@ python -B scripts\portrait_sampling_layers.py F:\sample.png --output F:\sample-l
 仍然存在低频色彩与背景混合、局部模糊与伪纹理，尤其是第 7 组。两帧本身有的也不够清晰。本试验证明的是一种特定混合方式下第二张结果有额外价值，尚无证据表明对所有可能的原像都能生成满足人眼要求的高清外观。
 
 清理 36 张可重建的观察图、2 张命令行复测结果和 1 份旧报告，合计 10,481,409 字节。[清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-sampling-grids-585.csv>)保留散列及重建信息。第 547 轮的平均图需重新生成在第 566 轮输入目录，第 579 轮的合成图可按该轮脚本重建。旧报告可按第 580 轮脚本再生成。
+
+## 屏摄人像的反光与局部外观假设
+
+[研究入口](../scripts/portrait_regional_light.py)只使用本张原照片和本地 SCRFD、GFPGAN 1.4 权重。先复核对齐，再对周期纹理、色偏与局部亮斑做三个不同强度的处理，分别进行正向、镜像、缩放推理。撤销几何变换后限制配准偏移，把输入的轮廓和低频照明带回人脸内部。帽子和背景保留校正后的输入，模型不能在那里增加织物图案。沿用眼鼻嘴、回放相关、细节幅度和两尺度差异筛选，最多三张。该研究分支尚未进入原生应用。
+
+```powershell
+python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analysis-dev\models --output F:\portrait-review.html "F:\输入照片.jpg"
+```
+
+[案例对照与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-regional-review-590/review.html>)使用 CPU 预测。第 587 轮从三张原始照片独立生成。第 589 轮锁定合成结果后才评分。第 590 轮复核模型输入与几何变换相同，解码对比页中的五张结果并与锁定像素逐一核对。第一张保留两种外观，第二张只保留一张，第三张两张。亮点可能被解读为镜框。色调、眼睑、牙齿等生成细节未经清晰原图验证。分数不能解释为身份概率。
+
+在已知有 11 个失败、6 个成功的 17 组开发对照上，[第 588 轮](<F:/Data/Build/visual-analysis-dev/portrait-band-proposals-588/freeze.json>)比较三种曝光输入和细节迁移量。受支持的直接预测 44 张均未通过清晰参考联合检查。仅用源图校正有 6 组通过，弱纹理迁移也有 6 组通过。新增的第 43 组抵消了损失的第 37 组。第 43 组原有校正图因细节太弱未显示，但其隐藏图本来就满足参考检查，因此不能将新增命中归因为发现了新的真实外观。
+
+[第 589 轮](<F:/Data/Build/visual-analysis-dev/portrait-regional-light-589/freeze.json>)在此前失败的 7 组上测试本次反光校正和局部生成，10 张通过输入筛选的结果都没有通过清晰参考联合检查。上述抽样有重叠且针对失败样本，不能外推总体成功率。结果也说明高回放相关不足以验证人像外观。
+
+默认优先使用 OpenVINO GPU，失败时回退 CPU，可加 `--cpu` 复核。[第二张首个视图的 GPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-regional-review-590/gpu.json>)中 Intel UHD 630 执行 95 个卷积，首次准备 71.36 秒，推理 3.31 和 1.86 秒。[CPU 同输入](<F:/Data/Build/visual-analysis-dev/portrait-regional-review-590/cpu.json>)单次 4.38 秒，通道绝对差均值 0.000125，最大 1。期间目录出现 [CISA 头部诊断](<F:/Data/Build/visual-analysis-dev/portrait-regional-review-590/kernel.errors.txt>)，此次推理返回有效结果，未验证其他驱动及整套 GPU 候选一致性。
+
+[新增六项测试](../tests/test_portrait_regional_light.py)，全部 511 项人像测试通过。复核[清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-light-590.csv>)后删除 30 个可再生成的预测数组，共 94,375,680 字节。复现时在新目录依次运行第 586、587 轮推理，第 588、589 轮冻结及评分，再由第 590 轮生成报告，需要同步修改这些本地实验脚本的阶段目录指向。

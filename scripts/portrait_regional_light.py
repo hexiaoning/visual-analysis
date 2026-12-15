@@ -1,0 +1,149 @@
+"""Offline single-photo experiment with localized, illumination-conditioned proposals."""
+import argparse
+import hashlib
+from itertools import combinations
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+import portrait_shared_appearance as m
+from portrait_screen_alternatives import luminance, register
+from portrait_screen_hypotheses import _check, _bytes, blur, replay
+from portrait_spectral_source import periodic
+
+
+def conditions(raw):
+    _check(raw)
+    y = luminance(raw)
+    z = blur(periodic(y), 2.7)
+    roi = np.s_[205:390, 145:365]
+    # Small bright streaks can result from reflections. Re-evaluate with
+    # and without those peaks while retaining the original darkest contours.
+    element = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31))
+    opened = cv2.morphologyEx(z, cv2.MORPH_OPEN, element)
+    residual = blur(np.maximum(0., z-opened-2.), 1.)
+    median = float(np.median(z[roi]))
+    span = max(16., float(np.std(z[roi])))
+    chroma = blur(raw.astype('f')-y[..., None], 6.)
+    cast = np.median(chroma[roi], axis=(0, 1))
+    offset = np.float32([-19., -1., 16.])
+    for cut, bias, side in ((.82, 139., 66), (.22, 146., 52), (1., 144., 84)):
+        level = z-cut*residual
+        diff = (level-median)/span
+        field = (level-blur(level, 38.))/span
+        mid = np.tanh(.49*diff)*43.+np.tanh(.82*field)*11.
+        # Normalize severe colour casts without neutralizing the background.
+        blend = np.clip((level+16.)/max(48., median+16.), 0., 1.)
+        tint = (chroma-cast*blend[..., None])*.30 + offset*blend[..., None]
+        target = _bytes((bias+mid)[...,None]+tint)
+        small = cv2.resize(target, (side, side), interpolation=cv2.INTER_AREA)
+        yield cv2.resize(blur(small, .55), (512, 512), interpolation=cv2.INTER_CUBIC)
+
+
+def predictions(raw, predict):
+    for j, pic in enumerate(conditions(raw)):
+        if j == 1:
+            out = cv2.flip(predict(cv2.flip(pic, 1)), 1)
+        elif j == 2:
+            # A mild change of crop can expose dependence on the network's
+            # assumed landmark positions. Undo it before comparison.
+            affine = cv2.getRotationMatrix2D((256., 300.), 0., .89)
+            affine[0, 2] += 6.
+            view = cv2.warpAffine(pic, affine, (512, 512), borderMode=cv2.BORDER_REFLECT_101)
+            out = cv2.warpAffine(predict(view), cv2.invertAffineTransform(affine),
+                                 (512, 512), borderMode=cv2.BORDER_REFLECT_101)
+        else:
+            out = predict(pic)
+        _check(out)
+        yield out
+
+
+def present(base, aligned):
+    """Preserve observed context outside a feathered inner face region."""
+    y, x = np.indices((512, 512), dtype=np.float32)
+    q = np.clip((1.27-np.hypot((x-257)/135, (y-300)/121))/.39, 0., 1.)
+    window = (q*q*(3.-2.*q))[..., None]
+    z = luminance(base)
+    t = luminance(aligned)
+    roi = np.s_[204:392, 145:365]
+    mid = float(np.median(z[roi]))
+    shift = np.clip(132.-mid, -10., 84.)
+    light = blur(z, 12.)
+    ct = np.clip(1.-shift/105., .16, 1.)
+    color = base.astype(np.float32)-z[..., None]
+    coat = np.clip((z+6.)/max(32., mid+6.), 0., 1.)[..., None]
+    backdrop = z[..., None]+shift*np.sqrt(coat)+color*ct
+    prior = aligned.astype(np.float32)-t[..., None]
+    center = t-float(np.median(t[roi]))+mid+shift
+    # Bring back broad shading and a share of the measured mid-band.
+    delta = light+shift-blur(center, 12.)
+    contour = blur(z, 3.)-light
+    residual = center+.69*delta+.22*(contour-(blur(t, 3.)-blur(t, 12.)))
+    chrome = prior*.6+blur(color, 4.)*.40*ct
+    return _bytes(backdrop*(1.-window)+window*(residual[..., None]+chrome))
+
+
+def choose(raw, faces):
+    """Return predictions supported by this input, with distinct facial detail."""
+    _check(raw)
+    if not 1 <= len(faces) <= 3:
+        raise ValueError('Expected 1 to 3 predictions')
+    base, _ = m._guidance(raw)
+    pictures = {}
+    records = {}
+    sig = {}
+    for i, face in enumerate(faces):
+        result = present(base, register(raw, face))
+        stats = m.measure(raw, result)
+        if not m.supported(stats):
+            continue
+        records[i] = stats
+        pictures[i] = result
+        sig[i] = (m.band(result, (1.4, 7.)), m.band(result, (3.5, 11.)))
+    distinct = {(i, j): m.separated(sig[i], sig[j]) for i, j in combinations(records, 2)}
+    return [(i, pictures[i], records[i]) for i in m.select(records, distinct)]
+
+
+def compose(crop, faces):
+    from portrait_screen_sets import _picture
+    rows = []
+    for i, pic, stats in choose(crop, faces):
+        blurred, scores = replay(crop, pic)
+        rows.append(dict(route=[i], photo=_picture(pic), replay=_picture(blurred),
+                         digest=hashlib.sha256(pic.tobytes()).hexdigest(),
+                         support=stats['local'], mean=stats['mean'], **scores))
+    return dict(raw=_picture(crop), rows=rows, tested=len(faces), shared=True)
+
+
+def study(image, align, predict):
+    from portrait_screen_sets import _picture
+    crop, _ = m.align_screen(image, align, allow_closeup=True)
+    if not m.face_confirmed(crop, align):
+        return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
+    return compose(crop, list(predictions(crop, predict)))
+
+
+def main():
+    from portrait_screen_sets import report
+    from restore_portrait_set import align, restoration_runner
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--models", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--cpu", action="store_true", help="Use the CPU comparison path")
+    parser.add_argument("sources", nargs="+", type=Path)
+    args = parser.parse_args()
+    cv2.setNumThreads(1)
+    cv2.ipp.setUseIPP(False)
+    predict = restoration_runner(args.models / "gfpgan-v1.4-fp32.onnx", not args.cpu)
+    studies = []
+    for path in args.sources:
+        image = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)
+        if image is None:
+            raise ValueError(f"Cannot decode {path}")
+        studies.append(study(image, lambda x: align(x, args.models), predict))
+    report(studies, args.output)
+
+
+if __name__ == "__main__":
+    main()
