@@ -49,8 +49,9 @@ class SamplingLayersTests(unittest.TestCase):
         self.assertEqual(info['reason'], 'no-independent-grids')
 
     def test_rejects_bad_fit_and_indistinct_pairs(self):
+        grids = [[110., 4., .2, .4], [166., -5., .6, .7]]
         for loss, reason in [(.3, 'poor-fit'), (np.nan, 'poor-fit'), (0., 'indistinct')]:
-            with patch.object(layers, '_peaks', return_value=([[1], [2]], False)), \
+            with patch.object(layers, '_peaks', return_value=(grids, False)), \
                     patch.object(layers, '_solve', return_value=(np.zeros((512, 512)), loss)):
                 self.assertEqual(layers.separate(self.flat)[1]['reason'], reason)
 

@@ -174,6 +174,47 @@ def _peaks(raw):
     return grids, bool(weak)
 
 
+def _fundamental(raw, grids):
+    """Recheck both primary frequencies independently of harmonic ranking."""
+    axis = np.arange(512, dtype=np.float32)/512
+    res_x, res_y = (_response(raw, k) for k in (1, 0))
+    rows = []
+    for x, y, _, _ in grids:
+        u = x+np.arange(-8, 9)/8
+        v = y+np.arange(-8, 9)/8
+        h = np.exp(-2j*np.pi*u[:, None]*axis)
+        k = np.exp(-2j*np.pi*v[:, None]*axis)
+        fx = h @ res_x.T @ k.T
+        fy = h @ res_y @ k.T.conj()
+        strength = np.sqrt(abs(fx)*abs(fy))
+        i, j = np.unravel_index(strength.argmax(), strength.shape)
+        if i in (0, 16) or j in (0, 16) or strength[i, j] < 1000.:
+            return []
+        du = _subpixel(strength[i-1:i+2, j])/8
+        dv = _subpixel(strength[i, j-1:j+2])/8
+        t = np.angle([fx[i, j], fy[i, j]])/(2.*np.pi)
+        t -= np.array([du+dv, du-dv])*.5
+        rows.append([float(u[i]+du), float(v[j]+dv), *map(float, t)])
+    return rows
+
+
+def _retry(raw, grids, error):
+    # A strong harmonic can pull a fundamental away from its own maximum.
+    direct = _fundamental(raw, grids)
+    if not direct:
+        return None
+    refined = _refine(*_harmonics(raw), direct)
+    if not refined:
+        return None
+    _, rough = _solve(raw, refined, 100)
+    if not rough < .9*error:
+        return None
+    delta, residual = _solve(raw, refined, 2100)
+    if residual <= .29 and residual < .9*error:
+        return refined, delta, residual
+    return None
+
+
 def _grid(g):
     """Bilinear sampler with OpenCV's rounded affine coordinates."""
     from scipy.sparse import csr_matrix
@@ -301,6 +342,12 @@ def separate(raw, *, allow_similar=False):
         _fit_weak(raw, grids)
     delta, error = _solve(raw, grids, 2100)
     info = dict(grids=grids, weak=weak, residual=error)
+    if not weak and .29 < error <= .40:
+        correction = _retry(raw, grids, error)
+        if correction is not None:
+            info['initial_residual'] = error
+            grids, delta, error = correction
+            info.update(grids=grids, residual=error)
     if not np.isfinite(error) or error > .29 or not np.isfinite(delta).all():
         return (), dict(info, reason='poor-fit')
     adjusted = _stabilize(raw, grids, delta)
@@ -317,7 +364,7 @@ def separate(raw, *, allow_similar=False):
     return pair, info
 
 
-def hypotheses(raw):
+def hypotheses(raw, *, local_colour=False, balance_shading=False):
     """Display one representative for two geometrically equivalent layers."""
     from portrait_layer_appearance import representatives
     pair, info = separate(raw, allow_similar=True)
@@ -327,10 +374,19 @@ def hypotheses(raw):
     if info.get('similar') and len(indices) != 1:
         return (), dict(info, reason='indistinct', appearance=stats)
     info = dict(info, appearance=stats, retained_layers=[i+1 for i in indices])
-    return tuple(pair[i] for i in indices), info
+    kept = tuple(pair[i] for i in indices)
+    if balance_shading and len(kept) == 2:
+        from portrait_layer_shading import balance
+        kept = balance(raw, kept)
+        info['balanced_shading'] = True
+    if (local_colour or balance_shading) and len(kept) == 2:
+        from portrait_layer_colour import distribute
+        kept = distribute(raw, kept)
+        info['local_colour'] = True
+    return kept, info
 
 
-def run(source, output):
+def run(source, output, *, local_colour=False, balance_shading=False):
     """Write lossless representatives only if both layers are supported."""
     import hashlib
     import json
@@ -341,10 +397,12 @@ def run(source, output):
     data = source.read_bytes()
     raw = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     _check(raw)
-    pair, info = hypotheses(raw)
+    pair, info = hypotheses(raw, local_colour=local_colour, balance_shading=balance_shading)
     info.update(input_sha256=hashlib.sha256(data).hexdigest(), candidates=[],
                 assumption="two independently resampled frames averaged in byte space",
                 estimated="intensity difference only, observed color shared")
+    if info.get('local_colour'):
+        info['estimated'] = "intensity and local colour differences, broad colour shared"
     output.mkdir(parents=True, exist_ok=False)
     for i, pic in enumerate(pair, 1):
         ok, buf = cv2.imencode('.png', pic)
@@ -368,6 +426,11 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path, help='Single 512x512 observation, no extra resizing')
     parser.add_argument('--output', required=True, type=Path, help='New directory for the pair and fit report')
+    parser.add_argument('--local-colour', action='store_true',
+                        help='Estimate colour differences only for two distinct layers')
+    parser.add_argument('--balance-shading', action='store_true',
+                        help='Redistribute broad shading before estimating local colour')
     args = parser.parse_args()
-    result = run(args.source, args.output)
+    result = run(args.source, args.output, local_colour=args.local_colour,
+                 balance_shading=args.balance_shading)
     print(result.get('reason', f"{len(result['candidates'])} appearance(s)"))
