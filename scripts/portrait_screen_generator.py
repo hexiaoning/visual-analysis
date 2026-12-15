@@ -6,6 +6,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import portrait_feature_patterns as patterns
+import portrait_residual_modes as modes
 import portrait_reflected_ensemble as ensemble
 import portrait_repeatable_motion as motion
 import portrait_generator_shapes as shapes
@@ -18,7 +20,7 @@ import portrait_style_feedback as feedback
 
 def augment(raw, fixed, images, errors, landmarks, *, both=False, coverage=False):
     """Compare after registration. A valid full-size alternative can be lost at 32px."""
-    count = 6 if coverage else 5
+    count = 10 if coverage and len(images) == 10 else 6 if coverage else 5
     if len(images) != count or len(errors) != count or not all(np.isfinite(e) and e >= 0 for e in errors):
         raise ValueError(f"Expected {count} shape proposals with finite replay errors")
     base, _ = shared._guidance(raw)
@@ -64,16 +66,23 @@ def augment(raw, fixed, images, errors, landmarks, *, both=False, coverage=False
         # Keep the default view exactly as presented. Test each addition against
         # that entire view after registration, including full-resolution routes.
         chosen = [key for key, _, _ in result]
-        options = [i+3 for i in extra if i+3 not in chosen]
-        more = motion.extend(chosen, options, motion.signatures(pictures, landmarks),
-                             {i+3: e for i, e in enumerate(errors)})
+        options = [i+3 for i in extra if i < 6 and i+3 not in chosen]
+        different = motion.signatures(pictures, landmarks)
+        cost = {i+3: e for i, e in enumerate(errors)}
+        more = motion.extend(chosen, options, different, cost)
+        learned = [i+3 for i in extra if i >= 6]
+        if learned:
+            # Teeth and the iris can appear or disappear, leaving no matching
+            # points. Require repeatable contour changes in at least two regions.
+            compare = patterns.supplement(pictures, different)
+            more += motion.extend([*chosen, *more], learned, compare, cost)
         return result, [extra[key-3] for key in more]
     if both:
         return result, [extra[i] for i in wide] if kept != wide else []
     return result
 
 
-def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False):
+def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None):
     identity = shapes.grid((), (0., 0., 0.))
     tested = 0
 
@@ -85,8 +94,15 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False):
     faces = list(light.predictions(raw, restore))
     fixed = light.choose(raw, faces, predict=restore, landmarks=landmarks)
     proxy = feedback.screen_input(raw)
+    coverage = coverage or residuals is not None
     if coverage:
         images, errors = ensemble.render(proxy, head, encode, decode)
+        if residuals is not None:
+            def decode_draft(pic):
+                return decode((*encode(pic), identity))
+            additional, residual_errors = modes.render(proxy, head, residuals, decode_draft)
+            images += additional
+            errors += residual_errors
         result, alternatives = augment(raw, fixed, images, errors, landmarks, coverage=True)
     else:
         images, errors, _ = shapes.generate(proxy, head, encode, decode)
@@ -99,7 +115,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False):
     return study
 
 
-def runner(model, head, *, cpu=False, landmarks=None, coverage=False):
+def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None):
     functions = None
     device = 'CPU' if cpu else 'GPU'
 
@@ -109,7 +125,7 @@ def runner(model, head, *, cpu=False, landmarks=None, coverage=False):
             try:
                 if functions is None:
                     functions = feedback.split_runner(model, device, transform=shapes.steer)
-                study = analyze(raw, head, *functions[:2], landmarks, coverage=coverage)
+                study = analyze(raw, head, *functions[:2], landmarks, coverage=coverage, residuals=residuals)
                 return dict(study, devices=functions[2])
             except RuntimeError:
                 if device == 'CPU':
@@ -131,14 +147,20 @@ def main():
     parser.add_argument('--aligned', action='store_true', help='Inputs are already 512px aligned crops')
     parser.add_argument('--coverage', action='store_true',
                         help='Keep default views and explore distinct additional shapes and a reflected pass')
+    parser.add_argument('--residual-modes', type=Path,
+                        help='32px learned statistics for four extra proposals, implies --coverage')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     landmarks = opening.runner(args.landmarks, not args.cpu) if args.landmarks else None
+    residuals = None
+    if args.residual_modes:
+        from portrait_residual_training import load_checked
+        residuals = load_checked(args.residual_modes, 32, args.joint_heads)
     run = runner(args.models/'gfpgan-v1.4-fp32.onnx', joint.runner(args.joint_heads),
-                 cpu=args.cpu, landmarks=landmarks, coverage=args.coverage)
+                 cpu=args.cpu, landmarks=landmarks, coverage=args.coverage, residuals=residuals)
     studies = []
     for path in args.sources:
         pic = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)

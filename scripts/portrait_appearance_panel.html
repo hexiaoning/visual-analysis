@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>人像外观盲评</title>
+<style>
+*{box-sizing:border-box}body{max-width:1340px;margin:auto;padding:24px;background:#f1f5fa;color:#142e4b;font:16px/1.65 system-ui}
+h1{font-size:24px;margin:0}p{margin:7px 0 16px;color:#465e76}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+main{display:grid;grid-template-columns:minmax(210px,28%) 1fr;gap:18px;align-items:start;margin:18px 0}
+#ref{position:sticky;top:8px;padding:10px;background:#15385b;color:white;border-radius:12px;text-align:center}
+#options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px;justify-items:start}
+button{font:inherit;cursor:pointer;padding:8px 16px;border:1px solid #c5d5e4;border-radius:9px;background:white;color:#133d67}
+button:focus-visible{outline:3px solid #d18007}button:disabled{opacity:.45;cursor:default}
+#options button{width:100%;max-width:404px;padding:8px;border:3px solid white}
+img{display:block;width:100%;border-radius:5px;margin-bottom:5px}
+#options button[aria-pressed=true],button[aria-pressed=true],#next{background:#095bad;color:white;border-color:#095bad}
+#pos{font-weight:600}footer{margin:20px 0}textarea{width:100%;height:110px}details{background:white;border-radius:10px;padding:12px}
+@media(max-width:680px){body{padding:12px}main{grid-template-columns:1fr 1fr;gap:8px}#options{display:flex;flex-direction:column}#options button,#ref{padding:4px}}
+</style>
+<header><h1>人像外观盲评</h1><span id="pos"></span></header>
+<p>从右侧选出每一张与左侧参考图外观相同、五官清晰自然的人像。可多选。请同时考虑眼睛、鼻形、嘴形和整体神态。相似的发型、衣服或配色不能单独作为依据。</p>
+<nav><button id="back">上一组</button><div><button id="none">均不符合</button> <button id="unsure">无法判断</button></div><button id="next">下一组</button></nav>
+<main><div id="ref"><img id="reference" alt="清晰参考图">清晰参考</div><div id="options"></div></main>
+<footer><span id="done" aria-live="polite"></span><span>仅在本页记录，刷新前请复制结果。</span></footer>
+<details><summary>查看并复制评审记录</summary><p>记录仅包含图像散列和选择。未回答和无法判断均不计为命中。外观评价不能用于确认身份。</p><textarea readonly aria-label="评审记录"></textarea></details>
+<script>
+const data=/*PAYLOAD*/;
+const get=id=>document.querySelector(id);
+const answers=data.items.map(()=>({state:"pending",selected:[]}));
+let at=0;
+function update(){
+ const a=answers[at];
+ const finished=answers.filter(x=>x.state!=="pending").length;
+ const hit=answers.filter(x=>x.state==="match").length;
+ const unsure=answers.filter(x=>x.state==="unsure").length;
+ get("#pos").textContent="第 "+(at+1)+" / "+answers.length+" 组";
+ get("#back").disabled=at===0;
+ get("#next").disabled=at+1===answers.length||a.state==="pending";
+ get("#done").textContent="已评 "+finished+" 组，符合 "+hit+" 组，无法判断 "+unsure+" 组";
+ for(const state of ["none","unsure"])get("#"+state).setAttribute("aria-pressed",a.state===state);
+ data.items[at].choices.forEach((key,j)=>{
+  const btn=get("#options").children[j], yes=a.selected.includes(key);
+  btn.setAttribute("aria-pressed",yes);
+  btn.lastChild.textContent=(yes?"已选 ":"候选 ")+(j+1);
+ });
+ get("textarea").value=JSON.stringify(data.items.map((item,j)=>({...item,...answers[j]})));
+}
+function draw(){
+ const item=data.items[at], box=get("#options");
+ box.replaceChildren();
+ get("#reference").src=data.photos[item.reference];
+ item.choices.forEach((key,j)=>{
+  const btn=document.createElement("button"), img=document.createElement("img");
+  img.src=data.photos[key];img.alt="候选 "+(j+1);
+  btn.append(img,document.createElement("span"));
+  btn.onclick=()=>{
+   const a=answers[at];
+   a.selected=a.selected.includes(key)?a.selected.filter(k=>k!==key):a.selected.concat(key);
+   a.state=a.selected.length?"match":"pending";
+   update();
+  };
+  box.append(btn);
+ });
+ update();
+}
+for(const state of ["none","unsure"])get("#"+state).onclick=()=>{
+ answers[at]={state:answers[at].state===state?"pending":state,selected:[]};
+ update();
+};
+get("#back").onclick=()=>{if(at>0){at--;draw()}};
+get("#next").onclick=()=>{if(at+1<answers.length&&answers[at].state!=="pending"){at++;draw()}};
+get("textarea").onclick=event=>event.target.select();
+draw();
+</script></html>
