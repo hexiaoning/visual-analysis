@@ -1,5 +1,6 @@
 #include "align_model_views.h"
 #include "grid_fusion.h"
+#include "observed_detail.h"
 #include "screen_contours.h"
 #include "screen_restore.h"
 
@@ -558,6 +559,22 @@ json runVeilRefinement(const json& rows, const fs::path& output, bool preferOpen
     return results;
 }
 
+json runObservedDetail(const json& rows, const fs::path& output, bool preferOpenCl) {
+    json results = json::object();
+    for (const auto& [key, row] : rows.items()) {
+        validateSample(key);
+        const auto raw = load(row.at("alignedRaw"));
+        const auto start = Clock::now();
+        const auto result = visual::screen::observedDetail(raw, preferOpenCl);
+        const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        const auto filename = key + "-observed.png";
+        writeImage(output / filename, result.image);
+        results[key] = {{"image", filename}, {"route", std::string(result.route)}, {"computeMs", ms},
+                        {"scaleDevice", result.usedOpenCl ? cv::ocl::Device::getDefault().name() : "cpu"}};
+    }
+    return results;
+}
+
 void createOutput(const fs::path& output) {
     if (!output.parent_path().empty()) {
         fs::create_directories(output.parent_path());
@@ -582,13 +599,14 @@ int wmain(int argc, wchar_t** argv) {
         const bool boostEdges = mode == L"--boost-observed-edges";
         const bool correctVeil = mode == L"--correct-screen-veil";
         const bool refineVeil = mode == L"--refine-veil-representative";
-        const bool namedMode = tone || grid || alignViews || mixDetails || projectContours || boundDetail ||
+        const bool observed = mode == L"--observed-detail";
+        const bool namedMode = observed || tone || grid || alignViews || mixDetails || projectContours || boundDetail ||
             scoreContours || boostEdges || correctVeil || refineVeil;
         if (argc != 3 && !namedMode) {
             throw std::invalid_argument(
                 "Usage: PortraitScreen.exe [--capture-tone-guard | --grid-fusion | --align-model-views | "
                 "--mix-generated-detail | --project-screen-contours | --project-capture-detail | --score-screen-contours | "
-                "--boost-observed-edges | --correct-screen-veil | --refine-veil-representative] "
+                "--observed-detail | --boost-observed-edges | --correct-screen-veil | --refine-veil-representative] "
                 "manifest.json output-directory");
         }
         const int firstPath = namedMode ? 2 : 1;
@@ -599,7 +617,12 @@ int wmain(int argc, wchar_t** argv) {
         const fs::path output(argv[firstPath + 1]);
         cv::setNumThreads(1);
         json results;
-        if (grid) {
+        if (observed) {
+            const auto config = json::parse(manifest);
+            const auto& rows = samples(config);
+            createOutput(output);
+            results = runObservedDetail(rows, output, config.value("preferOpenCl", false));
+        } else if (grid) {
             results = {{"samples", visual::screen::runGridFusion(manifest, output)}};
         } else if (alignViews || mixDetails) {
             const auto config = json::parse(manifest);

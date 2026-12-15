@@ -12678,3 +12678,22 @@ PNG 按历史项目和输出子目录筛选，检查文件头、修改时间和�
 | 新强度 1.0 优先 | 10 | 4 | 0.31178 |
 
 这是根据冻结记录复算的首选结果。没有把两种强度当作两个不同外观。双参考由一份清晰裁切及其局部变形版本组成，不能证明对所有可能外观都有效。390 项人像单元测试通过。尚未做目标显卡、Windows 原生应用和人眼验收。
+
+## 2026-12-15 单张原始裁切自动选择处理方式，Windows 原生复测
+
+在[离线研究工具](../native/tools/portrait_screen/README.md)增加 `--observed-detail`。对每张原始裁切，根据中心区域的多尺度对比度选定一种处理。周期纹理用加窗频谱估计，在未加窗的信号上抑制。没有用清晰原片挑首选，也没有把不同锐化强度算作不同外观。尚未接入主窗口。
+
+[研究版记录](<F:/Data/Build/visual-analysis-dev/portrait-blind-spectral-459/freeze.json>)和[原生版记录](<F:/Data/Build/visual-analysis-dev/portrait-native-detail-audit-462/freeze.json>)均先冻结 98 张输出的像素散列，再对照清晰图。三张用户图只有输入，前两张走 regular，第三张走 carrier，均不算命中。其余 95 张按原联合门槛计算，含人脸余弦、边缘改善、结构相似度、清晰度范围及最小分带细节比 0.910405。三种实现的通过样本完全一致。
+
+| 样本 | 自动首选通过 | 样本量 |
+| --- | ---: | ---: |
+| 开发组 | 35 | 52 |
+| 存档组 | 15 | 20 |
+| TIP 对齐组 | 3 | 9 |
+| HIDE | 0 | 7 |
+| 双摄 | 0 | 7 |
+| 合计 | 53 | 95 |
+
+上述分组有重复试验和调参，不能据此估算新样本的泛化率、人工认可率或多外观覆盖率。14 张运动模糊与双摄图均未达到细节门槛，最小分带细节比中位数分别为 0.081、0.250，另有 11 张在其他门槛也失败。[局部细节补偿对照](<F:/Data/Build/visual-analysis-dev/portrait-unobserved-band-460/freeze.json>)在 13 张开发子集上，原方法与低强度均通过 7 张，两种较强设置各通过 5 张，14 张困难图全部失败。没有把这一步并入工具。
+
+CPU 与 OpenCL 运行的 98 张图中，只有 58 张 regular 使用可切换的六尺度滤波。该组从开始计算到返回图像，单线程 CPU 中位 85.48 毫秒，启用 Intel UHD 630 中位 86.66 毫秒，首次 GPU 调用 2724.52 毫秒。两路输出最大通道差 1，平均绝对差 0.0000062（0–255）。[逐图设备记录](<F:/Data/Build/visual-analysis-dev/portrait-native-observed-detail-461/gpu/results.json>)与[误差记录](<F:/Data/Build/visual-analysis-dev/portrait-native-detail-audit-462/error.json>)仅覆盖此工具。默认关闭这一步的 GPU 后重新编译，三项合成图检查通过，[默认配置复测](<F:/Data/Build/visual-analysis-dev/portrait-native-observed-detail-461/recheck.json>)的 98 个 PNG 都与显式 CPU 运行逐字节相同。未验证目标独显。测试图、运行库副本及编译产物按存储约定清理，记录中的图名用于复现。

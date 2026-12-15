@@ -198,3 +198,17 @@ $exe = "$env:TEMP\portrait-screen\PortraitScreen.exe"
 清单顶层可设置 `"method": "band-transfer"`。此时 `anchor` 为已有首图，`generated` 为已对齐的去纹细节供体。工具使用原生 OpenCV DFT，从供体回贴四个亮度带通并按固定比例增强细节。校正限制在椭圆脸区和归一化亮度 ±0.13 内，保留底图的低频外观。该模式生成一张候选供配对评测。省略 `method` 时沿用前述生成图融合。
 
 设置 `"method": "coherent-contours"` 时，从同一张糊图派生的底图和生成图分别填入 `anchor`、`generated`。可选的 `observed` 指定同坐标、保留原轮廓的亮度引导图，省略时用底图。四个亮度频带分别调整供体对比度，同方向的观测轮廓允许较大回贴量。色差沿用底图，局部改变量受限，脸窗外逐像素保持。每个样例的 `results.json` 项包含成图文件名 `image`、`device` 和 `transferMs`。兼容 OpenCL 的 GPU 执行带通校正累加，失败时回退到 CPU。该命令生成可与现有候选一起评测的图。[实拍配对复核](../../../docs/portrait-native-paired-evaluation.md#以同源生成图补充整脸轮廓)
+
+## 仅用原始裁切的细节处理
+
+运行 `PortraitScreen.exe --observed-detail input.json 新输出目录`。每个样本只读一张对齐后的 512×512 BGR 图，无需参考人像、生成候选、模型或网络。
+
+```json
+{"rows":{"portrait":{"alignedRaw":"F:/input/face.png"}},"preferOpenCl":false}
+```
+
+每张图输出一张 PNG。`results.json` 中的 `route` 表示根据面部中心各尺度的对比度选择的处理方式。`focus` 保留平滑基底并加强中频，`carrier` 抑制周期纹理并限制细节放大，`regular` 按方向和局部噪声控制细节增益。参数在配对图上调过，这个步骤无法确认原图中缺失的五官。
+
+`computeMs` 只计处理时间。`scaleDevice` 记录六尺度滤波实际使用的设备。只有 `regular` 有这个可选 OpenCL 路径。显式设置 `preferOpenCl` 为 true 可尝试 GPU，设备不支持或执行失败时使用 CPU。本机 UHD 630 未测得提速，默认关闭。
+
+用 `test_observed_detail.ps1 -Executable <工具路径> -Directory <新测试目录>` 生成三张合成测试图，复核平坦区域、条纹抑制和对比度。
