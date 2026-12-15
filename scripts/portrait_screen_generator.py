@@ -118,7 +118,9 @@ def coverage_views(raw, result, images, errors, landmarks, preview, residuals, l
 
 
 def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None, extra_limit=None,
-            flow_model=None, transfer_flow=False):
+            flow_model=None, transfer_flow=False, shape_model=None):
+    if shape_model is not None and (landmarks is None or residuals is not None):
+        raise ValueError("Shape atlas requires landmarks and excludes residual modes")
     if transfer_flow and flow_model is None:
         raise ValueError("Flow transfer requires a conditional model")
     if flow_model is not None and residuals is not None:
@@ -136,7 +138,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     faces = list(light.predictions(raw, restore))
     fixed = light.choose(raw, faces, predict=restore, landmarks=landmarks)
     proxy = feedback.screen_input(raw)
-    coverage = coverage or residuals is not None or flow_model is not None
+    coverage = coverage or shape_model is not None or residuals is not None or flow_model is not None
     if coverage:
         images, errors = ensemble.render(proxy, head, encode, decode)
         if residuals is not None or flow_model is not None:
@@ -168,6 +170,9 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     else:
         images, errors, _ = shapes.generate(proxy, head, encode, decode)
         result, alternatives = augment(raw, fixed, images, errors, landmarks, both=True)
+    if shape_model is not None:
+        from portrait_screen_atlas import explore
+        alternatives += explore(raw, proxy, [*result, *alternatives], landmarks, shape_model)
     # Regional compositions use previous outputs and require no further decoder call.
     study = light.format_rows(raw, result, tested+min(10, len(images)))
     if coverage:
@@ -178,7 +183,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
 
 
 def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None, extra_limit=None,
-            flow_model=None, transfer_flow=False):
+            flow_model=None, transfer_flow=False, shape_model=None):
     functions = None
     device = 'CPU' if cpu else 'GPU'
 
@@ -192,7 +197,7 @@ def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=
                     flow_model[0].gpu = None
                 study = analyze(raw, head, *functions[:2], landmarks, coverage=coverage,
                                 residuals=residuals, extra_limit=extra_limit, flow_model=flow_model,
-                                transfer_flow=transfer_flow)
+                                transfer_flow=transfer_flow, shape_model=shape_model)
                 if flow_model is not None and hasattr(flow_model[0], 'devices'):
                     study['flow_devices'] = sorted(flow_model[0].devices)
                 return dict(study, devices=functions[2])
@@ -216,6 +221,8 @@ def main():
     parser.add_argument('--aligned', action='store_true', help='Inputs are already 512px aligned crops')
     parser.add_argument('--coverage', action='store_true',
                         help='Keep default views and explore distinct additional shapes and a reflected pass')
+    parser.add_argument('--shape-atlas', type=Path,
+                        help='32px calibrated shape statistics, requires --landmarks and implies --coverage')
     learned = parser.add_mutually_exclusive_group()
     learned.add_argument('--conditional-flow', type=Path,
                          help='Offline velocity model for four flow proposals, implies --coverage')
@@ -228,6 +235,8 @@ def main():
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.shape_atlas and (not args.landmarks or args.residual_modes):
+        parser.error('--shape-atlas requires --landmarks and excludes --residual-modes')
     if args.transfer_flow and args.conditional_flow is None:
         parser.error('--transfer-flow requires --conditional-flow')
     if args.extra_limit is not None and args.residual_modes is None:
@@ -235,7 +244,10 @@ def main():
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     landmarks = opening.runner(args.landmarks, not args.cpu) if args.landmarks else None
-    residuals = flow_model = None
+    residuals = flow_model = shape_model = None
+    if args.shape_atlas:
+        from portrait_shape_statistics import load
+        shape_model = load(args.shape_atlas, 32, args.landmarks)
     if args.conditional_flow:
         from portrait_flow_device import load_screen
         flow_model = load_screen(args.conditional_flow, cpu=args.cpu)
@@ -244,7 +256,8 @@ def main():
         residuals = load_checked(args.residual_modes, 32, args.joint_heads)
     run = runner(args.models/'gfpgan-v1.4-fp32.onnx', joint.runner(args.joint_heads),
                  cpu=args.cpu, landmarks=landmarks, coverage=args.coverage, residuals=residuals,
-                 extra_limit=args.extra_limit, flow_model=flow_model, transfer_flow=args.transfer_flow)
+                 extra_limit=args.extra_limit, flow_model=flow_model, transfer_flow=args.transfer_flow,
+                 shape_model=shape_model)
     studies = []
     for path in args.sources:
         pic = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)
