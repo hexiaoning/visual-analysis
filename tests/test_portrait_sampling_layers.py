@@ -117,3 +117,42 @@ class SamplingLayersTests(unittest.TestCase):
         result = layers._refine(ax, ay, candidates, True)
         self.assertEqual(len(result), 2)
         np.testing.assert_array_equal(result[0], candidates[0])
+
+    def test_wrapped_harmonics_ignore_sign_and_phase(self):
+        reference = [118.7, 7.8, .2, .4]
+        for copy in ([137.3, -7.8, .1, .1], [134.7, 7.8, .9, .8]):
+            self.assertTrue(layers._same_harmonic([reference, copy], .25))
+        self.assertFalse(layers._same_harmonic([reference, [128., -13., .1, .1]], .5))
+
+    def test_retry_requires_two_refined_peaks(self):
+        # A strong pair can consist of two copies of the same wrapped peak.
+        # Request an independent fit and forbid the coarse fallback on retry.
+        duplicate = [[119., 8., .1, .2], [137., -8., .2, .3]]
+        calls = []
+
+        def refine(ax, ay, candidates, allow_coarse=False):
+            calls.append((list(candidates), allow_coarse))
+            if len(calls) == 1:
+                candidates[:] = duplicate
+            return []
+
+        yy, xx = np.indices((512, 512), dtype=np.float32)
+        signal = np.cos(2*np.pi*xx/4.3)+np.cos(2*np.pi*yy/4.3)
+        raw = np.repeat(np.uint8(127.+40.*signal)[..., None], 3, axis=2)
+        with patch.object(layers, '_refine', side_effect=refine), \
+             patch.object(layers, '_solve', side_effect=AssertionError):
+            self.assertFalse(layers.separate(raw)[0])
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(calls[1][1])
+
+    def test_stabilize_only_inflated_difference_on_close_lattices(self):
+        near = [[203., 6., 0., .5], [212., 10., .1, .2]]
+        far = [[134., 2., 0., .5], [179., -10., .1, .2]]
+        y = self.raw.astype('f').mean(2)
+        delta = 1.8*(y-y.mean())
+        self.assertIs(layers._stabilize(self.raw, far, delta), delta)
+        self.assertIs(layers._stabilize(self.raw, near, y), y)
+        adjusted = layers._stabilize(self.raw, near, delta)
+        self.assertLess(adjusted.std(), delta.std())
+        a, b = layers._pair(self.raw, adjusted)
+        np.testing.assert_array_equal(a.astype(int)+b, 2*self.raw.astype(int))

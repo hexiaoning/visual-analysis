@@ -42,6 +42,12 @@ def _subpixel(row):
     return float(.5*(left-right) / min(left+right-2*center, -1.e-6))
 
 
+def _same_harmonic(grids, tolerance):
+    """The 32nd harmonic wraps every 16 cycles on a 512-pixel crop."""
+    a, b = np.asarray(grids)[:, :2]
+    return any(np.linalg.norm((a+sign*b+8) % 16-8) < tolerance for sign in (1, -1))
+
+
 def _refine(ax, ay, candidates, allow_coarse=False):
     """Lock coarse peaks to the 32nd harmonic and unwrap the two phases."""
     def half(a, b):
@@ -74,8 +80,7 @@ def _refine(ax, ay, candidates, allow_coarse=False):
         t += np.round((target-t)*32)/32
         rows.append([float(rx), float(ry), *map(float, t)])
     # A second copy of the same wrapping peak is insufficient evidence.
-    a, b = np.array(rows)[:, :2]
-    if any(np.linalg.norm((a+sign*b+8) % 16-8) < .25 for sign in (1, -1)):
+    if _same_harmonic(rows, .25):
         return []
     return rows
 
@@ -111,32 +116,49 @@ def _peaks(raw):
     else:
         strength = score*corr**.5
     score[(np.abs(v) > .45*u) | (u < 58*4)] = 0.
-    strength[score == 0.] = 0.
-    candidates = []
-    strong = True
-    for _ in range(2):
-        i, k = np.unravel_index(strength.argmax(), score.shape)
-        if not strength[i, k]:
-            return [], False
-        strong = strong and fundamental[i, k] >= 1000
-        a, b = int(u[i, k]), int(v[i, k])
-        dx = dy = 0.
-        if 0 < i < len(u)-1 and score[i, k] >= max(score[i-1, k], score[i+1, k]):
-            dx = _subpixel(score[i-1:i+2, k])
-        if 0 < k < u.shape[1]-1 and score[i, k] >= max(score[i, k-1], score[i, k+1]):
-            dy = _subpixel(score[i, k-1:k+2])
-        phase = np.angle([ax[i, k], ay[i, k]])/(2*np.pi)-np.asarray([dx+dy, dx-dy])/8
-        candidates.append(((a+dx)/4, (b+dy)/4, *map(float, phase)))
-        if weak:
-            for sign in (1, -1):
-                dist = ((u-sign*a+32) % 64-32)**2 + ((v-sign*b+32) % 64-32)**2
-                strength[dist < 16] = 0
-        for multiple in (.5, 1, 2, 3):
-            x = (a*multiple+1024) % 2048-1024
-            y = (b*multiple+1024) % 2048-1024
-            radius = 16 if multiple == 1 else 8
-            strength[(u-abs(x))**2+(v-y*np.sign(x))**2 < radius**2] = 0
+
+    def choose(strength, avoid_alias):
+        strength[score == 0.] = 0.
+        candidates = []
+        strong = True
+        for _ in range(2):
+            i, k = np.unravel_index(strength.argmax(), score.shape)
+            if not strength[i, k]:
+                return [], False
+            strong = strong and fundamental[i, k] >= 1000
+            a, b = int(u[i, k]), int(v[i, k])
+            dx = dy = 0.
+            if 0 < i < len(u)-1 and score[i, k] >= max(score[i-1, k], score[i+1, k]):
+                dx = _subpixel(score[i-1:i+2, k])
+            if 0 < k < u.shape[1]-1 and score[i, k] >= max(score[i, k-1], score[i, k+1]):
+                dy = _subpixel(score[i, k-1:k+2])
+            phase = np.angle([ax[i, k], ay[i, k]])/(2*np.pi)-np.asarray([dx+dy, dx-dy])/8
+            candidates.append(((a+dx)/4, (b+dy)/4, *map(float, phase)))
+            if avoid_alias:
+                for sign in (1, -1):
+                    dist = ((u-sign*a+32) % 64-32)**2 + ((v-sign*b+32) % 64-32)**2
+                    strength[dist < 16] = 0
+            for multiple in (.5, 1, 2, 3):
+                x = (a*multiple+1024) % 2048-1024
+                y = (b*multiple+1024) % 2048-1024
+                radius = 16 if multiple == 1 else 8
+                strength[(u-abs(x))**2+(v-y*np.sign(x))**2 < radius**2] = 0
+        return candidates, strong
+
+    candidates, strong = choose(strength, weak)
+    if not candidates:
+        return [], False
     grids = _refine(qx, qy, candidates, allow_coarse=strong)
+    if not grids and not weak and _same_harmonic(candidates, .5):
+        # A bright fundamental and its mirror can hide a second, weaker
+        # lattice. Require joint evidence in all three low harmonics and
+        # exclude aliases before trying to unwrap the two phases again.
+        balanced = (fundamental*second*third)**.333*corr**.5
+        candidates, _ = choose(balanced, True)
+        if not candidates:
+            return [], False
+        grids = _refine(qx, qy, candidates)
+        weak = True
     if weak:
         for g in grids:
             for comp in (0, 1):
@@ -244,6 +266,23 @@ def _independent(raw, grids, error):
     return supported, fits
 
 
+def _stabilize(raw, grids, delta):
+    """Damp excess fine contrast only when two sampling lattices are close."""
+    a, b = np.asarray(grids)[:, :2]
+    if np.linalg.norm(a-b) >= .10*min(np.linalg.norm(a), np.linalg.norm(b)):
+        return delta
+
+    def contrast(y):
+        detail = cv2.GaussianBlur(y, (0, 0), .65)-cv2.GaussianBlur(y, (0, 0), 2.2)
+        return float(detail[100:420, 100:420].std())
+
+    # In the sum and difference of independent layers the expected fine
+    # energy is similar. Near-singular fits can inflate only the difference.
+    if contrast(delta) <= 1.35*contrast(raw.astype('f').mean(2)):
+        return delta
+    return cv2.GaussianBlur(delta, (0, 0), 1.)
+
+
 def _pair(raw, delta):
     # Only the intensity difference was estimated. Preserve observed chroma.
     src = raw.astype('f')
@@ -252,7 +291,7 @@ def _pair(raw, delta):
     return np.uint8(src+change), np.uint8(src-change)
 
 
-def separate(raw):
+def separate(raw, *, allow_similar=False):
     """Return two unordered hypotheses or abstain. Input must be an untouched crop."""
     _check(raw)
     grids, weak = _peaks(raw)
@@ -264,18 +303,35 @@ def separate(raw):
     info = dict(grids=grids, weak=weak, residual=error)
     if not np.isfinite(error) or error > .29 or not np.isfinite(delta).all():
         return (), dict(info, reason='poor-fit')
-    pair = _pair(raw, delta)
+    adjusted = _stabilize(raw, grids, delta)
+    info["stabilized"] = adjusted is not delta
+    pair = _pair(raw, adjusted)
     signatures = [(band(pic, (1.4, 7.)), band(pic, (3.5, 11.))) for pic in pair]
     if not separated(*signatures):
-        return (), dict(info, reason='indistinct')
+        if not allow_similar:
+            return (), dict(info, reason='indistinct')
+        info['similar'] = True
     supported, info['single_fits'] = _independent(raw, grids, error)
     if not supported:
         return (), dict(info, reason='one-grid-sufficient')
     return pair, info
 
 
+def hypotheses(raw):
+    """Display one representative for two geometrically equivalent layers."""
+    from portrait_layer_appearance import representatives
+    pair, info = separate(raw, allow_similar=True)
+    if not pair:
+        return (), info
+    indices, stats = representatives(pair, info['grids'])
+    if info.get('similar') and len(indices) != 1:
+        return (), dict(info, reason='indistinct', appearance=stats)
+    info = dict(info, appearance=stats, retained_layers=[i+1 for i in indices])
+    return tuple(pair[i] for i in indices), info
+
+
 def run(source, output):
-    """Write an inspectable lossless pair only if both layers are supported."""
+    """Write lossless representatives only if both layers are supported."""
     import hashlib
     import json
     cv2.setNumThreads(1)
@@ -285,7 +341,7 @@ def run(source, output):
     data = source.read_bytes()
     raw = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
     _check(raw)
-    pair, info = separate(raw)
+    pair, info = hypotheses(raw)
     info.update(input_sha256=hashlib.sha256(data).hexdigest(), candidates=[],
                 assumption="two independently resampled frames averaged in byte space",
                 estimated="intensity difference only, observed color shared")
@@ -314,4 +370,4 @@ if __name__ == '__main__':
     parser.add_argument('--output', required=True, type=Path, help='New directory for the pair and fit report')
     args = parser.parse_args()
     result = run(args.source, args.output)
-    print(result.get('reason', 'two layers'))
+    print(result.get('reason', f"{len(result['candidates'])} appearance(s)"))

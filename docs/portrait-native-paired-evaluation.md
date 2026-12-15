@@ -13144,3 +13144,29 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 第 69 组以新条件图预热后各测一次 GFPGAN 推理。Intel UHD 630 用时 2.02 秒，记录到 95 个实际执行的卷积节点。CPU 用时 7.34 秒，二者 8 位输出最大差为 1。此为单次推理时间，不包含其余视图和候选筛选。[设备记录](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/device.json>)
 
 复现时将[单图推理](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/condition_only.py>)和[评分脚本](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/verify.py>)复制至 F 盘同级新实验目录，依次传入占位参数 x 和新目录绝对路径。环境和上轮一致。32 份临时模型输出已核对并清理。当前改动仅用于离线研究入口，未更新原生安装包。
+
+## 双采样网格复核与相同外观合并（617）
+
+沿用上面的双采样网格命令，输入仍是一张未经再次缩放的 512×512 混合图。命令现可保留零、一或两张结果。底层 `separate` 默认仍只返回两层或放弃分离，`hypotheses` 负责按外观筛选。
+
+- 当两个主峰在第 32 次谐波上重复时，结合前三次谐波强度重新选峰，排除镜像和周期重复。重试时两套网格都要通过相位细化。第 13 组原先找不到第二层，这次恢复了第二套采样位置。
+- 当网格尺度、方向非常接近，分离出的亮度差高频强度超过输入的 1.35 倍时，仅平滑亮度差，保留两层之和。第 7 组原先边缘不符，这次两层均通过。单独移动一个相位刻度仍未通过。继续去斑会削弱局部细节，没加到默认流程。
+- [外观合并](../scripts/portrait_layer_appearance.py)根据网格方向消除旋转，通过相位相关估计小幅平移。在配准有足够支持，且整体、双眼、鼻口均高度相似时，只保留采样更密的一层。输出像素取自分离结果，校准变换仅用于比较。两层独立性、拟合误差和回放检查继续生效。单张代表图本身不能重建混合图。
+
+### 单张输入的双原片配对
+
+[原片和候选逐组对照](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/review.html>) · [单图预测锁定记录](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/sealed.json>) · [分组统计](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/summary.json>) · [合并后逐项检查](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/representatives.json>)
+
+| 测试 | 结果 |
+| --- | --- |
+| 已知配对，含 6 组视频帧与 10 组存档照片 | 双命中从 14/16 提高至 16/16 |
+| 固定分离方法后补充 8 组新配对 | 8/8 双命中 |
+| 23 个单次采样对照与 10 个共同网格对照 | 均未输出双层 |
+| 三张现场图的对齐输入 | 均因拟合误差过大放弃分离 |
+| 同一照片按两套网格重采样再叠加的 8 组调试对照 | 原先 7 组显示两张，1 组不显示。现在每组均显示一张 |
+
+生成器只得到混合图。每组锁定输出后再读清晰参考，比较两种一对一分配。沿用之前的结构、锐度、边缘、局部细节与特征余弦门槛。24 组中，没有单张候选能同时通过两份参考。每组输出的两张图等权平均均逐像素等于输入。额外配对使用曾用于其他任务的 16 张人像，采用新组合和新采样变换。相同原片对照用于调试合并规则。合并前后逐组核对了 60 份输入，24 组双命中和 36 组对照的输出选择均未改变。
+
+[相同照片的变换对照](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/similar.html>) · [合并记录](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/similar.json>) · [文件导出复核](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/cli.json>)。先按每组冻结的两层检查外观合并，再从输入重算两组相同原片样例。另对第 7、13 组及同图第 2 组运行实际导出入口，核对 PNG 解码像素。
+
+实验只说明这种特殊的双层混合有时能保留足够的采样线索。两张照片是共同形成输入的两个分量，不能视为各自独立模糊后得到同一图像的全部可能原片。脸部仍可见噪点，阴影、肤色和背景会互相影响。尚无人工外观一致性验收，也未在普通失焦、连续运动模糊或三张现场图上证明同样效果。当前仅更新离线研究工具。
