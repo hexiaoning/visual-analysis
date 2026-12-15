@@ -12146,3 +12146,17 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 | [041](<F:/Data/Build/visual-analysis-dev/portrait-lateral-full-sample-366/041-interior-audit.json>) | 0.2191653699 | 0.2163985819 | 0.9493 |
 
 第二份参考的最佳候选分别来自细节增强和垂直位移。两者相对对应底图的均方根变化均不足一个灰阶，误差都高于门槛，也未优于上一轮外缘组合。两例的第一份参考均由未改动的底图取得本轮最低误差。现有证据不支持把这批变化当成明显不同的新外观向用户展示。[实验程序](<F:/Data/Build/visual-analysis-dev/portrait-lateral-full-sample-366/interior_motion.py>)
+
+## 2026-12-15 旧实验归档与空间复核
+
+按完整路径合并本轮和[并行清理回执](<F:/portrait-coverage/spatial-exposure-cover/人像实验清理补查-20261215.md>)，逐项检查无重复且文件已移除。合计 21,179 个文件，37,268,588,516 字节，约 34.71 GiB。下表按文件长度统计。硬链接和同时发生的磁盘写入会影响实际可用空间。
+
+| 磁盘 | 文件数 | 删除文件大小 | 清理后可用空间 |
+| --- | ---: | ---: | ---: |
+| D | 8,517 | 18.11 GiB | 224.82 GiB |
+| F | 12,662 | 16.59 GiB | 212.23 GiB |
+
+- F 盘删除四组已结束实验的 11,721 张候选图，均与历史生成清单 SHA-256 一致。保留输入、参数、生成程序及评分记录。六份旧 GRL 权重与发布地址重新读取的数据逐字节校验一致后移除。[候选图回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-portrait-20261215.tsv>) · [权重来源及校验值](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/grl-downloads-20261215.json>)
+- D 盘删除 4,291 个历史试验的浮点中间文件、两份有相同散列副本的导出权重，以及与数据集发布清单一致的 self_celeba_512_v2.zip。此前校验不一致的 celeba_512_validation.zip 继续保留。[第一批中间文件](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-floating-tensors-20261215.tsv>) · [第二批中间文件](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-floating-tensors-extra-20261215.tsv>) · [压缩包与副本位置](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/duplicate-and-dataset-20261215.json>)
+- 其余 5,158 份来自并行清理的已评分候选图及数组。三张案例原图、六份 LRPO 导出文件及六份基础模型和词表均按原清单通过 SHA-256 校验。主程序及车型工作进程在 win32-final-build 中存在。未重新打包或做整体验收。
+- 本次为已确认的实验产物清理。核完目标目录后停止额外盘点，删除临时目录清单。154 份只读编译缓存仍在，合计 4,500,889,570 字节。并行清理中批量强制删除被终端自动审批拒绝。未经确认的依赖、在用输入及用户文件保留。
