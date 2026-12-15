@@ -13087,3 +13087,13 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 [第三张首个视图的 GPU 计时](<F:/Data/Build/visual-analysis-dev/portrait-profile-report-599/gpu.json>)记录 Intel UHD 630 执行 95 个卷积，模型准备 52.22 秒，两次推理 3.78、1.87 秒。[同输入 CPU](<F:/Data/Build/visual-analysis-dev/portrait-profile-report-599/cpu.json>)单次 6.80 秒。通道最大绝对差 1，均值 0.000079。设备计时只含模型推理，原图校正与评分仍用 CPU。运行目录仍出现 CISA 编译器诊断，未完成其他驱动的兼容验证。[增加六项测试](../tests/test_portrait_source_profile.py)，人像测试 517 项通过。只修改离线研究入口，未发布原生包。
 
 [清理清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-glare-599.csv>)记录三份已复核并移除的候选缓存，合计 11,796,864 字节。重算可用第 598 轮推理脚本，文档与对比页保留。
+
+### 生成候选能否补足原图校正的遗漏
+
+[17 组逐图对照](<F:/Data/Build/visual-analysis-dev/portrait-distinct-appearance-audit-600/review.html>)涵盖上面 60 组中原图校正未通过的全部 10 组，以及从未通过变为通过的 7 组。使用相同的对齐输入。每组再推理三个视图，用仓库入口的选择函数确定要显示的整组候选。先检查优先保留的原图校正与上一轮像素相同，冻结所有候选后再读清晰原片。这是针对已知结果的追加检查。
+
+- 原图校正失利的 10 组中，5 组没有足够不同且受支持的补充候选。其余 5 组保留 7 张生成结果，全部未通过结构、边缘和局部细节要求，其中 5 张还未通过锐度检查。
+- 另外 7 组的校正结果仍通过。4 组额外保留 5 张生成结果，5 张都没有通过边缘检查。
+- 合计 51 次模型推理，12 张补充候选没有新增联合命中。未对另外 43 组逐张执行生成推理。对这 60 组的自动指标，保留校正结果即可覆盖的 50 组无需靠生成分支补足。该结论不覆盖每幅输入的其他可能清晰原像，也没有人眼一致性验证。
+
+[锁定与验证脚本](<F:/Data/Build/visual-analysis-dev/portrait-distinct-appearance-audit-600/batch.py>)和[逐项复核](<F:/Data/Build/visual-analysis-dev/portrait-distinct-appearance-audit-600/reviewed.json>)。部分候选在未通过前置图像指标后不会再运行特征比对，不能据此推断特征相似度为零。
