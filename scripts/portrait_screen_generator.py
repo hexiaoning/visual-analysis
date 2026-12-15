@@ -118,7 +118,10 @@ def coverage_views(raw, result, images, errors, landmarks, preview, residuals, l
 
 
 def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None, extra_limit=None,
-            flow_model=None, transfer_flow=False, shape_model=None, texture_bank=None, region_products=False):
+            flow_model=None, transfer_flow=False, shape_model=None, texture_bank=None, region_products=False,
+            contour_model=None):
+    if contour_model is not None and landmarks is None:
+        raise ValueError("Contour regression requires landmarks")
     if region_products and landmarks is None:
         raise ValueError("Region products require landmarks")
     if texture_bank is not None and landmarks is None:
@@ -142,7 +145,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     faces = list(light.predictions(raw, restore))
     fixed = light.choose(raw, faces, predict=restore, landmarks=landmarks)
     proxy = feedback.screen_input(raw)
-    coverage = coverage or region_products or texture_bank is not None or shape_model is not None or residuals is not None or flow_model is not None
+    coverage = coverage or contour_model is not None or region_products or texture_bank is not None or shape_model is not None or residuals is not None or flow_model is not None
     if coverage:
         images, errors = ensemble.render(proxy, head, encode, decode)
         if residuals is not None or flow_model is not None:
@@ -184,6 +187,9 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     if region_products and result:
         from portrait_screen_products import expand
         alternatives += expand(raw, [*result, *alternatives], landmarks)
+    if contour_model is not None and result:
+        from portrait_screen_contours import expand
+        alternatives += expand(raw, proxy, [*result, *alternatives], landmarks, contour_model)
     # Regional compositions use previous outputs and require no further decoder call.
     study = light.format_rows(raw, result, tested+min(10, len(images)))
     if coverage:
@@ -194,7 +200,8 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
 
 
 def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None, extra_limit=None,
-            flow_model=None, transfer_flow=False, shape_model=None, texture_bank=None, region_products=False):
+            flow_model=None, transfer_flow=False, shape_model=None, texture_bank=None, region_products=False,
+            contour_model=None):
     functions = None
     device = 'CPU' if cpu else 'GPU'
 
@@ -209,7 +216,8 @@ def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=
                 study = analyze(raw, head, *functions[:2], landmarks, coverage=coverage,
                                 residuals=residuals, extra_limit=extra_limit, flow_model=flow_model,
                                 transfer_flow=transfer_flow, shape_model=shape_model,
-                                texture_bank=texture_bank, region_products=region_products)
+                                texture_bank=texture_bank, region_products=region_products,
+                                contour_model=contour_model)
                 if flow_model is not None and hasattr(flow_model[0], 'devices'):
                     study['flow_devices'] = sorted(flow_model[0].devices)
                 return dict(study, devices=functions[2])
@@ -235,6 +243,8 @@ def main():
                         help='Keep default views and explore distinct additional shapes and a reflected pass')
     parser.add_argument('--shape-atlas', type=Path,
                         help='32px calibrated shape statistics, requires --landmarks and implies --coverage')
+    parser.add_argument('--contour-model', type=Path,
+                        help='32px contour regression model, requires --landmarks and implies --coverage')
     parser.add_argument('--region-products', action='store_true',
                         help='Combine local face hypotheses. Requires --landmarks and implies --coverage')
     parser.add_argument('--local-textures', type=Path,
@@ -251,6 +261,8 @@ def main():
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.contour_model and not args.landmarks:
+        parser.error('--contour-model requires --landmarks')
     if args.region_products and not args.landmarks:
         parser.error('--region-products requires --landmarks')
     if args.local_textures and not args.landmarks:
@@ -265,7 +277,10 @@ def main():
     cv2.ipp.setUseIPP(False)
     landmarks = opening.runner(args.landmarks, not args.cpu) if args.landmarks else None
     residuals = flow_model = shape_model = None
-    texture_bank = None
+    texture_bank = contour_model = None
+    if args.contour_model:
+        from portrait_contour_model import load
+        contour_model = load(args.contour_model, 32, args.landmarks)
     if args.local_textures:
         from portrait_local_texture import TextureBank
         texture_bank = TextureBank(np.load(args.local_textures, mmap_mode='r', allow_pickle=False))
@@ -281,7 +296,8 @@ def main():
     run = runner(args.models/'gfpgan-v1.4-fp32.onnx', joint.runner(args.joint_heads),
                  cpu=args.cpu, landmarks=landmarks, coverage=args.coverage, residuals=residuals,
                  extra_limit=args.extra_limit, flow_model=flow_model, transfer_flow=args.transfer_flow,
-                 shape_model=shape_model, texture_bank=texture_bank, region_products=args.region_products)
+                 shape_model=shape_model, texture_bank=texture_bank, region_products=args.region_products,
+                 contour_model=contour_model)
     studies = []
     for path in args.sources:
         pic = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)
