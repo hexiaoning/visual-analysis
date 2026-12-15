@@ -12119,3 +12119,17 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 ## 外缘组合完整外观核验
 
 冻结后逐项重建 054 的全部 452,608 个外缘组合地址。采用上一轮的 0.1912223101 作为起始最佳分。444,416 个地址在区域误差计数相加后即可排除，8,191 个由完整的组合计数排除，最后一个经原生整图第 95 百分位计算排除。32 个地址的组合误差图与整图原生计算逐像素相同。该批位移及纹理变化没有改善此前的最佳分。单独色调回测的 0.1911892742 仍是按参考选出的单个底图所获结果。[分片一](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/054-lateral-audit-part-0.json>) · [分片二](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/054-lateral-audit-part-1.json>) · [分片三](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/054-lateral-audit-part-2.json>) · [分片四](<F:/Data/Build/visual-analysis-dev/portrait-lateral-detail-products-364/054-lateral-audit-part-3.json>)
+## 同一张糊图下的候选去重与跨样本检查
+
+固定相机、糊图定位的十五个视图和原有外观门槛 0.1892572045。先用保守区间证明整组外缘变化落在代表图的允许范围内。区间过宽时，按视图像素逐字节去重，对每种不同渲染计算原生 FLIP 的第 95 百分位。保留一张代表图的条件是所有视图都过关，且代表图独立通过回放。生成和去重均未读取清晰参考。
+
+054 等距抽取的八组共 2,048 个组合地址，每组一张代表图就能覆盖本组。120 个视图中 63 个需要枚举，余下 57 个通过上界验证。各视图记录的最大值或上界最高为 0.1880184008。对另一次等距抽取的二十组共 5,120 个地址，只用保守区间分割时得到 636 张代表图。两次抽样仅首尾两组相同，不能直接比较总张数。[八组核验](<F:/Data/Build/visual-analysis-dev/portrait-lateral-product-cover-365/054-distinct-view-cover-sample.json>) · [二十组区间结果](<F:/Data/Build/visual-analysis-dev/portrait-lateral-product-cover-365/054-lateral-cover-sample.json>)
+
+另用两张独立糊图各生成 4,096 个组合，冻结后分别对两份清晰参考评分。逐视图提前排除和直接完整评分所得的四个最小值、对应候选像素 SHA-256 全部相同。整套十五视图评分次数从 5,360 降到 6，单视图检查另计。
+
+| 样本 | 第一份参考最低误差 | 第二份参考最低误差 | 第二份参考的最大误差位置 |
+| --- | ---: | ---: | --- |
+| [015](<F:/Data/Build/visual-analysis-dev/portrait-lateral-product-cover-365/015-lateral-early-audit.json>) | 0.1534823626 | 0.2090531737 | 128 像素鼻部 |
+| [041](<F:/Data/Build/visual-analysis-dev/portrait-lateral-product-cover-365/041-lateral-early-audit.json>) | 0.1729254723 | 0.2162568122 | 512 像素嘴部 |
+
+两例均只覆盖第一份参考。015 的鼻部在三个尺度上都超出门槛。041 的嘴部、右眼、鼻部及整图仍存在误差。外缘变化未解决缺失的五官外观。以上为固定相机和有限组合的数值核验，无法据此断定已涵盖人眼看来可能的全部原像。
