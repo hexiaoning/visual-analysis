@@ -56,3 +56,30 @@ def minimum_chain_counts(costs):
     for index in reversed(range(len(edges))):
         paths[:, index] = links[index][rows, paths[:, index + 1]]
     return best[rows, paths[:, -1]], paths
+
+
+def independent_tail_histogram(changes):
+    """Count all independent addresses by edit count and change in tail size.
+
+    Each row lists signed count differences versus the unchanged option at
+    index zero. The caller must ensure that the affected output supports
+    are disjoint. Repeated costs still represent separate addresses.
+    """
+    rows = tuple(np.asarray(row) for row in changes)
+    if not rows or any(row.ndim != 1 or not row.size or row.dtype.kind not in 'iu'
+                       or row[0] != 0 for row in rows):
+        raise ValueError("Each independent region needs an unchanged first option")
+    counts = [{0: 1}]
+    for row in rows:
+        options = {}
+        for value in row[1:]:
+            key = int(value)
+            options[key] = options.get(key, 0) + 1
+        counts.append({})
+        for edited in range(len(counts) - 1, 0, -1):
+            dest = counts[edited]
+            for before, frequency in counts[edited - 1].items():
+                for change, repeats in options.items():
+                    after = before + change
+                    dest[after] = dest.get(after, 0) + repeats * frequency
+    return counts

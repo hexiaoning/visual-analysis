@@ -75,3 +75,19 @@ class StripeCountTests(unittest.TestCase):
                 minimum_chain_counts(bad)
         with self.assertRaises(OverflowError):
             minimum_chain_counts([np.full((1, 1, 1), 2**63 - 1, np.int64)] * 2)
+
+    def test_histogram_matches_all_independent_addresses(self):
+        from collections import Counter
+        from portrait_stripe_counts import independent_tail_histogram
+
+        rows = [[0, 1, 1, -6], [0, -2], [0], [0, 1, -1, 0]]
+        brute = [Counter() for _ in range(len(rows)+1)]
+        for path in product(*[range(len(row)) for row in rows]):
+            delta = sum(row[j] for j, row in zip(path, rows))
+            brute[sum(j != 0 for j in path)][delta] += 1
+        self.assertEqual(independent_tail_histogram(rows), brute)
+        counts = independent_tail_histogram([[0, 0, 0]] * 64)
+        self.assertEqual(sum(row.get(0, 0) for row in counts), 3**64)
+        for invalid in ([], [[]], [[1, 0]], [[0., .1]]):
+            with self.assertRaises(ValueError):
+                independent_tail_histogram(invalid)
