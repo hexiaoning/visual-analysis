@@ -13097,3 +13097,13 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 - 合计 51 次模型推理，12 张补充候选没有新增联合命中。未对另外 43 组逐张执行生成推理。对这 60 组的自动指标，保留校正结果即可覆盖的 50 组无需靠生成分支补足。该结论不覆盖每幅输入的其他可能清晰原像，也没有人眼一致性验证。
 
 [锁定与验证脚本](<F:/Data/Build/visual-analysis-dev/portrait-distinct-appearance-audit-600/batch.py>)和[逐项复核](<F:/Data/Build/visual-analysis-dev/portrait-distinct-appearance-audit-600/reviewed.json>)。部分候选在未通过前置图像指标后不会再运行特征比对，不能据此推断特征相似度为零。
+
+## 局部结构校正与三视图细节复核
+
+沿用单图输入和原有的局部支持、回放及去重规则。根据纹理与边缘方向选择校正策略。弱细节分支对齐三张生成图，取稳定的局部频带增量，限制眼周及嘴部的改动幅度。报告用“局部 AI 校正”标识这一分支。检测到较强的周期性色带时，估计局部相位并抑制条纹。每一步都要重新通过与输入的相容性检查。同一模型的三个视图可能一起猜错。
+
+[92 组首选对照](<F:/Data/Build/visual-analysis-dev/portrait-localized-evidence-612/reference.html>) · [复核记录](<F:/Data/Build/visual-analysis-dev/portrait-localized-evidence-612/summary.json>) · [冻结输入和输出](<F:/Data/Build/visual-analysis-dev/portrait-local-signal-coverage-611/freeze.json>)
+
+- 依照前述特征、结构、锐度、边缘和四处细节的联合门槛，前 39 组从 35 组提高至 36 组，另 7 幅图各 3 次采集从 15/21 提高至 21/21。两组均参与过调优，不能用 57/60 估计独立样本的成功率。新增通过来自原图结构校正。单独加入生成细节与抑制色带没有增加通过数。
+- 另 32 组重退化样本仍只有 1 组首选通过。9 组启用局部 AI 校正，分布在全部 92 组中。对照先锁定输出再读取清晰参考，复核时重新计算了这 9 组的生成视图。每个输入只对应一幅已知的清晰参考，无法据此验证所有可能原像的人眼外观覆盖。
+- [三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-localized-evidence-612/cases.html>)没有对应原片，仍显示 2、1、2 张候选。与第 599 轮逐张比对，输入相同，五张候选的像素 SHA-256 均未变化。报告里的分数不能解释为候选真实的概率。

@@ -11,7 +11,7 @@ import portrait_shared_appearance as m
 from portrait_screen_alternatives import luminance, register
 from portrait_screen_hypotheses import _check, _bytes, blur, replay
 from portrait_spectral_source import periodic
-from portrait_source_profile import select_source
+from portrait_local_detail import select_source
 
 
 def conditions(raw):
@@ -107,7 +107,7 @@ def choose(raw, faces):
     pictures = {}
     records = {}
     sig = {}
-    source = select_source(raw, base, usable)
+    source = select_source(raw, base, usable, faces)
     if source is not None:
         pictures[-1], records[-1] = source
     for i, face in enumerate(faces):
@@ -130,7 +130,8 @@ def compose(crop, faces):
     rows = []
     for i, pic, stats in choose(crop, faces):
         blurred, scores = replay(crop, pic)
-        rows.append(dict(route=[i], photo=_picture(pic), replay=_picture(blurred),
+        rows.append(dict(route=[i], hybrid=stats.get('hybrid', False),
+                         photo=_picture(pic), replay=_picture(blurred),
                          digest=hashlib.sha256(pic.tobytes()).hexdigest(),
                          support=stats['local'], mean=stats['mean'], **scores))
     return dict(raw=_picture(crop), rows=rows, tested=len(faces), shared=True)
