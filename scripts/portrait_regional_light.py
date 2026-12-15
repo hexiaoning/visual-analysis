@@ -11,6 +11,7 @@ import portrait_shared_appearance as m
 from portrait_screen_alternatives import luminance, register
 from portrait_screen_hypotheses import _check, _bytes, blur, replay
 from portrait_spectral_source import periodic
+from portrait_source_profile import select_source
 
 
 def conditions(raw):
@@ -28,7 +29,20 @@ def conditions(raw):
     chroma = blur(raw.astype('f')-y[..., None], 6.)
     cast = np.median(chroma[roi], axis=(0, 1))
     offset = np.float32([-19., -1., 16.])
-    for cut, bias, side in ((.82, 139., 66), (.22, 146., 52), (1., 144., 84)):
+    # Account for an additive veil near the eyes in just one view.
+    # The other two retain the possibility that a bright line is real.
+    rows = np.arange(512, dtype=np.float32)[:, None]
+    eye_band = np.exp(-.5*((rows-239)/40.)**2)
+    width = max(12., float(np.std(z[roi])))
+    high = (z-blur(z, 17.))/width
+    veil = eye_band*(np.maximum(high, 0.)*.98 + .12*np.minimum(high, 0.))
+    level = (z-median)/width-veil
+    value = 139.+np.tanh(.58*level)*45.+np.tanh(.85*(high-veil))*12.
+    neutral = _bytes(value[..., None]+np.float32([-21., -1., 16.]))
+    small = cv2.resize(neutral, (70, 70), interpolation=cv2.INTER_AREA)
+    yield cv2.resize(blur(small, .45), (512, 512), interpolation=cv2.INTER_CUBIC)
+
+    for cut, bias, side in ((.22, 146., 52), (1., 144., 84)):
         level = z-cut*residual
         diff = (level-median)/span
         field = (level-blur(level, 38.))/span
@@ -89,10 +103,13 @@ def choose(raw, faces):
     _check(raw)
     if not 1 <= len(faces) <= 3:
         raise ValueError('Expected 1 to 3 predictions')
-    base, _ = m._guidance(raw)
+    base, usable = m._guidance(raw)
     pictures = {}
     records = {}
     sig = {}
+    source = select_source(raw, base, usable)
+    if source is not None:
+        pictures[-1], records[-1] = source
     for i, face in enumerate(faces):
         result = present(base, register(raw, face))
         stats = m.measure(raw, result)
@@ -100,9 +117,12 @@ def choose(raw, faces):
             continue
         records[i] = stats
         pictures[i] = result
+    for i, result in pictures.items():
         sig[i] = (m.band(result, (1.4, 7.)), m.band(result, (3.5, 11.)))
     distinct = {(i, j): m.separated(sig[i], sig[j]) for i, j in combinations(records, 2)}
-    return [(i, pictures[i], records[i]) for i in m.select(records, distinct)]
+    required = (-1,) if source is not None else ()
+    keep = m.select(records, distinct, required)
+    return [(i, pictures[i], records[i]) for i in keep]
 
 
 def compose(crop, faces):

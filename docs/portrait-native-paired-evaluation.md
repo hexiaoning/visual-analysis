@@ -13068,3 +13068,22 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 默认优先使用 OpenVINO GPU，失败时回退 CPU，可加 `--cpu` 复核。[第二张首个视图的 GPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-regional-review-590/gpu.json>)中 Intel UHD 630 执行 95 个卷积，首次准备 71.36 秒，推理 3.31 和 1.86 秒。[CPU 同输入](<F:/Data/Build/visual-analysis-dev/portrait-regional-review-590/cpu.json>)单次 4.38 秒，通道绝对差均值 0.000125，最大 1。期间目录出现 [CISA 头部诊断](<F:/Data/Build/visual-analysis-dev/portrait-regional-review-590/kernel.errors.txt>)，此次推理返回有效结果，未验证其他驱动及整套 GPU 候选一致性。
 
 [新增六项测试](../tests/test_portrait_regional_light.py)，全部 511 项人像测试通过。复核[清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-light-590.csv>)后删除 30 个可再生成的预测数组，共 94,375,680 字节。复现时在新目录依次运行第 586、587 轮推理，第 588、589 轮冻结及评分，再由第 590 轮生成报告，需要同步修改这些本地实验脚本的阶段目录指向。
+
+## 单图候选的观测细节与眼周反光
+
+[离线入口](../scripts/portrait_regional_light.py)沿用上节命令。新的[原图校正](../scripts/portrait_source_profile.py)读取 512 像素对齐图，按中频能量、颗粒强度和局部对比度选择降噪或边缘收窄。暗部边缘沿梯度方向使用有界的二阶导数校正。对过强的高频逐步衰减，仍沿用原有的细节、结构和回放门槛。参数为开发样本上得到的经验值。每张输入只保留一个通过筛选的原图校正。它参与去重并优先保留。模型的三个输入之一会抑制眼周亮斑，另两个继续按镜像和不同裁切处理。生成结果须与所有已选结果有双尺度局部差异。
+
+[三张原始案例与回放](<F:/Data/Build/visual-analysis-dev/portrait-profile-report-599/cases.html>)从原始 JPEG 重新运行，分别展示 2、1、2 张。五张都是生成假设。这三张输入的纯校正分支没有足够依据单独展示。第三张第一候选的鼻梁处未见上一版那样的明显镜框，仍可见亮斑。缺少清晰原片，无法判断眼镜、眼睛或嘴部细节的真伪。逐一核对输入、输出及回放像素、差异和支持规则。[复核记录](<F:/Data/Build/visual-analysis-dev/portrait-profile-report-599/verified.json>)。
+
+[60 组清晰原片对照](<F:/Data/Build/visual-analysis-dev/portrait-profile-report-599/reference.html>)单独衡量优先保留的原图校正分支。沿用人脸特征、结构、边缘、锐度和局部细节联合验收。第 597 轮先锁定输入、校正结果、筛选决定和像素散列，再读取清晰参考。第 599 轮从仓库实现重新运行，逐个复核显示决定与输出散列。[逐项摘要](<F:/Data/Build/visual-analysis-dev/portrait-profile-report-599/summary.json>)和[实验脚本](<F:/Data/Build/visual-analysis-dev/portrait-source-test-597/bench597.py>)。
+
+| 数据 | 旧校正 | 新校正 | 变化 |
+| --- | --- | --- | --- |
+| 39 组开发回测 | 28 | 35 | 11、17、20、31、34、40、43 新通过，未丢失既有命中 |
+| 21 组另选的 CoC 屏摄 | 16 | 15 | 48 的最低局部细节比从 0.994 降到 0.904，未达 0.9104 |
+
+开发集已用于调整策略。另选组来自 7 张人像各 3 种拍摄条件，剔除了开发数据里三张已有的斜拍原片，并未验证人物身份互斥。观察与参考像素分别去重。两组不能合并解释为独立泛化准确率。单张校正的通过也不能证明从多个可能外观中覆盖了全部真实人像。
+
+[第三张首个视图的 GPU 计时](<F:/Data/Build/visual-analysis-dev/portrait-profile-report-599/gpu.json>)记录 Intel UHD 630 执行 95 个卷积，模型准备 52.22 秒，两次推理 3.78、1.87 秒。[同输入 CPU](<F:/Data/Build/visual-analysis-dev/portrait-profile-report-599/cpu.json>)单次 6.80 秒。通道最大绝对差 1，均值 0.000079。设备计时只含模型推理，原图校正与评分仍用 CPU。运行目录仍出现 CISA 编译器诊断，未完成其他驱动的兼容验证。[增加六项测试](../tests/test_portrait_source_profile.py)，人像测试 517 项通过。只修改离线研究入口，未发布原生包。
+
+[清理清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-glare-599.csv>)记录三份已复核并移除的候选缓存，合计 11,796,864 字节。重算可用第 598 轮推理脚本，文档与对比页保留。
