@@ -12850,3 +12850,30 @@ Windows 离线 CPU 研究环境完成 [432 项人像回归测试](../tests/test_
 Windows 上的 [C++ OpenVINO 核心测试](<F:/Data/Build/visual-analysis-dev/portrait-signed-runtime-508/verified.json>)用四份输入特征，预热后每轮 24 次。两轮中位耗时 i3-8100 为 9.63、8.79 ms，UHD 630 为 9.81、9.99 ms。跟踪显示五层卷积在 GPU.0 执行，两设备与训练框架输出的最大绝对误差均低于 0.000004。Intel 编译器留下 [CISA 内核头错误](<F:/Data/Build/visual-analysis-dev/portrait-signed-runtime-508/kernel.errors.txt>)，且未测得加速。这里只验证核心算子，尚未完成应用端验收。441 项人像回归测试通过，包括[新增 9 项](../tests/test_portrait_local_posterior.py)。
 
 临时输入按三批顺序用各自生成脚本重建，每批 24 张，种子依次为 781235、962119、720133。保留续训权重和核对记录，已移除初训权重、重复图片载荷、原生测试二进制与张量、可重新导出的 ONNX 和停用图库索引，详见[清理及恢复记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-local-portrait-512.csv>)。
+
+### 运动宽度、局部边缘偏移与短半径复测
+
+第三批的 12 张运动图有 11 张低估了模糊宽度。逐一重建所有备选运动核的[对照实验](<F:/Data/Build/visual-analysis-dev/portrait-motion-contrast-study-513/verified.json>)中，把所有通过回放的结果合起来仍只命中原来的 7 份参考。单改选核顺序无法补回这些漏检。
+
+[局部相位试验](../scripts/portrait_phase_extension.py)从已通过回放的图像分出相机响应较弱的频率，利用可见边缘推断细节方向。每处在 5 × 5 网格中比较局部相关性，软加权估计偏移，将移动后的亮度修正重新投影并叠加高频延拓。斜向运动的频域投影只是近似值，最终以原空间相机模型对 8 位像素重新回放。试算图的高频幅度必须同时超过输入和原候选。只有三个显示尺寸、四个五官部位均可评，且至少同一个部位在同一尺寸的双向差异均高于 0.18926 才能追加。
+
+第三批[小幅移动](<F:/Data/Build/visual-analysis-dev/portrait-phase-displacement-515/verified.json>)没有新命中。在挑选的 12 组上[放大移动并补偿高频](<F:/Data/Build/visual-analysis-dev/portrait-phase-continuation-516/verified.json>)，新增 015 原照，漏掉 001 和 019 的变体。另做[七组强度对照](<F:/Data/Build/visual-analysis-dev/portrait-phase-strength-diagnostic-518/comparison.html>)，015 由原来的仅命中变体变为同时命中两份，继续加到 1.75 倍则只能命中原照。局部校正与原策略间的差异为 0.1103，未达到追加门槛。
+
+#### 两批新样本
+
+按前述 CelebA 构造方式逐批排除前面使用的文件。第四批种子 923397，共 48 张，第五批种子 162797，共 24 张。核对五批共 144 张输入的清晰照片未重复，未与原 672 张清晰样本出现像素散列交集。候选冻结前禁止读取配对参考和评分。第四批从每张输入独立估计参数，再用所选核重算原策略，逐图验证了候选散列。第五批同一进程直接从单图生成。两批都有一半圆盘、一半运动。每个输入对应原照与一张合成变体，以五区域、三尺寸全部通过计命中。
+
+| 策略 | 第四批原照 | 第四批变体 | 第五批原照 | 第五批变体 |
+| --- | ---: | ---: | ---: | ---: |
+| 原策略 | 3/48 | 2/48 | 0/24 | 1/24 |
+| 保留原策略，差异达标才追加 | 3/48 | 2/48 | 0/24 | 1/24 |
+| 相近时选高频幅度较大的校正图 | 4/48 | 3/48 | 0/24 | 0/24 |
+| 相近时按增幅和回放误差择优 | 3/48 | 3/48 | 0/24 | 0/24 |
+
+第四批新增命中 002 的合成变体和 003 的原照，但单纯追加策略没有保留这些近似图。两批各有 3 组沿用旧策略的成对输出，局部校正没有产生新达标的双候选。最后一行要求高频幅度至少提升 5%，回放峰值增加至多 1 灰度级且 RMS 至多 0.4 灰度级。此规则在第四批候选冻结后、评分期间另行记录，在第五批开始前固定。第五批唯一原先命中的变体 016 被两种替换规则漏掉。未将替换策略设为应用默认值。详见[第四批评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-blind-expansion-517/verified.json>)、[第四批对比](<F:/Data/Build/visual-analysis-dev/portrait-phase-blind-expansion-517/comparison.html>)、[第五批评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-fifth-cohort-519/verified.json>)和[第五批对比](<F:/Data/Build/visual-analysis-dev/portrait-phase-fifth-cohort-519/comparison.html>)。页面只列前四张、成对输出以及任一策略曾命中的样本，统计包含全部样本。
+
+#### 三张屏摄图
+
+原估计均为约 12 像素长的运动模糊，三张都没有通过回放的结果。[短半径重试](../scripts/portrait_aperture_retry.py)只在此前无结果时执行，依次测试 1.28 至 0.65 像素圆盘，取首个通过原检查的半径。使用已有对齐图缩至 96 × 96，按更清晰的近似图优先进行研究复测。三张各得到一张候选，半径分别为 0.72、0.72、0.85，回放 RMS 约 0.207、0.205、0.215 灰度级。[对比页](<F:/Data/Build/visual-analysis-dev/portrait-phase-cases-replay-522/comparison.html>)中第二张网纹增强，第三张细节依然不足。回放仅针对缩小后的输入及假定光学核，不能核验原始屏摄过程或缺失的真实外观。
+
+[复测脚本](<F:/Data/Build/visual-analysis-dev/portrait-phase-cases-replay-522/case522.py>)依赖本机研究环境，参数为新建报告路径及独立输入图路径。三个案例和第四批 003 均与初版脚本输出像素一致，003 还与单独的盲测输出一致。[核验记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-cases-replay-522/verified.json>)保留输入及输出散列。Windows 离线 CPU 研究路径通过 454 项人像测试，未接入原生应用、未打包。已核对并删除 108 份临时文件，保留[恢复清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-phase-portrait-522.csv>)。
