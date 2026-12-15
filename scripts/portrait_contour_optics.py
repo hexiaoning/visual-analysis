@@ -13,9 +13,11 @@ from scipy.fft import dctn
 from scipy.optimize import minimize
 
 if __package__:
-    from .portrait_contour_inverse import reconstruct
+    from .portrait_contour_inverse import reconstruct, recover, replay_candidate, detail
+    from .portrait_contour_correction import Correction, consensus, weak_component
 else:
-    from portrait_contour_inverse import reconstruct
+    from portrait_contour_inverse import reconstruct, recover, replay_candidate, detail
+    from portrait_contour_correction import Correction, consensus, weak_component
 
 
 def kernel(model):
@@ -283,13 +285,25 @@ def estimate(raw):
     return dict(fitted, sigma=0.48)
 
 
-def predict(raw):
+def predict(raw, correction=None):
     """Return one replay-checked candidate or abstain."""
     if raw.dtype != np.uint8 or raw.shape != (N, N, 3):
         raise ValueError("Expected a 96x96 RGB8 observation")
     if not np.any(raw != raw[0, 0]):
         return None
-    return reconstruct(raw, kernel(estimate(raw)))
+    k = kernel(estimate(raw))
+    if correction is None:
+        return reconstruct(raw, k)
+    anchor = recover(raw, k)
+    baseline = max(detail(raw), 1.e-4)
+    original = replay_candidate(raw, k, anchor, baseline)
+    if original is None:
+        # The network was not trained on the mild Gaussian fallback.
+        return reconstruct(raw, None)
+    first, second = correction(raw, anchor, k)
+    shared = consensus(anchor, first, second)
+    adjustment = weak_component(.75*second + .25*shared, k)
+    return replay_candidate(raw, k, anchor + adjustment, baseline) or original
 
 
 def main():
@@ -299,6 +313,8 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("observation", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--correction", type=Path, help="Optional experimental local ONNX model")
+    parser.add_argument("--cpu", action="store_true", help="Use CPU for the correction")
     args = parser.parse_args()
     if args.output.suffix.lower() != ".png" or args.output.exists():
         parser.error("Choose a new PNG output path")
@@ -307,7 +323,10 @@ def main():
     image = cv2.imdecode(np.frombuffer(args.observation.read_bytes(), np.uint8), 1)
     if image is None or image.shape != (96, 96, 3):
         parser.error("Input must be a 96x96 cropped portrait")
-    result = predict(image)
+    correction = Correction(args.correction, cpu=args.cpu) if args.correction else None
+    result = predict(image, correction)
+    if correction is not None:
+        print("Correction backend", correction.device or "not used")
     if result is None:
         parser.exit(1, "No hypothesis passed the replay and detail checks.\n")
     ok, data = cv2.imencode(".png", result.pixels)

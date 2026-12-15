@@ -156,7 +156,15 @@ def shutter(k):
 
 
 def _attempt(raw, kernel, baseline, sigma):
-    x = recover(raw, kernel)
+    return replay_candidate(raw, kernel, recover(raw, kernel), baseline, sigma)
+
+
+def replay_candidate(raw, kernel, x, baseline, sigma=None):
+    """Validate the final rounded candidate, returning None on failed replay."""
+    if (x.shape != raw.shape or not np.isfinite(x).all() or not np.isfinite(baseline)
+            or baseline <= 0):
+        raise ValueError("Invalid replay parameters")
+    x = np.clip(x, 0, 255)
     k = np.float32(kernel)
     optical = shutter(k) / float(2**20)
     if np.all(raw == raw[:, :, :1]):

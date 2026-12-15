@@ -13206,3 +13206,29 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 三张现场图取自原先对齐后的输入，核对第 617 轮记录后按面积缩小。初始长运动模型均未通过回放，短距离回退均通过，细节比为 1.25、1.56、1.71。第二张网纹更明显，第三张五官仍不清晰。回放通过只能说明存在吻合的模糊过程。没有原照和人眼验收，无法判定真实外观。
 
 [算子对比](<F:/Data/Build/visual-analysis-dev/portrait-directional-support-619/device.json>)取 96 × 96 三通道浮点图和 7 × 7 卷积。7 批各 30 次，CPU 中位耗时约 0.052 毫秒，Intel UHD 630 的 OpenCL UMat 路径含往返拷贝约 0.388 毫秒，最大像素差约 0.000077。只比较了与 CPU 求解器交互的单个滤波步骤，未验证整条 GPU 推理链。因此本研究入口沿用 CPU。51 份输入独立复跑与评测主候选的像素散列全部一致。另核对了第三张现场图命令行导出的 PNG。
+
+## 受模糊回放约束的局部校正
+
+[逐图比较](<F:/Data/Build/visual-analysis-dev/portrait-residual-colour-620/review.html>) · [逐组判定](<F:/Data/Build/visual-analysis-dev/portrait-residual-colour-620/summary.json>) · [模型文件](<F:/Data/Build/visual-analysis-dev/portrait-residual-colour-620/contour620.onnx>)。
+
+用第 618 轮固定训练清单中的 192 张照片生成失焦和运动模糊样本。178 张用于训练，14 张用于校准。训练两条输出，一条拟合原照与轮廓逆解的差，另一条拟合同样可以产生输入的合成变体与逆解的差。以第二条的 75% 和两者同方向且共同支持的变化量的 25% 加权。再用原模糊核的正向算子和伴随算子，削弱对已观测信号的改动。校正结果仍须满足原有回放和细节门槛。未通过则沿用原候选。高斯回退图不应用模型。
+
+校正只用于本地研究，未应用于 Windows 发布版。未传入模型时，命令行继续使用原轮廓方法。复核入口如下，使用一张 96 × 96 BGR 彩色人脸裁图。
+
+```powershell
+python scripts/portrait_contour_optics.py face96.png result.png --correction F:/Data/Build/visual-analysis-dev/portrait-residual-colour-620/contour620.onnx
+```
+
+模型 SHA-256 为 `ae63b320312de830224e8dd070748eb1e8a273134ee72d6380e21b0cf57e02b0`，仅在本机实验目录保留。推理不需要 Torch 或网络。优先尝试 OpenVINO GPU，再尝试 OpenVINO CPU 和 OpenCV DNN CPU。传入 `--cpu` 跳过 GPU。实际计算后端随结果打印。可复查[训练配方](<F:/Data/Build/visual-analysis-dev/portrait-residual-colour-620/learn.py>)、[样本和模糊参数](<F:/Data/Build/visual-analysis-dev/portrait-residual-colour-620/train.json>)与[导出脚本](<F:/Data/Build/visual-analysis-dev/portrait-residual-colour-620/export.py>)。这些脚本依赖本机旧研究环境。复查时在新的同级实验目录运行 make_examples.py、learn.py，按 export.py 的图定义导出第一阶段权重。重训可能有浮点差异，入口只接受已核验的权重。
+
+| 测试 | 原方法命中参考数 | 校正后命中参考数 | 同组两份均命中，原方法 → 校正后 |
+| --- | ---: | ---: | ---: |
+| 调试 A，24 组 | 4/48 | 5/48 | 0 → 1 |
+| 调试 B，24 组 | 3/48 | 3/48 | 1 → 1 |
+| 调试 C，32 组 | 3/64 | 3/64 | 0 → 0 |
+| 调试 D，48 组 | 12/96 | 13/96 | 4 → 4 |
+| 固定方法后新抽取，32 组 | 2/64 | 2/64 | 0 → 0 |
+
+最后一批种子为 593271。校正配方和模型在抽取前已固定。按文件名隔离训练、调试及最终复测，未验证跨照片人物身份互斥。每组只有一份真实原照，另一份由同一张照片构造。先冻结预测再读取参考，沿用 15 项外观门槛。调试集是选型依据，新增命中未在最终 32 组重现。两种输出只在对照页并排展示。三张现场输入均沿用原回退结果，仍缺少清晰原照，无法验证真实外观。
+
+[推理计时和设备记录](<F:/Data/Build/visual-analysis-dev/portrait-residual-colour-620/export.json>)涵盖 6 张输入，每个后端测 3 遍，校正网络耗时中位数在 UHD 630 上为 7.24 毫秒、OpenVINO CPU 为 15.22 毫秒、OpenCV CPU 为 28.60 毫秒。GPU.0 的性能记录显示浮点卷积在 GPU 上执行。频谱拟合和轮廓逆解仍走 CPU，计时只覆盖校正网络。另复核了三种后端在调试集上的最终 RGB8 输出。与训练环境比较，每个通道最大相差 1 个灰度级。对发生变化的输出重新计算外观分数。三种后端命中统计相同。
