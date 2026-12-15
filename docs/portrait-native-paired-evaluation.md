@@ -12492,3 +12492,20 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 - [041](<F:/Data/Build/visual-analysis-dev/portrait-compact-order-396/041-verified.json>) 留七张及 [054](<F:/Data/Build/visual-analysis-dev/portrait-compact-order-396/054-verified.json>) 留十张时分数保持不变，仍各漏掉第二份参考。
 
 [局部强度测试](../tests/test_portrait_local_consistency.py)和[跨核测试](../tests/test_portrait_kernel_disagreement.py)通过，人像单元测试共 344 项。本轮实验编号 382 至 396，清掉临时模型后保留程序和数值记录合计约 945 KiB。候选像素只在内存中处理。未改动 Windows 正式版，未做人眼盲评、GPU 验收或实拍效果承诺。
+
+## 2026-12-15 早期候选图和中间数组清理复核
+
+本次补查 F 盘，保留项目代码、实验说明、评分、参数、校验值和重建入口。三张实拍原图按 cases/index.local.json 复核大小及 SHA-256，通过。没有删除当前程序的离线依赖。重新查看已清理的实验需要从相应生成步骤开始，先前部分直接指向图片或缓存的本地链接会失效。
+
+| 内容 | 文件数 | 字节数 | 留存记录 |
+| --- | ---: | ---: | --- |
+| 早期实验输出目录中的 PNG | 13,797 | 5,461,918,456 | [原路径及逐图散列](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/generated-old-candidates-20261215.tsv>) |
+| 旧解析结果、推理输出及探针 | 153 | 327,090,176 | [数组回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/old-portrait-arrays-20261215.tsv>) |
+| 旧索引、特征、训练对和拟合缓存 | 11 | 432,322,877 | 同上。四份分片索引另与 [enrollment.json](<F:/Data/Build/visual-analysis-dev/portrait-independent-shards-78/enrollment.json>) 中的 SHA-256 核对 |
+| 本轮两份八方向预测缓存 | 2 | 10,830,332 | [015](<F:/Data/Build/visual-analysis-dev/portrait-consistency-382/609e0a951e36-fit.json>)、[041](<F:/Data/Build/visual-analysis-dev/portrait-consistency-382/dd38f3c25d18-fit.json>) 的训练及重建记录 |
+
+PNG 按历史项目和输出子目录筛选，检查文件头、修改时间和大小，排除只读项和目录联接。散列在移除前计算。验证删除回执时复核路径不重复且文件已移除。按文件长度统计，硬链接、分配单元和其他程序的写入会影响实际可用空间。
+
+先前的终端自动审批以策略限制为由拒绝批量强制删除只读编译缓存。[缓存清单](<F:/portrait-coverage/spatial-exposure-cover/portrait-cache-inventory-20261215.tsv>)中的 154 个文件复查时仍为只读，共 4,500,889,570 字节，未计入清理总量。
+
+本次补查共移除 13,963 个文件，6,232,161,841 字节，约 5.80 GiB。与当天此前各批回执及 23 张重复案例输出合并去重后，D 盘 10,246 个文件，约 29.12 GiB，F 盘 26,625 个文件，约 22.40 GiB。合计 36,871 个文件，55,319,434,711 字节，约 51.52 GiB。复查时 D 盘可用 235.82 GiB，F 盘可用 218.03 GiB。
