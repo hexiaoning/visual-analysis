@@ -13107,3 +13107,16 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 - 依照前述特征、结构、锐度、边缘和四处细节的联合门槛，前 39 组从 35 组提高至 36 组，另 7 幅图各 3 次采集从 15/21 提高至 21/21。两组均参与过调优，不能用 57/60 估计独立样本的成功率。新增通过来自原图结构校正。单独加入生成细节与抑制色带没有增加通过数。
 - 另 32 组重退化样本仍只有 1 组首选通过。9 组启用局部 AI 校正，分布在全部 92 组中。对照先锁定输出再读取清晰参考，复核时重新计算了这 9 组的生成视图。每个输入只对应一幅已知的清晰参考，无法据此验证所有可能原像的人眼外观覆盖。
 - [三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-localized-evidence-612/cases.html>)没有对应原片，仍显示 2、1、2 张候选。与第 599 轮逐张比对，输入相同，五张候选的像素 SHA-256 均未变化。报告里的分数不能解释为候选真实的概率。
+
+### 重退化样本的整组候选复核
+
+[32 组逐图对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-appearance-review-614/review.html>) · [冻结记录](<F:/Data/Build/visual-analysis-dev/portrait-sharp-appearance-review-614/freeze.json>) · [逐项结果](<F:/Data/Build/visual-analysis-dev/portrait-sharp-appearance-review-614/reviewed.json>)
+
+对上述 32 组输入各生成三个视图。在读取清晰参考前，锁定输入像素、三个视图和最终选择的散列。重新运行选择器，逐张核对候选后再评分。19 组留一张，10 组留两张，3 组留三张。只统计实际保留的 48 张，不包含被筛掉的视图。
+
+| 路径 | 张数 | 特征余弦中位数 | 相对参考锐度中位数 | 最弱局部细节比中位数 | 联合通过 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原图校正，含局部 AI 校正 | 29 | 0.748 | 0.293 | 0.516 | 1 |
+| 生成候选 | 19 | 0.554 | 0.555 | 0.372 | 0 |
+
+两条路径的样本构成不同。整组通过数仍为 1/32，仅第 83 组通过。提高整图锐度并未保证眼鼻口细节与原片一致。这批结果尚不满足高召回要求。按空间清理要求，确认报告及清单散列后删除临时数组。重新运行可用[推理脚本](<F:/Data/Build/visual-analysis-dev/portrait-blind-detail-pool-613/generate.py>)及[复核脚本](<F:/Data/Build/visual-analysis-dev/portrait-sharp-appearance-review-614/evaluate.py>)，在新的实验目录重建预测和冻结记录后再评分。
