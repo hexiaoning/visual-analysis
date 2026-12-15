@@ -12697,3 +12697,33 @@ PNG 按历史项目和输出子目录筛选，检查文件头、修改时间和�
 上述分组有重复试验和调参，不能据此估算新样本的泛化率、人工认可率或多外观覆盖率。14 张运动模糊与双摄图均未达到细节门槛，最小分带细节比中位数分别为 0.081、0.250，另有 11 张在其他门槛也失败。[局部细节补偿对照](<F:/Data/Build/visual-analysis-dev/portrait-unobserved-band-460/freeze.json>)在 13 张开发子集上，原方法与低强度均通过 7 张，两种较强设置各通过 5 张，14 张困难图全部失败。没有把这一步并入工具。
 
 CPU 与 OpenCL 运行的 98 张图中，只有 58 张 regular 使用可切换的六尺度滤波。该组从开始计算到返回图像，单线程 CPU 中位 85.48 毫秒，启用 Intel UHD 630 中位 86.66 毫秒，首次 GPU 调用 2724.52 毫秒。两路输出最大通道差 1，平均绝对差 0.0000062（0–255）。[逐图设备记录](<F:/Data/Build/visual-analysis-dev/portrait-native-observed-detail-461/gpu/results.json>)与[误差记录](<F:/Data/Build/visual-analysis-dev/portrait-native-detail-audit-462/error.json>)仅覆盖此工具。默认关闭这一步的 GPU 后重新编译，三项合成图检查通过，[默认配置复测](<F:/Data/Build/visual-analysis-dev/portrait-native-observed-detail-461/recheck.json>)的 98 个 PNG 都与显式 CPU 运行逐字节相同。未验证目标独显。测试图、运行库副本及编译产物按存储约定清理，记录中的图名用于复现。
+
+## 2026-12-15 轮廓方向与运动长度，双参考单图复核
+
+[研究代码](../scripts/portrait_tangent.py)用 2×2 像素格的水平、垂直及混合差分估计局部方向，沿轮廓和横跨轮廓使用不同强度。混合差分约束棋盘纹。四角投影运动长度一起调整，求解后将图像取整到 RGB8。回放 RMS 不能超过 0.0055，峰值不能超过 0.018。每份参考分别在 128、256、512 三个尺度的左右眼、口、鼻和整脸检查 FLIP P95，最大值不超过 0.18925720453262326 才计入。通过外观检查仅指自动指标。
+
+### 试验与复核
+
+- 取 018、022、032、038、080 五组历史难例。使用各自原始模糊输入的既有单图运动估计。[方向调整](<F:/Data/Build/visual-analysis-dev/portrait-tangent-replay-463/graded.json>)在 180 张内部提案中覆盖 4/10 份参考。[同时改变角度、长度或宽度并缩短求解](<F:/Data/Build/visual-analysis-dev/portrait-motion-interval-464/graded.json>)仅覆盖 1/10，无法单独归因于参数变化。
+- [长度试验](<F:/Data/Build/visual-analysis-dev/portrait-duration-endpoints-466/freeze.json>)保留 7 轮、每轮至多 20 次共轭梯度迭代。对第二个预测头测试六种长度和六种增益，回放超限时逐级降低增益，合计 172 张互异提案（按输入分别去重）。对照清晰图后可从池中找出 6/10 份命中。这里允许不同参考选不同提案，不能把这个分数当成筛选后的输出。
+- 对新增命中的 022、032 [重新从模糊位图估计运动](<F:/Data/Build/visual-analysis-dev/portrait-uncached-tangent-467/freeze.json>)，禁止读取旧校准和评分。两组共 72 张提案的像素散列、运动参数和独立回放记录与长度试验一致。[接口复测](<F:/Data/Build/visual-analysis-dev/portrait-tangent-cross-check-468/freeze.json>)复现五组所有提案。两个新增命中的最终像素散列都在这批独立重算结果中。
+- [48 组对照](<F:/Data/Build/visual-analysis-dev/portrait-tangent-pair-screen-465/frozen.json>)另用旧边界运动估计和两路网络预测，5 轮、每轮 13 次。仅 29 组通过回放，29 对中最大的同部位双向差异仅 0.06907，全部合并成单张。无结果时按第 438/444 轮强度 1.0、第 425 和 419 轮的顺序回退。相对原首选新增 050 原照、失去 000 原照，仍为 10/96、双命中 4/48。这组不是下述紧凑版的全量测试。
+
+### 面向显示的紧凑版
+
+只测试原运动估计搭配 1.25 倍增益，以及四角各增加 0.23 像素搭配 1.16 倍增益，优先后者。因回放失败而把增益降到 1 以下的提案不参与显示。[018 的早期试验](<F:/Data/Build/visual-analysis-dev/portrait-tangent-representatives-469/018-compare.json>)中，有一张降到 0.5568 的提案虽有明显差异，但两份参考均失败。不同候选须在相同尺度、同一五官上双向差异都超过阈值才保留两张。下表来自[先冻结输出](<F:/Data/Build/visual-analysis-dev/portrait-tangent-compact-audit-470/freeze.json>)再[核对参考](<F:/Data/Build/visual-analysis-dev/portrait-tangent-compact-audit-470/verified.json>)的记录。八组最终均只保留一张。
+
+| 单图编号 | 原照最大误差 | 变体最大误差 | 通过 |
+| --- | ---: | ---: | --- |
+| 018 | 0.189117 | 0.196312 | 原照 |
+| 022 | 0.188969 | 0.173656 | 两份 |
+| 032 | 0.189176 | 0.224695 | 原照 |
+| 038 | 0.186659 | 0.204549 | 原照 |
+| 080 | 0.213808 | 0.245643 | 无 |
+| 060 | 0.184021 | 0.202781 | 原照 |
+| 036 | 0.194572 | 0.196243 | 无 |
+| 046 | 0.189523 | 0.177933 | 变体 |
+
+前五组参与参数选择，输出后覆盖 5/10。后三组未参与这一轮参数选择，覆盖 2/6。相对[既有历史清单](<F:/portrait-coverage/spatial-exposure-cover/field-restart-v1/pairedges-union-038.json>)新增两份原照 022、032。按输入和参考去重，历史并集从 86/192 变为 88/192，双命中从 36/96 变为 37/96。并集跨多个算法和实验，不能由此推断一次运行可达到该结果。032 距阈值仅约 0.000081。上述变体是同一原照局部变形合成的第二份参考。没有真实多原像的人眼验证，也没有证明任意模糊人像的外观覆盖。
+
+[测试](../tests/test_portrait_tangent.py)涵盖转置、正定性与棋盘纹、旋转和镜像、方向差异、求解收敛、校准边界、取整回放、双向合并。398 项人像测试通过。复测为 Windows 离线 CPU 研究，96×96 输入，未替换原生应用默认流程，未验收 GPU。保留脚本、参数和散列，未导出提案图片或新增模型。
