@@ -12368,3 +12368,41 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 同一代码在 [054](<F:/Data/Build/visual-analysis-dev/portrait-refitted-local-prior-371/054-repo-audit.json>) 得到 0.180409 / 0.234915，在 [085](<F:/Data/Build/visual-analysis-dev/portrait-refitted-local-prior-371/085-repo-audit.json>) 得到 0.204992 / 0.178317。054 的第一份由分区组合命中，085 的第二份仍由未改动底图命中。两案均未超过上一节的最佳结果。综合四案共 492 张，每案 123 个不同像素散列，均通过回放。最大 RMS 为 0.002623，峰值为 0.016922（向上取整）。当前位移方案覆盖八份参考中的四份，与上一节全图方案相同。相对上一节全图路径，015 和 041 的误差下降没有带来新增命中。
 
 [局部条件测试](../tests/test_portrait_refitted_prior.py)和[方向组合测试](../tests/test_portrait_local_axes.py)已加入仓库。人像单元测试通过 312 项。实验在 Windows CPU 离线运行，研究脚本在训练时调用 PyTorch，候选推理使用 NumPy、SciPy 和 OpenCV。训练权重和候选图均未写盘，F 盘保留程序及数值记录约 270 KiB。尚未集成原生应用，没有进行人眼盲评，也未在用户三张实拍图上证明外观一致。
+
+## 单张糊图重新估计运动参数并生成局部变化候选
+
+[离线流程](<F:/Data/Build/visual-analysis-dev/portrait-streamed-optics-372/flow372.py>)从每张 96×96 模糊图重新拟合运动相机，使用固定的训练权重和频谱参数。未读取旧底图或旧候选编号。每张选出 20 个新的反卷积结果，按高频差异选 52 对。对每对尝试直接混合、运动对齐和频带混合等方式。依据独立回放的 RMS 加 0.15 倍峰值选一对，取该对通过回放的四种直接混合比例。
+
+[候选生成](../scripts/portrait_signed_portfolio.py)在每个底图上建立 12 个变化方向。先直接求眼、鼻、嘴三个区域的水平、垂直和纹理线性目标在三值立方体上取极值的角点。再用底图散列初始化 Sobol 序列，尝试 128 组系数。大步失败或重复时尝试缩短步长。逐张排除越界和重复的 RGB8 图，要求正权相机整数检查、独立重放和无损编解码检查均通过。生成阶段禁止访问配对参考，冻结候选像素散列和参数后才对参考评分。
+
+| 案例 | 新增独立图数 | 新路径第一份 / 第二份 | 与上一节 123 张合并后的最低误差 |
+| --- | ---: | --- | --- |
+| [015](<F:/Data/Build/visual-analysis-dev/portrait-streamed-optics-372/015-audit.json>) | 350 | 0.207815 / 0.241813 | 0.144429 / 0.200930 |
+| [041](<F:/Data/Build/visual-analysis-dev/portrait-streamed-optics-372/041-audit.json>) | 464 | 0.164644 / 0.204219 | 0.164644 / 0.204219 |
+| [054](<F:/Data/Build/visual-analysis-dev/portrait-streamed-optics-372/054-audit.json>) | 522 | 0.199784 / 0.241333 | 0.180409 / 0.234915 |
+| [085](<F:/Data/Build/visual-analysis-dev/portrait-streamed-optics-372/085-audit.json>) | 358 | 0.188594 / 0.171416 | 0.188594 / 0.171416 |
+
+新增 1,694 张图。在各自案例内与上一节无重复，合并共 2,186 张。新增候选的最大回放 RMS 为 0.002549、最大峰值为 0.017996，均向上取整。沿用 15 视图中最差的 FLIP 第 95 百分位误差，阈值 0.1892572045。新路径单独命中 3/8，合并后为 5/8。085 的第一份是新增命中。015 和 054 保持原路径的结果。四例已参与过多轮分析，且本轮增加了候选预算，不能据此推断新样本上的召回率。
+
+### 085 的两张外观能否区分
+
+两份参考各自的最优候选彼此的[双向最低差异](<F:/Data/Build/visual-analysis-dev/portrait-streamed-optics-372/085-pair.json>)为 0.151248，低于同一阈值。此项使用已冻结的历史底图复算，并核对了当前两张图的像素散列。
+
+[局部变化搜索](../scripts/portrait_regional_corners.py)将每个区域的加权变化量写成二次型，计算 2,048 对相反符号在取整 Gram 矩阵下的能量。每个区域取前四对正反方向，再独立检查光学回放。此项仅在 085 上追加测试，重新从糊图估计相机并复算前述 358 张的像素散列。50 个可用结果中 49 个为新增，合并共 407 张。固定第一份参考的最优候选，50 张中 9 张通过第二份参考阈值，其中 7 张同时满足双向差异均高于阈值。[复核记录](<F:/Data/Build/visual-analysis-dev/portrait-streamed-optics-372/085-variation-audit.json>)中一组的参考误差为 0.188594 / 0.184729，双向差异较小值为 0.201377。选出这组时使用了参考，尚不能从糊图自动指定这两张。
+
+### 局部编码能保留哪些可能外观
+
+[小块编码](../scripts/portrait_tile_codes.py)把同一底图的互不重叠区域分别去重，再按各区域的有效选项数编码。每张图只需保留一个整数地址和生成配方即可按需重建。索引只保证不同地址得到不同像素，不保证人眼可以区分。先从单张糊图生成六组底图和不超过 2×2 的分块选项，冻结后再读参考。每组抽查首、中、末三个地址。
+
+比较两种方式。[受限组合](<F:/Data/Build/visual-analysis-dev/portrait-compact-tile-addresses-373/study373.py>)按栅格顺序使用整数成像误差的剩余额度，限定所有选项组合都通过回放。先处理的区域可能耗尽额度。[完整选项](<F:/Data/Build/visual-analysis-dev/portrait-compact-tile-addresses-373/direct373.py>)保留全部局部选项，解码后单独验证相机，未经检查的地址不能当作有效结果。两种方式各自的 36 个抽查地址均通过回放。
+
+下表在冻结后用清晰参考逐块选择 RGB 平方误差最小的地址。解码后再核验整图，六组里取十五视图误差最低的一组。共 48 个参考辅助选择的地址，全部通过整图回放。每格按第一份 / 第二份列出。
+
+| 案例 | 受限组合 | 完整选项 |
+| --- | --- | --- |
+| 015 | [0.152010 / 0.201176](<F:/Data/Build/visual-analysis-dev/portrait-compact-tile-addresses-373/015-diagnostic.json>) | [0.130981 / 0.180952](<F:/Data/Build/visual-analysis-dev/portrait-compact-tile-addresses-373/015-full-diagnostic.json>) |
+| 041 | [0.174809 / 0.220420](<F:/Data/Build/visual-analysis-dev/portrait-compact-tile-addresses-373/041-diagnostic.json>) | [0.132103 / 0.180728](<F:/Data/Build/visual-analysis-dev/portrait-compact-tile-addresses-373/041-full-diagnostic.json>) |
+
+两例的第二份参考均在完整选项里找到可行地址。仅凭糊图挑选有限候选时还没有定位到这些地址，因此这部分不计入 5/8。后续选取候选需要兼顾低频回放误差和小块变化，避免按固定顺序耗尽整图额度。
+
+[方向搜索测试](../tests/test_portrait_signed_portfolio.py)、[局部变化测试](../tests/test_portrait_regional_corners.py)和[小块编码测试](../tests/test_portrait_tile_codes.py)均通过。共 323 项人像测试。两轮在 Windows CPU 上离线运行，候选图仅驻留内存，F 盘保留程序和数值记录合计约 1 MiB。仍属研究验证，未集成 Win32 应用，未做 GPU 验收或人眼盲评，未证实能在真实翻拍案例中复原所有可能原像。
