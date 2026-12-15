@@ -28,3 +28,20 @@ class RotationContextTests(unittest.TestCase):
         np.testing.assert_allclose(rows['consensus/0/1.0/0.0'], 117., atol=1.e-4)
         np.testing.assert_allclose(rows['consensus/1/1.0/1.0'], 119.5, atol=1.e-4)
         np.testing.assert_allclose(rows['symmetry/7/2.0'], 119.5, atol=1.e-4)
+
+    def test_regional_strengths_preserve_equal_settings(self):
+        from portrait_rotation_context import separate_strengths
+        base = np.full_like(self.src, 120)
+        pair = np.stack((np.float32(base), np.float32(base) + 10.))
+        mask = np.zeros((*base.shape[:2], 1), np.float32)
+        mask[:8, :] = 1.
+        mask[8, :] = .5
+        rows = dict(separate_strengths(base, pair, mask))
+        self.assertEqual(len(rows), 36)
+        np.testing.assert_allclose(rows["region/2.0/2.0/0.5"], 130.)
+        split = rows["region/2.0/3.0/1.0"]
+        np.testing.assert_allclose(split[:8], 130.)
+        np.testing.assert_allclose(split[8], 140.)
+        np.testing.assert_allclose(split[9:], 150.)
+        with self.assertRaises(ValueError):
+            list(separate_strengths(base, pair, mask * 2.))

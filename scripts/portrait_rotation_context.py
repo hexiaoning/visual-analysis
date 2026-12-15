@@ -28,3 +28,18 @@ def extrapolations(raw, kernel, weights, base):
     for i, (a, b) in enumerate(stack):
         for t in (1.5, 2.):
             yield f'symmetry/{i}/{t}', base + .5*(a + t*(b-a) - base)
+
+
+def separate_strengths(base, pair, foreground):
+    """Use separate endpoint extrapolations on facial features and surroundings."""
+    if (base.ndim != 3 or base.shape[-1] != 3 or pair.shape != (2, *base.shape)
+            or foreground.shape != (*base.shape[:2], 1) or not np.isfinite(foreground).all()
+            or not np.isfinite(pair).all() or foreground.min() < 0 or foreground.max() > 1):
+        raise ValueError("Expected a pair aligned to a finite regional mask")
+    a, b = pair
+    for inside in (1.5, 2., 2.5):
+        central = .5 * (a + inside*(b-a) - base)
+        for outside in (1., 2., 3.):
+            for gain in (.25, .5, .75, 1.):
+                edge = gain * (a + outside*(b-a) - base)
+                yield f"region/{inside}/{outside}/{gain}", base + foreground*central + (1.-foreground)*edge
