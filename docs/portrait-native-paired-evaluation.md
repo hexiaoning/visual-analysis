@@ -12877,3 +12877,35 @@ Windows 上的 [C++ OpenVINO 核心测试](<F:/Data/Build/visual-analysis-dev/po
 原估计均为约 12 像素长的运动模糊，三张都没有通过回放的结果。[短半径重试](../scripts/portrait_aperture_retry.py)只在此前无结果时执行，依次测试 1.28 至 0.65 像素圆盘，取首个通过原检查的半径。使用已有对齐图缩至 96 × 96，按更清晰的近似图优先进行研究复测。三张各得到一张候选，半径分别为 0.72、0.72、0.85，回放 RMS 约 0.207、0.205、0.215 灰度级。[对比页](<F:/Data/Build/visual-analysis-dev/portrait-phase-cases-replay-522/comparison.html>)中第二张网纹增强，第三张细节依然不足。回放仅针对缩小后的输入及假定光学核，不能核验原始屏摄过程或缺失的真实外观。
 
 [复测脚本](<F:/Data/Build/visual-analysis-dev/portrait-phase-cases-replay-522/case522.py>)依赖本机研究环境，参数为新建报告路径及独立输入图路径。三个案例和第四批 003 均与初版脚本输出像素一致，003 还与单独的盲测输出一致。[核验记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-cases-replay-522/verified.json>)保留输入及输出散列。Windows 离线 CPU 研究路径通过 454 项人像测试，未接入原生应用、未打包。已核对并删除 108 份临时文件，保留[恢复清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-phase-portrait-522.csv>)。
+
+### 512 像素屏摄图的局部组合与细节强度校准
+
+本轮从三张原始 JPG 各自定位，对齐到 512 × 512。没有把上一轮的 96 像素候选作为生成输入。新对齐图和旧的 512 像素缓存逐通道平均绝对差分别为 36.30、2.39、1.89 灰度级。第一张差异较大，跨轮对比受到定位变化的影响。没有清晰原片，不能测量三张案例的真实外观召回率。
+
+[屏幕频率估计](../scripts/portrait_recurrent_grid.py)在同一图上取 49 个重叠窗口，比较窄峰相对同频率半径中位数及局部背景的突出程度。只把反复出现的峰作为网纹线索，只处理四种生成条件中的一种，保留原始裁切做配准和回放。前两张脸的高频带标准差从 17.19、12.36 降到 5.37、4.77，较粗带从 14.42、19.53 变到 14.43、19.51。以上仅描述能量变化。真实纹理也可能被移除。
+
+[区域组合](../scripts/portrait_regional_variants.py)将同一输入的四份 GFPGAN 预测对齐，保留双眼同源，分别选择鼻和嘴的细节，在共同光照下平滑过渡。初版在第二张上留下高相关但过曝的面部。修订版剔除局部对比度明显偏离四视图中位数的结果，优先使用支持较好的完整预测。除原有四区、细节、回放与差异检查，还要求较粗带的至少一个部位差异达到 0.11。每个新候选直接与每个保留项比较。枚举仅覆盖通过初筛的有限预测组合，不能证明所有可能外观均已覆盖。
+
+| 输入 | 试算组合 | 保留 | 四区结构吻合度 | 细节强度 |
+| --- | ---: | ---: | --- | --- |
+| 01 | 64 | 2 | 0.985、0.954 | 3.83、3.73 |
+| 02 | 27 | 1 | 0.968 | 4.26 |
+| 03 | 27 | 2 | 0.885、0.885 | 3.26、3.64 |
+
+[综合对比页](<F:/Data/Build/visual-analysis-dev/portrait-appearance-review-529/observations.html>)包含结构校正、混入局部生成细节的结果、直接生成候选和各自的模糊回放。[独立生成页](<F:/Data/Build/visual-analysis-dev/portrait-portrait-report-527/comparison.html>)可用 [Python 研究入口](../scripts/portrait_screen_sets.py) 重建。在原研究环境指定 `--models` 本地模型目录、`--output` 新 HTML 路径及一张或多张照片。输入逐图独立处理，所有图片预览仅保存于本机。单独运行入口后，逐一确认嵌入图片与缓存实验的输入及候选散列一致，重算回放逐像素一致，检查脚本语法与模拟页面切换。详见[逐图记录](<F:/Data/Build/visual-analysis-dev/portrait-portrait-report-527/verified.json>)。
+
+#### 有清晰参考的评估
+
+[强度校准](../scripts/portrait_screen_amplitude.py)使用原有开发清单中 27 条配对记录，排除 13 条评估记录在清单中标注的全部 subject。以输入和原光谱处理结果的多频带能量预测清晰参考相对原处理结果的细节强度，使用带正则项的回归。另评估用局部相关性限制生成纹理的混入强度。[拟合参数](<F:/Data/Build/visual-analysis-dev/portrait-screen-amplitude-study-526/fit.json>)与原研究光谱程序绑定。候选冻结后才读取各自的评估参考，按原有结构、边缘、外观嵌入、清晰度及分带细节门槛联合判定。以下是已有开发和历史样本上的复测，未做新的人眼盲评。
+
+| 配对组 | 原光谱流程 | 强度校准 |
+| --- | ---: | ---: |
+| 开发样本 | 7/13 | 9/13 |
+| 存档屏摄 | 15/20 | 16/20 |
+| TIP 对齐样本 | 3/9 | 2/9 |
+| 双摄 | 0/7 | 0/7 |
+| HIDE 运动模糊 | 0/7 | 0/7 |
+
+[开发组核验](<F:/Data/Build/visual-analysis-dev/portrait-screen-amplitude-study-526/verified.json>)中，校准新增两组通过，均受益于降低过强的高频。混入第一份生成细节或保留各版本混合结果仍是 9/13。直接生成的原策略 22 张、加网纹条件后 25 张、区域组合后 28 张均无一通过。三张实际图上的高结构相关不能用作真实性证明。[额外 43 组](<F:/Data/Build/visual-analysis-dev/portrait-screen-amplitude-transfer-528/verified.json>)只评估原光谱流程与强度校准，总数均为 18/43，两组新增、两组丢失。没有证据支持默认替换。Windows 离线 CPU 研究路径通过 467 项人像测试，包含[新增 13 项](../tests/test_portrait_screen_sets.py)，未接入正式应用或打包。
+
+校验后删除 35 份可重建的临时数组，共 124,286,802 字节，保留[恢复记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-screen-bases-529.csv>)与对比文档。

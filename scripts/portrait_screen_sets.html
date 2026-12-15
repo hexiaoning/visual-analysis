@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>单图人像 · 局部候选对照</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:30px 20px 65px;max-width:1380px;background:#f1f5fb;color:#192f4e;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,36px);letter-spacing:.01em}
+header{padding:0 6px 20px}small{color:#205db0;font-weight:650;letter-spacing:.11em}
+p{color:#4a6380;margin:5px 0}strong{color:#8b501d}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button,select{font:inherit;cursor:pointer;background:white;color:#245da6;border:1px solid #acbfda;padding:6px 12px;border-radius:7px}
+button[aria-pressed=true],button:hover{color:white;background:#225ba8;border-color:#225ba8}
+section{margin:0 0 22px;border:1px solid #d7e1ef;background:white;border-radius:16px;padding:20px;box-shadow:0 4px 22px #15396506}
+.heading{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:15px}
+h2{font-size:21px}.heading span{color:#46678c}
+.photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}
+figure{margin:0;min-width:0}figcaption{display:flex;justify-content:space-between;gap:5px;align-items:center;margin-bottom:8px;font-weight:650}
+figcaption button{font-size:13px;padding:3px 8px}
+img{display:block;width:100%;max-width:512px;height:auto;border-radius:7px;cursor:zoom-in}
+.metrics{margin-top:8px;font-variant-numeric:tabular-nums;color:#394f6c}
+.metrics b{font-weight:700;color:#1759aa;font-size:17px}
+details{margin-top:6px;color:#476584}summary{cursor:pointer}
+dialog{padding:8px;border:0;border-radius:12px;max-width:96vw;background:white}
+dialog img{width:min(90vw,82vh);max-width:none;cursor:zoom-out}dialog::backdrop{background:#14243ee0}
+aside{font-size:14px;color:#53677c;padding:6px}body.numbers-off .metrics{display:none}
+@media(max-width:680px){section{padding:12px}body{padding:18px 10px}.photos{gap:22px}}
+</style>
+<header>
+<small>VISUAL ANALYSIS　/　离线研究</small>
+<h1>一张输入，不同的清晰外观</h1>
+<p>第一列是 512 像素对齐裁切。其余各列是基于这张照片生成的假设。点图可放大。</p>
+<p><strong>眼睑、眼镜、牙齿和肤色都可能由模型补出。请勿据此确认身份。</strong></p>
+<nav><button id="mode" aria-pressed="false">全部切换到模糊回放</button><button id="score" aria-pressed="true">隐藏评分</button></nav>
+</header>
+<main></main>
+<aside>结构吻合度为生成细节与输入双眼、鼻、嘴的带通相关均值，越接近 1 越吻合。细节强度反映面部高频幅度，噪声也可能使它升高。回放对输出施加 0 至 10 像素高斯模糊，选结构相关最高的尺度并匹配色调。原图信息参与配准和合成，这些分数不能证明外观真实，也没有概率含义。</aside>
+<dialog><img alt="放大预览"><form method="dialog"><button>关闭预览</button></form></dialog>
+<script>
+const data=__STUDIES__;
+const dialog=document.querySelector("dialog"),zoom=dialog.querySelector("img"), switches=[];
+zoom.onclick=()=>dialog.close();
+const num=x=>x.toFixed(3);
+for(const [i,study] of data.entries()){
+ const section=document.createElement("section");
+ section.innerHTML='<div class="heading"><h2>样本 '+String(i+1).padStart(2,"0")+'</h2><span>试算 '+study.tested+' 组　保留 '+study.rows.length+' 张</span></div><div class="photos"></div>';
+ document.querySelector("main").append(section);
+ const grid=section.querySelector(".photos");
+ for(const [j,row] of [null,...study.rows].entries()){
+  const f=document.createElement("figure"), cap=document.createElement("figcaption"), im=new Image(), title=document.createElement("span");
+  grid.append(f);f.append(cap,im);cap.append(title);
+  title.textContent="单图输入";im.alt=title.textContent;im.src=study.raw;im.tabIndex=0;
+  im.onclick=()=>{zoom.src=im.src;zoom.alt=im.alt;dialog.showModal()};
+  im.onkeydown=e=>{if(e.key==="Enter")im.click()};
+  if(!row)continue;
+  const button=document.createElement("button");cap.append(button);
+  const setMode=on=>{
+   title.textContent=(on?"回放 ":"AI 候选 ")+j;
+   button.textContent=on?"查看候选":"模糊回放";
+   button.setAttribute("aria-pressed",String(on));im.alt=title.textContent;im.src=on?row.replay:row.photo
+  };
+  button.onclick=()=>setMode(button.getAttribute("aria-pressed")!=="true");switches.push(setMode);setMode(false);
+  const m=document.createElement("div"),s=row.support;m.className="metrics";
+  m.innerHTML='结构吻合 <b>'+num(row.mean)+'</b>　细节强度 <b>'+row.detail.toFixed(2)+'</b><br>回放相关 '+num(row.correlation)+'　模糊尺度 '+row.sigma+' px<details><summary>查看各部位吻合度</summary>图左眼 '+num(s.left)+'　图右眼 '+num(s.right)+'<br>鼻部 '+num(s.nose)+'　嘴部 '+num(s.mouth)+'</details>';
+  f.append(m)
+ }
+ if(!study.rows.length){const p=document.createElement("p");p.textContent="没有候选通过筛选。";grid.append(p)}
+}
+const mode=document.querySelector("#mode"),score=document.querySelector("#score");
+mode.onclick=()=>{const on=mode.getAttribute("aria-pressed")!=="true";mode.setAttribute("aria-pressed",String(on));mode.textContent=on?"全部切换到清晰候选":"全部切换到模糊回放";switches.forEach(f=>f(on))};
+score.onclick=()=>{const hidden=document.body.classList.toggle("numbers-off");score.setAttribute("aria-pressed",String(!hidden));score.textContent=hidden?"显示评分":"隐藏评分"};
+</script></html>
