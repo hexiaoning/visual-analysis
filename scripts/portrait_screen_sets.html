@@ -43,11 +43,22 @@ const data=__STUDIES__;
 const dialog=document.querySelector("dialog"),zoom=dialog.querySelector("img"), switches=[];
 zoom.onclick=()=>dialog.close();
 const num=x=>x.toFixed(3);
-for(const [i,study] of data.entries()){
+let explore=false;
+function drawStudies(){
+ switches.length=0;
+ document.querySelector("main").replaceChildren();
+ for(const [i,item] of data.entries()){
+ const study=explore && item.alternatives?.length
+   ? {...item,rows:[...item.rows.filter(r=>!r.joint),...item.alternatives]} : item;
  const section=document.createElement("section");
  const trialLabel=study.shared?"模型输入":"试算";
  section.innerHTML='<div class="heading"><h2>样本 '+String(i+1).padStart(2,"0")+'</h2><span>'+trialLabel+' '+study.tested+' 组　保留 '+study.rows.length+' 张</span></div><div class="photos"></div>';
  document.querySelector("main").append(section);
+ if(item.alternatives?.length){
+  const note=document.createElement("p");
+  note.textContent=explore?"探索模式按外观差异选图，可能省略中心图。眼睛和牙齿可能失真。":"当前保留中心图。切换到探索模式可比较不同的眼睛和嘴部形状。";
+  section.append(note)
+ }
  const grid=section.querySelector(".photos");
  for(const [j,row] of [null,...study.rows].entries()){
   const f=document.createElement("figure"), cap=document.createElement("figcaption"), im=new Image(), title=document.createElement("span");
@@ -80,7 +91,22 @@ for(const [i,study] of data.entries()){
  }
  if(!study.rows.length){const p=document.createElement("p");p.textContent=study.unconfirmed?"未能复核人脸位置，未生成候选。":"没有候选通过筛选。";grid.append(p)}
 }
+ switches.forEach(f=>f(mode.getAttribute("aria-pressed")==="true"))
+}
 const mode=document.querySelector("#mode"),score=document.querySelector("#score");
 mode.onclick=()=>{const on=mode.getAttribute("aria-pressed")!=="true";mode.setAttribute("aria-pressed",String(on));mode.textContent=on?"全部切换到清晰候选":"全部切换到模糊回放";switches.forEach(f=>f(on))};
 score.onclick=()=>{const hidden=document.body.classList.toggle("numbers-off");score.setAttribute("aria-pressed",String(!hidden));score.textContent=hidden?"显示评分":"隐藏评分"};
+if(data.some(item=>item.alternatives?.length)){
+ const toggle=document.createElement("button");
+ toggle.textContent="探索更多外观";
+ toggle.setAttribute("aria-pressed","false");
+ toggle.onclick=()=>{
+  explore=!explore;
+  toggle.textContent=explore?"恢复中心图":"探索更多外观";
+  toggle.setAttribute("aria-pressed",String(explore));
+  drawStudies()
+ };
+ document.querySelector("nav").append(toggle)
+}
+drawStudies()
 </script></html>

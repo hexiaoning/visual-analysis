@@ -182,8 +182,6 @@ def extra_views(raw, base, chosen, heads, predict, *, reflected=False, all_heads
 
 def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None,
            reflected=False, all_heads=False, edges=None):
-    from portrait_screen_sets import _picture
-    rows = []
     tested = len(faces)
 
     def counted(image):
@@ -191,9 +189,16 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, ex
         tested += 1
         return predict(image)
 
-    for i, pic, stats in choose(crop, faces, predict=counted if predict is not None else None,
-                                inverse_grid=inverse_grid, landmarks=landmarks, exposure=exposure,
-                                heads=heads, reflected=reflected, all_heads=all_heads, edges=edges):
+    result = choose(crop, faces, predict=counted if predict is not None else None,
+                    inverse_grid=inverse_grid, landmarks=landmarks, exposure=exposure,
+                    heads=heads, reflected=reflected, all_heads=all_heads, edges=edges)
+    return format_rows(crop, result, tested)
+
+
+def format_rows(crop, result, tested):
+    from portrait_screen_sets import _picture
+    rows = []
+    for i, pic, stats in result:
         blurred, scores = replay(crop, pic)
         if stats.get('joint'):
             scores['joint'] = True

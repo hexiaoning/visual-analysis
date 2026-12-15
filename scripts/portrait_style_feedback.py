@@ -33,13 +33,15 @@ def _graphs(model):
             ov.Model([model.output(0)], inputs, 'decoder'))
 
 
-def split_runner(path, device):
+def split_runner(path, device, *, transform=None):
     import openvino as ov
 
     if device not in ('GPU', 'CPU'):
         raise ValueError("Expected GPU or CPU")
     core = ov.Core()
     models = _graphs(core.read_model(str(path)))
+    if transform is not None:
+        transform(models[1])
     config = dict(PERFORMANCE_HINT='LATENCY', INFERENCE_PRECISION_HINT='f32')
     enc, dec = [core.compile_model(model, device, config) for model in models]
     read, write = enc.create_infer_request(), dec.create_infer_request()
@@ -124,8 +126,15 @@ def select(images, errors):
     return tuple(order[i] for i in selected)
 
 
-def runner(path, *, cpu=False):
+def runner(path, *, cpu=False, shapes=False, landmarks=None):
     """Load one copy of the local model. Retry a failed GPU call as a unit."""
+    propose = generate
+    options = {}
+    if shapes:
+        import portrait_generator_shapes as generator
+        from functools import partial
+        propose = partial(generator.generate, landmarks=landmarks)
+        options['transform'] = generator.steer
     functions = None
     device = 'CPU' if cpu else 'GPU'
 
@@ -134,8 +143,8 @@ def runner(path, *, cpu=False):
         while True:
             try:
                 if functions is None:
-                    functions = split_runner(path, device)
-                return (*generate(raw, predict, *functions[:2]), functions[2])
+                    functions = split_runner(path, device, **options)
+                return (*propose(raw, predict, *functions[:2]), functions[2])
             except RuntimeError:
                 if device == 'CPU':
                     raise
@@ -183,13 +192,22 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--screen', action='store_true', help='Use a 512px aligned screen photo')
     parser.add_argument('--cpu', action='store_true')
+    parser.add_argument('--shapes', action='store_true',
+                        help='Explore local shape changes in the generator after replay correction')
+    parser.add_argument('--landmarks', type=Path, help='Use HR-noSA for two-scale opening checks')
     args = parser.parse_args()
+    if args.landmarks and not args.shapes:
+        parser.error('--landmarks requires --shapes')
     cv2.ipp.setUseIPP(False)
     cv2.setNumThreads(1)
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), np.uint8), 1)
     observation = screen_input(raw) if args.screen else raw
     joint._side(observation)
-    run = runner(args.gfpgan, cpu=args.cpu)
+    landmarks = None
+    if args.landmarks:
+        import portrait_opening
+        landmarks = portrait_opening.runner(args.landmarks, not args.cpu)
+    run = runner(args.gfpgan, cpu=args.cpu, shapes=args.shapes, landmarks=landmarks)
     pics, errors, keep, devices = run(observation, joint.runner(args.model))
     print('Devices', devices, 'pre-projection RMSE', errors)
     rows = [(j, pics[j]) for j in keep]
