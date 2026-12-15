@@ -47,11 +47,13 @@ def report(studies, target):
         stream.write(page.replace('__STUDIES__', data.replace('<', '\\u003c')))
 
 
-def run(sources, models, target, *, shared=False):
+def run(sources, models, target, *, shared=False, localized=False):
     from restore_portrait_set import align, restore, session
 
-    if shared:
-        from portrait_shared_appearance import study as analyze
+    if shared or localized:
+        from functools import partial
+        from portrait_shared_appearance import study as shared_study
+        analyze = partial(shared_study, localized=localized)
     else:
         analyze = study
     cv2.setNumThreads(1)
@@ -72,6 +74,8 @@ if __name__ == "__main__":
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--shared", action="store_true",
                         help="Compare complete generated faces with common contour correction")
+    parser.add_argument("--localized", action="store_true",
+                        help="Also evaluate supported local feature transfers within the shared set")
     parser.add_argument("sources", nargs="+", type=Path)
     args = parser.parse_args()
-    run(args.sources, args.models, args.output, shared=args.shared)
+    run(args.sources, args.models, args.output, shared=args.shared, localized=args.localized)

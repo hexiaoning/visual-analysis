@@ -174,7 +174,7 @@ def face_confirmed(crop, align):
     return False
 
 
-def study(image, align, predict):
+def study(image, align, predict, *, localized=False):
     """Single photograph entry point for the local screen comparison report."""
     from portrait_screen_alignment import align_screen
     from portrait_recurrent_grid import generate
@@ -182,16 +182,20 @@ def study(image, align, predict):
     crop, _ = align_screen(image, align)
     if not face_confirmed(crop, align):
         return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
-    return compose(crop, [view for _, view, _ in generate(crop, predict)])
+    return compose(crop, [view for _, view, _ in generate(crop, predict)], localized=localized)
 
 
-def compose(crop, views):
+def compose(crop, views, *, localized=False):
     from portrait_screen_sets import _picture
     import hashlib
     rows = []
-    for idx, pic, stats in propose(crop, views):
+    candidates = propose(crop, views)
+    if localized:
+        from portrait_conditional_features import expand
+        candidates = expand(crop, candidates)
+    for idx, pic, stats in candidates:
         blurred, scores = replay(crop, pic)
-        rows.append(dict(route=[idx], photo=_picture(pic), replay=_picture(blurred),
+        rows.append(dict(route=[idx], region=stats.get('region'), photo=_picture(pic), replay=_picture(blurred),
                          digest=hashlib.sha256(pic.tobytes()).hexdigest(),
                          support=stats['local'], mean=stats['mean'], **scores))
     return dict(raw=_picture(crop), rows=rows, tested=len(views), shared=True)

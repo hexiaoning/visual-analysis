@@ -58,7 +58,9 @@ for(const [i,study] of data.entries()){
   if(!row)continue;
   const button=document.createElement("button");cap.append(button);
   const setMode=on=>{
-   title.textContent=(on?"回放 ":row.route?.[0]===-1?"原图校正 ":"AI 候选 ")+j;
+   const region={eyes:"双眼",mouth:"嘴部",lower:"鼻和嘴",full:"五官"}[row.region];
+   const caption=region?"局部生成 · "+region:row.route?.[0]===-1?"原图校正":"AI 候选";
+   title.textContent=(on?"回放 ":caption+" ")+j;
    button.textContent=on?"查看候选":"模糊回放";
    button.setAttribute("aria-pressed",String(on));im.alt=title.textContent;im.src=on?row.replay:row.photo
   };
