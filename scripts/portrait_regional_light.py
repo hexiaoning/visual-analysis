@@ -121,7 +121,8 @@ def _primary(raw, predict, inverse_grid):
     return pic, dict(stats, hybrid=True, optical=True)
 
 
-def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None):
+def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None,
+           reflected=False):
     """Return predictions supported by this input, with distinct facial detail."""
     _check(raw)
     if not 1 <= len(faces) <= 3:
@@ -155,11 +156,11 @@ def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, expo
         keep = extend(pictures, sig, records, distinct, keep, landmarks)
     chosen = [(i, pictures[i], records[i]) for i in keep]
     if heads is not None and predict is not None:
-        chosen.extend(extra_views(raw, base, chosen, heads, predict))
+        chosen.extend(extra_views(raw, base, chosen, heads, predict, reflected=reflected))
     return chosen
 
 
-def extra_views(raw, base, chosen, heads, predict):
+def extra_views(raw, base, chosen, heads, predict, *, reflected=False):
     """The block model sees a proxy. Recheck every final image against the original."""
     from portrait_joint_heads import high_resolution
 
@@ -168,7 +169,7 @@ def extra_views(raw, base, chosen, heads, predict):
 
     seen = [signature(pic) for _, pic, _ in chosen]
     proxy = cv2.resize(next(conditions(raw)), (32, 32), interpolation=cv2.INTER_AREA)
-    for index, face in high_resolution(proxy, heads, predict):
+    for index, face in high_resolution(proxy, heads, predict, reflected=reflected):
         pic = present(base, register(raw, face))
         stats = m.measure(raw, pic)
         if not m.supported(stats):
@@ -179,7 +180,8 @@ def extra_views(raw, base, chosen, heads, predict):
             yield 3+index, pic, dict(stats, joint=True)
 
 
-def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None):
+def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None,
+           reflected=False):
     from portrait_screen_sets import _picture
     rows = []
     tested = len(faces)
@@ -190,7 +192,8 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, ex
         return predict(image)
 
     for i, pic, stats in choose(crop, faces, predict=counted if predict is not None else None,
-                                inverse_grid=inverse_grid, landmarks=landmarks, exposure=exposure, heads=heads):
+                                inverse_grid=inverse_grid, landmarks=landmarks, exposure=exposure,
+                                heads=heads, reflected=reflected):
         blurred, scores = replay(crop, pic)
         if stats.get('joint'):
             scores['joint'] = True
@@ -207,14 +210,15 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, ex
     return dict(raw=_picture(crop), rows=rows, tested=tested, shared=True)
 
 
-def study(image, align, predict, *, inverse_grid=False, landmarks=None, exposure=False, heads=None):
+def study(image, align, predict, *, inverse_grid=False, landmarks=None, exposure=False, heads=None,
+           reflected=False):
     from portrait_screen_sets import _picture
     crop, _ = m.align_screen(image, align, allow_closeup=True)
     if not m.face_confirmed(crop, align):
         return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
     faces = list(predictions(crop, predict))
     return compose(crop, faces, predict=predict, inverse_grid=inverse_grid,
-                   landmarks=landmarks, exposure=exposure, heads=heads)
+                   landmarks=landmarks, exposure=exposure, heads=heads, reflected=reflected)
 
 
 def main():
@@ -233,7 +237,11 @@ def main():
     parser.add_argument("sources", nargs="+", type=Path)
     parser.add_argument("--joint-heads", type=Path, metavar="HEADS_ONNX",
                         help="Try additional views from a reduced observation")
+    parser.add_argument("--reflected", action="store_true",
+                        help="Check the joint estimate against a mirror crop of the same face")
     args = parser.parse_args()
+    if args.reflected and not args.joint_heads:
+        parser.error('--reflected requires --joint-heads')
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     predict = restoration_runner(args.models / "gfpgan-v1.4-fp32.onnx", not args.cpu)
@@ -252,7 +260,7 @@ def main():
             raise ValueError(f"Cannot decode {path}")
         studies.append(study(image, lambda x: align(x, args.models), predict,
                              inverse_grid=args.inverse_grid, landmarks=landmarks,
-                             exposure=args.exposure, heads=heads))
+                             exposure=args.exposure, heads=heads, reflected=args.reflected))
     report(studies, args.output)
 
 

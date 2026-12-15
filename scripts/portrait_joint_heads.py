@@ -87,7 +87,71 @@ def select(images):
                 return group
 
 
-def high_resolution(raw, predict, restore):
+def reinforce(primary, peer):
+    """Strengthen shared contours without replacing the primary's fine texture."""
+    def layer(image):
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        mid = cv2.GaussianBlur(gray, (0, 0), 1.3)
+        broad = cv2.GaussianBlur(gray, (0, 0), 7.3)
+        return mid-broad, gray-mid
+
+    edge, grain = layer(primary)
+    second, _ = layer(peer)
+    # A fading or reversed edge in the other view should not justify a boost.
+    evidence = cv2.GaussianBlur(edge*second, (0, 0), 5.)
+    power = cv2.GaussianBlur(edge**2+second**2, (0, 0), 5.)
+    agree = np.clip(2.*evidence/(power+10.), 0., 1.)
+    # Only change the central features, not the backdrop, hair or jaw.
+    y, x = np.indices(edge.shape, dtype=np.float32)
+    radius = np.hypot((x-256.)/123., (y-296.)/116.)
+    window = np.clip((1.28-radius)/.38, 0., 1.)
+    contour = (.85*edge+.15*second)*agree*window
+    adj = 40.*np.tanh(.72*contour/40.)-.30*window*grain
+    image = primary.astype(np.float32)+adj[..., None]
+    return np.rint(np.clip(image, 0., 255.)).astype(np.uint8)
+
+
+def peer_view(raw, predict, restore):
+    """Reverse the left-right and crop perturbations before exact reprojection."""
+    mirror = cv2.flip(raw, 1)
+    center = next(candidates(mirror, predict))
+    affine = cv2.getRotationMatrix2D((256., 300.), 0., .86)
+    frame = cv2.resize(center, (512, 512), interpolation=cv2.INTER_CUBIC)
+    crop = cv2.warpAffine(frame, affine, (512, 512), borderMode=cv2.BORDER_REFLECT_101)
+    result = restore(crop)
+    if not isinstance(result, np.ndarray) or result.shape != frame.shape or result.dtype != np.uint8:
+        raise ValueError("Invalid reflected prediction")
+    face = cv2.warpAffine(result, cv2.invertAffineTransform(affine), (512, 512))
+    return cv2.flip(face, 1)
+
+
+def independent_views(raw, rows, mirror):
+    """Refine the common estimate and admit a distinct reflected alternative."""
+    camera = BlockMeanCamera(512//_side(raw))
+    peer = camera.project_smooth(raw, mirror)
+    index, primary = rows[0]
+    refined = camera.project_smooth(raw, reinforce(primary, peer))
+    # A refinement must never suppress an existing alternative.
+    def features(image):
+        return bands(cv2.resize(image, (128, 128), interpolation=cv2.INTER_AREA))
+
+    first = features(refined)
+    if any(not distinct(first, features(pic)) for _, pic in rows[1:]):
+        refined = primary
+    pool = [(index, refined), *rows[1:], (5, peer)]
+    seen = []
+    keep = []
+    for key, image in pool:
+        if not np.array_equal(camera.forward(image), raw):
+            raise ArithmeticError("Refined candidate failed replay")
+        signature = features(image)
+        if all(distinct(signature, prior) for prior in seen):
+            keep.append((key, image))
+            seen.append(signature)
+    return keep
+
+
+def high_resolution(raw, predict, restore, *, reflected=False):
     """Redraw only the selected hypotheses and check the final rasters again."""
     small = list(candidates(raw, predict))
     camera = BlockMeanCamera(512//_side(raw))
@@ -101,7 +165,10 @@ def high_resolution(raw, predict, restore):
             raise ArithmeticError("Output failed independent replay")
         full.append((i, pic))
         scaled.append(cv2.resize(pic, (128, 128), interpolation=cv2.INTER_AREA))
-    return [full[j] for j in select(scaled)]
+    rows = [full[j] for j in select(scaled)]
+    if reflected:
+        return independent_views(raw, rows, peer_view(raw, predict, restore))
+    return rows
 
 
 def runner(path):
@@ -125,12 +192,17 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--gfpgan', type=Path, help="Optional local GFPGAN 1.4, output 512px")
     parser.add_argument('--cpu', action='store_true', help="Force CPU for GFPGAN")
+    parser.add_argument('--reflected', action='store_true',
+                        help="Compare two views of a single observation, requires --gfpgan")
     args = parser.parse_args()
+    if args.reflected and not args.gfpgan:
+        parser.error('--reflected requires --gfpgan')
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), dtype=np.uint8), 1)
     _side(raw)
     predict = runner(args.model)
     if args.gfpgan:
-        rows = high_resolution(raw, predict, restoration_runner(args.gfpgan, not args.cpu))
+        rows = high_resolution(raw, predict, restoration_runner(args.gfpgan, not args.cpu),
+                               reflected=args.reflected)
     else:
         pics = list(candidates(raw, predict))
         rows = [(i, pics[i]) for i in select(pics)]
