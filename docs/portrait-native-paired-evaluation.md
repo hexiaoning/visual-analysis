@@ -13187,3 +13187,22 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 回放要求归一化均方根误差不超过 0.0055、绝对峰值不超过 0.018。外观命中要求三个显示尺寸下的左右眼、鼻、嘴和整脸共 15 个 FLIP 比较全部通过。该指标是自动筛选依据，尚未通过人眼验收。两个输出趋同，保留单张也未改善覆盖，未接入 Windows 应用。
 
 本机保留[训练样本清单](<F:/Data/Build/visual-analysis-dev/portrait-replay-alternatives-618/train.json>)、[预测记录](<F:/Data/Build/visual-analysis-dev/portrait-replay-alternatives-618/sealed.json>)、[逐项评分](<F:/Data/Build/visual-analysis-dev/portrait-replay-alternatives-618/grade.json>)和[复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-replay-alternatives-618/repeat.ps1>)。脚本使用现有研究环境，在 F 盘新建独立目录重跑。训练权重、临时输入及数组已清理。重训不保证文件散列一致。
+
+## 单图轮廓估计及短距离模糊回退
+
+[完整对照页](<F:/Data/Build/visual-analysis-dev/portrait-directional-support-619/comparison.html>)包含 3 张现场图、24 张新照片和 24 张开发集照片的输入、候选、回放以及可用的清晰参考。[逐组汇总](<F:/Data/Build/visual-analysis-dev/portrait-directional-support-619/summary.json>)记录了通过数。
+
+离线研究入口 `python scripts/portrait_contour_optics.py face96.png candidate.png` 只读取一张已裁切的 96 × 96 图片，依赖 NumPy、SciPy、OpenCV。命令行拒绝覆盖已有文件，无通过候选时不写图。未更改 Windows 发布应用。
+
+先比较运动与圆盘失焦的频谱，在各频带分别估计原图强度，再细化半径或运动长度与角度。横向运动宽度估计不稳定，固定取 0.48 像素。逆解按水平和垂直方向估计局部亮度、颜色梯度的相关性，反射边界使用相应的伴随算子。对量化后的 RGB8 像素重新模糊，要求归一化均方根误差不超过 0.0055，峰值不超过 0.018，中部高频幅度至少增加 10%。主模型无合格结果时尝试标准差 0.69、0.60、0.53、0.47 像素的各向同性高斯模糊。回退限制幅度比不超过 1.8，此规则参考了三张现场图，不能将它们当作独立验证集。
+
+| 测试 | 真实照片命中 | 构造变体命中 | 同组两份都命中 |
+| --- | ---: | ---: | ---: |
+| 第 519 轮开发集，新算法 | 3/24 | 1/24 | 0/24 |
+| 新抽取的照片，随机模糊参数 | 2/24 | 1/24 | 1/24 |
+
+新批次种子 824031，按文件名排除前五批及第 618 轮训练用照片，未按人物身份去重。失焦半径在 1.6 至 5.6、运动长度在 3.5 至 12.6 像素之间随机抽取。先固定预测再读取参考，沿用 15 项外观门槛。另测了一个沿模糊方向移动轮廓的分支。开发集和新批次分别有 18 和 23 组局部差异越过门槛，第二候选合计未命中任何参考，因此本入口只保留主候选。新批次第 4 组由同一候选通过两份参考。未证明对更多可能原片的覆盖。
+
+三张现场图取自原先对齐后的输入，核对第 617 轮记录后按面积缩小。初始长运动模型均未通过回放，短距离回退均通过，细节比为 1.25、1.56、1.71。第二张网纹更明显，第三张五官仍不清晰。回放通过只能说明存在吻合的模糊过程。没有原照和人眼验收，无法判定真实外观。
+
+[算子对比](<F:/Data/Build/visual-analysis-dev/portrait-directional-support-619/device.json>)取 96 × 96 三通道浮点图和 7 × 7 卷积。7 批各 30 次，CPU 中位耗时约 0.052 毫秒，Intel UHD 630 的 OpenCL UMat 路径含往返拷贝约 0.388 毫秒，最大像素差约 0.000077。只比较了与 CPU 求解器交互的单个滤波步骤，未验证整条 GPU 推理链。因此本研究入口沿用 CPU。51 份输入独立复跑与评测主候选的像素散列全部一致。另核对了第三张现场图命令行导出的 PNG。
