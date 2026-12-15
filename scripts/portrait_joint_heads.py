@@ -153,8 +153,8 @@ def independent_views(raw, rows, mirror):
 
 def extend_selection(kept, extra):
     """Retain every prior selection and compare additions on final pixels."""
-    if len(kept)+len(extra) > 6 or not kept:
-        raise ValueError("Expected up to five heads and an optional mirror")
+    if len(kept) > 6 or len(extra) > 5 or not kept:
+        raise ValueError("Expected one to six retained images and up to five additions")
     signatures = {}
     for index, pic in [*kept, *extra]:
         if index in signatures:
@@ -171,7 +171,54 @@ def extend_selection(kept, extra):
     return kept
 
 
-def high_resolution(raw, predict, restore, *, reflected=False, all_heads=False):
+def guided_views(raw, primary, predict):
+    """Use one full render and a separate learned contour ensemble."""
+    camera = BlockMeanCamera(512//_side(raw))
+    if not np.array_equal(camera.forward(primary), raw):
+        raise ValueError("Expected a replayable primary image")
+    source = cv2.cvtColor(primary, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    y, x = np.indices(source.shape, dtype=np.float32)
+    radius = np.hypot((x-256.)/122., (y-295.)/117.)
+    window = np.clip((1.25-radius)/.34, 0., 1.)
+
+    def layer(gray):
+        return cv2.GaussianBlur(gray, (0, 0), 1.3)-cv2.GaussianBlur(gray, (0, 0), 7.3)
+
+    anchor = cv2.resize(source, (128, 128), interpolation=cv2.INTER_AREA)
+    for index, guide in enumerate(candidates(raw, predict)):
+        gray = cv2.cvtColor(guide, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        edge = layer(cv2.resize(gray, (512, 512), interpolation=cv2.INTER_CUBIC))
+        proposal = primary
+        if index:
+            # Sample the render at corresponding positions in the predicted face.
+            flow = cv2.calcOpticalFlowFarneback(gray, anchor, None, .5, 2, 11, 4, 5, 1.1, 0)
+            flow = cv2.resize(flow, (512, 512), interpolation=cv2.INTER_LINEAR)
+            dx, dy = (7.*np.tanh(flow*.75)*window[..., None]).transpose(2, 0, 1)
+            proposal = cv2.remap(primary, x+dx, y+dy, cv2.INTER_CUBIC)
+        lum = cv2.cvtColor(proposal, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        detail = layer(lum)
+        cross = cv2.GaussianBlur(edge*detail, (0, 0), 5.)
+        energy = cv2.GaussianBlur(edge**2+detail**2, (0, 0), 5.)
+        agree = np.clip(2.*cross/(energy+12.), 0., 1.)
+        gain = agree*(.90*detail+.10*edge)
+        change = 44.*np.tanh(1.05*gain/44.)
+        if index:
+            change += .47*(edge-detail)
+        image = proposal.astype(np.float32)+(window*change)[..., None]
+        draft = np.rint(np.clip(image, 0., 255.)).astype(np.uint8)
+        pic = camera.project_smooth(raw, draft)
+        if not np.array_equal(camera.forward(pic), raw):
+            raise ArithmeticError("Guided proposal failed replay")
+        yield pic
+
+
+def guided_selection(raw, rows, predict):
+    """Retain the anchor and compare all proposed images against it and each other."""
+    extra = list(enumerate(guided_views(raw, rows[0][1], predict), 6))
+    return extend_selection(rows, extra)
+
+
+def high_resolution(raw, predict, restore, *, reflected=False, all_heads=False, edges=None):
     """Compare final images. Optionally revisit proposals pruned at 128px."""
     small = list(candidates(raw, predict))
     camera = BlockMeanCamera(512//_side(raw))
@@ -184,7 +231,8 @@ def high_resolution(raw, predict, restore, *, reflected=False, all_heads=False):
             raise ArithmeticError("Output failed independent replay")
         return i, pic
 
-    preview = select(small)
+    # The contour path needs just one full render unless extra views are requested.
+    preview = (0,) if edges is not None and not (all_heads or reflected) else select(small)
     full = [generate(i) for i in preview]
     scaled = [cv2.resize(pic, (128, 128), interpolation=cv2.INTER_AREA) for _, pic in full]
     rows = [full[j] for j in select(scaled)]
@@ -196,7 +244,7 @@ def high_resolution(raw, predict, restore, *, reflected=False, all_heads=False):
         full.extend(generate(i) for i in range(len(small)) if i not in preview)
         locked = {k for k, _ in rows}
         rows = extend_selection(rows, sorted((i, p) for i, p in full if i not in locked))
-    return rows
+    return guided_selection(raw, rows, edges) if edges is not None else rows
 
 
 def runner(path):
@@ -224,7 +272,11 @@ def main():
                         help="Compare two views of a single observation, requires --gfpgan")
     parser.add_argument('--all-heads', action='store_true',
                         help="Restore all five previews before final comparison")
+    parser.add_argument('--edge-model', type=Path,
+                        help="Propose extra shapes using a local contour ensemble")
     args = parser.parse_args()
+    if args.edge_model and not args.gfpgan:
+        parser.error('--edge-model requires --gfpgan')
     if args.all_heads and not args.gfpgan:
         parser.error('--all-heads requires --gfpgan')
     if args.reflected and not args.gfpgan:
@@ -234,7 +286,8 @@ def main():
     predict = runner(args.model)
     if args.gfpgan:
         rows = high_resolution(raw, predict, restoration_runner(args.gfpgan, not args.cpu),
-                               reflected=args.reflected, all_heads=args.all_heads)
+                               reflected=args.reflected, all_heads=args.all_heads,
+                               edges=runner(args.edge_model) if args.edge_model else None)
     else:
         pics = list(candidates(raw, predict))
         rows = [(i, pics[i]) for i in select(pics)]
