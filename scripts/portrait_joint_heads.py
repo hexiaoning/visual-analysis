@@ -151,23 +151,51 @@ def independent_views(raw, rows, mirror):
     return keep
 
 
-def high_resolution(raw, predict, restore, *, reflected=False):
-    """Redraw only the selected hypotheses and check the final rasters again."""
+def extend_selection(kept, extra):
+    """Retain every prior selection and compare additions on final pixels."""
+    if len(kept)+len(extra) > 6 or not kept:
+        raise ValueError("Expected up to five heads and an optional mirror")
+    signatures = {}
+    for index, pic in [*kept, *extra]:
+        if index in signatures:
+            raise ValueError("Repeated candidate index")
+        signatures[index] = bands(cv2.resize(pic, (128, 128), interpolation=cv2.INTER_AREA))
+    fixed = [i for i, _ in kept]
+    eligible = [(i, pic) for i, pic in extra
+                if all(distinct(signatures[i], signatures[j]) for j in fixed)]
+    for size in range(len(eligible), 0, -1):
+        for group in combinations(eligible, size):
+            if all(distinct(signatures[a], signatures[b])
+                   for (a, _), (b, _) in combinations(group, 2)):
+                return [*kept, *group]
+    return kept
+
+
+def high_resolution(raw, predict, restore, *, reflected=False, all_heads=False):
+    """Compare final images. Optionally revisit proposals pruned at 128px."""
     small = list(candidates(raw, predict))
     camera = BlockMeanCamera(512//_side(raw))
-    full = []
-    scaled = []
-    for i in select(small):
+
+    def generate(i):
         request = cv2.resize(small[i], (512, 512), interpolation=cv2.INTER_CUBIC)
         result = restore(request)
         pic = camera.project_smooth(raw, result)
         if not np.array_equal(camera.forward(pic), raw):
             raise ArithmeticError("Output failed independent replay")
-        full.append((i, pic))
-        scaled.append(cv2.resize(pic, (128, 128), interpolation=cv2.INTER_AREA))
+        return i, pic
+
+    preview = select(small)
+    full = [generate(i) for i in preview]
+    scaled = [cv2.resize(pic, (128, 128), interpolation=cv2.INTER_AREA) for _, pic in full]
     rows = [full[j] for j in select(scaled)]
     if reflected:
-        return independent_views(raw, rows, peer_view(raw, predict, restore))
+        rows = independent_views(raw, rows, peer_view(raw, predict, restore))
+    if all_heads:
+        # The restoration network can reveal or suppress differences. Do not
+        # discard a new full-resolution hypothesis using its preview score.
+        full.extend(generate(i) for i in range(len(small)) if i not in preview)
+        locked = {k for k, _ in rows}
+        rows = extend_selection(rows, sorted((i, p) for i, p in full if i not in locked))
     return rows
 
 
@@ -194,7 +222,11 @@ def main():
     parser.add_argument('--cpu', action='store_true', help="Force CPU for GFPGAN")
     parser.add_argument('--reflected', action='store_true',
                         help="Compare two views of a single observation, requires --gfpgan")
+    parser.add_argument('--all-heads', action='store_true',
+                        help="Restore all five previews before final comparison")
     args = parser.parse_args()
+    if args.all_heads and not args.gfpgan:
+        parser.error('--all-heads requires --gfpgan')
     if args.reflected and not args.gfpgan:
         parser.error('--reflected requires --gfpgan')
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), dtype=np.uint8), 1)
@@ -202,7 +234,7 @@ def main():
     predict = runner(args.model)
     if args.gfpgan:
         rows = high_resolution(raw, predict, restoration_runner(args.gfpgan, not args.cpu),
-                               reflected=args.reflected)
+                               reflected=args.reflected, all_heads=args.all_heads)
     else:
         pics = list(candidates(raw, predict))
         rows = [(i, pics[i]) for i in select(pics)]

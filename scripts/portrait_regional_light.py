@@ -122,7 +122,7 @@ def _primary(raw, predict, inverse_grid):
 
 
 def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None,
-           reflected=False):
+           reflected=False, all_heads=False):
     """Return predictions supported by this input, with distinct facial detail."""
     _check(raw)
     if not 1 <= len(faces) <= 3:
@@ -156,11 +156,11 @@ def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, expo
         keep = extend(pictures, sig, records, distinct, keep, landmarks)
     chosen = [(i, pictures[i], records[i]) for i in keep]
     if heads is not None and predict is not None:
-        chosen.extend(extra_views(raw, base, chosen, heads, predict, reflected=reflected))
+        chosen.extend(extra_views(raw, base, chosen, heads, predict, reflected=reflected, all_heads=all_heads))
     return chosen
 
 
-def extra_views(raw, base, chosen, heads, predict, *, reflected=False):
+def extra_views(raw, base, chosen, heads, predict, *, reflected=False, all_heads=False):
     """The block model sees a proxy. Recheck every final image against the original."""
     from portrait_joint_heads import high_resolution
 
@@ -169,7 +169,7 @@ def extra_views(raw, base, chosen, heads, predict, *, reflected=False):
 
     seen = [signature(pic) for _, pic, _ in chosen]
     proxy = cv2.resize(next(conditions(raw)), (32, 32), interpolation=cv2.INTER_AREA)
-    for index, face in high_resolution(proxy, heads, predict, reflected=reflected):
+    for index, face in high_resolution(proxy, heads, predict, reflected=reflected, all_heads=all_heads):
         pic = present(base, register(raw, face))
         stats = m.measure(raw, pic)
         if not m.supported(stats):
@@ -181,7 +181,7 @@ def extra_views(raw, base, chosen, heads, predict, *, reflected=False):
 
 
 def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None,
-           reflected=False):
+           reflected=False, all_heads=False):
     from portrait_screen_sets import _picture
     rows = []
     tested = len(faces)
@@ -193,7 +193,7 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, ex
 
     for i, pic, stats in choose(crop, faces, predict=counted if predict is not None else None,
                                 inverse_grid=inverse_grid, landmarks=landmarks, exposure=exposure,
-                                heads=heads, reflected=reflected):
+                                heads=heads, reflected=reflected, all_heads=all_heads):
         blurred, scores = replay(crop, pic)
         if stats.get('joint'):
             scores['joint'] = True
@@ -211,14 +211,14 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, ex
 
 
 def study(image, align, predict, *, inverse_grid=False, landmarks=None, exposure=False, heads=None,
-           reflected=False):
+           reflected=False, all_heads=False):
     from portrait_screen_sets import _picture
     crop, _ = m.align_screen(image, align, allow_closeup=True)
     if not m.face_confirmed(crop, align):
         return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
     faces = list(predictions(crop, predict))
     return compose(crop, faces, predict=predict, inverse_grid=inverse_grid,
-                   landmarks=landmarks, exposure=exposure, heads=heads, reflected=reflected)
+                   landmarks=landmarks, exposure=exposure, heads=heads, reflected=reflected, all_heads=all_heads)
 
 
 def main():
@@ -239,7 +239,11 @@ def main():
                         help="Try additional views from a reduced observation")
     parser.add_argument("--reflected", action="store_true",
                         help="Check the joint estimate against a mirror crop of the same face")
+    parser.add_argument("--all-heads", action="store_true",
+                        help="Also evaluate the previews excluded by early deduplication")
     args = parser.parse_args()
+    if args.all_heads and not args.joint_heads:
+        parser.error('--all-heads requires --joint-heads')
     if args.reflected and not args.joint_heads:
         parser.error('--reflected requires --joint-heads')
     cv2.setNumThreads(1)
@@ -260,7 +264,8 @@ def main():
             raise ValueError(f"Cannot decode {path}")
         studies.append(study(image, lambda x: align(x, args.models), predict,
                              inverse_grid=args.inverse_grid, landmarks=landmarks,
-                             exposure=args.exposure, heads=heads, reflected=args.reflected))
+                             exposure=args.exposure, heads=heads, reflected=args.reflected,
+                             all_heads=args.all_heads))
     report(studies, args.output)
 
 
