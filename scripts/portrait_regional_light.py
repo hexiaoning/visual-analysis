@@ -9,6 +9,7 @@ import numpy as np
 
 import portrait_shared_appearance as m
 import portrait_optical_detail as optical
+import portrait_inverse_grid as grid
 from portrait_screen_alternatives import luminance, register
 from portrait_screen_hypotheses import _check, _bytes, blur, replay
 from portrait_spectral_source import periodic
@@ -99,7 +100,28 @@ def present(base, aligned):
     return _bytes(backdrop*(1.-window)+window*(residual[..., None]+chrome))
 
 
-def choose(raw, faces, *, predict=None):
+def _primary(raw, predict, inverse_grid):
+    if predict is None:
+        return None
+    if not inverse_grid:
+        return optical.propose(raw, predict)
+    # Both paths use optical.condition(raw). Reuse only this crop's prediction.
+    cached = None
+
+    def once(image):
+        nonlocal cached
+        if cached is None:
+            cached = predict(image)
+        return cached
+
+    source = grid.propose(raw, once)
+    if source is None:
+        return optical.propose(raw, once)
+    pic, stats = source
+    return pic, dict(stats, hybrid=True, optical=True)
+
+
+def choose(raw, faces, *, predict=None, inverse_grid=False):
     """Return predictions supported by this input, with distinct facial detail."""
     _check(raw)
     if not 1 <= len(faces) <= 3:
@@ -108,7 +130,7 @@ def choose(raw, faces, *, predict=None):
     pictures = {}
     records = {}
     sig = {}
-    source = optical.propose(raw, predict) if predict is not None else None
+    source = _primary(raw, predict, inverse_grid)
     if source is None:
         source = select_source(raw, base, usable, faces)
     if source is not None:
@@ -128,7 +150,7 @@ def choose(raw, faces, *, predict=None):
     return [(i, pictures[i], records[i]) for i in keep]
 
 
-def compose(crop, faces, *, predict=None):
+def compose(crop, faces, *, predict=None, inverse_grid=False):
     from portrait_screen_sets import _picture
     rows = []
     tested = len(faces)
@@ -138,8 +160,11 @@ def compose(crop, faces, *, predict=None):
         tested += 1
         return predict(image)
 
-    for i, pic, stats in choose(crop, faces, predict=counted if predict is not None else None):
+    for i, pic, stats in choose(crop, faces, predict=counted if predict is not None else None,
+                                inverse_grid=inverse_grid):
         blurred, scores = replay(crop, pic)
+        if 'grid_size' in stats:
+            scores['grid_size'] = stats['grid_size']
         rows.append(dict(route=[i], hybrid=stats.get('hybrid', False),
                          optical=stats.get('optical', False), photo=_picture(pic), replay=_picture(blurred),
                          digest=hashlib.sha256(pic.tobytes()).hexdigest(),
@@ -147,13 +172,13 @@ def compose(crop, faces, *, predict=None):
     return dict(raw=_picture(crop), rows=rows, tested=tested, shared=True)
 
 
-def study(image, align, predict):
+def study(image, align, predict, *, inverse_grid=False):
     from portrait_screen_sets import _picture
     crop, _ = m.align_screen(image, align, allow_closeup=True)
     if not m.face_confirmed(crop, align):
         return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
     faces = list(predictions(crop, predict))
-    return compose(crop, faces, predict=predict)
+    return compose(crop, faces, predict=predict, inverse_grid=inverse_grid)
 
 
 def main():
@@ -163,6 +188,8 @@ def main():
     parser.add_argument("--models", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cpu", action="store_true", help="Use the CPU comparison path")
+    parser.add_argument("--inverse-grid", action="store_true",
+                        help="Try a bilinear grid inverse on aligned screen crops")
     parser.add_argument("sources", nargs="+", type=Path)
     args = parser.parse_args()
     cv2.setNumThreads(1)
@@ -173,7 +200,8 @@ def main():
         image = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)
         if image is None:
             raise ValueError(f"Cannot decode {path}")
-        studies.append(study(image, lambda x: align(x, args.models), predict))
+        studies.append(study(image, lambda x: align(x, args.models), predict,
+                             inverse_grid=args.inverse_grid))
     report(studies, args.output)
 
 
