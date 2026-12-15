@@ -13747,3 +13747,24 @@ Windows 11 离线重新读取三个原始 JPG 验证对齐与人脸检测，复�
 生成器与关键点模型使用 GPU.0，局部匹配和几何配准用 CPU，Intel UHD 630 仍记录 CISA 内核头错误。未在目标独显上验收。710 项人像测试通过。此轮未改变 Windows 原生发行版。主要问题仍是生成结果缺乏足够多的、位置和形态都吻合的纹理。仅仅改善对齐或再生成锐度，无法保证覆盖真实原像。
 
 本地保留 [现场提案与回放](<F:/Data/Build/visual-analysis-dev/portrait-detail-registration-639/screen-review.html>)、[草稿与整脸生成逐一对比](<F:/Data/Build/visual-analysis-dev/portrait-detail-registration-639/refined.html>)、[配对草稿](<F:/Data/Build/visual-analysis-dev/portrait-detail-registration-639/review.html>)、[46 张参考盲评](<F:/Data/Build/visual-analysis-dev/portrait-detail-registration-639/blind.html>)、[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-detail-registration-639/README.md>) 和 [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-detail-registration-639/retire.json>)。
+
+### 第 640 轮，同样的名额能否少漏选
+
+第 34 号原先固定保留中心 0。候选 2 和中心太接近，但和另一张入选图 3 有足够差异。用上轮相同像素复查，允许替换中心后选到 2 和 3，保住了三项同时改善的 2。第 38 号仍选 0、1、2。这两例用于诊断，未计入新样本。
+
+新增研究脚本 `portrait_set_selection.py`。每组仍使用中心和三个配准后重新生成的候选，按原来的投影前误差上限、两两差异检查和保留数量筛选。枚举满足条件的组合，用双尺度眼口轮廓距离衡量每个提案到最近代表的差距，加上代表本身的投影前误差和弱纹理代价，最小化最差值与均值之和。最多处理 12 张。它只能衡量对已生成提案的覆盖，无法计入没有生成的外观。
+
+在 16 张新留出的 CelebA 图上，每次只输入一张 32 像素图。按文件排除 960 张训练图和历史清单内样本，未按身份排重。生成和选图期间禁止读取参考，逐组锁定后评分。22 组含诊断和多解组的 88 张输出全部通过块平均取整的逐像素检查。
+
+| 新样本 | 总张数 | 特征余弦 ↑ | LPIPS ↓ | 形态误差 ↓ | 同一张相对中心三项都改善 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 中心 | 16 | 0.6558 | 0.1633 | 0.5673 | — |
+| 固定中心 | 39 | 0.6653 | 0.1608 | 0.5362 | 1/16 |
+| 整组选图 | 39 | 0.6625 | 0.1593 | 0.5337 | 3/16 |
+| 全部提案，未去重 | 64 | 0.6823 | 0.1589 | 0.5027 | 5/16 |
+
+前三个指标按组内分项最佳取平均。整组选图保住 42 号，又选到 47 和 52 号，仍漏掉 49 和 51 号。抽看发现 47 号部分候选单眼失真，52 号视线、嘴型与参考仍有偏差。16 组均未通过既有联合质量检查。另在四个同输入各五参考组上，固定中心和整组选图的平均联合误差从 10.400 增至 10.820，最差均为 36.791，严格命中均为 0/20。全部提案也只有 0/20。
+
+现场图复用第 637 轮核对过像素的 4、4、7 张历史结果，未重跑生成。使用 1 减回放相关性代替投影代价后，能选出的数量由 2、3、3 降为 1、1、3。没有清晰原片，无法验证真实外观。故保留实验入口和既有默认策略。Windows 11 的生成器两个阶段均记录 GPU.0，选图用 CPU。Intel UHD 630 仍记录内核错误，未在目标独显复测。715 项人像测试通过。
+
+本地留存 [逐例对比](<F:/Data/Build/visual-analysis-dev/portrait-set-selection-640/review.html>)、[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-set-selection-640/README.md>)、[清理清单](<F:/Data/Build/visual-analysis-dev/portrait-set-selection-640/retire.json>)。
