@@ -12154,7 +12154,7 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 | 磁盘 | 文件数 | 删除文件大小 | 清理后可用空间 |
 | --- | ---: | ---: | ---: |
 | D | 8,517 | 18.11 GiB | 224.82 GiB |
-| F | 12,662 | 16.59 GiB | 212.23 GiB |
+| F | 12,662 | 16.60 GiB | 212.23 GiB |
 
 - F 盘删除四组已结束实验的 11,721 张候选图，均与历史生成清单 SHA-256 一致。保留输入、参数、生成程序及评分记录。六份旧 GRL 权重与发布地址重新读取的数据逐字节校验一致后移除。[候选图回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-portrait-20261215.tsv>) · [权重来源及校验值](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/grl-downloads-20261215.json>)
 - D 盘删除 4,291 个历史试验的浮点中间文件、两份有相同散列副本的导出权重，以及与数据集发布清单一致的 self_celeba_512_v2.zip。此前校验不一致的 celeba_512_validation.zip 继续保留。[第一批中间文件](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-floating-tensors-20261215.tsv>) · [第二批中间文件](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-floating-tensors-extra-20261215.tsv>) · [压缩包与副本位置](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/duplicate-and-dataset-20261215.json>)
