@@ -12830,3 +12830,23 @@ Windows 离线 CPU 研究环境。对比后增加了 0.0001 灰度级的细节�
 [离线对比页](<F:/Data/Build/visual-analysis-dev/portrait-sealed-optical-check-500/comparison.html>)含预先选定的第二批 8 组圆盘样本。默认隐藏评分，可切换新旧图、原照与变体。已核对内嵌图像与候选、参考的散列。对[六组新旧方案另做五官差异检查](<F:/Data/Build/visual-analysis-dev/portrait-optical-pair-gap-502/verified.json>)，只在第二批 014 达到差异门槛，旧图和新图都没有命中。不能靠追加外观近似的旧图补回此前两份漏失。新的频带滤波保留为研究选项。尚无高召回或人眼等效证据，也未替换 Windows 应用默认策略。
 
 Windows 离线 CPU 研究环境完成 [432 项人像回归测试](../tests/test_portrait_conditional_bands.py)。两批临时输入、配对数组以及对比页重复图片数据共 51 个文件，4,511,176 字节，已核对清理。复现可在原研究环境运行两个生成脚本，使用上述种子、数量 24，先恢复首批再恢复第二批。保留训练参数及[首批](<F:/Data/Build/visual-analysis-dev/portrait-prospective-optical-495/temporary-inputs.json>)和[第二批](<F:/Data/Build/visual-analysis-dev/portrait-sealed-optical-check-500/temporary-inputs.json>)清单。
+
+### 局部成对预测与第三批单图盲测
+
+[研究模块](../scripts/portrait_local_posterior.py)从同一张输入的光学拟合结果提取 24 通道，用五层卷积预测中心修正和两端相对于中心的偏移。训练只取原训练划分的 240 组，圆盘和运动各 120 组。[初训](<F:/Data/Build/visual-analysis-dev/portrait-paired-local-network-503/training.json>) 1000 步允许整对交换，[续训](<F:/Data/Build/visual-analysis-dev/portrait-paired-local-energy-505/training.json>) 800 步加入 5 × 5 窗口的无序匹配与局部幅度误差。八种旋转及镜像预测还原到原坐标后，对齐局部偏移的方向再合并，抑制会明显改变模糊回放的频率。最终仍需对量化后的候选单独复核。网络没有读取清晰参考或真实模糊核。
+
+[第三批生成记录](<F:/Data/Build/visual-analysis-dev/portrait-third-paired-portraits-510/recorded-optics.json>)使用 CelebA 验证集，剔除前两批文件后按种子 720133 选 24 张，圆盘和运动模糊各 12 张。每张有一份缩至 96 × 96 的真实原照和一份合成局部形变。每份均能在允许噪声内解释同一输入。核对了三批照片没有重复，像素散列与原有 672 张清晰样本也没有交集。候选冻结后才打开参考。回放均方根上限 0.0055，峰值上限 0.018。外观沿用五区域、三尺寸共 15 个 FLIP 检查，全部过线才计入命中。
+
+| 策略 | 输出张数 | 原照命中 | 合成变体命中 | 两份都命中的输入 |
+| --- | ---: | ---: | ---: | ---: |
+| 原光学策略 | 25 | 2/24 | 6/24 | 2/24 |
+| 频带校正 | 24 | 2/24 | 6/24 | 2/24 |
+| 局部成对模型 | 24 | 2/24 | 6/24 | 2/24 |
+
+三者命中的是同一组参考，见[逐项记录](<F:/Data/Build/visual-analysis-dev/portrait-third-paired-portraits-510/verified.json>)和[全部 12 组圆盘模糊对比](<F:/Data/Build/visual-analysis-dev/portrait-third-paired-portraits-510/comparison.html>)。本次仅替换圆盘分支，运动路径沿用原策略。局部模型在原策略给出一对时才试算两端，校正系数为 +0.95。第三批 012 的一端能吻合合成变体，但两端最大双向同区域差异只有 0.17734，未超过 0.18926，实际只保留中心，未计该次命中。
+
+[已知样本调参复核](<F:/Data/Build/visual-analysis-dev/portrait-published-branch-recheck-512/comparison.html>)单独采用 −1.25 和先前从输入估计的核，强制试算两端。与第三批重叠的四张图中心输出与原实验逐像素一致。492 组的 087 两端分别命中原照和合成变体，最大外观误差为 0.18199 和 0.18799，两端差异 0.19186，仅略超阈值。另两组丢失了中心命中的三份参考。[9 组总计](<F:/Data/Build/visual-analysis-dev/portrait-published-branch-recheck-512/verified.json>)由中心的 7/18 降到两端的 5/18。该试验不能计入盲测。两份参考只覆盖两种构造，以上指标无法证明人眼等效或所有可能原像都被覆盖。保留研究选项，未替换应用策略。
+
+Windows 上的 [C++ OpenVINO 核心测试](<F:/Data/Build/visual-analysis-dev/portrait-signed-runtime-508/verified.json>)用四份输入特征，预热后每轮 24 次。两轮中位耗时 i3-8100 为 9.63、8.79 ms，UHD 630 为 9.81、9.99 ms。跟踪显示五层卷积在 GPU.0 执行，两设备与训练框架输出的最大绝对误差均低于 0.000004。Intel 编译器留下 [CISA 内核头错误](<F:/Data/Build/visual-analysis-dev/portrait-signed-runtime-508/kernel.errors.txt>)，且未测得加速。这里只验证核心算子，尚未完成应用端验收。441 项人像回归测试通过，包括[新增 9 项](../tests/test_portrait_local_posterior.py)。
+
+临时输入按三批顺序用各自生成脚本重建，每批 24 张，种子依次为 781235、962119、720133。保留续训权重和核对记录，已移除初训权重、重复图片载荷、原生测试二进制与张量、可重新导出的 ONNX 和停用图库索引，详见[清理及恢复记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-local-portrait-512.csv>)。
