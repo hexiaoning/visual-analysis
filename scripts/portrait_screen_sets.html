@@ -67,6 +67,15 @@ for(const [i,study] of data.entries()){
   button.onclick=()=>setMode(button.getAttribute("aria-pressed")!=="true");switches.push(setMode);setMode(false);
   const m=document.createElement("div"),s=row.support;m.className="metrics";
   m.innerHTML='结构吻合 <b>'+num(row.mean)+'</b>　细节强度 <b>'+row.detail.toFixed(2)+'</b><br>回放相关 '+num(row.correlation)+'　模糊尺度 '+row.sigma+' px<details><summary>查看各部位吻合度</summary>图左眼 '+num(s.left)+'　图右眼 '+num(s.right)+'<br>鼻部 '+num(s.nose)+'　嘴部 '+num(s.mouth)+'</details>';
+  if(row.opening?.length){
+   const note=document.createElement("p");
+   note.textContent=row.opening.map(({other,region})=>{
+    const peer=study.rows.findIndex(x=>x.route?.[0]===other)+1;
+    const label=region==="eyes"?"双眼开合":"嘴部开合";
+    return `与候选 ${peer} 的${label}有差异`;
+   }).join("，");
+   m.append(note);
+  }
   f.append(m)
  }
  if(!study.rows.length){const p=document.createElement("p");p.textContent=study.unconfirmed?"未能复核人脸位置，未生成候选。":"没有候选通过筛选。";grid.append(p)}
