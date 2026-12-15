@@ -12804,3 +12804,29 @@ Windows 离线 CPU 研究环境。对比后增加了 0.0001 灰度级的细节�
 [从头运行的本地实验入口](<F:/Data/Build/visual-analysis-dev/portrait-stationary-cold-492/bench492.py>)逐图读取模糊像素并重新估计光学参数。运行约 176 秒，不含模型初始化和评分。生成时禁止打开评分文件、相机缓存及网络连接，先固定像素和独立回放散列再判分。全部 50 张均和[使用部分输入估计缓存的复算](<F:/Data/Build/visual-analysis-dev/portrait-stationary-routed-491/verified.json>)一致。按输入散列、输出像素散列及独立回放逐条匹配已评分的同一图，复用完全相同的候选得分。最大 RMS 0.001696，峰值 0.013541。另以单文件模式仅传入 087，约 6.1 秒导出两张 PNG，与整批结果逐字节一致，已按[导出校验清单](<F:/Data/Build/visual-analysis-dev/portrait-stationary-single-file-494/verified-exports.json>)删除这两个临时文件。
 
 [五组新旧结果、原照与模糊回放对比](<F:/Data/Build/visual-analysis-dev/portrait-stationary-contact-493/comparison.html>)另行重算全部 15 项分数，并[核对页面候选像素](<F:/Data/Build/visual-analysis-dev/portrait-stationary-contact-493/verified.json>)。081 对原照的最大误差从 0.19002 降至 0.18634。039 对变体的误差从 0.19652 降至 0.18754，对原照却从 0.23383 升至 0.24394。035、037 均漏掉两份。新旧图看上去仍很接近，不能由指标推断五官差异或身份。424 项人像测试通过。未用三张无清晰原照的屏摄图计分，未做 GPU、人眼或原生应用验收。
+
+## 两批新照片的单图评测与条件频带滤波（495–502）
+
+用本地 DAEFR 测试资料中的 CelebA 512 验证照片另建两批。按种子 781235 和 962119 抽样，每批 24 张。排除两批间重复的文件名和 96×96 原照像素散列。滤波器训练照片来自原有 Helen 等训练记录，未用这两批拟合系数。未排除不同照片中出现相同人物，未核实本地压缩包与上游版本完全一致。
+
+[首批生成记录](<F:/Data/Build/visual-analysis-dev/portrait-prospective-optical-495/recorded-optics.json>)和[第二批生成记录](<F:/Data/Build/visual-analysis-dev/portrait-sealed-optical-check-500/recorded-optics.json>)各含 12 张圆盘模糊和 12 张直线运动模糊。采用既有配对生成器，真实原照缩至 96×96，一份合成变体由局部位移和锐化得到。两份在同一模糊核下按规定残差范围解释同一张图。这里的模糊是模拟的。测试程序先固定输入、模型、估计参数和所有候选像素散列，再读清晰参考。按五个区域、三种尺寸的 15 项 FLIP P95 检查，超限可提前停止，未定位或无图均计失败。
+
+### 训练、分支选择和独立复测
+
+[条件频带代码](../scripts/portrait_conditional_bands.py)在反射延拓的频域中估计模糊核对不同细节的衰减。对观测残差和模型修正分别取四档正则化响应，按局部纹理能量区分弱、强纹理，再分亮度和色差拟合。仅从原有 480 组训练数据选择 120 组圆盘和 120 组运动模糊。每组以原照和合成变体为两个目标。[独立复算](<F:/Data/Build/visual-analysis-dev/portrait-paired-calibration-repeat-501/verified.json>)用仓库代码得到与[本地训练记录](<F:/Data/Build/visual-analysis-dev/portrait-conditional-optics-496/calibration.json>)相同的 192 个系数。
+
+[首批原策略](<F:/Data/Build/visual-analysis-dev/portrait-prospective-optical-495/verified.json>)从 44 张输出精简到 25 张后仍通过相同的 9 份参考。[单用新滤波器](<F:/Data/Build/visual-analysis-dev/portrait-paired-optical-transfer-497/verified.json>)也通过 9 份，却在运动模糊组漏掉了原先能命中的两份真实原照。故保留原运动处理，仅对圆盘模糊测试[两份预测取均值后再校正](<F:/Data/Build/visual-analysis-dev/portrait-paired-regularized-498/verified.json>)。选择半步稀疏梯度修正。输出经裁切和量化后检查高频幅度和实际回放，未通过则减小修正，仍失败时退回原方案。
+
+固定选择后，第二批从模糊输入重新估计镜头参数，不读取首批相机缓存，两个方法共享同图估计。表格每格为原策略 → 新滤波策略，真实原照与合成变体分别计分。首批数据用于选方法，旧圆盘组沿用原先从输入估出的模糊核。只有第二批没有参与这次分支选择。
+
+| 评测 | 真实原照 / 24 | 合成变体 / 24 | 两份均通过 / 24 | 总通过 / 48 |
+| --- | ---: | ---: | ---: | ---: |
+| 首批开发样本 | 5 → 6 | 4 → 6 | 4 → 6 | 9 → 12 |
+| [第二批盲测](<F:/Data/Build/visual-analysis-dev/portrait-sealed-optical-check-500/verified.json>) | 3 → 4 | 4 → 4 | 2 → 2 | 7 → 8 |
+| [既有圆盘模糊复测](<F:/Data/Build/visual-analysis-dev/portrait-paired-prior-disks-499/verified.json>) | 5 → 5 | 5 → 3 | 4 → 3 | 10 → 8 |
+
+首批多覆盖 002 两份和 012 变体。第二批保留的候选从 27 张减至 24 张，新增 012 原照，无丢失。该图原来两个候选分别在第三项超限，新图 15 项最大误差约 0.1813。第二批两份参考均通过的仍为 000 和 007。旧组丢失 039 和 087 变体。[逐项核对汇总](<F:/Data/Build/visual-analysis-dev/portrait-sealed-optical-check-500/verification.json>)。
+
+[离线对比页](<F:/Data/Build/visual-analysis-dev/portrait-sealed-optical-check-500/comparison.html>)含预先选定的第二批 8 组圆盘样本。默认隐藏评分，可切换新旧图、原照与变体。已核对内嵌图像与候选、参考的散列。对[六组新旧方案另做五官差异检查](<F:/Data/Build/visual-analysis-dev/portrait-optical-pair-gap-502/verified.json>)，只在第二批 014 达到差异门槛，旧图和新图都没有命中。不能靠追加外观近似的旧图补回此前两份漏失。新的频带滤波保留为研究选项。尚无高召回或人眼等效证据，也未替换 Windows 应用默认策略。
+
+Windows 离线 CPU 研究环境完成 [432 项人像回归测试](../tests/test_portrait_conditional_bands.py)。两批临时输入、配对数组以及对比页重复图片数据共 51 个文件，4,511,176 字节，已核对清理。复现可在原研究环境运行两个生成脚本，使用上述种子、数量 24，先恢复首批再恢复第二批。保留训练参数及[首批](<F:/Data/Build/visual-analysis-dev/portrait-prospective-optical-495/temporary-inputs.json>)和[第二批](<F:/Data/Build/visual-analysis-dev/portrait-sealed-optical-check-500/temporary-inputs.json>)清单。
