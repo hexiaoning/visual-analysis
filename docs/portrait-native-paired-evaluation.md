@@ -12458,3 +12458,37 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 共 3,458 张。覆盖仍为 5/8。增加候选数量和降低个别误差都未带来新命中。多次在这四例上比较方案且各案预算不同，该结果仅为开发集诊断。没有证明能自动挑出最佳两张，也不能从像素散列不同推断外观一定可区分。
 
 [邻域卷积和分区核测试](../tests/test_portrait_context_pair.py)、[四角宽度测试](../tests/test_portrait_focus_hypotheses.py)及[旋转和区域强度测试](../tests/test_portrait_rotation_context.py)已通过，人像单元测试合计 335 项。上述实验在 F 盘保留约 498 KiB 的程序和数值记录。当前仍属离线研究，未集成原生应用、未做 GPU 验收、人眼盲评或三张实拍图的外观核验。
+
+## 两套模糊核的局部差异与小规模候选集
+
+在已有的四张开发图上，015 的第二份参考首次通过原有十五视图门槛。按各次实验的不同像素候选并集统计，参考覆盖从 5/8 变成 6/8，四组里有两组同时覆盖了两份参考。015 的一个候选本身就能同时通过两份参考。这个评分不能验证人眼能区分多种五官，也无法证明实拍原貌已找回。
+
+### 如何得到候选
+
+1. 延续前一节的单图拟合。015 和 041 各从糊图估计三组相机，使用独立训练区的前 432 张清晰图模拟观测，拟合 2,800 步。对八个旋转、镜像方向的预测复位求均值。054 复用由糊图估计并事先冻结的六组四角参数，复算十二个端点并核验散列。每个输入只在候选冻结后打开对应的两张清晰参考。所有运行在本地进行。
+2. [局部一致性](../scripts/portrait_local_consistency.py)把亮度低频、亮度纹理和色彩分开调节。015 第二份在四组中的最好误差为 0.190318，041 为 0.216782。[复算清单](<F:/Data/Build/visual-analysis-dev/portrait-color-weight-385/verified.json>)核对了 1,011 条记录。
+3. [跨核差异](../scripts/portrait_kernel_disagreement.py)取两组预测各自两端点之差，再相减。用 0.01 / (|K|² + 0.01) 抑制相机已能看清的频率。眼鼻嘴软掩码外调整差异幅度和亮度纹理。015 第二份在全局、外围、四角和连续场试验中依次为 0.189585、0.189455、0.189348、0.189310。联合变化取得 [0.189224](<F:/Data/Build/visual-analysis-dev/portrait-regional-transfer-391/015-audit.json>)。从糊图重新估计相机、训练、生成和回放，[291 条记录全部一致](<F:/Data/Build/visual-analysis-dev/portrait-fresh-pair-393/015-verified.json>)。
+4. [两端相机](../scripts/portrait_extreme_kernels.py)按归一化核的中心二阶矩排序，在最宽和最窄之间双向传递。两侧各取 128 个扰动，用 2×2 网格分别调节差异、纹理和颜色，包含三张不变底图。[015 的第二份误差降至 0.18905431](<F:/Data/Build/visual-analysis-dev/portrait-extreme-kernel-pair-392/015-audit.json>)，距门槛 0.18925720 仅 0.000203。最差视图是 512 全图。该候选对第一份为 0.179643，独立回放 RMS 为 0.001343，峰值为 0.010662。
+5. [独立交叉评分](<F:/Data/Build/visual-analysis-dev/portrait-transfer-check-395/015-verified.json>)显示上一项候选与第一份最优底图之间双向最差视图分数为 0.128808 和 0.128769，通道均方根差为 1.89 个八位码值。[015](<F:/Data/Build/visual-analysis-dev/portrait-transfer-check-395/015-repeat.json>) 和 [041](<F:/Data/Build/visual-analysis-dev/portrait-transfer-check-395/041-repeat.json>) 合计复核 1,585 条生成记录，像素散列均一致。
+
+### 缩小候选集
+
+看到 015 的完整结果后，回顾性检验每个方向只取前 16 个采样点的效果。三例均按相同的前缀规则。下表小集合的分数取自所列小集合内的最佳候选，未混入历史结果。两份分数可以由不同候选取得。评分越小越好。
+
+| 开发输入 | 小集合张数 | 第一份 / 第二份 | 历次并集张数 | 并集第一份 / 第二份 |
+| --- | ---: | --- | ---: | --- |
+| [015](<F:/Data/Build/visual-analysis-dev/portrait-compact-transfer-394/015-audit.json>) | 35 | 0.159443 / 0.189054 | 2,973 | 0.144429 / 0.189054 |
+| [041](<F:/Data/Build/visual-analysis-dev/portrait-compact-transfer-394/041-audit.json>) | 35 | 0.174809 / 0.220420 | 1,396 | 0.164644 / 0.204219 |
+| [054](<F:/Data/Build/visual-analysis-dev/portrait-compact-transfer-394/054-audit.json>) | 38 | 0.149006 / 0.210335 | 1,295 | 0.146571 / 0.207919 |
+| 085 | 未重跑 | 沿用历史结果 | 535 | 0.188594 / 0.171416 |
+
+核对各轮冻结清单、独立回放上限、获胜项及十五视图最大值。本轮 2,860 条有效记录相对旧并集新增 2,741 种像素结果，累计 6,199 种，未重复计入从头复测。041 和 054 的第二份仍未通过。多次用同一批难例调试，这些数字不能用作独立测试集召回率、身份置信度或人眼通过率。
+
+### 进一步筛掉相似图的代价
+
+[独立复测](<F:/Data/Build/visual-analysis-dev/portrait-compact-order-396/verify396.py>)在内存里重新训练 015 和 041 的模型，复算 054 的端点。三张输入的 108 条记录与上述小集合逐条一致。试着保留每组底图，再从两个方向各选两张。按全图和五官加权的亮度、局部对比度、色差计算距离，先取组内距离总和最小的样本，再取离现有集合最远的样本。不读取参考排序。
+
+- [015](<F:/Data/Build/visual-analysis-dev/portrait-compact-order-396/015-verified.json>) 留七张时第二份为 0.189387，未通过。35 张中第二份最佳候选排在第 31 位。这个筛选办法暂不采用。
+- [041](<F:/Data/Build/visual-analysis-dev/portrait-compact-order-396/041-verified.json>) 留七张及 [054](<F:/Data/Build/visual-analysis-dev/portrait-compact-order-396/054-verified.json>) 留十张时分数保持不变，仍各漏掉第二份参考。
+
+[局部强度测试](../tests/test_portrait_local_consistency.py)和[跨核测试](../tests/test_portrait_kernel_disagreement.py)通过，人像单元测试共 344 项。本轮实验编号 382 至 396，清掉临时模型后保留程序和数值记录合计约 945 KiB。候选像素只在内存中处理。未改动 Windows 正式版，未做人眼盲评、GPU 验收或实拍效果承诺。
