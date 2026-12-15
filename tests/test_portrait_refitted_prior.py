@@ -2,7 +2,7 @@ import unittest
 import cv2
 import numpy as np
 
-from portrait_refitted_prior import local_features, predict_pair, simulated_pair
+from portrait_refitted_prior import hypotheses, local_features, predict_pair, simulated_pair
 
 
 class MatchedPriorTests(unittest.TestCase):
@@ -59,3 +59,39 @@ class MatchedPriorTests(unittest.TestCase):
             predict_pair(self.photo, self.kernel, [])
         with self.assertRaises(ValueError):
             predict_pair(self.photo, self.kernel, [(np.zeros((7, 2)), np.zeros(2))])
+
+    def test_motion_labels_resample_same_pair(self):
+        simple = simulated_pair(self.photo, self.kernel, np.random.default_rng(4))
+        detailed = simulated_pair(self.photo, self.kernel, np.random.default_rng(4), with_motion=True)
+        for a, b in zip(simple, detailed[:3]):
+            np.testing.assert_array_equal(a, b)
+        raw, _, amount, motion, detail = detailed
+        self.assertEqual(motion.shape, (*raw.shape[:2], 2))
+        self.assertTrue(.18 <= detail <= .72)
+        self.assertGreaterEqual(amount, 0.)
+        state = (motion, detail, amount)
+        y, x = np.indices(raw.shape[:2])
+        values = local_features(raw, self.kernel, y.ravel(), x.ravel(), hypothesis=state)[2]
+        base = local_features(raw, self.kernel, y.ravel(), x.ravel())[2]
+        np.testing.assert_array_equal(values[:, :base.shape[1]], base)
+        np.testing.assert_array_equal(values[:, base.shape[1]:base.shape[1]+2], motion.reshape(-1, 2))
+        net = [(self.rng.normal(size=(values.shape[1], 6)), np.zeros(6))]
+        pair = predict_pair(raw, self.kernel, net, hypothesis=state)
+        self.assertEqual(pair.shape, (2, *raw.shape))
+        self.assertTrue(np.all(np.isfinite(pair)))
+        self.assertLessEqual(pair.max(), 255)
+        self.assertGreaterEqual(pair.min(), 0)
+
+    def test_blind_directions(self):
+        shape = self.photo.shape[:2]
+        a, b, c = [np.stack([motion for motion, _, _ in hypotheses(seed, shape)])
+                   for seed in (bytes(32), bytes(32), bytes([1])*32)]
+        self.assertEqual(a.shape, (12, *shape, 2))
+        np.testing.assert_array_equal(a, b)
+        np.testing.assert_allclose(a[:4], -a[4:8], atol=1.e-5)
+        np.testing.assert_array_equal(a[:8], c[:8])
+        self.assertFalse(np.array_equal(a[8:], c[8:]))
+        with self.assertRaises(ValueError):
+            list(hypotheses(b'bad', shape))
+        with self.assertRaises(ValueError):
+            local_features(self.photo, self.kernel, [0], [0], hypothesis=(a[0, :-1], .5, 1.))
