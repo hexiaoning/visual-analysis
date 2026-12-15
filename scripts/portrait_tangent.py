@@ -151,20 +151,99 @@ def candidates(raw, infer, render, precondition, replay, *, compact=False):
                 break
 
 
-def representatives(raw, infer, render, precondition, replay, compare, threshold):
+def exposure_cost(image, kernels):
+    """Approximate the negative log density of the sensor image up to a constant.
+
+    Penalize intensity jumps in the reconstruction and compensate for how much
+    contrast the four-corner camera suppresses. Without the volume term, the
+    smoothest inverse would have an unfair advantage.
+    """
+    k = np.asarray(kernels, dtype=np.float64)
+    if (k.ndim != 3 or k.shape[0] != 4 or any(s % 2 != 1 or s > 63 for s in k.shape[1:])
+            or not np.isfinite(k).all() or np.any(k < 0.) or np.any(k.sum((1, 2)) <= 0.)):
+        raise ValueError("Expected four nonnegative centered exposure kernels")
+    if image.ndim != 3 or image.dtype != np.uint8 or image.shape[2] != 3 or min(image.shape[:2]) < 2:
+        raise ValueError("Expected RGB8 for exposure comparison")
+    y = (image.astype(np.float32)/255.).mean(axis=2)
+    penalty = sum(np.mean((np.diff(y, axis=axis)**2+.000009)**.34) for axis in (0, 1))*.5
+    # 5x5 quadrature over the bilinear camera field and reflected frequency pairs.
+    field = np.zeros((4, 64, 64))
+    v, u = [np.arange(-(n//2), n//2+1) % 64 for n in k.shape[1:]]
+    field[:, v[:, None], u] = k/k.sum((1, 2), keepdims=True)
+    t = (np.arange(5)+.5)/5
+    i, j = [a.ravel() for a in np.meshgrid(t, t)]
+    weights = np.array([(1.-i)*(1.-j), i*(1.-j), (1.-i)*j, i*j]).T
+    transfer = np.einsum('ki,ixy->kxy', weights, np.fft.rfft2(field).real)
+    slope = 4.*(np.sin(np.pi*np.fft.fftfreq(64))[:, None]**2
+                + np.sin(np.pi*np.fft.rfftfreq(64))[None, :]**2)
+    log_power = np.log(transfer**2+.00055*slope+1.e-7)
+    volume = .25*(log_power[:, :, :-1].mean()+log_power[:, :, 1:].mean())
+    return float(np.log(penalty)/.68+volume)
+
+
+def consensus(raw, proposals, gaps, threshold, kernels, replay):
+    """Merge a redundant pair only after checking support under intermediate optics."""
+    required = {f'{side}:{part}' for side in (128, 256, 512)
+                for part in ('eye-left', 'eye-right', 'nose', 'mouth')}
+    if len(proposals) != 2 or not required.issubset(gaps):
+        return None
+    if any(not 0. <= gaps[key] <= threshold for key in required):
+        return None
+    (first, a), (second, b) = proposals
+    long = np.asarray(first['params'], dtype=float)
+    short = np.asarray(second['params'], dtype=float)
+    # The pair differs only in motion length, so averaging angles isn't needed.
+    if not np.array_equal(long[:, 1:], short[:, 1:]) or not np.all(long[:, 0] > short[:, 0]):
+        return None
+    gap = exposure_cost(a, kernels(long.copy()))-exposure_cost(b, kernels(short.copy()))
+    if gap <= .005:
+        return None
+    picture = np.uint8(np.rint((a.astype(np.float32)+b)*.5))
+    if any(np.array_equal(picture, old) for old in (raw, a, b)):
+        return None
+    params = .5*(long+short)
+    rms, peak = replay(params.copy(), picture)
+    if not (0. <= rms <= .0055 and 0. <= peak <= .018):
+        return None
+    note = dict(params=params.tolist(), shift=.5*(first['shift']+second['shift']),
+                scale=.5*(first['scale']+second['scale']), rms=rms, peak=peak,
+                sha256=sha256(picture.tobytes()).hexdigest(), cost_gap=gap,
+                parents=[first['sha256'], second['sha256']])
+    return note, picture
+
+
+def representatives(raw, infer, render, precondition, replay, compare, threshold, *,
+                    kernels=None, retry=None):
     """Prefer a slightly longer exposure only when replay needs no gain reduction.
 
     Compare the two surviving optical estimates with the same bidirectional
-    landmark rule as the other research portfolios. Never fill a missing slot.
+    landmark rule as the other research portfolios. If kernels(params) is given,
+    replay must evaluate arbitrary supplied optics, including the midpoint.
+    Optional retry(raw, initial) yields alternative four-corner estimates from
+    this image alone. Consult it only when neither initial exposure is usable.
     """
     from portrait_visible_portfolio import Hypothesis, select
 
-    proposals = list(candidates(raw, infer, render, precondition, replay, compact=True))
-    # A failed exposure can appear distinct just because the replay backoff
-    # removed much of its detail. Do not turn that into a second appearance.
-    proposals = [item for item in proposals if item[0]['scale'] >= 1.]
+    def full_strength(params):
+        pool = candidates(raw, lambda _: params, render, precondition, replay, compact=True)
+        # A weakened fallback can look distinct simply because it lost detail.
+        return [item for item in pool if item[0]['scale'] >= 1.]
+
+    if raw.dtype != np.uint8 or raw.ndim != 3 or raw.shape[2] != 3 or min(raw.shape[:2]) < 2:
+        raise ValueError("Expected a nonempty RGB8 crop")
+    initial = np.array(infer(raw), dtype=float, copy=True)
+    proposals = full_strength(initial)
+    if not proposals and retry is not None:
+        for alternative in retry(raw, initial.copy()):
+            proposals = full_strength(alternative)
+            if proposals:
+                break
     proposals.sort(key=lambda item: -item[0]['shift'])
     group = [Hypothesis(pic, np.asarray(r['params']), 'tangent', 1, r['rms'], r['peak'])
              for r, pic in proposals]
     kept, gaps = select(group, compare, threshold)
+    if len(kept) == 1 and kernels is not None:
+        fused = consensus(raw, proposals, gaps, threshold, kernels, replay)
+        if fused is not None:
+            return [fused], gaps
     return proposals[:len(kept)], gaps
