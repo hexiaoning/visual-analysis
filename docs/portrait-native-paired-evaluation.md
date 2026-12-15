@@ -13170,3 +13170,20 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 [相同照片的变换对照](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/similar.html>) · [合并记录](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/similar.json>) · [文件导出复核](<F:/Data/Build/visual-analysis-dev/portrait-grid-joint-fit-617/cli.json>)。先按每组冻结的两层检查外观合并，再从输入重算两组相同原片样例。另对第 7、13 组及同图第 2 组运行实际导出入口，核对 PNG 解码像素。
 
 实验只说明这种特殊的双层混合有时能保留足够的采样线索。两张照片是共同形成输入的两个分量，不能视为各自独立模糊后得到同一图像的全部可能原片。脸部仍可见噪点，阴影、肤色和背景会互相影响。尚无人工外观一致性验收，也未在普通失焦、连续运动模糊或三张现场图上证明同样效果。当前仅更新离线研究工具。
+
+## 单张失焦或运动模糊图的双输出残差实验
+
+沿用第 519 轮的 24 张输入和原有外观门槛。每组含一张公开照片和一张基于它构造的清晰变体，两者各自经过同一模糊算子并加上允许范围内的噪声，都能得到同一张 96 × 96 输入。12 组失焦，12 组运动模糊。每张照片只对应一个合成变体，实验无法穷尽全部可能外观。
+
+从同一 CelebA 压缩包另取 288 张照片训练双输出残差网络。按文件名排除前五批评测照片，未按人物身份去重。模型使用三档正则化反卷积、局部纹理及回放残差。根据模糊输入估计光学参数，失焦半径允许吸附到模拟器常用档位，运动模糊宽度做固定补偿。实验使用了已知的模拟器范围，属于开发集复测。先冻结所有预测，再读取清晰参考。
+
+| 检查 | 结果 |
+| --- | --- |
+| 两个输出均通过量化回放 | 18/24，其中失焦 12/12，运动 6/12 |
+| 同组候选足以区分 | 0/18，双向局部差异最大值 0.05165 以下，门槛 0.1892572 |
+| 真实原照与构造变体命中 | 各 0/24，即使保留全部 36 个通过回放的输出也没有命中 |
+| 同组两份参考均命中 | 0/24。第 519 轮 baseline 命中 1 份构造变体，conservative 为 0 份 |
+
+回放要求归一化均方根误差不超过 0.0055、绝对峰值不超过 0.018。外观命中要求三个显示尺寸下的左右眼、鼻、嘴和整脸共 15 个 FLIP 比较全部通过。该指标是自动筛选依据，尚未通过人眼验收。两个输出趋同，保留单张也未改善覆盖，未接入 Windows 应用。
+
+本机保留[训练样本清单](<F:/Data/Build/visual-analysis-dev/portrait-replay-alternatives-618/train.json>)、[预测记录](<F:/Data/Build/visual-analysis-dev/portrait-replay-alternatives-618/sealed.json>)、[逐项评分](<F:/Data/Build/visual-analysis-dev/portrait-replay-alternatives-618/grade.json>)和[复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-replay-alternatives-618/repeat.ps1>)。脚本使用现有研究环境，在 F 盘新建独立目录重跑。训练权重、临时输入及数组已清理。重训不保证文件散列一致。
