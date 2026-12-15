@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 import portrait_shared_appearance as m
+import portrait_optical_detail as optical
 from portrait_screen_alternatives import luminance, register
 from portrait_screen_hypotheses import _check, _bytes, blur, replay
 from portrait_spectral_source import periodic
@@ -98,7 +99,7 @@ def present(base, aligned):
     return _bytes(backdrop*(1.-window)+window*(residual[..., None]+chrome))
 
 
-def choose(raw, faces):
+def choose(raw, faces, *, predict=None):
     """Return predictions supported by this input, with distinct facial detail."""
     _check(raw)
     if not 1 <= len(faces) <= 3:
@@ -107,7 +108,9 @@ def choose(raw, faces):
     pictures = {}
     records = {}
     sig = {}
-    source = select_source(raw, base, usable, faces)
+    source = optical.propose(raw, predict) if predict is not None else None
+    if source is None:
+        source = select_source(raw, base, usable, faces)
     if source is not None:
         pictures[-1], records[-1] = source
     for i, face in enumerate(faces):
@@ -125,16 +128,23 @@ def choose(raw, faces):
     return [(i, pictures[i], records[i]) for i in keep]
 
 
-def compose(crop, faces):
+def compose(crop, faces, *, predict=None):
     from portrait_screen_sets import _picture
     rows = []
-    for i, pic, stats in choose(crop, faces):
+    tested = len(faces)
+
+    def counted(image):
+        nonlocal tested
+        tested += 1
+        return predict(image)
+
+    for i, pic, stats in choose(crop, faces, predict=counted if predict is not None else None):
         blurred, scores = replay(crop, pic)
         rows.append(dict(route=[i], hybrid=stats.get('hybrid', False),
-                         photo=_picture(pic), replay=_picture(blurred),
+                         optical=stats.get('optical', False), photo=_picture(pic), replay=_picture(blurred),
                          digest=hashlib.sha256(pic.tobytes()).hexdigest(),
                          support=stats['local'], mean=stats['mean'], **scores))
-    return dict(raw=_picture(crop), rows=rows, tested=len(faces), shared=True)
+    return dict(raw=_picture(crop), rows=rows, tested=tested, shared=True)
 
 
 def study(image, align, predict):
@@ -142,7 +152,8 @@ def study(image, align, predict):
     crop, _ = m.align_screen(image, align, allow_closeup=True)
     if not m.face_confirmed(crop, align):
         return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
-    return compose(crop, list(predictions(crop, predict)))
+    faces = list(predictions(crop, predict))
+    return compose(crop, faces, predict=predict)
 
 
 def main():

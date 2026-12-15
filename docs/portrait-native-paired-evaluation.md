@@ -13120,3 +13120,27 @@ python -B scripts/portrait_regional_light.py --models D:\Data\Build\visual-analy
 | 生成候选 | 19 | 0.554 | 0.555 | 0.372 | 0 |
 
 两条路径的样本构成不同。整组通过数仍为 1/32，仅第 83 组通过。提高整图锐度并未保证眼鼻口细节与原片一致。这批结果尚不满足高召回要求。按空间清理要求，确认报告及清单散列后删除临时数组。重新运行可用[推理脚本](<F:/Data/Build/visual-analysis-dev/portrait-blind-detail-pool-613/generate.py>)及[复核脚本](<F:/Data/Build/visual-analysis-dev/portrait-sharp-appearance-review-614/evaluate.py>)，在新的实验目录重建预测和冻结记录后再评分。
+
+## 全分辨率条件图与原图轮廓约束
+
+在单图研究入口 `portrait_regional_light.study` 中增加一条可选的 GFPGAN 预测路径。保留三张原有预测。只有当输入的中频对比偏弱、存在噪声且没有强周期条纹时，才增加一次推理。新条件图保留 512 像素的对齐分辨率，压缩亮度动态范围并适度校正色偏。原图自身的多尺度梯度决定轮廓增强的幅度。模型预测配准后，只在脸内混入高频残差和部分色彩。额外结果通过原有输入支持与模糊回放门槛后占用第一张的位置。未通过则使用原有流程。其余候选仍须逐对通过差异检查。
+
+- 先试验直接沿法线移动像素，肉眼观察到眼睑双线和鼻翼涂抹，放弃该方式。直接提高局部对比在噪声强时会放大斑点。当前方法仍有猜错眼神、皮肤纹理或嘴形的风险。
+- [新分支实际采用的 22 组](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/review.html>) · [像素与回放记录](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/locked.json>) · [92 组结果](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/review.json>)。新分支按输入独立决定是否启用。22 组冻结第一张结果后再读原片评分。70 组未触发，沿用已核对的第 612 轮结果。第 69、71、84 组另用真实模型重新运行全部四次预测及筛选，第一张像素与冻结值一致，[可看原图、候选和回放](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/sample.html>)。
+
+| 样本组 | 旧首选通过 | 新首选通过 |
+| --- | ---: | ---: |
+| 首批开发图 | 36/39 | 36/39 |
+| 7 幅照片各 3 次采集 | 21/21 | 21/21 |
+| 早期屏摄退化 | 0/16 | 4/16 |
+| 另一组屏摄退化 | 1/16 | 5/16 |
+
+32 组重退化样本参与本轮选参。新增通过 69、71、79、80、84、86、87、97，仍有 23 组未通过。每组只有一幅清晰参考。指标不能替代人眼评审，不能验证同一张模糊图对应多种外观时的覆盖程度。
+
+[三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/cases.html>)有明显周期成分，均按原流程保留 2、1、2 张候选，像素与上版一致。[强制启用对照](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/forced.html>)均通过输入支持检查，但都未与已有每张候选拉开足够的差异，未新增展示。场景缺乏清晰原片，无法比较真实外观。
+
+另外取 12 组未参与本轮调参的 measured-screen-stress 模拟输入。3 组启用新路径，先锁定输出再评分。三组的相对锐度和特征余弦均上升，最弱局部细节比分别为 0.743、0.889、0.669，都低于 0.9104。另 9 组未改路由，未重新评分。此处没有新增联合通过。[额外检查](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/stress-results.json>)
+
+第 69 组以新条件图预热后各测一次 GFPGAN 推理。Intel UHD 630 用时 2.02 秒，记录到 95 个实际执行的卷积节点。CPU 用时 7.34 秒，二者 8 位输出最大差为 1。此为单次推理时间，不包含其余视图和候选筛选。[设备记录](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/device.json>)
+
+复现时将[单图推理](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/condition_only.py>)和[评分脚本](<F:/Data/Build/visual-analysis-dev/portrait-optical-guidance-616/verify.py>)复制至 F 盘同级新实验目录，依次传入占位参数 x 和新目录绝对路径。环境和上轮一致。32 份临时模型输出已核对并清理。当前改动仅用于离线研究入口，未更新原生安装包。
