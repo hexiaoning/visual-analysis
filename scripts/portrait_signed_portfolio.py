@@ -7,7 +7,7 @@ import numpy as np
 from scipy.stats import qmc
 
 
-def signed_stream(center, basis, masks, accept, samples=128):
+def signed_stream(center, basis, masks, accept, samples=128, *, regional_pairs=0):
     """Emit each feasible image once. accept must check quantized optical replay.
 
     Each linear support direction has a closed-form maximum on the ternary
@@ -62,16 +62,21 @@ def signed_stream(center, basis, masks, accept, samples=128):
                 result = attempt(f"{region}/{label}/{sign}", corner)
                 if result is not None:
                     yield result
-    if not samples:
-        return
-    seed = int.from_bytes(sha256(center.tobytes()).digest()[:4], "big")
-    net = qmc.Sobol(len(basis), scramble=True, seed=seed)
-    points = net.random_base2((samples - 1).bit_length())[:samples]
-    for index, point in enumerate(points):
-        vector = np.rint((2 * point - 1) * 3)
-        for scale in (1.0, .55):
-            coeff = np.rint(scale * vector).astype(np.int64)
-            result = attempt(f"net/{index}/{scale:g}", coeff)
+    if samples:
+        seed = int.from_bytes(sha256(center.tobytes()).digest()[:4], "big")
+        net = qmc.Sobol(len(basis), scramble=True, seed=seed)
+        points = net.random_base2((samples - 1).bit_length())[:samples]
+        for index, point in enumerate(points):
+            vector = np.rint((2 * point - 1) * 3)
+            for scale in (1.0, .55):
+                coeff = np.rint(scale * vector).astype(np.int64)
+                result = attempt(f"net/{index}/{scale:g}", coeff)
+                if result is not None:
+                    yield result
+                    break
+    if regional_pairs:
+        from portrait_regional_corners import regional_corners
+        for name, coeff, _ in regional_corners(basis, weights, regional_pairs):
+            result = attempt(f"{name}/variation", coeff)
             if result is not None:
                 yield result
-                break
