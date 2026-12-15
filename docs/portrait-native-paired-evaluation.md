@@ -13015,3 +13015,38 @@ TIP 人像新增一组、丢失一组。戴帽且面部被遮挡的样本中，�
 [五张复核报告，点击候选切换回放](<F:/Data/Build/visual-analysis-dev/portrait-closeup-audit-562/review.html>) · [评测脚本](<F:/Data/Build/visual-analysis-dev/portrait-closeup-audit-562/bench562.py>) · [逐项汇总](<F:/Data/Build/visual-analysis-dev/portrait-closeup-audit-562/summary.json>)。报告内嵌压缩预览，评分使用压缩前像素。
 
 清理已完成试验的 367 张眼部组合图及 5 份本轮视图缓存，合计 171,358,255 字节。[恢复记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/cleanup-summary.md>)保留各批生成脚本、参数索引和散列。重做历史试验需要先按依赖关系重建已移除的中间文件。
+
+## 双采样网格实验（566 至 585）
+
+上一轮把两帧实拍人像分别对齐后等权平均，仅凭位移和局部纹理分配，在 6 组中没能同时找回两帧。这一次利用各帧独立缩放、旋转和插值留下的空间周期。该线索在普通单次曝光、统一缩放、截屏再压缩后可能不存在。
+
+### 从单张观察图生成一对候选
+
+新增 [portrait_sampling_layers.py](../scripts/portrait_sampling_layers.py)。从 512×512 原始混合图估计两套独立的双线性插值网格。频域内同时比较横纵两个方向，利用 1/32 像素相位舍入造成的周期误差估计亚像素偏移。弱纹理图按重投影误差选相位。用稀疏矩阵表达各网格的插值系数，固定做 2,100 步共轭梯度求解。仅估计两层亮度差，色彩仍来自观察图。正负变化等量取整并限制在每个通道的可用范围内，保证两张图逐通道的和等于输入的两倍。这是额外的不变量，单凭它不能证明分离正确。
+
+当两个网格缺少独立性、联合拟合误差超过 0.29、两幅图的局部结构过近或单个网格就足以解释观察图时，不输出候选。单网格检查用有效采样点数近似参数数量，要求按剩余自由度校正后的双层残差再低至少约 9%。结果里的局部细节强度与拟合残差是诊断量，不能换算为真实身份概率。
+
+在装有 NumPy、OpenCV 和 SciPy 的 Windows 离线研究环境运行。输入是未经再次缩放的 512 像素正方形 BGR 观察图。输出目录须为新目录。
+
+```powershell
+python -B scripts\portrait_sampling_layers.py F:\sample.png --output F:\sample-layers
+```
+
+成功时写入两张无损 PNG 及 result.json，放弃分离时只写入带原因的 result.json。模块未接入 Windows 原生应用，也不会替代普通单图恢复。没有下载和联网步骤。
+
+### 验证范围
+
+[16 组图像对照](<F:/Data/Build/visual-analysis-dev/portrait-sampling-broad-validation-585/review.html>)展示每组的唯一输入、两份原片和实际输出。报告按配对评分排列候选顺序，生成阶段看不到这项评分。报告包含压缩预览，评分在压缩前进行。用相同的联合指标分别检查两种一对一分配，要求两张候选分别通过不同原片才算双命中。以前的三张用户图另列，缺少配对清晰原片。
+
+- [HIDE 两帧开发集](<F:/Data/Build/visual-analysis-dev/portrait-real-frame-mixtures-547/exposures.py>)共 5 段视频、6 组，两组共用一帧。使用过这批样本的对齐参数及失误分析评估和调参。固定求解参数后 6/6 双命中。
+- [另 10 组](<F:/Data/Build/visual-analysis-dev/portrait-two-grid-references-579/setup579.py>)来自 20 份存档照片。各自产生一幅小图，再独立缩放旋转到 512，等权平均后作为唯一输入。刚开始的固定参数测试 6/10 双命中，3 组未输出，1 组输出但未通过。看过结果后补测只允许一套网格在两个主峰均足够强时沿用直接相位。此次补测找回第 9、11 组，两张候选都分别过线，最终 8/10。第 7 组有输出但未过线，第 13 组无输出。
+- 最初 10 张单次重采样图和 10 张同一网格的叠加图中有 10 张误触发。加入单网格检查后 0/20 误触发，另 13 个用新参数生成的单次重采样对照也均拒绝。三张用户图在原有对齐裁切上均未能通过，未新增可交付的高清结果。
+- 实测从命令行保存第 6 组的两个候选，重新解码与冻结像素一致，按通道相加验证通过。额外检查 16 组里每幅配对原片是否都必须使用不同候选。14 组双命中案例中任一单独候选至多命中一幅原片。
+
+[第一次冻结与评分](<F:/Data/Build/visual-analysis-dev/portrait-sampling-locked-pairs-580/bench580.py>)、[单网格复核](<F:/Data/Build/visual-analysis-dev/portrait-independent-layers-583/bench583.py>)、[放弃案例补测](<F:/Data/Build/visual-analysis-dev/portrait-sampling-broad-validation-585/bench585.py>)与[逐项结果](<F:/Data/Build/visual-analysis-dev/portrait-sampling-broad-validation-585/reviewed.json>)。后两轮分别追加筛选、重算未检测到双网格的输入，沿用未受改动影响的候选及成绩。候选分支选择只读观察图。最终统计为开发回测，仍需独立验证。
+
+[设备实测](<F:/Data/Build/visual-analysis-dev/portrait-sampling-device-581/device.json>)用三组实际稀疏矩阵，比较 48 次主算子调用。CPU 平均每次 0.53、5.27、2.41 毫秒，Intel UHD 630 上 OpenCL 事件计时的内核中位数分别 0.82、1.89、1.10 毫秒。每轮上传向量并取回结果后分别 4.02、5.11、4.88 毫秒，最大绝对误差不超过 0.00049。仅测了主算子，没有测试全 GPU 常驻求解。现有带传输流程没有稳定加速，保留 CPU 实现。[新增九项测试](../tests/test_portrait_sampling_layers.py)，人像测试 505 项通过。
+
+仍然存在低频色彩与背景混合、局部模糊与伪纹理，尤其是第 7 组。两帧本身有的也不够清晰。本试验证明的是一种特定混合方式下第二张结果有额外价值，尚无证据表明对所有可能的原像都能生成满足人眼要求的高清外观。
+
+清理 36 张可重建的观察图、2 张命令行复测结果和 1 份旧报告，合计 10,481,409 字节。[清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-sampling-grids-585.csv>)保留散列及重建信息。第 547 轮的平均图需重新生成在第 566 轮输入目录，第 579 轮的合成图可按该轮脚本重建。旧报告可按第 580 轮脚本再生成。
