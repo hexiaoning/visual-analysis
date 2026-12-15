@@ -13322,3 +13322,27 @@ python -B scripts\portrait_sampling_layers.py F:\sample.png --output F:\pair-stu
 [首次对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-624/review.html>)中第 29 张的结构相似度相对输入下降 0.060，丢掉原有命中，同时新增第 36 张。查看结果后调整优先级，未改评分阈值。[最终复核](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-624/comparison.html>)中有 9/16 采用补偿，保住第 29 张，仍有 14 张没有通过。复核组已参与决策，需另取独立样本评估泛化。15 个存档实拍对只核对补偿分支全部退出，未重新评分。三张现场图的候选与第 623 轮逐像素一致，仍为 2、3、2 张。每张模拟图只有一份原片，分数不代表人眼认可或对所有可能外观的覆盖率。
 
 [计算记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-transfer-624/device.json>)中第 18 至 20 张补偿输入分别计时，OpenVINO GPU.0 中位 1.79 秒，CPU 中位 4.09 秒，模型和合成输出最大通道差均为 1 个灰阶。沿用已验证的 GPU 优先和 CPU 回退。未增加权重，尚未改变原生交付版。
+
+### 从方块平均图同时预测四种局部细节（625）
+
+[训练入口](../scripts/train_portrait_joint_heads.py)和[离线生成](../scripts/portrait_joint_heads.py)只用于研究。训练用本地 CelebA 512 验证压缩包，按文件名排序后用种子 10625 打乱，取 960 张训练和随后 48 张复测，另取未入选的 12 张开发。未保证人物与历史实验互斥。训练对 128 像素人像的灰度做四倍平均，半值取偶。实际测试对 128 像素 BGR 图逐通道平均，半值向上。每张留出照片的清晰参考是压缩包内的 512 像素原照，另有四个存档方块观测，每个都有一张视频帧和四张形变参照。
+
+模型共同预测四路有符号的亮度残差，训练损失同时计入全体平均、局部最低和面部整体最低误差。只输入一张对齐的 32×32 观测，16×16 时以反射填充适配。计算中心预测和有界外推的四路结果，在原有方块相机约束下投影。保留中心图和两两有差异的最大子集，要求同一五官区域在两个尺度下都变化。可选的 GFPGAN 再生成 512 像素图，再次投影、去重。两种尺寸的保留图均用独立整数求和验证，缩小后逐通道等于输入。低分辨率分支的中心图在 128 像素上的 PSNR 中位数为 27.44 dB，双三次为 26.13 dB。
+
+[逐张对比与评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-heads-625/review.html>)。生成不读清晰参考，先记录像素和候选选择，再评分。高清先测前 8 张再补齐其余 40 张，模型和筛选保持不变。在 512 像素尺度沿用结构、锐度、边缘、四区细节、人脸向量余弦联合检查。低分辨率输出先插值到评分尺寸。
+
+| 输出 | 48 张共保留 | 保留多张的输入 | 仅特征余弦 ≥ 0.55，首张 → 全组 | 全部检查通过，首张 → 全组 |
+| --- | ---: | ---: | ---: | ---: |
+| 128 像素 | 60 | 9 | 30 → 31 | 0 → 0 |
+| 512 像素 | 60 | 9 | 43 → 43 | 0 → 0 |
+
+高清组 48 张均有结果达到锐度范围，19 张达到结构相似度要求。所有输出中最弱局部投影最高 0.784，未达到原门槛 0.9104。另对四个存档观测按原有五官带通误差检查，要求与参考的距离不超过其最近其他参考距离的一半。128 像素插值和 512 像素各通过 0/20。高清图看起来更锐利，增加的候选尚未证明能覆盖更多真实外观。
+
+[三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-joint-heads-625/cases.html>)使用 `portrait_regional_light.py --joint-heads` 的可选分支。将第一路光照校正图缩成 32 像素，和上述精确方块观测的条件不同。生成后用原图引导亮度和轮廓，每张重新检查与原图的回放相关、局部支持、细节和与所有已选结果的差异。用第 623 轮已存候选复核增量分支，前两张新增结果与已有候选相近，第三张新增一张，合计 2、3、3 张。第三张新结果回放相关 0.921，最弱局部相关 0.956。无真实原片，读数没有身份概率含义。尚未改变原生交付版。
+
+[设备记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-heads-625/net-2199-device.json>)。同一批 12 张各重复三次，小网络单次推理中位数在 ONNX Runtime 单线程 CPU 上为 1.79 毫秒，OpenVINO UHD 630 上为 34.40 毫秒。确认 GPU 卷积执行，最大输出差 0.00000239。测试时机器还有其他任务，初期权重测量也以 CPU 更快。小网络使用 CPU，GFPGAN 仍优先 GPU。最终 ONNX 为 300,837 字节，训练框架只在离线训练时需要。
+
+```powershell
+python -B scripts\train_portrait_joint_heads.py D:\Data\Build\visual-analysis-dev\paired-portraits\celeba_512_validation.zip F:\heads-training
+python -B scripts\portrait_joint_heads.py F:\aligned32.png --model F:\heads-training\net-2199.onnx --gfpgan D:\Data\Build\visual-analysis-dev\models\gfpgan-v1.4-fp32.onnx --output F:\heads-results
+```

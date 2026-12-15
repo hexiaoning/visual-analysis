@@ -1,0 +1,146 @@
+"""Single-image proposals from an exact 16 or 32px block-average observation."""
+from itertools import combinations
+
+import cv2
+import numpy as np
+
+from portrait_preimage import BlockMeanCamera
+
+
+def _side(raw):
+    if (not isinstance(raw, np.ndarray) or raw.dtype != np.uint8
+            or raw.shape not in ((16, 16, 3), (32, 32, 3))):
+        raise ValueError("Expected a square 16px or 32px BGR8 observation")
+    return raw.shape[0]
+
+
+def condition(raw):
+    side = _side(raw)
+    gray = cv2.cvtColor(raw, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    if side == 16:
+        gray = cv2.copyMakeBorder(gray, 8, 8, 8, 8, cv2.BORDER_REFLECT_101)
+    return ((gray-127.)/56.)[None, None]
+
+
+def candidates(raw, predict):
+    """Return the common estimate followed by four simultaneous predictions."""
+    side = _side(raw)
+    residuals = np.asarray(predict(condition(raw)), dtype=np.float32)
+    if residuals.shape != (1, 4, 16, 32, 32) or not np.isfinite(residuals).all():
+        raise ValueError("Expected four finite subpixel predictions")
+    residuals = residuals[0]-residuals[0].mean(1, keepdims=True)
+    base = cv2.resize(raw.astype(np.float32), (4*side, 4*side), interpolation=cv2.INTER_CUBIC)
+    center = residuals.mean(0)
+    # Bound extrapolation to avoid amplifying a single outlier without limit.
+    variants = center+1.9*np.tanh((residuals-center)*1.25)
+    camera = BlockMeanCamera(128//side)
+    for offset in (center, *variants):
+        plane = offset.reshape(4, 4, 32, 32).transpose(2, 0, 3, 1).reshape(128, 128)
+        if side == 16:
+            plane = plane[32:96, 32:96]
+        pic = base+24.*plane[..., None]
+        if side == 16:
+            pic = cv2.resize(pic, (128, 128), interpolation=cv2.INTER_CUBIC)
+        draft = np.rint(np.clip(pic, 0., 255.)).astype(np.uint8)
+        yield camera.project_smooth(raw, draft)
+
+
+def bands(image):
+    if image.shape != (128, 128, 3) or image.dtype != np.uint8:
+        raise ValueError("Expected a 128px BGR8 image")
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY).astype(np.float32)
+
+    def field(a, b):
+        diff = cv2.GaussianBlur(gray, (0, 0), a)-cv2.GaussianBlur(gray, (0, 0), b)
+        return tuple(diff[y-h:y+h, x-w:x+w] for x, y, h, w in (
+            (48, 60, 7, 10), (80, 60, 7, 10), (64, 75, 8, 9), (64, 92, 7, 13)))
+
+    return field(.45, 2.), field(.95, 3.)
+
+
+def _distance(a, b):
+    if min(a.std(), b.std()) < 2.:
+        return 0.
+    corr = cv2.matchTemplate(a, b, cv2.TM_CCOEFF_NORMED)
+    return max(0., 1.-float(corr[0, 0]))
+
+
+def distinct(left, right):
+    fine, broad = ([_distance(x, y) for x, y in zip(a, b)]
+                   for a, b in zip(left, right))
+    # The same feature must move at both scales. Reject pure contrast changes.
+    return (max(fine) >= .18 and np.mean(fine) >= .08 and
+            any(f >= .15 and g >= .11 for f, g in zip(fine, broad)))
+
+
+def select(images):
+    """Keep the consensus and a largest mutually different subset of the heads."""
+    if not 1 <= len(images) <= 5:
+        raise ValueError("Expected one to five proposals")
+    signatures = list(map(bands, images))
+    pairs = {(a, b): distinct(signatures[a], signatures[b])
+             for a, b in combinations(range(len(images)), 2)}
+    for k in range(len(images)-1, -1, -1):
+        for tail in combinations(range(1, len(images)), k):
+            group = (0, *tail)
+            if all(pairs[p] for p in combinations(group, 2)):
+                return group
+
+
+def high_resolution(raw, predict, restore):
+    """Redraw only the selected hypotheses and check the final rasters again."""
+    small = list(candidates(raw, predict))
+    camera = BlockMeanCamera(512//_side(raw))
+    full = []
+    scaled = []
+    for i in select(small):
+        request = cv2.resize(small[i], (512, 512), interpolation=cv2.INTER_CUBIC)
+        result = restore(request)
+        pic = camera.project_smooth(raw, result)
+        if not np.array_equal(camera.forward(pic), raw):
+            raise ArithmeticError("Output failed independent replay")
+        full.append((i, pic))
+        scaled.append(cv2.resize(pic, (128, 128), interpolation=cv2.INTER_AREA))
+    return [full[j] for j in select(scaled)]
+
+
+def runner(path):
+    """Small residual CNN. Single-thread CPU is faster than the tested iGPU."""
+    import onnxruntime as ort
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    net = ort.InferenceSession(str(path), options, providers=['CPUExecutionProvider'])
+    name = net.get_inputs()[0].name
+    return lambda x: net.run(None, {name: x})[0]
+
+
+def main():
+    import argparse
+    from pathlib import Path
+    from restore_portrait_set import restoration_runner
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('input', type=Path)
+    parser.add_argument('--model', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--gfpgan', type=Path, help="Optional local GFPGAN 1.4, output 512px")
+    parser.add_argument('--cpu', action='store_true', help="Force CPU for GFPGAN")
+    args = parser.parse_args()
+    raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), dtype=np.uint8), 1)
+    _side(raw)
+    predict = runner(args.model)
+    if args.gfpgan:
+        rows = high_resolution(raw, predict, restoration_runner(args.gfpgan, not args.cpu))
+    else:
+        pics = list(candidates(raw, predict))
+        rows = [(i, pics[i]) for i in select(pics)]
+    args.output.mkdir(parents=True, exist_ok=False)
+    for index, image in rows:
+        ok, data = cv2.imencode('.png', image)
+        if not ok:
+            raise OSError("PNG encoding failed")
+        (args.output/f'candidate-{index}.png').write_bytes(data.tobytes())
+
+
+if __name__ == '__main__':
+    main()

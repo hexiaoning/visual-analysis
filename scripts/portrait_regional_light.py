@@ -121,7 +121,7 @@ def _primary(raw, predict, inverse_grid):
     return pic, dict(stats, hybrid=True, optical=True)
 
 
-def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False):
+def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None):
     """Return predictions supported by this input, with distinct facial detail."""
     _check(raw)
     if not 1 <= len(faces) <= 3:
@@ -153,10 +153,33 @@ def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, expo
     if landmarks is not None and len(keep) < len(records):
         from portrait_opening import extend
         keep = extend(pictures, sig, records, distinct, keep, landmarks)
-    return [(i, pictures[i], records[i]) for i in keep]
+    chosen = [(i, pictures[i], records[i]) for i in keep]
+    if heads is not None and predict is not None:
+        chosen.extend(extra_views(raw, base, chosen, heads, predict))
+    return chosen
 
 
-def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False):
+def extra_views(raw, base, chosen, heads, predict):
+    """The block model sees a proxy. Recheck every final image against the original."""
+    from portrait_joint_heads import high_resolution
+
+    def signature(pic):
+        return m.band(pic, (1.4, 7.)), m.band(pic, (3.5, 11.))
+
+    seen = [signature(pic) for _, pic, _ in chosen]
+    proxy = cv2.resize(next(conditions(raw)), (32, 32), interpolation=cv2.INTER_AREA)
+    for index, face in high_resolution(proxy, heads, predict):
+        pic = present(base, register(raw, face))
+        stats = m.measure(raw, pic)
+        if not m.supported(stats):
+            continue
+        sig = signature(pic)
+        if all(m.separated(sig, other) for other in seen):
+            seen.append(sig)
+            yield 3+index, pic, dict(stats, joint=True)
+
+
+def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False, heads=None):
     from portrait_screen_sets import _picture
     rows = []
     tested = len(faces)
@@ -167,8 +190,10 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, ex
         return predict(image)
 
     for i, pic, stats in choose(crop, faces, predict=counted if predict is not None else None,
-                                inverse_grid=inverse_grid, landmarks=landmarks, exposure=exposure):
+                                inverse_grid=inverse_grid, landmarks=landmarks, exposure=exposure, heads=heads):
         blurred, scores = replay(crop, pic)
+        if stats.get('joint'):
+            scores['joint'] = True
         if stats.get('exposure'):
             scores['exposure'] = True
         if 'grid_size' in stats:
@@ -182,14 +207,14 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, ex
     return dict(raw=_picture(crop), rows=rows, tested=tested, shared=True)
 
 
-def study(image, align, predict, *, inverse_grid=False, landmarks=None, exposure=False):
+def study(image, align, predict, *, inverse_grid=False, landmarks=None, exposure=False, heads=None):
     from portrait_screen_sets import _picture
     crop, _ = m.align_screen(image, align, allow_closeup=True)
     if not m.face_confirmed(crop, align):
         return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
     faces = list(predictions(crop, predict))
     return compose(crop, faces, predict=predict, inverse_grid=inverse_grid,
-                   landmarks=landmarks, exposure=exposure)
+                   landmarks=landmarks, exposure=exposure, heads=heads)
 
 
 def main():
@@ -206,6 +231,8 @@ def main():
     parser.add_argument("--landmarks", type=Path, metavar="HR_NOSA_ONNX",
                         help="Retain distinct, repeatable eye or mouth openings")
     parser.add_argument("sources", nargs="+", type=Path)
+    parser.add_argument("--joint-heads", type=Path, metavar="HEADS_ONNX",
+                        help="Try additional views from a reduced observation")
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
@@ -214,6 +241,10 @@ def main():
     if args.landmarks:
         from portrait_opening import runner
         landmarks = runner(args.landmarks, not args.cpu)
+    heads = None
+    if args.joint_heads:
+        from portrait_joint_heads import runner
+        heads = runner(args.joint_heads)
     studies = []
     for path in args.sources:
         image = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)
@@ -221,7 +252,7 @@ def main():
             raise ValueError(f"Cannot decode {path}")
         studies.append(study(image, lambda x: align(x, args.models), predict,
                              inverse_grid=args.inverse_grid, landmarks=landmarks,
-                             exposure=args.exposure))
+                             exposure=args.exposure, heads=heads))
     report(studies, args.output)
 
 
