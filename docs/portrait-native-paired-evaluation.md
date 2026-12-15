@@ -12780,3 +12780,27 @@ Windows 离线 CPU 研究环境的 [403 项人像测试](../tests/test_portrait_
 087 两个候选各通过一份，019 的中间估计独自就能通过两份。差异最大处分别为放大到 512 后的左眼和右眼，目视主要区别也包括颗粒感。高频和局部差异会受噪声影响。33 组双候选仅一组扩大了中间估计的覆盖，现有门槛仍会保留大量外观相近的结果。尚未达到人眼验收标准，不作为原生应用默认策略，分数不表示真实身份概率。
 
 Windows 离线 CPU 研究环境。对比后增加了 0.0001 灰度级的细节下限，避免纯色图浮点残差触发双候选。已核对筛选代码仅有该项调整，48 张输入的最小细节幅度为 0.5134，阈值和上述选择均不受影响。412 项人像测试通过。此次 F 盘只保留研究脚本、评分清单和对比文档，无额外权重或独立候选图。
+
+## 2026-12-15 按模糊类型选择细节修正，减少近似候选
+
+[单图筛选与修正](../scripts/portrait_stationary_refine.py)和[回归测试](../tests/test_portrait_stationary_refine.py)用于 Windows 离线研究。沿用前一节的 48 张 96×96 模糊输入、两份参考、回放约束及 15 项外观门槛。单张输入只在对应的两个参考之一通过时，另一份仍计为漏失。
+
+### 改动与验证
+
+先评估 003、017、035、037、039、051、067、081 八张难例。[四方向二阶差分](<F:/Data/Build/visual-analysis-dev/portrait-curvature-probe-485/verified.json>)在 081 原照通过，[对齐 16 个网格起点求均值](<F:/Data/Build/visual-analysis-dev/portrait-phase-mean-486/verified.json>)在 039 变体通过，[局部对比度调整](<F:/Data/Build/visual-analysis-dev/portrait-contrast-calibration-487/verified.json>)分别有参数能通过这两份。再对[12 张图换一个相近的模糊核](<F:/Data/Build/visual-analysis-dev/portrait-stationary-second-aperture-490/verified.json>)，十组能生成第二张，但均未达到双向差异门槛，另外两组只得到一张。
+
+按量化回放 RMS 选核。如果是直线运动模糊，在水平、垂直和两条对角线上惩罚二阶差分。用三轮迭代更新权重，强边缘减小惩罚，不对缺少邻点的边界施加零值条件。如果是圆盘模糊，先比较中间估计与输入的局部高频幅度。低于输入两倍时保留原双候选筛选，否则围绕同一个局部均值把模型输入对比度调到 0.65，预测后按原幅度恢复残差，再回放和修正。新输出仍须通过 RGB8 回放且高频幅度高于输入，否则尝试合格的中间估计。没有可用结果则返回空。两倍分界和分支选择受本批观测影响，不能当作独立验证。
+
+| 方法 | 输出张数 | 参考通过 / 96 | 两份都通过 / 48 |
+| --- | ---: | ---: | ---: |
+| 上版中间估计 | 48 | 23 | 9 |
+| 上版双候选策略 | 81 | 24 | 10 |
+| [只用二阶差分](<F:/Data/Build/visual-analysis-dev/portrait-stationary-curvature-audit-488/verified.json>) | 48 | 25 | 10 |
+| [只调局部对比度](<F:/Data/Build/visual-analysis-dev/portrait-stationary-contrast-audit-489/verified.json>) | 48 | 25 | 9 |
+| [按模糊类型选择，从头运行](<F:/Data/Build/visual-analysis-dev/portrait-stationary-cold-492/verified.json>) | 50 | 27 | 11 |
+
+按图像编号核对，较上版双候选新增 021、039 的合成变体和 081 的真实原照，无原通过项丢失。真实原照共通过 15/48，合成变体 12/48。仅 019 和 087 保留两张。直接参与这两轮小组试验的 16 张输入从 8/32 增至 11/32，其余 32 张仍为 16/64。三份新增参考在更早的其他实验中都有过命中，历史并集保持 88/192，双命中 37/96。
+
+[从头运行的本地实验入口](<F:/Data/Build/visual-analysis-dev/portrait-stationary-cold-492/bench492.py>)逐图读取模糊像素并重新估计光学参数。运行约 176 秒，不含模型初始化和评分。生成时禁止打开评分文件、相机缓存及网络连接，先固定像素和独立回放散列再判分。全部 50 张均和[使用部分输入估计缓存的复算](<F:/Data/Build/visual-analysis-dev/portrait-stationary-routed-491/verified.json>)一致。按输入散列、输出像素散列及独立回放逐条匹配已评分的同一图，复用完全相同的候选得分。最大 RMS 0.001696，峰值 0.013541。另以单文件模式仅传入 087，约 6.1 秒导出两张 PNG，与整批结果逐字节一致，已按[导出校验清单](<F:/Data/Build/visual-analysis-dev/portrait-stationary-single-file-494/verified-exports.json>)删除这两个临时文件。
+
+[五组新旧结果、原照与模糊回放对比](<F:/Data/Build/visual-analysis-dev/portrait-stationary-contact-493/comparison.html>)另行重算全部 15 项分数，并[核对页面候选像素](<F:/Data/Build/visual-analysis-dev/portrait-stationary-contact-493/verified.json>)。081 对原照的最大误差从 0.19002 降至 0.18634。039 对变体的误差从 0.19652 降至 0.18754，对原照却从 0.23383 升至 0.24394。035、037 均漏掉两份。新旧图看上去仍很接近，不能由指标推断五官差异或身份。424 项人像测试通过。未用三张无清晰原照的屏摄图计分，未做 GPU、人眼或原生应用验收。
