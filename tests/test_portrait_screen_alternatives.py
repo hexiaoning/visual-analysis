@@ -72,6 +72,7 @@ class ScreenAlternativesTests(unittest.TestCase):
             self.assertEqual(photo.dtype, np.uint8)
             self.assertEqual(set(stats["local"]), {"left", "right", "nose", "mouth"})
         html = document([section("<script>", image, proposals[:1], {})])
+        self.assertIn("39 个预测", html)
         self.assertNotIn("<script>", html)
         self.assertNotIn("https:", html)
         self.assertEqual(html.count("data:image/jpeg;base64,"), 3)

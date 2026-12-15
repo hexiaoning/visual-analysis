@@ -29,8 +29,10 @@ def register(observation, prior):
     _check(observation)
     _check(prior)
     a, b = normalize(luminance(observation)), normalize(luminance(prior))
+
     def half(x):
         return cv2.resize(x, (256, 256), interpolation=cv2.INTER_AREA)
+
     flow = cv2.calcOpticalFlowFarneback(half(a), half(b), None, .5, 3, 19, 3, 7, 1.5, 0)
     flow = blur(cv2.resize(flow, (512, 512))*2., 7.)
     flow *= np.minimum(1., 8./np.maximum(np.linalg.norm(flow, axis=2, keepdims=True), .01))
@@ -55,7 +57,7 @@ def agreement(a, b):
         s, t = x-x.mean(), y-y.mean()
         return float(np.clip((s*t).sum()/max(1.e-6, np.sqrt((s*s).sum()*(t*t).sum())), -1., 1.))
     out = {}
-    for name,(x,y,w,h) in REGIONS.items():
+    for name, (x, y, w, h) in REGIONS.items():
         sl = np.s_[y-h:y+h, x-w:x+w]
         out[name] = cosine(a[sl], b[sl])
     return out
@@ -65,7 +67,7 @@ def distance(a, b):
     # Permit two pixels of jitter when testing whether two restored faces differ.
     def one(left, right):
         values = {}
-        for name,(x,y,w,h) in REGIONS.items():
+        for name, (x, y, w, h) in REGIONS.items():
             center = left[y-h:y+h, x-w:x+w]
             context = right[y-h-2:y+h+2, x-w-2:x+w+2]
             if min(center.std(), context.std()) < .5:
@@ -74,44 +76,44 @@ def distance(a, b):
                 sim = float(cv2.matchTemplate(context, center, cv2.TM_CCOEFF_NORMED).max())
                 values[name] = max(0., 1.-sim)
         return values
-    l, r = one(a,b), one(b,a)
-    return {k:min(l[k], r[k]) for k in l}
+    l, r = one(a, b), one(b, a)
+    return {k: min(l[k], r[k]) for k in l}
 
 
 def condition(crop):
     _check(crop)
     x = cv2.resize(crop, (60, 60), interpolation=cv2.INTER_AREA)
-    small = cv2.GaussianBlur(x,(5, 5),.78)
-    signal = cv2.resize(small,(512, 512),interpolation=cv2.INTER_CUBIC).astype(np.float32)
-    low = blur(signal,26.)
+    small = cv2.GaussianBlur(x, (5, 5), .78)
+    signal = cv2.resize(small, (512, 512), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+    low = blur(signal, 26.)
     flat = (signal+28.)/(low+28.)
-    mask = np.s_[205:398,146:367]
-    mid = np.median(signal[mask],axis=(0,1))
-    # Treat the darkest part as an additive illumination uncertainty.
-    base = np.maximum(0.,signal-mid+np.float32([102,119,146]))
-    local = np.float32([106,128,154])*np.clip(flat,.45,1.45)
+    mask = np.s_[205:398, 146:367]
+    mid = np.median(signal[mask], axis=(0, 1))
+    # Compare additive and multiplicative explanations of the lighting.
+    base = np.maximum(0., signal-mid+np.float32([102, 119, 146]))
+    local = np.float32([106, 128, 154])*np.clip(flat, .45, 1.45)
     return _bytes(.52*base+.48*local)
 
 
 def recover(crop, aligned):
-    signal = blur(crop.astype(np.float32),4.)
-    y = luminance(signal)
-    yy,xx = np.indices(y.shape, dtype=np.float32)
-    area = np.clip((231.-np.hypot((xx-256)*1.17,yy-293))/70.,0.,1.)
-    anchor = np.median(signal[area==1.],axis=0)
+    signal = blur(crop.astype(np.float32), 4.)
+    yy, xx = np.indices(signal.shape[:2], dtype=np.float32)
+    area = np.clip((231.-np.hypot((xx-256)*1.17, yy-293))/70., 0., 1.)
+    anchor = np.median(signal[area == 1.], axis=0)
     # Preserve the low-frequency source contrast and background without copying the screen grid.
-    gain = np.clip(120./np.maximum(65.,anchor),.72,1.4)
+    gain = np.clip(120./np.maximum(65., anchor), .72, 1.4)
     neutral = signal*gain
-    adapted = neutral*.55+.45*(signal-anchor+np.float32([115,130,151]))
+    adapted = neutral*.55+.45*(signal-anchor+np.float32([115, 130, 151]))
     blend = .70*area+.06
     z = aligned.astype(np.float32)
-    low = blur(z,4.)
-    guide = blur(adapted,3.)
-    return _bytes(blend[:,:,None]*low+(1.-blend[:,:,None])*guide+(z-low)*(.6+.45*area[:,:,None]))
+    low = blur(z, 4.)
+    guide = blur(adapted, 3.)
+    return _bytes(blend[:, :, None]*low+(1.-blend[:, :, None])*guide+(z-low)*(.6+.45*area[:, :, None]))
 
 
 def trial(crop, generate):
     """Produce distinct lighting hypotheses with a fixed single-image generator."""
+    observed = band(crop, (4., 16.))
     a = expose(crop, 48)
     b = condition(crop)
     for name, x, flip in (("tone", a, False), ("illumination", b, True),
@@ -119,13 +121,14 @@ def trial(crop, generate):
         y = cv2.flip(generate(cv2.flip(x, 1)), 1) if flip else generate(x)
         aligned = register(crop, y)
         z = recover(crop, aligned)
-        local = agreement(band(crop,(4.,16.)),band(aligned,(4.,16.)))
-        _,stats = replay(crop, z)
+        local = agreement(observed, band(aligned, (4., 16.)))
+        _, stats = replay(crop, z)
         stats['local'] = local
         stats['mean'] = float(np.mean(list(local.values())))
         stats['min'] = min(local.values())
-        stats['pre_detail'] = float(np.std(band(aligned,(.65,2.2))[180:399,134:376]))
+        stats['pre_detail'] = float(np.std(band(aligned, (.65, 2.2))[180:399, 134:376]))
         yield name, z, stats
+
 
 def supported(stats):
     """Conservative screening rules, not a probability or an identity decision."""
@@ -198,7 +201,8 @@ span{background:#edf5fe;border-radius:5px;padding:5px}aside{border-left:4px soli
 @media(max-width:800px){main{display:block}article{margin-bottom:2rem}}</style>
 <b>VISUAL ANALYSIS　 /　离线研究</b>
 <h1>单图人像候选与模糊回放</h1><aside>生成假设仅供对照。没有清晰原片，无法确认真实外观。
-分数衡量图像结构，不代表身份概率。候选顺序依据四区平均吻合度。</aside>""" + ''.join(sections) + """
+分数衡量图像结构，不代表身份概率。候选顺序依据四区平均吻合度。</aside>
+<p><strong>配对测试提醒</strong>　另取 13 张有原片的开发图，每张生成 3 个预测。39 个预测的细节边缘与原片的一致性均低于各自的模糊输入，0 张通过全部质量门槛。生成图即使看起来清晰、粗轮廓吻合，也可能改变五官。请勿据此确认身份。</p>""" + ''.join(sections) + """
 <h2>如何看这些分数</h2>
 <p>每张照片独立生成。固定模型在不同光照和镜像条件下给出三个预测。先做最多 8 像素的平滑局部配准，
 在融合原图颜色前，对齐后比较双眼、鼻、嘴在 4 至 16 像素尺度间的灰度变化，报告相关系数，范围为 −1 至 1。
