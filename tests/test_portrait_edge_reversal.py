@@ -47,10 +47,11 @@ class EdgeReversalTests(unittest.TestCase):
             return np.stack([raw, raw]), self.taps
         results, _ = restore(self.raw, lambda _: self.fits, render, lambda x, y: {}, .19)
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0].route, 'edge')
+        self.assertEqual(results[0].route, 'colour')
         self.assertEqual(len(renders), 1)
         np.testing.assert_array_equal(self.fits, 1.)
-        np.testing.assert_array_equal(results[0].pixels, edge_solution(self.raw, self.raw, self.lens))
+        np.testing.assert_array_equal(results[0].pixels, edge_solution(
+            self.raw, self.raw, self.lens, ridge=.00006, penalty=.00035, chroma=.012))
 
     def test_flat_regions_and_unobserved_colours(self):
         raw = np.full_like(self.raw, 121)
@@ -58,8 +59,20 @@ class EdgeReversalTests(unittest.TestCase):
         photo = edge_solution(raw, anchor, self.lens, penalty=.03)
         self.assertLess(np.std(photo), np.std(anchor)*.1)
 
+    def test_colour_penalty_limits_unobserved_colour_in_flat_areas(self):
+        raw = np.full_like(self.raw, 128)
+        anchor = np.float32(raw)
+        anchor[:, ::2, 0] += 45
+        anchor[:, ::2, 2] -= 45
+        anchor[:, 1::2, 0] -= 45
+        anchor[:, 1::2, 2] += 45
+        neutral = edge_solution(raw, anchor, self.lens, chroma=.012)
+        unregularized = edge_solution(raw, anchor, self.lens)
+        self.assertLess(neutral.std(), unregularized.std())
+        self.assertTrue(np.all(neutral[:, :, 1] == 128))
+
     def test_invalid_inputs(self):
-        for kw in (dict(steps=-1), dict(ridge=-.2), dict(penalty=np.inf)):
+        for kw in (dict(steps=-1), dict(ridge=-.2), dict(penalty=np.inf), dict(chroma=-.1)):
             with self.assertRaises(ValueError):
                 edge_solution(self.raw, self.raw, self.lens, **kw)
         for anchor in (self.raw[1:], self.raw*1.e5, np.full(self.raw.shape, np.nan)):

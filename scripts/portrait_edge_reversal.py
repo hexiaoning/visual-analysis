@@ -19,7 +19,7 @@ def transpose(field):
     return out
 
 
-def edge_solution(raw, anchor, lens, *, ridge=.00018, penalty=.0006, steps=96):
+def edge_solution(raw, anchor, lens, *, ridge=.00018, penalty=.0006, chroma=0., steps=96):
     """Accelerated projected descent with the measured gradient as a one-sided guide.
 
     At each pixel u is the softened six-component spatial colour gradient.
@@ -29,8 +29,8 @@ def edge_solution(raw, anchor, lens, *, ridge=.00018, penalty=.0006, steps=96):
     """
     if (raw.dtype != np.uint8 or raw.shape != anchor.shape or raw.ndim != 3
             or raw.shape[-1] != 3 or min(raw.shape[:2]) < 2
-            or not np.isfinite(anchor).all() or np.any(anchor < 0) or np.any(anchor > 255) or not np.isfinite([ridge, penalty]).all()
-            or min(ridge, penalty) < 0. or not isinstance(steps, int) or steps < 1):
+            or not np.isfinite(anchor).all() or np.any(anchor < 0) or np.any(anchor > 255) or not np.isfinite([ridge, penalty, chroma]).all()
+            or min(ridge, penalty, chroma) < 0. or not isinstance(steps, int) or steps < 1):
         raise ValueError("Expected aligned RGB8 observation, finite anchor and nonnegative weights")
     anchor = np.float32(anchor)
     signal = gradients(raw.astype(np.float32))
@@ -39,14 +39,17 @@ def edge_solution(raw, anchor, lens, *, ridge=.00018, penalty=.0006, steps=96):
     bound = float(lens.forward(ex).max()) * float(lens.adjoint(ex).max())
     if not 0. < bound < float('inf'):
         raise ValueError("Invalid exposure")
-    rate = .99/(bound + ridge + 8.*penalty)
+    rate = .99/(bound + ridge + 8.*(penalty+chroma))
     current = last = anchor
     for j in range(steps):
         grad = gradients(current)
         along = (grad*support).sum(axis=(0, 3), keepdims=True)
         force = grad - support*np.maximum(0., along)
         update = lens.adjoint(lens.forward(current)-raw)
-        update += ridge*(current-anchor) + penalty*transpose(force)
+        # Orthogonal projection onto the two colour axes perpendicular to grey.
+        # A grey edge therefore receives no extra penalty.
+        colour = grad - grad.mean(axis=3, keepdims=True)
+        update += ridge*(current-anchor) + transpose(penalty*force+chroma*colour)
         result = np.clip(current-rate*update, 0., 255.)
         current = result+(j/(j+3.))*(result-last)
         last = result
@@ -54,7 +57,7 @@ def edge_solution(raw, anchor, lens, *, ridge=.00018, penalty=.0006, steps=96):
 
 
 def proposals(raw, infer, render):
-    """Try two edge strengths under one exposure, then fall back on the paired solver."""
+    """Pair a colour-regularized reconstruction with a smoother alternative."""
     if raw.dtype != np.uint8 or raw.ndim != 3 or raw.shape[-1] != 3 or min(raw.shape[:2]) < 2:
         raise ValueError("Expected a nonempty RGB8 image")
     fits = np.asarray(infer(raw), dtype=np.float64)
@@ -69,8 +72,12 @@ def proposals(raw, infer, render):
     lens = GridExposure(raw.shape[:2], taps)
     anchor = pair.mean(axis=0)
     group = []
-    for route, ridge, penalty in (('edge', .00018, .0006), ('smooth', .0005, .010)):
-        photo = edge_solution(raw, anchor, lens, ridge=ridge, penalty=penalty)
+    for route, ridge, penalty, chroma in (('colour', .00006, .00035, .012),
+                                          ('edge', .00018, .0006, 0.),
+                                          ('smooth', .0005, .010, 0.)):
+        if group and route == 'edge':
+            continue
+        photo = edge_solution(raw, anchor, lens, ridge=ridge, penalty=penalty, chroma=chroma)
         if np.array_equal(photo, raw) or any(np.array_equal(photo, h.pixels) for h in group):
             continue
         rms, peak = lens.replay(photo, raw)
