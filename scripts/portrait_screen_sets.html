@@ -45,7 +45,8 @@ zoom.onclick=()=>dialog.close();
 const num=x=>x.toFixed(3);
 for(const [i,study] of data.entries()){
  const section=document.createElement("section");
- section.innerHTML='<div class="heading"><h2>样本 '+String(i+1).padStart(2,"0")+'</h2><span>试算 '+study.tested+' 组　保留 '+study.rows.length+' 张</span></div><div class="photos"></div>';
+ const trialLabel=study.shared?"模型输入":"试算";
+ section.innerHTML='<div class="heading"><h2>样本 '+String(i+1).padStart(2,"0")+'</h2><span>'+trialLabel+' '+study.tested+' 组　保留 '+study.rows.length+' 张</span></div><div class="photos"></div>';
  document.querySelector("main").append(section);
  const grid=section.querySelector(".photos");
  for(const [j,row] of [null,...study.rows].entries()){
@@ -57,7 +58,7 @@ for(const [i,study] of data.entries()){
   if(!row)continue;
   const button=document.createElement("button");cap.append(button);
   const setMode=on=>{
-   title.textContent=(on?"回放 ":"AI 候选 ")+j;
+   title.textContent=(on?"回放 ":row.route?.[0]===-1?"原图校正 ":"AI 候选 ")+j;
    button.textContent=on?"查看候选":"模糊回放";
    button.setAttribute("aria-pressed",String(on));im.alt=title.textContent;im.src=on?row.replay:row.photo
   };
@@ -66,7 +67,7 @@ for(const [i,study] of data.entries()){
   m.innerHTML='结构吻合 <b>'+num(row.mean)+'</b>　细节强度 <b>'+row.detail.toFixed(2)+'</b><br>回放相关 '+num(row.correlation)+'　模糊尺度 '+row.sigma+' px<details><summary>查看各部位吻合度</summary>图左眼 '+num(s.left)+'　图右眼 '+num(s.right)+'<br>鼻部 '+num(s.nose)+'　嘴部 '+num(s.mouth)+'</details>';
   f.append(m)
  }
- if(!study.rows.length){const p=document.createElement("p");p.textContent="没有候选通过筛选。";grid.append(p)}
+ if(!study.rows.length){const p=document.createElement("p");p.textContent=study.unconfirmed?"未能复核人脸位置，未生成候选。":"没有候选通过筛选。";grid.append(p)}
 }
 const mode=document.querySelector("#mode"),score=document.querySelector("#score");
 mode.onclick=()=>{const on=mode.getAttribute("aria-pressed")!=="true";mode.setAttribute("aria-pressed",String(on));mode.textContent=on?"全部切换到清晰候选":"全部切换到模糊回放";switches.forEach(f=>f(on))};

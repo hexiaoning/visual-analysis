@@ -47,9 +47,13 @@ def report(studies, target):
         stream.write(page.replace('__STUDIES__', data.replace('<', '\\u003c')))
 
 
-def run(sources, models, target):
+def run(sources, models, target, *, shared=False):
     from restore_portrait_set import align, restore, session
 
+    if shared:
+        from portrait_shared_appearance import study as analyze
+    else:
+        analyze = study
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     net = session(models / "gfpgan-v1.4-fp32.onnx")
@@ -58,7 +62,7 @@ def run(sources, models, target):
         image = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)
         if image is None:
             raise ValueError(f"Cannot decode {path}")
-        studies.append(study(image, lambda x: align(x, models), lambda x: restore(net, x)))
+        studies.append(analyze(image, lambda x: align(x, models), lambda x: restore(net, x)))
     report(studies, target)
 
 
@@ -66,6 +70,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--shared", action="store_true",
+                        help="Compare complete generated faces with common contour correction")
     parser.add_argument("sources", nargs="+", type=Path)
     args = parser.parse_args()
-    run(args.sources, args.models, args.output)
+    run(args.sources, args.models, args.output, shared=args.shared)
