@@ -12293,3 +12293,44 @@ F 盘清理已结束的 SQLite 一致性对照，保留验证摘要和复现入�
 - [筛选记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/verified-objc-opencv-20261215.csv>)和[逐文件删除回执](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-native-copies-20261215.tsv>)中的路径及大小一致。回执 SHA-256 为 `124b88c6232ccb4d0ad5de0b73367778170d1c17030646e2038c35ea91100b67`。
 
 连同本日此前记录的 21,179 个已移除文件，合计 22,885 个文件，49,045,126,294 字节，按文件长度约 45.68 GiB。复核时 D 盘可用 235.78 GiB，F 盘可用 212.22 GiB。之前自动审批拒绝批量强制删除的只读缓存继续保留。本轮没有动正式版、模型依赖及原图。
+
+## 从单图预测成对外观及变化方向
+
+前一节用参考选块证明了表示能力。本轮把两份参考限制在拟合和事后评分环节，检查单张糊图能否选出相似的组合。所有测试样本均来自之前的合成双原像研究，实验设计已经受过往结果影响。四个难例和用户的三张实拍案例是不同的图片。
+
+### 分开拟合两份原像和共同变化
+
+训练分区 480 张里有 240 张在整个画面使用同一模糊核。在这些独立样本上，[分频逆解](../scripts/portrait_ordered_inverse.py)用四档正则化逆滤波器及相邻频段差分构造 108 项特征。对局部对比度和频带强度做加权，分别回归原始清晰图、变形清晰图相对中心的差值。[训练程序](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/fit.py>) · [测试](../tests/test_portrait_ordered_inverse.py)
+
+在另 48 张固定核测试图上，使用数据集给定的相机，实际两份清晰图的通道均方根差平均 8.914 个码值，两个预测的差只有 0.341 个码值。逐个频率拟合增益的试验没有改善平均方向余弦，故不用于候选生成。[固定核检查](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/independent-stationary.json>)
+
+[按整图分配方向](../scripts/portrait_gap_modes.py)将每对清晰图的差值按能量归一化，训练时每张图可以选一个整体方向及正负号。用一条方向配四个强度，或四条方向各配一个强度。两种方案都保留正负变化与中心，共九个候选。外观变化幅度用此前从 480 张训练糊图拟合的近邻预测值。分别在 48 张选择图上从六个倍率中选取平均误差最小者，冻结倍率后再检查 48 张测试图。下表使用数据集相机，仅评价候选在通道均方根误差上的表现。每份清晰图分别取九张候选中的最小误差，再取两份中较大的一项，最后在样本上平均。此处未做成像约束修正。
+
+| 方案 | 选定倍率 | 选择区 | 测试区 |
+| --- | ---: | ---: | ---: |
+| 分别回归后沿预测差值变化 | 1.00 | 8.9043 | 9.8096 |
+| 一条共同方向 | 1.00 | 8.8272 | 9.6715 |
+| 四条共同方向 | 0.64 | 8.8401 | 9.6784 |
+
+相对分别回归，单方向在 48 张测试图中有 30 张改善，平均改善 0.1381 个码值。按图有放回抽样 10,000 次，均值差的 95% 区间为 0.0537 至 0.2322。四方向减单方向的均值差为 0.0070，区间为 −0.0363 至 0.0555，未见明确优劣。重抽样使用 NumPy default_rng 种子 370。拟合时每对样本每隔两个像素取样。用仓库实现重算的两组系数与实验浮点数组逐项相同。[拟合复核](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/refit-verified.json>) · [倍率选择](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/selection-calibration.json>) · [逐图结果](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/test-calibration.json>) · [方向测试](../tests/test_portrait_gap_modes.py)
+
+### 仅输入一张糊图的完整回放
+
+[局部选块](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/learned.py>)先从糊图拟合六套相机及底图。用两种回归结果和正负偏移选择局部变化，每张图尝试 36 个组合，与前节的随机抽样次数相同。加上六张底图，015 有 36 张不同像素图，041 有 42 张。两案所有记录都通过独立回放。第一份和第二份原像的最佳外观误差分别为 [015](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/015-audit.json>) 的 0.155102 和 0.205508、[041](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/041-audit.json>) 的 0.174480 和 0.220281。上轮 041 随机抽样的第二份误差 0.218300 更低。
+
+[全图候选](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/project_gap.py>)分别在六套相机上从两种预测的均值出发生成正负变化，使用拟合成像算子及其伴随迭代压低回放误差，再转为 RGB8 逐张独立复查。两支共用底图及中心，合计每案 108 条记录。打开参考之前固定候选。下表分别列出第一份和第二份的最低十五视图最大误差。门槛 0.1892572045，越小越好。
+
+| 样本 | 仅六张底图 | 单方向和中心及底图 | 四方向和中心及底图 |
+| --- | --- | --- | --- |
+| [015](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/015-projected-audit.json>) | 0.159443 / 0.209707 | 0.154755 / 0.202199 | 0.154755 / 0.205064 |
+| [041](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/041-projected-audit.json>) | 0.174809 / 0.220420 | 0.174809 / 0.220420 | 0.174809 / 0.220420 |
+| [054](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/054-projected-audit.json>) | 0.191463 / 0.240459 | 0.179530 / 0.232476 | 0.180408 / 0.232007 |
+| [085](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/085-projected-audit.json>) | 0.204992 / 0.178317 | 0.204992 / 0.178317 | 0.204992 / 0.178317 |
+
+四案 432 条全图回放记录中通过 415 条。085 的第六套相机只有底图通过，该相机其余 17 张均被剔除。表中各案只对通过的图评分。单方向在 015 的第二份参考上改善较多，三个尺度的鼻部和 512 整图仍超限。054 第一份由未通过改善到通过，第二份与前文专门的多底图大规模抽样仍有差距。这四张测试图的两份参考共八项，此次全图流程由仅六张底图覆盖三项提高到四项。没有一张同时覆盖两份，不能据此替换之前的候选库。
+
+另在 [015](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/015-anchored-audit.json>) 和 [041](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/041-anchored-audit.json>) 直接以相机逆解为中心，同时调低变化幅度。每案 102 张均可回放。第二份最低误差分别为 0.207068 和 0.220420，未改善上述全图结果。改变了中心和强度两个因素，无法单独归因。仓库的候选生成函数在不允许读取参考的独立进程重建了 015 的两种流程，210 条像素散列和回放值均与原记录一致。[重建核验](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/609e0a951e36-verified.json>)
+
+对 [085 未通过回放的 17 张](<F:/Data/Build/visual-analysis-dev/portrait-ordered-inverse-370/085-retry-audit.json>) 单独重建。先逐张核对失败的原像素散列，再沿候选到有效底图的连线逐级缩小变化，跳过已出现的像素散列。用原幅度的 1/4、1/8、1/16 分别保留 1、11、5 张。相对底图的通道均方根差只有 0.255 至 1.101 个码值。重算清单与首次锁定的 17 条记录完全一致，峰值不超过 0.017979。与原六张底图共同评分，两份最佳均为未改动的底图，未提高外观覆盖。
+
+本轮人像单元测试通过 302 项。CPU 离线研究用的脚本和小型数值记录保存在 F 盘。全部候选仅在内存生成。结果不代表人眼评审或人物身份概率。没有接入 Windows 正式版，也没有证明覆盖每个可能的清晰原像。
