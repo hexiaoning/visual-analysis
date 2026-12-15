@@ -121,7 +121,7 @@ def _primary(raw, predict, inverse_grid):
     return pic, dict(stats, hybrid=True, optical=True)
 
 
-def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None):
+def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False):
     """Return predictions supported by this input, with distinct facial detail."""
     _check(raw)
     if not 1 <= len(faces) <= 3:
@@ -131,6 +131,9 @@ def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None):
     records = {}
     sig = {}
     source = _primary(raw, predict, inverse_grid)
+    if source is None and exposure and predict is not None:
+        from portrait_exposure_prior import propose
+        source = propose(raw, predict)
     if source is None:
         source = select_source(raw, base, usable, faces)
     if source is not None:
@@ -153,7 +156,7 @@ def choose(raw, faces, *, predict=None, inverse_grid=False, landmarks=None):
     return [(i, pictures[i], records[i]) for i in keep]
 
 
-def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None):
+def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None, exposure=False):
     from portrait_screen_sets import _picture
     rows = []
     tested = len(faces)
@@ -164,8 +167,10 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None):
         return predict(image)
 
     for i, pic, stats in choose(crop, faces, predict=counted if predict is not None else None,
-                                inverse_grid=inverse_grid, landmarks=landmarks):
+                                inverse_grid=inverse_grid, landmarks=landmarks, exposure=exposure):
         blurred, scores = replay(crop, pic)
+        if stats.get('exposure'):
+            scores['exposure'] = True
         if 'grid_size' in stats:
             scores['grid_size'] = stats['grid_size']
         if 'opening' in stats:
@@ -177,13 +182,14 @@ def compose(crop, faces, *, predict=None, inverse_grid=False, landmarks=None):
     return dict(raw=_picture(crop), rows=rows, tested=tested, shared=True)
 
 
-def study(image, align, predict, *, inverse_grid=False, landmarks=None):
+def study(image, align, predict, *, inverse_grid=False, landmarks=None, exposure=False):
     from portrait_screen_sets import _picture
     crop, _ = m.align_screen(image, align, allow_closeup=True)
     if not m.face_confirmed(crop, align):
         return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
     faces = list(predictions(crop, predict))
-    return compose(crop, faces, predict=predict, inverse_grid=inverse_grid, landmarks=landmarks)
+    return compose(crop, faces, predict=predict, inverse_grid=inverse_grid,
+                   landmarks=landmarks, exposure=exposure)
 
 
 def main():
@@ -195,6 +201,8 @@ def main():
     parser.add_argument("--cpu", action="store_true", help="Use the CPU comparison path")
     parser.add_argument("--inverse-grid", action="store_true",
                         help="Try a bilinear grid inverse on aligned screen crops")
+    parser.add_argument("--exposure", action="store_true",
+                        help="Compensate exposure on weak resampled observations")
     parser.add_argument("--landmarks", type=Path, metavar="HR_NOSA_ONNX",
                         help="Retain distinct, repeatable eye or mouth openings")
     parser.add_argument("sources", nargs="+", type=Path)
@@ -212,7 +220,8 @@ def main():
         if image is None:
             raise ValueError(f"Cannot decode {path}")
         studies.append(study(image, lambda x: align(x, args.models), predict,
-                             inverse_grid=args.inverse_grid, landmarks=landmarks))
+                             inverse_grid=args.inverse_grid, landmarks=landmarks,
+                             exposure=args.exposure))
     report(studies, args.output)
 
 
