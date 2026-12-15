@@ -82,7 +82,44 @@ def augment(raw, fixed, images, errors, landmarks, *, both=False, coverage=False
     return result
 
 
-def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None):
+def coverage_views(raw, result, images, errors, landmarks, preview, residuals, limit):
+    """Choose at most limit additions on the photos the user will actually see."""
+    import portrait_posterior_cover as cover
+
+    if not isinstance(limit, int) or not 1 <= limit <= 12:
+        raise ValueError("Expected a positive limit up to twelve")
+    base, _ = shared._guidance(raw)
+    fixed = {key: pic for key, pic, _ in result}
+    proposals = {}
+    for i, (image, error) in enumerate(zip(images, errors)):
+        if i+3 in fixed or error**2 > 2.*errors[0]**2:
+            continue
+        pic = light.present(base, light.register(raw, image))
+        stats = shared.measure(raw, pic)
+        if shared.supported(stats):
+            proposals[i+3] = (i+3, pic, dict(stats, joint=True))
+    pictures = {**fixed, **{k: row[1] for k, row in proposals.items()}}
+    different = patterns.supplement(pictures, motion.signatures(pictures, landmarks))
+    pool = [k for k in proposals if all(different(k, old) for old in fixed)]
+    if not pool:
+        return []
+    scores = cover.estimate(preview, [pictures[k] for k in pool], residuals, 32)
+    if fixed:
+        # The same residual draws are shared across both calls. A default
+        # picture can already be the closest match to an entire drawn face.
+        present = cover.estimate(preview, list(fixed.values()), residuals, 32)
+        scores = np.maximum(scores, present.max(axis=1, keepdims=True))
+
+    def distinct(i, j):
+        return different(pool[i], pool[j])
+
+    indices = cover.choose(scores, limit, distinct, required=())
+    return [proposals[pool[i]] for i in indices]
+
+
+def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None, extra_limit=None):
+    if extra_limit is not None and residuals is None:
+        raise ValueError("The extra view limit requires residual statistics")
     identity = shapes.grid((), (0., 0., 0.))
     tested = 0
 
@@ -103,11 +140,22 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
             additional, residual_errors = modes.render(proxy, head, residuals, decode_draft)
             images += additional
             errors += residual_errors
-        result, alternatives = augment(raw, fixed, images, errors, landmarks, coverage=True)
+        if extra_limit is None:
+            result, alternatives = augment(raw, fixed, images, errors, landmarks, coverage=True)
+        else:
+            import portrait_joint_recipes as regions
+            result = augment(raw, fixed, images[:5], errors[:5], landmarks)
+            preview = next(joint.candidates(proxy, head))
+            for recipe, image in regions.propose(proxy, preview, images, errors, residuals):
+                images.append(image)
+                errors.append(max(errors[j] for j in recipe))
+            alternatives = coverage_views(raw, result, images, errors, landmarks, preview,
+                                          residuals, extra_limit)
     else:
         images, errors, _ = shapes.generate(proxy, head, encode, decode)
         result, alternatives = augment(raw, fixed, images, errors, landmarks, both=True)
-    study = light.format_rows(raw, result, tested+len(images))
+    # Regional compositions use previous outputs and require no further decoder call.
+    study = light.format_rows(raw, result, tested+min(10, len(images)))
     if coverage:
         study['coverage'] = True
     if alternatives:
@@ -115,7 +163,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     return study
 
 
-def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None):
+def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None, extra_limit=None):
     functions = None
     device = 'CPU' if cpu else 'GPU'
 
@@ -125,7 +173,8 @@ def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=
             try:
                 if functions is None:
                     functions = feedback.split_runner(model, device, transform=shapes.steer)
-                study = analyze(raw, head, *functions[:2], landmarks, coverage=coverage, residuals=residuals)
+                study = analyze(raw, head, *functions[:2], landmarks, coverage=coverage,
+                                residuals=residuals, extra_limit=extra_limit)
                 return dict(study, devices=functions[2])
             except RuntimeError:
                 if device == 'CPU':
@@ -149,9 +198,13 @@ def main():
                         help='Keep default views and explore distinct additional shapes and a reflected pass')
     parser.add_argument('--residual-modes', type=Path,
                         help='32px learned statistics for four extra proposals, implies --coverage')
+    parser.add_argument('--extra-limit', type=int, choices=range(1, 13),
+                        help='Select up to this many extra views by contour coverage, requires --residual-modes')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.extra_limit is not None and args.residual_modes is None:
+        parser.error('--extra-limit requires --residual-modes')
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     landmarks = opening.runner(args.landmarks, not args.cpu) if args.landmarks else None
@@ -160,7 +213,8 @@ def main():
         from portrait_residual_training import load_checked
         residuals = load_checked(args.residual_modes, 32, args.joint_heads)
     run = runner(args.models/'gfpgan-v1.4-fp32.onnx', joint.runner(args.joint_heads),
-                 cpu=args.cpu, landmarks=landmarks, coverage=args.coverage, residuals=residuals)
+                 cpu=args.cpu, landmarks=landmarks, coverage=args.coverage, residuals=residuals,
+                 extra_limit=args.extra_limit)
     studies = []
     for path in args.sources:
         pic = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)
