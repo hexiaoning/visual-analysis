@@ -12994,3 +12994,24 @@ TIP 人像新增一组、丢失一组。戴帽且面部被遮挡的样本中，�
 该试验使用已定位的真实视频帧构造对称的合成曝光，间隔较大，部分原帧本身也不够清晰。不能视为实际连续快门的成像过程。参见[输入构造脚本](<F:/Data/Build/visual-analysis-dev/portrait-real-frame-mixtures-547/exposures.py>)、[频域实验](<F:/Data/Build/visual-analysis-dev/portrait-two-exposure-assignments-549/bench549.py>)和[局部分配实验](<F:/Data/Build/visual-analysis-dev/portrait-motion-layer-allocation-553/bench553.py>)。
 
 已核对并删除 41 份输入及预测缓存、6 张可重建的双帧平均图和 1 份重复用户报告，共 112,937,639 字节。保留[恢复清单](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/retired-conditional-sources-552.csv>)。
+
+## 补边复检与屏摄颗粒回退
+
+[对齐](../scripts/portrait_screen_alignment.py)在原有尺寸都未定位到人脸时，可为近景图尝试两档中性补边。只在共同校正和局部候选入口开启。长边缩放到 512，四边各补 128 或 256，要求两次检测分数均至少为 0.70，尺寸比例在 0.8 至 1.2，中心偏移不超过 48 像素，另检查三个位置的预测差均不超过 20 像素。补边只供定位，回到输入图采样。已对齐图的复检同样可回退。找回两张原先复检失败的人脸。猫、狗、壁纸仍全部被拒绝，三例不足以估计误报率。
+
+[共同校正](../scripts/portrait_shared_appearance.py)对局部频带强度超过 7.5、未通过展示条件且原图颗粒相对较强的校正图，尝试用原图亮度的 2.5 像素低通加 0.2 倍中频替代。原亮度的细纹标准差达到 6 时禁用。替代图需独立满足原有展示条件。每张输入最多保留一份来源校正，处理强度变化不增加候选数。
+
+| 已知配对 | 旧版命中输入 | 本轮命中输入 | 本轮显示图数 |
+| --- | ---: | ---: | ---: |
+| 开发集 | 11/13 | 11/13 | 30 |
+| TIP 人像 | 1/6 | 1/6 | 15 |
+| 存档屏摄 | 14/20 | 16/20 | 39 |
+| 合计 | 26/39 | 28/39 | 84 |
+
+命中要求显示集合中至少一个结果通过原配对联合指标。样本 25 通过补边复检，样本 39 回退至原图亮度分支，两者均由校正图命中。样本 24 虽能定位，三张输出都未通过。样本 22 和 43 的未展示校正图能通过配对指标，但仍被强度规则拦截。[频带搜索](<F:/Data/Build/visual-analysis-dev/portrait-screen-banded-variants-556/bench556.py>)及[强度补测](<F:/Data/Build/visual-analysis-dev/portrait-contrast-budget-559/bench559.py>)、[分频补测](<F:/Data/Build/visual-analysis-dev/portrait-split-contrast-560/bench560.py>)没有为这两张找到同时满足展示和配对条件的版本。未放宽规则，未把隐藏图算进命中数。
+
+本轮根据已知失误调参。以上为开发回测，没有独立盲测。使用已经对齐的单张输入，配对清晰原片只在冻结结果后用于计分。重新检查全部输入的检测和校正分支，五张重点样本重新计算四个模型视图及最终集合。其他样本核对输入、校正像素散列和可用性后沿用第 552 轮记录。三张用户图的校正散列及可用性未变，沿用原有输出，缺少配对原片。修复评测脚本漏记未展示对照的错误后，确认两次冻结的候选记录一致。新命中均不依靠生成式分支，还不能证明对同一模糊图覆盖不同真实外观。Windows 离线 CPU 研究入口，未改原生交付版。人像测试 496 项通过。
+
+[五张复核报告，点击候选切换回放](<F:/Data/Build/visual-analysis-dev/portrait-closeup-audit-562/review.html>) · [评测脚本](<F:/Data/Build/visual-analysis-dev/portrait-closeup-audit-562/bench562.py>) · [逐项汇总](<F:/Data/Build/visual-analysis-dev/portrait-closeup-audit-562/summary.json>)。报告内嵌压缩预览，评分使用压缩前像素。
+
+清理已完成试验的 367 张眼部组合图及 5 份本轮视图缓存，合计 171,358,255 字节。[恢复记录](<F:/Data/Build/visual-analysis-dev/cleanup-20261203/cleanup-summary.md>)保留各批生成脚本、参数索引和散列。重做历史试验需要先按依赖关系重建已移除的中间文件。

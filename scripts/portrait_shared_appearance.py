@@ -6,6 +6,7 @@ import numpy as np
 
 from portrait_spectral_source import render
 from portrait_screen_amplitude import correct
+from portrait_screen_alignment import align_screen, padded_transform
 from portrait_screen_alternatives import (
     agreement, band, distance, luminance, register, supported,
 )
@@ -94,6 +95,23 @@ _WEIGHTS = np.array([
 ])
 
 
+def _limit_grain(raw, base, grain, face, strength):
+    """Use a conservative source estimate if amplification has magnified grain."""
+    if grain >= 6. or strength <= 7.5:
+        return base
+    # Avoid suppressing strong, coherent edges with little pixel noise.
+    if 3.*grain <= band(raw, (.65, 2.2))[face].std() or supported(measure(raw, base)):
+        return base
+    y = luminance(raw)
+    low = blur(y, 2.5)
+    delta = low - y + .2*(low - blur(y, 5.))
+    candidate = _bytes(raw.astype(np.float32) + delta[..., None])
+    if (band(candidate, (.65, 2.2))[face].std() >= 1.2
+            and supported(measure(raw, candidate))):
+        return candidate
+    return base
+
+
 def _guidance(raw):
     y = luminance(raw)
     face = np.s_[188:394, 148:366]
@@ -103,9 +121,11 @@ def _guidance(raw):
     if grain < 2. and band(base, (2., 6.))[face].std() > band(raw, (2., 6.))[face].std():
         change = blur(level, 2.2) - blur(level, 7.5)
         base = _bytes(base.astype(np.float32) + (.15*change)[..., None])
+    strength = band(base, (.65, 2.2))[face].std()
+    base = _limit_grain(raw, base, grain, face, strength)
     # Severe screen texture and insufficient contrast make the filtered
     # image useful as a guide, but unsuitable as a separate clear result.
-    usable = grain < 6. and band(base, (.65, 2.2))[face].std() >= 1.2
+    usable = grain < 6. and strength >= 1.2
     return base, bool(usable)
 
 
@@ -171,15 +191,14 @@ def face_confirmed(crop, align):
         center = matrix @ [side / 2, side / 2, 1.]
         if .8 <= scale <= 1.2 and np.linalg.norm(center - 256.) <= 48:
             return True
-    return False
+    return padded_transform(crop, align) is not None
 
 
 def study(image, align, predict, *, localized=False):
     """Single photograph entry point for the local screen comparison report."""
-    from portrait_screen_alignment import align_screen
     from portrait_recurrent_grid import generate
     from portrait_screen_sets import _picture
-    crop, _ = align_screen(image, align)
+    crop, _ = align_screen(image, align, allow_closeup=True)
     if not face_confirmed(crop, align):
         return dict(raw=_picture(crop), rows=[], tested=0, unconfirmed=True, shared=True)
     return compose(crop, [view for _, view, _ in generate(crop, predict)], localized=localized)

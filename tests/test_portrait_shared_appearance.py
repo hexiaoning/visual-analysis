@@ -59,6 +59,25 @@ class SharedAppearanceTests(unittest.TestCase):
         np.testing.assert_array_equal(raw, self.a)
         np.testing.assert_array_equal(views[0], self.a)
 
+    def test_grain_fallback_retains_coherent_edges_and_does_not_amplify_flat_images(self):
+        window = np.s_[188:394, 148:366]
+        for strength, grain in ((7., 3.), (8., 6.), (9., .1)):
+            self.assertIs(shared._limit_grain(self.a, self.b, grain, window, strength), self.b)
+        self.assertIs(shared._limit_grain(self.flat, self.b, 3., window, 9.), self.b)
+
+    def test_grain_fallback_preserves_supported_results(self):
+        window = np.s_[188:394, 148:366]
+        raw = self.a.copy()
+        raw[::2] += 5
+        raw[1::2] -= 5
+        original = raw.copy()
+        candidate = shared._limit_grain(raw, self.b, 5., window, 9.)
+        self.assertIsNot(candidate, self.b)
+        self.assertTrue(shared.supported(shared.measure(raw, candidate)))
+        self.assertGreaterEqual(band(candidate, (.65, 2.2))[window].std(), 1.2)
+        self.assertIs(shared._limit_grain(raw, candidate, 5., window, 9.), candidate)
+        np.testing.assert_array_equal(raw, original)
+
     def test_invalid_inputs(self):
         for views in ([], [self.a]*5, [self.a[:64]], [self.a.astype(float)]):
             with self.assertRaises(ValueError):
