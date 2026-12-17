@@ -14626,3 +14626,15 @@ Windows 11 上，上述三组输入分别在 CPU 和 Intel UHD 630 运行新模�
 专项测试 8 项、完整测试 993 项通过。
 
 [原 48 组对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/run.html>) · [追加 64 组对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/e.html>) · [开发集明细](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/run-report.json>) · [追加集明细](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/e-report.json>) · [追加集降强度试验](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/mix-e.json>) · [单图导出核验](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/verify.json>) · [专项测试](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/unit-final.txt>) · [完整测试](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/suite-final.txt>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/README.md>)
+
+## 第 668 轮　屏摄网纹与高光歧义
+
+在独立的全脸研究入口和快门路径回退入口增加可选的 `--grid-views`，默认关闭，未更改原生交付版。保留未过滤输入的所有已选候选。对频谱尖峰显著、残差有足够能量的单图额外解码一次。用 128 像素重叠窗口估计多个区域共有的窄频峰并衰减，随后仅在生成分支内压缩局部高光、抬升暗部。复用现有 GFPGAN 权重，不下载新模型。新图始终与未处理输入比对，通过区域结构、噪声、细节和回放检查且与每个已有外观在小预览、多尺度局部和位移校正后仍有差别才追加。总数最多四张。直接对去纹图解码、放大反射解码及二次平滑镜像试验未启用。
+
+现场图依次保留 1、2、4 张，后两张各新增一张。第二张的结构均值 0.964、回放相关 0.926、细节强度 4.37，额头仍有叠字残影。第三张的结构均值 0.966、回放相关 0.944、细节强度 2.70，新候选没有明显镜框。无法据此判断真实佩戴情况。三张均无清晰原片，分数不能解释为本人概率。网纹指标分别从 0.1502、0.1527、0.0499 降至 0.0024、0.0098、0.0496，最后一张的网纹基本不变。
+
+对已有 CoC 屏摄配对 12 组及 TIP 配对 6 组，先封存单图候选，再用对应数字参考评测。复用既有样本，属于探索性评测。基础门槛为特征余弦、结构相似度下降、边缘改善和参考细节比。联合要求同时满足局部频带下限 0.91。仅有一组 TIP 增加候选。原版和可选分支基础通过数均为 1/18，联合通过均为 0/18。未证实提高召回。12 组 CoC 原首选细节比 1.76 至 3.59，超出 1.58 上限。另做事后诊断，单纯抑制周期纹理再以 1.4 像素标准差平滑，CoC 有 8/12 通过联合门槛，TIP 为 0/6。该对照未作为生成结果。后续应将真实清晰度与数字参考本身的锐度分开检查，并做人眼盲评。
+
+第三张经完整 CPU 启动器导出，4 张候选与封存图逐像素一致。对新增分支单独复测，CPU 和 Intel UHD 630 的 OpenVINO 编解码器分别报告 CPU、GPU.0，预处理与筛选在 CPU 运行。两边均保留 24、23、22、29，新增图平均绝对通道差 0.00048（0–255）。本机单次加载 17.42 / 47.31 秒，加载后单次分支 5.78 / 5.42 秒，其他任务并行，不能据此承诺加速。GPU 编译产生 CISA 寄存器区间诊断，推理返回成功，保留本机日志。7 项新增测试及全套 1000 项通过。
+
+[三张照片与回放](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/field.html>) · [18 组配对](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/paired.html>) · [平滑对照](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/controls.html>) · [选择记录](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/selection.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/graded.json>) · [对照评分](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/observed.json>) · [推理记录](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/timing.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/README.md>)

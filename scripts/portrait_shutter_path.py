@@ -175,7 +175,10 @@ def main():
                         help='Optional GFPGAN ONNX for independently verified moving endpoints')
     parser.add_argument('--recovery-model', type=Path,
                         help='Optional PCFlow model to refine uncertain middle states')
+    parser.add_argument('--grid-views', action='store_true', help='Try a separate screen highlight interpretation')
     args = parser.parse_args()
+    if args.grid_views and not args.fallback_landmarks:
+        parser.error('--grid-views requires --fallback-landmarks')
     if args.fallback_landmarks and args.models is None:
         parser.error('--fallback-landmarks requires --models')
     if args.output.exists():
@@ -195,7 +198,7 @@ def main():
         def fallback(image):
             import portrait_full_candidates as full
             return full.predict(image, args.models/'gfpgan-v1.4-fp32.onnx',
-                                args.fallback_landmarks, cpu=args.cpu)
+                                args.fallback_landmarks, cpu=args.cpu, grid_views=args.grid_views)
 
         selected, hardware = resolve(raw, args.motion_model,
                                      fallback if args.fallback_landmarks else None, cpu=args.cpu,

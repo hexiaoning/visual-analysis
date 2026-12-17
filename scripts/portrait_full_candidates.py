@@ -43,7 +43,7 @@ def motion(raw, path, device, encode, decode, infer, existing, *, explore):
     return choices, hardware
 
 
-def predict(raw, gfpgan, landmarks, *, cpu=False, motion_model=None, motion_only=False):
+def predict(raw, gfpgan, landmarks, *, cpu=False, motion_model=None, motion_only=False, grid_views=False):
     if motion_only and motion_model is None:
         raise ValueError('A temporal model is required for motion-only mode')
     for device in (['CPU'] if cpu else ['GPU', 'CPU']):
@@ -63,6 +63,9 @@ def predict(raw, gfpgan, landmarks, *, cpu=False, motion_model=None, motion_only
                 rows, hardware = motion(raw, motion_model, device, encode, decode, infer, rows,
                                         explore=not motion_only)
                 devices = [*devices, hardware]
+            if grid_views and not motion_only and motion_model is None:
+                from portrait_grid_views import supplement
+                rows = supplement(raw, encode, decode, rows)
             return rows, devices
         except RuntimeError:
             if device == 'CPU':
@@ -87,6 +90,8 @@ def export(path, raw, selected, devices):
         records.append(dict(index=j, structural_agreement=m['mean'], weakest_region=m['min'],
                             replay_correlation=m['correlation'], detail=m['detail'],
                             high_frequency_residual=m['noise']))
+        if 'condition' in m:
+            records[-1]['condition'] = m['condition']
         if 'detail_source' in m:
             records[-1].update(detail_source=m['detail_source'], motion_change=m['motion_change'])
         if 'exposure' in m:
@@ -113,7 +118,10 @@ def main():
                         help='Supplement full-crop views with an offline short-exposure ONNX model')
     parser.add_argument('--motion-only', action='store_true',
                         help='Study just the temporal branch, which can abstain')
+    parser.add_argument('--grid-views', action='store_true', help='Try a separate screen highlight interpretation')
     args = parser.parse_args()
+    if args.grid_views and args.motion_model:
+        parser.error('--grid-views applies only to standalone full-crop predictions')
     if args.motion_only and args.motion_model is None:
         parser.error('--motion-only requires --motion-model')
     if args.output.exists():
@@ -132,7 +140,8 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     selected, devices = predict(raw, args.models/'gfpgan-v1.4-fp32.onnx', args.landmarks, cpu=args.cpu,
-                                motion_model=args.motion_model, motion_only=args.motion_only)
+                                motion_model=args.motion_model, motion_only=args.motion_only,
+                                grid_views=args.grid_views)
     export(args.output, raw, selected, devices)
 
 
