@@ -14953,3 +14953,17 @@ Windows 上对同一张侧脸做整条命令行测试，CPU 36.9 秒，UHD 630 �
 Windows 本机离线命令行在 00008-0006 上 CPU 25.88 秒、UHD 630 核显 100.50 秒，两者输出 200 和 203。核对 OpenVINO 的实际设备、两张候选、共同曝光和单图回放，各通道最大差值 1。计时含模型加载，有其他任务并行。GPU 路径仍包含 CPU 图像处理。 新增 13 项专项测试，修订后全套 1094 项通过。
 
 [九组变化与实拍](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/index.html>) · [另取 30 组](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/fresh.html>) · [原始时刻](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/cached.json>) · [初筛](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/audit.json>) · [修订后](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/final.json>) · [新样本成绩](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/blindgrade.json>) · [失败类型](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/failure.json>) · [设备与像素核对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/devices.json>) · [现场输入](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/fieldcheck.json>) · [网纹诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/grid.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/README.md>)
+
+## 第 679 轮　检验评分器和等权双曝光分离
+
+第 678 轮新取的 30 组实拍有 29 组通过裁切。依照原文件清单重新读取这 29 组，核对 ZIP 成员校验值、文件 SHA-256 与裁切像素散列。让评分器把四张实拍原片与它们自身比对，116/116 张通过，117/117 对有差异的帧同时通过。**这是正对照，不计入生成成绩**。上一轮的 0/117 无法由评分器一概排斥这批原片来解释。自检不能证明自动门槛等价于人眼判断。
+
+本轮单独考查一种明确的成像方式。将 RB2V-Face 同组第 1、7 帧按 8 位通道逐点等权平均，遇半向上取整。两帧都是真实短曝光，输入由本地合成。测试的是把一次曝光分解为两个时刻的分量，不能据此证明每个分量单独模糊后都会得到同一张图。未改变原生版、屏摄路径或普通长曝光路径，没有新增权重。
+
+在 24 组开发样本里，23 对达到参考差异标准。试过频域反卷积、已有的时间差网络和多尺度梯度分配，都没有同时命中。新方法对局部对比度归一化，在面部区域查找成对重复的轮廓，比较沿偏移两个方向的局部相关性，把细节按相反符号分到两幅图里。用两侧共同的通道余量限制改动，保证两张图相加严格等于输入的两倍。全幅度版本同时命中 4/23，降至 0.55 倍后 0/23。研究入口 `scripts/portrait_equal_exposure.py` 的 `propose(raw)` 只接收一张 512×512 的 uint8 BGR 图。峰值低于 0.10 或两张输出未通过双向差异检查时返回空集合。
+
+冻结方法后，在同一批历史数据的其余 86 组检验。算法产生 50 对输出，全部逐像素回放一致，36 组无输出。按第 678 轮的评分和分配规则，逐帧通过 23/172，76 对有差异的实拍帧中同时命中 **10/76**。只看有输出且参考有差异的 47 组，命中 10 组。三个片段分别为 4/32、6/32、0/12。这些素材曾用于其他方法，不能冒充全新人物盲测。仅能说明这个受控模型下找回了少数双帧外观，未解决真实单图外观覆盖。详细页中的分数使用参考帧，不能当作生成时可用的概率。
+
+在 Windows 11 上测三组实拍合成输入的双尺度平滑和双向平移，12 次中位耗时，CPU 为 24.77、27.00、25.37 ms。UHD 630 的 OpenCV UMat 路径为 29.69、27.59、24.96 ms，三个样本最大数值差均为 0。OpenCL 已启用，未逐算子跟踪，无法排除回落。未见稳定加速，保留 CPU 实现。86 组单图推断耗时中位数 187 ms。提交 2592f7b，完整测试 1,099 项通过。
+
+[50 组候选和评分、36 组未输出记录](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/pairs.html>) · [评分器自检](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/positive.json>) · [逐项统计](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/report.json>) · [冻结算法的输出散列与评分](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/held.json>) · [设备对比](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/timings.json>) · [全套测试](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/suite-final.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/README.md>)
