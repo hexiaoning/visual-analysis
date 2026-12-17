@@ -14925,3 +14925,31 @@ Windows 本机从三张现场原始 JPG 运行命令行，CPU 输出与分步结
 Windows 上对同一张侧脸做整条命令行测试，CPU 36.9 秒，UHD 630 的 GPU.0 为 203.5 秒，九项设备记录均符合预期。两者选择 191，候选和回放单通道最大差 1。计时包含初始化且有并行负载。初版全套 1080 项通过，收紧条件后复测运动和快门相关 73 项通过。
 
 [收紧条件后对照](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/guard.html>) · [修订后统计](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/review.json>) · [筛选核对](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/guard.json>) · [原始实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/index.html>) · [生成记录](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/selection.json>) · [初次评价](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/audit.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/devices.json>) · [训练曲线](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/model.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/README.md>)
+
+## 第 678 轮　用同一运动过程产生一对不同外观
+
+研究入口 `scripts/portrait_shutter_path.py` 新增 `--shutter-interval`。默认关闭，不增加权重，未改原生交付版。只使用单张输入与本地模型。第 665 轮的四个预测时刻全部保留时，在第 677 轮的 110 组样本中逐帧通过 270/440。同一对有差异的真实帧各自能找到通过门槛且编号不同的候选共 176/431 对。其中 66 对满足双向偏好，22 对的两个候选有足够视觉差异，在每组使用同一个分配时只同时保住 16 对。该计算重建四张图并逐像素散列比对第 673 轮，复用当时的评分，另直接重评至少 17 组核对。筛选前已经缺失大量外观。
+
+用两种方法尝试增加差异。第一种从时序亮度变化估计局部速度，按七点积分模拟曝光，反投影修正共用的底图。24 组调试图上三组设置均未同时命中一对。第二种从内侧两个时刻分离共同亮度、运动差，在外侧两个时刻再估计运动差与共同变化。对称改变取样时间，尽量用靠近中心且预览、双尺度五官与平移校正后仍能区分的一对。在相同四时刻轨迹上检查加权曝光、局部位移及细节。初始搜索允许有限外推。后续补偿局部细节或从中间图迁移高频，26 组中两种都只有 1 组仍通过双向差异，未采用。
+
+修订后保留原始亮度细节，不输出外推结果。仅尝试替换原先的单张中间估计、搭配生成器端点的组合，或搭配静态吻合较弱的运动范围端点组合。保留有投影修正、多方向共识等其他输出。单张另要求输入的精细纹理强度低于 1.6。输出 200 与 203，两张共用同一个四时刻加权曝光，同时各有单图模糊回放。编号不代表真实先后，分数不代表身份概率。
+
+| RB2V-Face，110 组 | 逐帧命中 | 同一分配下命中 | 同时匹配的不同外观对 | 四帧同时匹配的组数 |
+| --- | ---: | ---: | ---: | ---: |
+| 第 677 轮 | 258/440 | 173/440 | 20/431 | 13 |
+| 初次尝试 | 240/440 | 168/440 | 26/431 | 14 |
+| 收紧后回看 | 259/440 | 175/440 | 24/431 | 14 |
+
+最初分 24 组调试、86 组再测。初次在后者逐帧命中从 213 降至 194，成对从 19 提高到 21。根据这些失败收紧条件后，110 组里 9 组改变，共 160 张输出，逐帧无原有命中丢失。新增差异对来自 00008 的 0006、0260、0925、0937，每组各一对，仍有 35 组一帧未中。110 组整体都用于调试，不能视为新样本结果。
+
+### 另取 30 组实拍
+
+固定修订版本之后，从 RB2V-Face 测试区的 00008、00009、00010 各取 10 组，按编号散列排序。与本机归档中已有长曝光编号相隔至少 4，同一拍摄内新选编号之间至少相隔 10。每组一张长曝光和第 1、3、5、7 帧，分别核验 ZIP 成员的长度与 CRC。与以前的样本可能来自相同人物和场景。生成时只读取长曝光，禁止访问清晰目录。按组写入候选散列后，评分进程再用同一仿射矩阵对齐短曝光。仅评测运动路径，不计整脸回退。
+
+00008-0446 未通过裁切。29 组中 2 组运动分支无输出，16 组输出一张，11 组多张。只有 00010-0076 从一张变成两张。逐帧通过从 58/116 变为 59/116，分别分配保持 38/116，差异对同时匹配两版均为 0/117。86 对至少有一帧没有命中，另 31 对只能依赖同一候选。25 组包含不同外观，没有一组能同时分配全部四帧。新双图虽然通过自动差异检验，实际镜框和唇部差别仍小，眼睛不清晰。额外样本未证实不同外观覆盖改善。下一步优先增加缺失的真实姿态、眼口变化和局部纹理。单次曝光的四个实拍时刻也没有穷尽所有可能原像。
+
+三张现场图的输入和裁切散列与历史一致，网纹占比分别为 0.1502、0.1527、0.0499，都高于运动分支上限 0.02。本轮核对调用回退路径，未重新生成回退候选。抑制网纹后另试四种平滑尺度，三张均无法产生通过新双图门槛的结果。没有清晰原片，无法验证真实外观。
+
+Windows 本机离线命令行在 00008-0006 上 CPU 25.88 秒、UHD 630 核显 100.50 秒，两者输出 200 和 203。核对 OpenVINO 的实际设备、两张候选、共同曝光和单图回放，各通道最大差值 1。计时含模型加载，有其他任务并行。GPU 路径仍包含 CPU 图像处理。 新增 13 项专项测试，修订后全套 1094 项通过。
+
+[九组变化与实拍](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/index.html>) · [另取 30 组](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/fresh.html>) · [原始时刻](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/cached.json>) · [初筛](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/audit.json>) · [修订后](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/final.json>) · [新样本成绩](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/blindgrade.json>) · [失败类型](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/failure.json>) · [设备与像素核对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/devices.json>) · [现场输入](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/fieldcheck.json>) · [网纹诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/grid.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-pairs-678/README.md>)
