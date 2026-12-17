@@ -15071,3 +15071,42 @@ Windows 11，Intel UHD 630，OpenVINO 编解码记录均为 GPU.0。对同一张
 本机三线程初测平均每幅 229.4 ms。8 幅图分别测了 24 次预热后的运动提名，CPU 中位 30.92 ms，Intel UHD 630 OpenCL 路径 28.82 ms，参数相同，分数最大差 5.83×10⁻⁸ 以内。此处仅将滤波及转换交给 UMat，缺少逐算子 GPU 执行记录和完整流程加速证据。独立工具使用 CPU。
 
 [96 组对照](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/review.html>) · [同观测投影示例](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/witness.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/metrics.json>) · [逐图指标](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/measurements.json>) · [反例](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/collisions.json>) · [现场三图](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/field.json>) · [插值图](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/control.json>) · [耗时](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/bench.txt>) · [报告校验](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/validation.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/README.md>)
+
+## 第 684 轮　翻拍人像的局部亮度和五官假设
+
+原生直线运动工具不适用于三张翻拍。此次独立研究分支从原始照片确定对齐裁切，单张输入形成 64×64 块均值。新增的 scripts/portrait_conditional_light.py 使用第 625 轮训练划分的 960 张 CelebA 照片及镜像。训练只统计归一化灰度的一阶和二阶矩。假设观测叠加了有空间相关性的亮度变化，眼、嘴周围的观测误差较大。按条件分布估计中心，再沿眼部和嘴部局部对比度的两个联合方向生成引导图。GFPGAN 将每个引导解码为一张清晰提案。两个提案共用一张从观测和条件均值估计的亮度色偏图，不能给单个候选单独选参数。响应可随位置变化，不能由此证明实际存在这种光照。
+
+候选逐通道精确回放到 64×64，不能等同于回放整张原始 JPEG。单独记录直接回放与亮度校正后的回放。两种相关度均要求至少 0.90，同时保留既有的眼、鼻、嘴结构、细节和噪声检查。两个输出在原始显示和校正显示下都须双向通过五官多区域差异检查，并由 HR-noSA 在两个尺度上确认眼或口开合变化。另测眼眉垂直距离、鼻宽、嘴宽，不用于增加本轮输出。相关度、纹理强度和特征余弦均未校准为人眼判断概率。
+
+### 三张无清晰原片的案例
+
+|案例|入选方案|直接回放相关度|亮度校正后|细节强度|
+|---|---|---:|---:|---:|
+|1|沿用常规响应|0.973|0.973|4.05|
+|2|局部亮度候选|0.937|0.978|3.13|
+|3|沿用分位数校正|0.926|0.964|6.14|
+
+每张只留一张。第二张眼部不再是大片黑色，但条带没有完全消除，生成的眼睛和牙齿无法验证。第一张和第三张没有证据支持改换首选。第三张的镜框仍不可靠。
+
+### 数字原图与真实翻拍的对照
+
+从本地 CoC 同帧数据复用 10 个视频帧，每个有强屏纹、手机斜拍、穿戴设备三种实拍。输入依照原有的单图矩阵对齐，30 张输入散列均与原记录一致。生成端和选择端禁止打开配准数字原图及真值归档，先固定全部候选及选择，再从数字原图计分。历史实验已经用过这批图。数字帧也有模糊，仿射配准存在误差，不能代表三张现场图的真实清晰外观。
+
+28 个输入保留一个候选，1 个保留两个，00029_phone-oblique 无通过项。id48_0006_wearable 的第二张在两尺度均出现嘴部开合变化，但与数字原图的特征余弦从首选的 0.783 降至 0.677。原 64 像素分支和新增分支在 29 个有输出的输入上，按每组最高余弦计算平均均为 0.806。即使允许评测端事后从每组 4 个提案中挑最接近原片的一张，平均也只有 0.816。使用第 681 轮纹理和几何联合阈值，没有一组保留结果过线。这些阈值基于同图扰动，不是人工判断标准。
+
+|30 次观测，未按合格与否过滤|平均特征余弦|平均几何误差|平均相对纹理强度|余弦高于输入|
+|---|---:|---:|---:|---:|
+|原始对齐输入|0.891|0.185|1.26|—|
+|固定常规响应生成|0.806|0.377|1.91|1/30|
+|观测频带与生成细节融合|0.874|0.240|1.31|10/30|
+|按视频留出拟合色偏及细节|0.864|0.277|1.42|8/30|
+
+两个补充实验在主试验后完成。第一种用局部频谱的重复峰抑制屏纹，根据邻近频带强度在观测与生成结果间混合亮度细节，最后恢复 64×64 块均值。30 个余弦均比固定常规响应生成高，但在现场图中重新引入网纹或丢失眼部细节。第二种按视频留一法用其余 27 张观测与对应数字图拟合岭回归，输入为多尺度颜色、生成图低频和单图全局明暗统计，再叠加生成图的部分高频。每个被测视频的 3 张照片都没有参与该次拟合。29/30 的余弦比固定生成高，但把十组参数平均后用于现场图，第二张严重偏蓝。两者均未部署。
+
+在强屏纹 10 张输入上额外模拟色偏、暗光和眼部阴影。原 4 张通过质量检查，新分支保留这 4 张并增加 2 张。新增两张的余弦为 0.451、0.509，均低于各自暗光输入的 0.591、0.511。只提高了出图率，没有证实提高真实外观覆盖率。
+
+### 复核
+
+Windows 本机离线实验。对第二张现场图及唯一双候选公开图复跑仓库入口。Intel UHD 630 的 OpenVINO 编解码器运行记录包含 GPU.0 卷积，两个输入的四张候选均与实验版逐像素一致。CPU 的保留项一致，最大通道差 2。完整调用的 GPU 耗时 20.04、23.15 秒，CPU 22.22、27.68 秒，存在并发评测负载。GPU 编译时有 CISA 诊断，保留原始日志。960 张照片重算的均值与协方差逐值相同，9 项单元测试通过。脚本用于研究，未替换 Windows 原生交付程序。
+
+[三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/live.html>) · [30 组同帧对照](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/public.html>) · [模拟暗光](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/shadow.html>) · [保留观测细节](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/ablation.html>) · [按视频划分的颜色和细节校正](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/comparison.html>) · [域外失败示例](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/transfer.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/metrics.json>) · [生成与选择记录](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/trials.json>) · [原片评测](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/scores.json>) · [额外对照](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/comparison.json>) · [CPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/parity-CPU.json>) · [GPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/parity-GPU.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/README.md>)
