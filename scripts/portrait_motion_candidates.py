@@ -170,9 +170,31 @@ def choose_recall(raw, head, faces, errors, ids, start, infer):
     return recall.select(raw, head, faces, errors, ids, different)
 
 
+def add_innovations(raw, result, cost, proposals):
+    """Keep prior selections. Screen each newly decoded image before comparison."""
+    camera = joint.BlockMeanCamera(512//joint._side(raw))
+    if not np.isfinite(cost) or cost < 0.:
+        raise ValueError("Invalid reference error")
+    fixed = [i for i, _, _ in result]
+    if len(fixed) != len(set(fixed)) or any(i >= 40 for i in fixed):
+        raise ValueError("Overlapping hypothesis numbers")
+    pics = {i: p for i, p, _ in result}
+    errors = {}
+    for i, (pic, err) in enumerate(proposals, 40):
+        if i >= 49 or not camera.contains(raw, pic) or not np.isfinite(err) or err < 0.:
+            raise ValueError("Invalid conditional proposal")
+        if err**2 <= 2.*cost**2:
+            pics[i], errors[i] = pic, err
+    different = patterns.supplement(pics, motion.signatures(pics))
+    extra = motion.extend(fixed, errors, different, errors)
+    return [*result, *((i, pics[i], errors[i]) for i in extra)]
+
+
 def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None,
             complete_features=False, patch_model=None, resynthesize=False, feature_modes=None, layered=False,
-            recall=False):
+            recall=False, innovation=None):
+    if innovation is not None and mode != "anatomy":
+        raise ValueError("Innovations require anatomy")
     if recall and not layered:
         raise ValueError("Recall selection requires layered proposals")
     if layered and feature_modes is None:
@@ -264,6 +286,9 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
                     result = _select(center, cost, proposals, replace_center=replace_center)
             else:
                 result = _generate(raw, center, cost, bank, encode, decode, mode, replace_center)
+            if innovation is not None:
+                from portrait_innovation import render
+                result = add_innovations(raw, result, cost, render(raw, head, innovation, encode, decode))
             return result, devices
         except RuntimeError:
             if device == 'CPU':
@@ -294,10 +319,13 @@ def main():
                         help='Calibrated shape and texture model for fixed-size feature selection.')
     parser.add_argument('--resynthesize', action='store_true',
                         help='Use re-encoded expressions for the eight completion slots.')
+    parser.add_argument('--innovation', type=Path, help='Add coherent residual proposals from a local trained model.')
     parser.add_argument('--recall', action='store_true', help='Allow joint replacement at the same candidate count.')
     parser.add_argument('--layered', action='store_true', help='Try eyelid and mouth occlusion variants.')
     parser.add_argument('--feature-modes', type=Path, help='Pooled appearance basis for additional eye and lip modes.')
     args = parser.parse_args()
+    if args.innovation and args.mode != 'anatomy':
+        parser.error('--innovation requires --mode anatomy')
     if args.recall and not args.layered:
         parser.error('--recall requires --layered')
     if args.layered and not args.feature_modes:
@@ -347,6 +375,10 @@ def main():
         if args.bank is None:
             parser.error('--bank is required except for views, binocular, anatomy, semantic and appearance')
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
+    innovation = None
+    if args.innovation:
+        import portrait_innovation
+        innovation = portrait_innovation.load(args.innovation)
     feature_modes = None
     if args.feature_modes:
         import portrait_feature_modes
@@ -359,7 +391,8 @@ def main():
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
                                calibration=calibration, complete_features=args.complete_features,
                                patch_model=patch_model, resynthesize=args.resynthesize,
-                               feature_modes=feature_modes, layered=args.layered, recall=args.recall)
+                               feature_modes=feature_modes, layered=args.layered,
+                               recall=args.recall, innovation=innovation)
     args.output.mkdir()
     records = []
     for j, pic, error in results:
@@ -376,7 +409,8 @@ def main():
         json.dump(dict(gfpgan_devices=devices, mode=args.mode, complete_features=args.complete_features,
                        calibrated=calibration is not None, patch_selection=patch_model is not None,
                        resynthesize=args.resynthesize, feature_modes=feature_modes is not None, layered=args.layered,
-                       recall=args.recall, center_fixed=not args.replace_center if patch_model is not None else None,
+                       innovation=innovation is not None, recall=args.recall,
+                       center_fixed=not args.replace_center if patch_model is not None else None,
                        hypotheses=records), f, indent=2, allow_nan=False)
 
 

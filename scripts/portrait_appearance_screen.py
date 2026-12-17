@@ -61,8 +61,58 @@ def _recall(proxy, head, options, selected, infer):
     return [rows[i] for i in picked]
 
 
+def _add_innovations(raw, proxy, anchor, first, cost, selected, proposals, infer, register, *, compete=False):
+    """Judge new faces on the full crop, after registration and display rendering."""
+    from itertools import combinations
+
+    camera = joint.BlockMeanCamera(16)
+    if not np.isfinite(cost) or cost < 0:
+        raise ValueError("Invalid reference error")
+    fixed = () if compete else tuple(j for j, _, _ in selected)
+    if any(j >= 40 for j, _, _ in selected) or len({j for j, _, _ in selected}) != len(selected):
+        raise ValueError("Overlapping hypothesis numbers")
+    pictures = {j: image for j, image, _ in selected}
+    if len(fixed) >= 4:
+        return selected
+    options = {j: (j, image, score) for j, image, score in selected} if compete else {}
+    for j, (pic, err) in enumerate(proposals, 40):
+        if j >= 49 or not camera.contains(proxy, pic) or not np.isfinite(err) or err < 0.:
+            raise ValueError("Invalid conditional proposal")
+        if err**2 > 2.*cost**2:
+            continue
+        view = adapter.guard(register(pic), anchor, keep_contours=True)
+        score = shared.measure(raw, view)
+        if (shared.supported(score) and score['mean'] >= first['mean']-.06
+                and score['correlation'] >= first['correlation']-.08):
+            pictures[j] = view
+            options[j] = (j, view, score)
+    # Test display-size differences before choosing the largest group. A near
+    # duplicate must not take a slot that a visible alternative could occupy.
+    different = atlas.difference_test(pictures, infer, {})
+
+    def passes(a, b):
+        return (len(_visible_subset([(j, pictures[j], None) for j in (a, b)])) == 2
+                and different(a, b))
+
+    keys = [j for j in options if all(passes(j, k) for k in fixed)]
+    conflicts = {pair for pair in combinations(keys, 2) if not passes(*pair)}
+
+    def support(group):
+        return sum(options[j][2]['correlation']+options[j][2]['min'] for j in group)
+
+    prior = [] if compete else list(selected)
+    for count in range(min(len(keys), 4-len(fixed)), 0, -1):
+        groups = (g for g in combinations(keys, count)
+                  if not any(pair in conflicts for pair in combinations(g, 2)))
+        best = max(groups, key=support, default=None)
+        if best is not None:
+            return prior+[options[j] for j in best]
+    return prior
+
+
 def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False,
-           patch_selection=None, expressions=None, learned=None, joint_screen=False, layered=None, recall_head=None):
+           patch_selection=None, expressions=None, learned=None, joint_screen=False, layered=None,
+           recall_head=None, innovations=None):
     """Screen the whole set against the full crop before comparing any pair."""
     if recall_head is not None and layered is None:
         raise ValueError("Recall selection requires layered proposals")
@@ -106,6 +156,9 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
 
     for j, (pic, err) in enumerate(zip(faces, errors)):
         consider(j, pic, err)
+    if innovations is not None and not complete_features and not balance_eyes:
+        return _add_innovations(raw, proxy, anchor, first, errors[0], list(options.values()),
+                                innovations, infer, register, compete=True)
     selected = [] if joint_screen else atlas.select(pictures, (), options, infer, 4, {})
     ids = list(range(len(faces)))
     all_options = options.copy()
@@ -159,12 +212,17 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
         selected = _visible_subset(selected)
         if recall_head is not None:
             selected = _recall(proxy, recall_head, all_options, selected, infer)
+    if innovations is not None:
+        selected = _visible_subset(selected)
+        selected = _add_innovations(raw, proxy, anchor, first, errors[0], selected, innovations, infer, register)
     return selected
 
 
 def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, balance_eyes=False,
             complete_features=False, patch_model=None, resynthesize=False, feature_modes=None,
-            joint_screen=False, layered=False, recall=False):
+            joint_screen=False, layered=False, recall=False, innovation=None):
+    if innovation is not None and not anatomy:
+        raise ValueError("Innovations require anatomy")
     if recall and not layered:
         raise ValueError('Recall selection requires layered proposals')
     if layered and not joint_screen:
@@ -204,7 +262,12 @@ def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, ba
             if layered:
                 import portrait_layered_features as layers
                 additions = layers.proposals(proxy, center, err, infer)
-            return select(raw, faces, errors, infer, balance_eyes=balance_eyes, expressions=extra,
+            innovations = None
+            if innovation is not None:
+                from portrait_innovation import render
+                innovations = render(proxy, head, innovation, encode, decode)
+            return select(raw, faces, errors, infer, innovations=innovations,
+                          balance_eyes=balance_eyes, expressions=extra,
                           learned=learned, joint_screen=joint_screen, layered=additions,
                           recall_head=head if recall else None,
                           complete_features=complete_features,
@@ -234,11 +297,14 @@ def main():
     parser.add_argument('--resynthesize', action='store_true',
                         help='Use re-encoded expressions for the eight completion slots.')
     parser.add_argument('--feature-modes', type=Path, help='Pooled appearance basis for additional eye and lip modes.')
+    parser.add_argument('--innovation', type=Path, help='Add coherent residual proposals from a local trained model.')
     parser.add_argument('--recall', action='store_true', help='Reconsider competing faces at the same display count.')
     parser.add_argument('--layered', action='store_true', help='Try eyelid and mouth occlusion variants.')
     parser.add_argument('--joint-screen', action='store_true',
                         help='Compare registered modes together before fixing any candidate.')
     args = parser.parse_args()
+    if args.innovation and not args.anatomy:
+        parser.error('--innovation requires --anatomy')
     if args.recall and not args.layered:
         parser.error('--recall requires --layered')
     if args.layered and not args.joint_screen:
@@ -267,6 +333,10 @@ def main():
     raw, _ = shared.align_screen(photo, align, allow_closeup=True)
     if not shared.face_confirmed(raw, align):
         raise ValueError("Unconfirmed face")
+    innovation = None
+    if args.innovation:
+        import portrait_innovation
+        innovation = portrait_innovation.load(args.innovation)
     feature_modes = None
     if args.feature_modes:
         import portrait_feature_modes
@@ -280,7 +350,8 @@ def main():
                                opening.runner(args.landmarks, not args.cpu), cpu=args.cpu, anatomy=args.anatomy,
                                balance_eyes=args.balance_eyes, complete_features=args.complete_features,
                                patch_model=patch_model, resynthesize=args.resynthesize,
-                               feature_modes=feature_modes, joint_screen=args.joint_screen, layered=args.layered, recall=args.recall)
+                               feature_modes=feature_modes, joint_screen=args.joint_screen, layered=args.layered,
+                               recall=args.recall, innovation=innovation)
     args.output.mkdir()
 
     def write(name, pic):
@@ -303,6 +374,7 @@ def main():
                        complete_features=args.complete_features, patch_selection=patch_model is not None,
                        resynthesize=args.resynthesize, feature_modes=feature_modes is not None,
                        joint_screen=args.joint_screen, layered=args.layered, recall=args.recall,
+                       innovation=innovation is not None,
                        warning="Generated hypotheses only. Scores do not indicate identity or probability."),
                   f, indent=2, allow_nan=False)
 
