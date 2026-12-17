@@ -19,8 +19,12 @@ import restore_portrait_set as restore
 
 
 def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False,
-           patch_selection=None, expressions=None):
+           patch_selection=None, expressions=None, learned=None, joint_screen=False):
     """Screen the whole set against the full crop before comparing any pair."""
+    if joint_screen and learned is None:
+        raise ValueError("Joint screening requires learned features")
+    if learned is not None and (not complete_features or expressions is None or patch_selection is not None):
+        raise ValueError("Learned modes require expression completion without patch ranking")
     if patch_selection is not None and not complete_features:
         raise ValueError("Patch selection requires completion")
     shared._check(raw)
@@ -43,7 +47,10 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
     def consider(j, pic, err):
         if err**2 > 2.*errors[0]**2:
             return
-        view = adapter.guard(register(pic), anchor) if j else anchor
+        if j >= 20:
+            view = adapter.guard(register(pic), anchor, keep_contours=True)
+        else:
+            view = adapter.guard(register(pic), anchor) if j else anchor
         score = shared.measure(raw, view) if j else first
         if (shared.supported(score) and score['mean'] >= first['mean']-.06
                 and score['correlation'] >= first['correlation']-.08):
@@ -52,7 +59,7 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
 
     for j, (pic, err) in enumerate(zip(faces, errors)):
         consider(j, pic, err)
-    selected = atlas.select(pictures, (), options, infer, 4, {})
+    selected = [] if joint_screen else atlas.select(pictures, (), options, infer, 4, {})
     ids = list(range(len(faces)))
     all_options = options.copy()
     if complete_features and (len(selected) < 4 or patch_selection is not None):
@@ -63,7 +70,9 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
         for j, (pic, err, _) in enumerate(extra, 10):
             ids.append(j)
             consider(j, pic, err)
-        if len(fixed) < 4:
+        if joint_screen:
+            all_options.update(options)
+        elif len(fixed) < 4:
             selected.extend(atlas.select(pictures, fixed, options, infer, 4-len(fixed), {}))
         if patch_selection is not None and selected:
             import portrait_patch_selection as patches
@@ -78,6 +87,19 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
                 [ids.index(j) for j, _, _ in selected], lambda a, b: distinct(ids[a], ids[b]),
                 infer, model, eligible=eligible)
             selected = [all_options[ids[i]] for i in picked]
+    if learned is not None and len(selected) < 4:
+        fixed = tuple(j for j, _, _ in selected)
+        options.clear()
+        import portrait_feature_modes as modes
+        parents = [*faces, *(p for p, _, _ in extra)]
+        costs = [*errors, *(e for _, e, _ in extra)]
+        for j, (pic, err, _) in enumerate(modes.expand(proxy, parents, costs, learned), 20):
+            consider(j, pic, err)
+        if joint_screen:
+            all_options.update(options)
+            selected = atlas.select(pictures, (), all_options, infer, 4, {}, prefer_families=False)
+        else:
+            selected.extend(atlas.select(pictures, fixed, options, infer, 4-len(fixed), {}))
     if balance_eyes:
         import portrait_eye_balance
         return portrait_eye_balance.alternative(raw, selected, infer)
@@ -85,7 +107,12 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
 
 
 def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, balance_eyes=False,
-            complete_features=False, patch_model=None, resynthesize=False):
+            complete_features=False, patch_model=None, resynthesize=False, feature_modes=None,
+            joint_screen=False):
+    if joint_screen and feature_modes is None:
+        raise ValueError("Joint screening requires learned features")
+    if feature_modes is not None and not resynthesize:
+        raise ValueError("Feature modes require expression resynthesis")
     if resynthesize and (not complete_features or patch_model is not None):
         raise ValueError("Expression resynthesis requires completion without patch ranking")
     if complete_features and not anatomy:
@@ -109,7 +136,12 @@ def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, ba
             if resynthesize:
                 import portrait_expression_resynthesis as expressions
                 extra = expressions.proposals(proxy, center, err, infer, encode, decode)
+            learned = None
+            if feature_modes is not None:
+                import portrait_feature_modes as modes
+                learned = modes.proposals(proxy, center, err, infer, encode, decode, feature_modes)
             return select(raw, faces, errors, infer, balance_eyes=balance_eyes, expressions=extra,
+                          learned=learned, joint_screen=joint_screen,
                           complete_features=complete_features,
                           patch_selection=None if patch_model is None else (head, patch_model)), devices
         except RuntimeError:
@@ -136,7 +168,14 @@ def main():
                         help='Calibrated shape and texture model for fixed-size feature selection.')
     parser.add_argument('--resynthesize', action='store_true',
                         help='Use re-encoded expressions for the eight completion slots.')
+    parser.add_argument('--feature-modes', type=Path, help='Pooled appearance basis for additional eye and lip modes.')
+    parser.add_argument('--joint-screen', action='store_true',
+                        help='Compare registered modes together before fixing any candidate.')
     args = parser.parse_args()
+    if args.joint_screen and not args.feature_modes:
+        parser.error('--joint-screen requires --feature-modes')
+    if args.feature_modes and not args.resynthesize:
+        parser.error('--feature-modes requires --resynthesize')
     if args.resynthesize and (not args.complete_features or args.patch_selection):
         parser.error('--resynthesize requires --complete-features without --patch-selection')
     if args.patch_selection and not args.complete_features:
@@ -157,6 +196,10 @@ def main():
     raw, _ = shared.align_screen(photo, align, allow_closeup=True)
     if not shared.face_confirmed(raw, align):
         raise ValueError("Unconfirmed face")
+    feature_modes = None
+    if args.feature_modes:
+        import portrait_feature_modes
+        feature_modes = portrait_feature_modes.load(args.feature_modes)
     patch_model = None
     if args.patch_selection:
         import portrait_patch_selection as patches
@@ -165,7 +208,8 @@ def main():
                                None if args.anatomy else controls.load(args.directions),
                                opening.runner(args.landmarks, not args.cpu), cpu=args.cpu, anatomy=args.anatomy,
                                balance_eyes=args.balance_eyes, complete_features=args.complete_features,
-                               patch_model=patch_model, resynthesize=args.resynthesize)
+                               patch_model=patch_model, resynthesize=args.resynthesize,
+                               feature_modes=feature_modes, joint_screen=args.joint_screen)
     args.output.mkdir()
 
     def write(name, pic):
@@ -186,7 +230,8 @@ def main():
     with (args.output/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(generator_devices=devices, hypotheses=records, anatomy=args.anatomy,
                        complete_features=args.complete_features, patch_selection=patch_model is not None,
-                       resynthesize=args.resynthesize,
+                       resynthesize=args.resynthesize, feature_modes=feature_modes is not None,
+                       joint_screen=args.joint_screen,
                        warning="Generated hypotheses only. Scores do not indicate identity or probability."),
                   f, indent=2, allow_nan=False)
 

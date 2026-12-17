@@ -14166,3 +14166,29 @@ Windows 11 第三张 JPG 的命令实测含初始化，GPU 207.64 秒，CPU 114.
 Windows 11 上第三张现场图完整命令复验含初始化。Intel UHD 630 编解码均记录 GPU.0，77.08 秒，CPU 49.70 秒。驱动有内核诊断，未证明加速。两路选图相同，候选和回放的最大通道差均为 1。842 项回归测试通过。匿名页用模拟操作复核 32 题，评分初始为空。
 
 [现场图与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-expression-resynthesis-656/final.html>) · [原片和自动选图对照](<F:/Data/Build/visual-analysis-dev/portrait-expression-resynthesis-656/compare.html>) · [匿名评测](<F:/Data/Build/visual-analysis-dev/portrait-expression-resynthesis-656/human.html>) · [复现步骤](<F:/Data/Build/visual-analysis-dev/portrait-expression-resynthesis-656/README.md>)
+
+### 第 657 轮　从成对眼睛和嘴部的平均特征补充外观
+
+用第 625 轮独立训练列表中的 960 张清晰人像拟合。957 张通过 HR-noSA 几何检查。两眼共同对齐、嘴部单独对齐，在亮度带通特征和形状空间聚类，每组至少 10 个样本。保留 15 组双眼和 18 组嘴部的归一化均值，模型 295,670 字节。推理只用当前模糊观测及固定模型。按模糊回放误差和局部差异选择四对引导特征，再由 GFPGAN 生成。另取至多四组新旧上下脸组合，合成误差计入投影前预算。
+
+低分辨率研究入口 `--mode anatomy --complete-features --resynthesize --feature-modes <modes.npz>` 保留原来已经入选的候选。现场 JPG 入口用 `--anatomy --complete-features --resynthesize --feature-modes <modes.npz> --balance-eyes`。可额外启用 `--joint-screen`，将所有通过原图吻合检查的候选放在一起，要求每一对都满足可见差异和双尺度形状差异，最多保留四张。同等数量时优先选择局部吻合下限与回放相关性之和较高的组合。旧方法的默认参数不变。
+
+| 评测 | 原表情方案 | 扩展后 |
+| --- | ---: | ---: |
+| 10 张新图的自动入选总数 | 15 | 44 |
+| 特征余弦 ↑ | 0.6433 | 0.6527 |
+| LPIPS ↓ | 0.1440 | 0.1423 |
+| 五官误差 ↓ | 0.4377 | 0.4140 |
+| 清晰度指标 ↑ | 0.8022 | 0.9021 |
+| 20 份同输入参考平均误差倍数 ↓ | 6.787 | 6.756 |
+| 最差参考误差倍数 ↓ | 12.256 | 12.256 |
+
+234 至 243 号按文件隔离，与上轮使用相同的块均值退化。指标分别取每组最佳再平均，可能来自不同候选，扩展后的入选数也更多。特征余弦仅 239 和 242 号改善。242 号 10 号候选余弦最高但眼睛过大，9 号感知距离最小。没有一组自动入选的单一候选在余弦、LPIPS、五官误差三项同时优于基准。看完原片再从全部提案挑选，有 234、241、243 三组可做到，其中 241 号是新提案。两张历史漏选 228 和 233 号增加了六个结果，余弦和五官误差均没有改善。
+
+多解测试由 4 份真实参考和 16 份构造参考组成，要求同一张候选同时符合对齐纹理与形状容差。自动入选数 14 增至 26，仍为 0/20。18 份参考的最佳入选候选主要受形状误差限制。即使允许事后看过清晰图再选，从扩展后全部 100 张提案里也只能达到平均 5.684 倍容差，命中 0/20。匿名页已模拟检查 32 题，未取得真人评分。
+
+三张现场图没有清晰原片。旧表情方案分别选出 1、1、2 张。最初扩展到 2、2、2 张时，纹理抑制会把旧候选的闭眼纹理带回睁眼版本。对新提案改用旧候选估算纹理能量上限，只衰减新图自身的高频后，保留 2、3、2 张。联合筛选后保留 3、4、3 张。第一张仍有瞪眼版本，第二张有半睁眼、睁眼和闭眼的候选，牙齿和视线可能失真。第三张的 23 号缓解了瞳孔拉伸，另有两个候选仍有眼部缺陷。联合筛选允许替换先前结果。此调整是在看过现场图后做的，不能据此推断在其他拍摄条件下的成功率。
+
+19 组共 459 个提案逐像素复现原块均值，现场只验证到 32 像素代理输入，另对实际面部裁切做结构和模糊回放检查。第三张现场图在 Windows 11 离线复跑完整联合筛选命令，含初始化的 Intel UHD 630 用时 114.03 秒，CPU 92.05 秒。编解码均记录 GPU.0，驱动有内核诊断，并发负载有差异，未证明加速。两路都选中 1、6、23 号，候选最大通道差 7，回放最大通道差 1。855 项测试通过。 该方法仍属离线研究路径，未进入原生版。
+
+[三张图与回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-657/joint.html>) · [现场前后对照](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-657/jointcompare.html>) · [清晰原片与自动选图](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-657/compare.html>) · [匿名评测](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-657/human.html>) · [复现步骤](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-657/README.md>)

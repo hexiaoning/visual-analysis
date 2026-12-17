@@ -38,7 +38,7 @@ class Predictor:
         return self.cpu(fields)
 
 
-def guard(candidate, anchor):
+def guard(candidate, anchor, *, keep_contours=False):
     """Replace bursts of unsupported fine texture with a registered prior view."""
     a = cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
     b = cv2.cvtColor(anchor, cv2.COLOR_BGR2GRAY)
@@ -59,7 +59,15 @@ def guard(candidate, anchor):
         fine = v-cv2.GaussianBlur(v, (0, 0), 2.)
         return np.sqrt(cv2.GaussianBlur(fine*fine, (0, 0), 5.))
 
-    excess = energy(a) - 1.55*energy(cv2.cvtColor(registered, cv2.COLOR_BGR2GRAY))
+    actual = energy(a)
+    limit = 1.55*energy(cv2.cvtColor(registered, cv2.COLOR_BGR2GRAY))
+    if keep_contours:
+        # The anchor may have closed eyes. Use its energy, never its eyelid pixels.
+        gain = np.minimum(1., (limit+1.5)/np.maximum(actual, .01))
+        own = candidate.astype(np.float32)
+        soft = cv2.GaussianBlur(own, (0, 0), 2.)
+        return np.uint8(np.rint(np.clip(soft+gain[..., None]*(own-soft), 0., 255.)))
+    excess = actual-limit
     mask = np.clip((excess-1.5)/3., 0., 1.)
     mask = cv2.GaussianBlur(cv2.dilate(mask, np.ones((11, 11), np.uint8)), (0, 0), 4.)
     # Keep the hypothesis's low-frequency structure and color.

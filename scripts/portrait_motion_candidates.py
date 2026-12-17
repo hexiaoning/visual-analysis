@@ -109,7 +109,9 @@ def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
 
 
 def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None,
-            complete_features=False, patch_model=None, resynthesize=False):
+            complete_features=False, patch_model=None, resynthesize=False, feature_modes=None):
+    if feature_modes is not None and not resynthesize:
+        raise ValueError("Feature modes require expression resynthesis")
     if resynthesize and (not complete_features or patch_model is not None):
         raise ValueError("Expression resynthesis requires completion without patch ranking")
     if patch_model is not None and not complete_features:
@@ -148,6 +150,15 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
                     different = patterns.supplement(faces, motion.signatures(faces))
                     extra = motion.extend(fixed, range(n, len(pool)), different, errors)
                     ids = fixed+tuple(extra)
+                    if feature_modes is not None:
+                        import portrait_feature_modes as modes
+                        next_id = len(pool)
+                        learned = modes.proposals(raw, center, cost, bank, encode, decode, feature_modes)
+                        expanded = modes.expand(raw, faces, errors, learned)
+                        pool.extend((pic, err) for pic, err, _ in expanded)
+                        faces, errors = zip(*pool)
+                        different = patterns.supplement(faces, motion.signatures(faces))
+                        ids += tuple(motion.extend(ids, range(next_id, len(pool)), different, errors))
                     if patch_model is not None:
                         import portrait_patch_selection as patches
                         ids = patches.select(raw, head, faces, errors, ids, different, bank, patch_model,
@@ -207,7 +218,10 @@ def main():
                         help='Calibrated shape and texture model for fixed-size feature selection.')
     parser.add_argument('--resynthesize', action='store_true',
                         help='Use re-encoded expressions for the eight completion slots.')
+    parser.add_argument('--feature-modes', type=Path, help='Pooled appearance basis for additional eye and lip modes.')
     args = parser.parse_args()
+    if args.feature_modes and not args.resynthesize:
+        parser.error('--feature-modes requires --resynthesize')
     if args.resynthesize and (not args.complete_features or args.patch_selection):
         parser.error('--resynthesize requires --complete-features without --patch-selection')
     if args.patch_selection and not args.complete_features:
@@ -251,6 +265,10 @@ def main():
         if args.bank is None:
             parser.error('--bank is required except for views, binocular, anatomy, semantic and appearance')
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
+    feature_modes = None
+    if args.feature_modes:
+        import portrait_feature_modes
+        feature_modes = portrait_feature_modes.load(args.feature_modes)
     patch_model = None
     if args.patch_selection:
         import portrait_patch_selection as patches
@@ -258,7 +276,8 @@ def main():
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
                                calibration=calibration, complete_features=args.complete_features,
-                               patch_model=patch_model, resynthesize=args.resynthesize)
+                               patch_model=patch_model, resynthesize=args.resynthesize,
+                               feature_modes=feature_modes)
     args.output.mkdir()
     records = []
     for j, pic, error in results:
@@ -274,7 +293,7 @@ def main():
     with (args.output/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(gfpgan_devices=devices, mode=args.mode, complete_features=args.complete_features,
                        calibrated=calibration is not None, patch_selection=patch_model is not None,
-                       resynthesize=args.resynthesize,
+                       resynthesize=args.resynthesize, feature_modes=feature_modes is not None,
                        center_fixed=not args.replace_center if patch_model is not None else None,
                        hypotheses=records), f, indent=2, allow_nan=False)
 

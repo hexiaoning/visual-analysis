@@ -81,7 +81,7 @@ def difference_test(pictures, infer, landmarks):
     return different
 
 
-def select(pictures, fixed, options, infer, limit, landmarks):
+def select(pictures, fixed, options, infer, limit, landmarks, *, prefer_families=True):
     """Check visible differences against the full set of already chosen faces."""
     if not options:
         return []
@@ -91,7 +91,7 @@ def select(pictures, fixed, options, infer, limit, landmarks):
 
     def score(group):
         support = sum(options[j][2]['correlation']+options[j][2]['min'] for j in group)
-        return len({j//10 for j in group}), support
+        return (len({j//10 for j in group}) if prefer_families else 0), support
 
     for count in range(min(limit, len(pool)), 0, -1):
         choices = (g for g in combinations(pool, count)
