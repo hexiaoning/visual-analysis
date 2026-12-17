@@ -78,33 +78,43 @@ function Save-NetdiskShare([string]$Destination, [string]$Version, [string]$Hash
     $null = New-Item -ItemType Directory -Path $recordDirectory -Force
     $recordPath = Join-Path $recordDirectory "latest-release.json"
     $now = [DateTimeOffset]::UtcNow
+    $record = $null
     if (Test-Path -LiteralPath $recordPath -PathType Leaf) {
         $existing = Get-Content -LiteralPath $recordPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($existing.sha256 -ceq $Hash -and $existing.netdisk_directory -ceq $Destination -and
                 [DateTimeOffset]$existing.expires_at -gt $now) {
-            Write-Host "Baidu Netdisk share: $($existing.share_url)"
-            Write-Host "Share record: $recordPath"
-            return
+            $record = $existing
         }
     }
 
-    $share = Invoke-Netdisk -Arguments @("share", $Destination, "--period", "7")
-    $url = [uri]$share.link
+    if ($null -eq $record) {
+        $share = Invoke-Netdisk -Arguments @("share", $Destination, "--period", "7")
+        $record = [ordered]@{
+            version = $Version
+            netdisk_directory = $Destination
+            archive = $ArchiveName
+            checksum = "$ArchiveName.sha256"
+            sha256 = $Hash
+            share_url = $share.link
+            extraction_code = $share.pwd
+            created_at = $now.ToString("o")
+            expires_at = $now.AddDays(7).ToString("o")
+        }
+    }
+
+    $url = [uri]$record.share_url
     if (-not $url.IsAbsoluteUri -or $url.Scheme -ne "https" -or
             $url.Host -ne "pan.baidu.com" -or $url.AbsolutePath -notmatch '^/s/[^/]+$') {
         throw "Baidu Netdisk did not return a valid release share link."
     }
-    $record = [ordered]@{
-        version = $Version
-        netdisk_directory = $Destination
-        archive = $ArchiveName
-        checksum = "$ArchiveName.sha256"
-        sha256 = $Hash
-        share_url = $share.link
-        extraction_code = $share.pwd
-        created_at = $now.ToString("o")
-        expires_at = $now.AddDays(7).ToString("o")
+    if ([string]::IsNullOrWhiteSpace($record.extraction_code)) {
+        throw "Missing Baidu Netdisk extraction code."
     }
+    $builder = [UriBuilder]::new($url)
+    $query = [System.Web.HttpUtility]::ParseQueryString($url.Query)
+    $query.Set("pwd", $record.extraction_code)
+    $builder.Query = $query.ToString()
+    $record.share_url = $builder.Uri.AbsoluteUri
     $temporary = Join-Path $recordDirectory ("latest-release-" + [guid]::NewGuid().ToString("N") + ".tmp")
     try {
         [IO.File]::WriteAllText($temporary, ($record | ConvertTo-Json) + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
@@ -118,7 +128,7 @@ function Save-NetdiskShare([string]$Destination, [string]$Version, [string]$Hash
     finally {
         if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary }
     }
-    Write-Host "Baidu Netdisk share: $($share.link)"
+    Write-Host "Baidu Netdisk share: $($record.share_url)"
     Write-Host "Share record: $recordPath"
 }
 
