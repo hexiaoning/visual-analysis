@@ -15272,3 +15272,5 @@ Windows 11 本机，离线实验脚本，未替换原生应用或发布。三张
 OpenVINO FP32 的两次镜像推理及前后处理（不含差分投影与筛选）中位用时 CPU 17.34 ms、GPU 17.87 ms。两端分别记录到 7 个卷积算子，初始估计最大通道差为 1。模型未采用，已清除权重和全部中间数组。
 
 [实拍复测](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/test.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/tune.html>) · [双帧分离](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/paired.html>) · [放大差异](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/contrast.html>) · [核对记录](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/README.md>)
+
+GPU 试验期间的[内核日志](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/kernel.errors.txt>)记录了两条 CISA 内核头错误。18 组都返回了结果，尚未定位错误原因，不能认定兼容性验收通过。
