@@ -43,7 +43,11 @@ def recover(raw, encode, decode):
     _check(raw)
     grid = generator.grid((), (0., 0., 0.))
     prior = decode((*encode(raw), grid))
-    _check(prior)
+    return refine(raw, prior), prior
+
+
+def refine(raw, prior):
+    """Apply the conservative correction to an already decoded full crop."""
     conditioned = condition(raw, prior)
     y = luminance(raw)
     z = luminance(prior)
@@ -66,7 +70,7 @@ def recover(raw, encode, decode):
     restore = np.clip(estimate-y, -18., 18.)
     delta = .48*(luminance(conditioned)-y)+.43*agreement*mid+.72*restore
     result = np.uint8(np.clip(np.rint(np.float32(raw)+(window*delta)[..., None]), 0., 255.))
-    return result, prior
+    return result
 
 
 def include(raw, rows, pic, infer):
