@@ -87,6 +87,11 @@ def export(path, raw, selected, devices):
         records.append(dict(index=j, structural_agreement=m['mean'], weakest_region=m['min'],
                             replay_correlation=m['correlation'], detail=m['detail'],
                             high_frequency_residual=m['noise']))
+        if 'exposure' in m:
+            write(f'exposure-{j}.png', m['exposure'])
+            records[-1].update(endpoint=m['endpoint'], moving_agreement=m['moving_mean'],
+                               moving_regions=m['moving_regions'], joint_regions=m['joint_regions'],
+                               region_shifts=m['shifts'])
     with (path/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(generator_devices=devices, hypotheses=records,
                        warning='Generated appearances may be wrong or incomplete. Scores are not probabilities.'),

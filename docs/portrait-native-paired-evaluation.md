@@ -14557,3 +14557,37 @@ Windows 11 上对 00010-0117 的长曝光裁切，CPU / Intel UHD 630 的预测�
 专项测试 8 项、完整测试 978 项通过。
 
 [48 组实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/comparison.html>) · [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/examples.html>) · [逐组得失](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/outcome.json>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/model.json>) · [频谱检查](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/frequencies.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/verification.json>) · [专项测试](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/unit-grid.txt>) · [完整测试](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/suite-final.txt>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/README.md>)
+
+## 第 666 轮　检查运动中的面部特征，补充不同的清晰候选
+
+第 665 轮的四个时刻在筛选前通过 116 张实拍参考，筛选后通过 104 张。复查丢失的 12 帧，只有 2 帧有候选同时满足预览差距和原有双尺度五官差异检查。两张分别来自 00009-0298、00008-0494，有些区域相对观测移动了 7 到 8 像素，固定坐标下的回放相关只有约 0.67、0.71。
+
+### 单图生成
+
+- 在 `scripts/portrait_shutter_path.py` 增加可选 `--detail-model` 参数。仍以原运动模型的入选图为先。对尚未入选的首尾时刻，先从同次曝光的邻近时刻转移有支持的边缘。先检查预览差距、至少两处五官的双尺度差异，再消除整体平移复查预览差距。不同图之间不共享真实参考或其他照片。
+- 候选的四时刻轨迹须有足够的联合支持。在眼、鼻、口四区，以较粗的轮廓估计各自位移，用另一尺度检验移动后的局部相关。在整脸生成器解码前后均检查轨迹和差异。中频相关较弱时限制模型注入的细节。保留了原观测坐标下的回放检查，同时允许有运动依据的候选按较低的静态相关门槛评估。拍屏网纹或缺少原有入选图时不走这一追加路径。
+- 每张入选图导出静态模糊回放。新增候选另存四帧按 1、2、2、1 加权的曝光模拟、各区位移和移动吻合度。这是离散时刻的近似，不能证明真实曝光过程。纹理强度、画面相关和特征分数均不能解释成身份概率。
+
+### 实拍评价
+
+沿用第 665 轮 48 张长曝光及每张的四次短曝光。实际调用 `predict`，仅输入长曝光及本地模型。生成冻结后单独评分。复核原候选和真实参考像素散列，复用逐像素一致的原候选评分，新增候选重新计算同样的四项条件。测试组曾用于策略调整，不属于独立盲测。表中统计运动分支，不含整脸回退。
+
+| 指标 | 上轮 | 本轮 |
+|---|---:|---:|
+| 通过参考 | 104/192 | 107/192 |
+| 四张全通过 | 15/48 | 16/48 |
+| 一张都未通过 | 16/48 | 16/48 |
+| 至少两张输出 | 0/48 | 9/48 |
+| 追加图贡献的参考 | 0 | 3 |
+
+36 组一张、9 组两张、3 组弃权。按每组通过 0 到 4 张分别为 16、2、1、13、16 组。00008-0260 和 00009-0298 各新增第 7 帧，00008-0494 新增第 5 帧。保住所有原有命中。另 6 组的追加图没有贡献新命中。两张的组中也存在较软的首张、错误的眼镜或眼睛细节。原来完全未过的 16 组均未解决，单图人眼全覆盖目标仍未验证。
+
+### 未采用的路径与验证
+
+- 用第 665 轮网络初始化，冻结主干，训练 900 步预测局部速度、弯曲和残差。固定开发集损失从 0.034165 到最佳记录 0.034204。ONNX Runtime 当前环境不支持该 GridSample，改以 OpenVINO CPU 对十张开发输入逐像素核对 PyTorch 输出，最大浮点差 0.0000078。四个时刻加两张边缘修正提案在筛选前总计通过 119 帧，原模型同样六张通过 117 帧。未证明额外网络能提供新的合格外观，未采用。
+- 48 组均独立对中间时刻 2 尝试整脸解码。原图、弱细节、较强细节分别通过 104、104、72 帧。部分清晰图的眼睛和牙齿发生变化，保留原入选图。额外解码仅对满足条件的运动端点开启。
+- 三张翻拍现场照实际进入原有整脸回退，依次返回 23、25、24/23/22，输入与候选像素逐张和上轮相同。现场照片没有清晰原片，推测的卷发、反光等问题仍在。Windows 11 上对 00009-0298，CPU 与 Intel UHD 630 均返回 2、40，两个候选及联合曝光模拟的最大通道差均为 1。OpenVINO 报告 GPU.0，测试目录出现 Intel CISA 内核诊断日志。并发负载下 CPU / GPU 单次约 17.36 / 61.34 秒，包含模型加载，未证明核显更快。未测独显。
+
+新增专项测试 7 项，完整测试 985 项通过。此为离线研究入口，尚未整合到 Windows 原生发行版。
+
+[48 组实拍对比与回放](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/results.html>) · [三张现场照片](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/field.html>) · [细节强度比较](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/ablation.html>) · [逐组结果](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/outcome.json>) · [候选像素核验](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/verification.json>) · [专项测试](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/unit-final.txt>) · [完整测试](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/suite-final.txt>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/README.md>)

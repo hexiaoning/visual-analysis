@@ -110,7 +110,7 @@ def select(raw, pictures):
     return []
 
 
-def predict(raw, path, *, cpu=False):
+def predict(raw, path, *, cpu=False, detail_model=None):
     from portrait_exposure_states import runner
 
     _check(raw)
@@ -122,12 +122,30 @@ def predict(raw, path, *, cpu=False):
             if device == 'GPU':
                 continue
             raise
-        return select(raw, pictures), hardware
+        rows = select(raw, pictures)
+        if detail_model is None or not rows or len(rows) >= 4:
+            return rows, hardware
+        import portrait_shutter_detail as detail
+        devices = []
+
+        def refine(image):
+            if not devices:
+                process, loaded = detail.decoder(raw, detail_model, device)
+                devices.append((process, loaded))
+            return devices[0][0](image)
+
+        try:
+            output = detail.supplement(raw, pictures, rows, refine)
+        except RuntimeError:
+            if device == 'GPU':
+                continue
+            raise
+        return output, [hardware, devices[0][1]] if devices else hardware
 
 
-def resolve(raw, path, fallback=None, *, cpu=False):
+def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None):
     """Only invoke the full-crop decoder if the motion branch abstains."""
-    rows, devices = predict(raw, path, cpu=cpu)
+    rows, devices = predict(raw, path, cpu=cpu, detail_model=detail_model)
     if rows or fallback is None:
         return rows, devices
     full, hardware = fallback(raw)
@@ -150,6 +168,8 @@ def main():
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--fallback-landmarks', type=Path,
                         help='Use full-crop models if temporal evidence is insufficient')
+    parser.add_argument('--detail-model', type=Path,
+                        help='Optional GFPGAN ONNX for independently verified moving endpoints')
     args = parser.parse_args()
     if args.fallback_landmarks and args.models is None:
         parser.error('--fallback-landmarks requires --models')
@@ -173,7 +193,8 @@ def main():
                                 args.fallback_landmarks, cpu=args.cpu)
 
         selected, hardware = resolve(raw, args.motion_model,
-                                     fallback if args.fallback_landmarks else None, cpu=args.cpu)
+                                     fallback if args.fallback_landmarks else None, cpu=args.cpu,
+                                     detail_model=args.detail_model)
     except ValueError as exc:
         parser.error(str(exc))
     export(args.output, raw, selected, hardware)
