@@ -14043,3 +14043,33 @@ python scripts/portrait_motion_candidates.py input.png new-output --mode semanti
 Windows 11、Intel UHD 630 上，八组同池重排 GPU、CPU 均选中相同编号，中位耗时 5.66、7.63 秒。运行时出现 Intel 内核编译诊断。174 号含初始化的完整命令行 GPU、CPU 均输出 2 号，耗时 85.82、29.29 秒，GPU 与批量执行散列一致，两设备最大通道差 2。并发负载不同，不能据此断言完整流程加速。797 项测试通过。盲评页 30 题、270 个选项仅经过模拟交互测试，暂无真人答案。
 
 本机留存[原片对照与漏选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-rerank-651/compare.html>)、[现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-rerank-651/screen.html>)、[离线盲评](<F:/Data/Build/visual-analysis-dev/portrait-conditional-rerank-651/human.html>)和[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-rerank-651/README.md>)。
+
+#### 第 652 轮　直接生成不同视线和口周外观并从一张原始 JPG 选图
+
+第 651 轮的六个尺寸无法区分不少视线、眉毛和上唇细节。本轮从 960 个训练文件中按固定种子选取 192 个几何有效的对齐样本。按文件名与测试集合隔离，未去重同一人。测量瞳孔相对眼中心的横向偏移、眉毛和额头的亮度差、上唇附近纹理与明暗、口内相对周围皮肤亮度。上唇纹理不能证明有胡须，口内亮度也不能证明牙齿可见。合并 17 个尺寸、取景和光照变量拟合带正则的线性回归，保留一部分眼睑与嘴部开合关联。局部修改 GFPGAN 样式及 8 到 128 像素的空间条件，保留 256 与 512 像素的条件。比较八个符号组合及基准。
+
+离线研究入口如下。第一条命令训练本地参数，第二条可直接读取单张现场照片，输出裁切、候选、模糊回放和 results.json 中的结构吻合、细节强度、回放相关性。第三条用于有已知块均值的 16 或 32 像素观测。两条推理命令均不依赖清晰原片或其他人的照片。没有接入正式版。
+
+```powershell
+python scripts/portrait_semantic_train.py aligned.zip split.json appearance.npz --appearance --count 192 --landmarks hr-nosa-wflw-geometry.onnx --gfpgan models/gfpgan-v1.4-fp32.onnx
+python scripts/portrait_appearance_screen.py photo.jpg new-results --models models --landmarks hr-nosa-wflw-geometry.onnx --joint-heads net-2199.onnx --directions appearance.npz
+python scripts/portrait_motion_candidates.py input.png new-candidates --mode appearance --replace-center --joint-heads net-2199.onnx --gfpgan models/gfpgan-v1.4-fp32.onnx --directions appearance.npz
+```
+
+生成并锁定该张的候选后再以原片评分。十个新文件 184 至 193 号，四项控制按预期方向变化的组数分别为 10、5、10、6，正负方向的平均测量差为 2.958、0.324、1.410、−0.065。八个变体的逐项测量范围能包含原片的组数为 8、1、6、5。归一化四项联合误差在基准、允许替换、全池事后最佳下分别为 0.296、0.305、0.223。训练与评测共用 HR-noSA，不能作为独立人眼判断。
+
+| 十张新图的方案 | 张数 | 特征余弦 ↑ | LPIPS ↓ | 五官误差 ↓ | 三项同升组数 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 固定基准 | 10 | 0.6396 | 0.1675 | 0.5666 | 0 |
+| 允许替换基准 | 13 | 0.6384 | 0.1673 | 0.5573 | 1 |
+| 未筛选全池 | 90 | 0.6709 | 0.1646 | 0.4849 | 6 |
+
+前三列指标逐组分别取最好值再平均，最后一列要求同一候选同时优于基准。允许替换时，186、188、189 各留下两张，只有 186 留下了三项同升的候选，189 特征余弦退步。另复查 178 和 180，两组全池各有三项同升结果，都只留基准。178 的嘴唇和镜框，180 的视线仍有偏差。
+
+四组同图多解的 4 张实拍与 16 张构造参考，允许替换时留下 10 张，允许纹理平移一像素后平均联合误差为 10.12 倍容差。全池 36 张为 9.66 倍，最差 34.50 倍，其中 15 份在各自最佳图上受形态误差限制，5 份受纹理限制。仅单项评估也均未命中。与第 651 轮复用的表情控制全池比较，5 份改善、15 份退步。按同一参考取两轮最佳结果，事后联合误差由 9.09 降至 9.05 倍。所有方案严格或允许平移均为 0/20。新方向能补充的变化有限。
+
+19 组共 171 张的低分辨率块均值回放全部通过。三张屏摄只对 32 像素代理保证精确回放。另在原始照片上对齐、保护局部细节并复查结构与回放，同组要同时满足差异检查及双尺度形态变化。以历史候选为固定结果时 24 个变体没有新增。独立入口允许基准与变体共同竞争，分别留 3 号、2 号、1 与 5 号。第三张眼睛不对称，露齿版本仍失真。无清晰原片验证。分数不表示真实概率。
+
+Windows 11 现场第三张完整运行，Intel UHD 630 的编译日志出现内核诊断。编解码实际执行设备均为 GPU.0，含初始化和并发评分共 108.59 秒。CPU 路径为 46.44 秒。两路均选 1、5，GPU 与分步结果像素一致，CPU 与 GPU 的候选和回放最大通道差均为 1。负载不同，未证明端到端加速。修正训练回调默认绑定后原有和新增测试共 805 项通过，另有独立入口 4 项通过。32 题、288 个选项的盲评页已模拟交互核验，暂无真人答案。
+
+本机留存[现场结果与回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-controls-652/final.html>)、[原片对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-controls-652/compare.html>)、[全部现场尝试](<F:/Data/Build/visual-analysis-dev/portrait-appearance-controls-652/screen.html>)、[盲评](<F:/Data/Build/visual-analysis-dev/portrait-appearance-controls-652/human.html>)和[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-controls-652/README.md>)。

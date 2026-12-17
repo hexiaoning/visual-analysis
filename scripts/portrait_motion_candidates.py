@@ -116,9 +116,12 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
             features, primary = generator._prepare(raw, head, encode, decode)
             cost = float(np.mean((np.float32(camera.forward(primary))-raw)**2)**.5)
             center = camera.project_smooth(raw, primary)
-            if mode == 'semantic':
-                import portrait_semantic_decoder as semantic
-                variants = semantic.render(raw, center, features, bank, decode)
+            if mode in ('semantic', 'appearance'):
+                if mode == 'appearance':
+                    import portrait_appearance_controls as controls
+                else:
+                    import portrait_semantic_decoder as controls
+                variants = controls.render(raw, center, features, bank, decode)
                 if calibration is None:
                     result = (_endpoints if replace_center else _select)(center, cost, variants)
                 else:
@@ -155,18 +158,18 @@ def main():
     parser.add_argument('output', type=Path, help='New directory for results')
     parser.add_argument('--joint-heads', type=Path, required=True)
     parser.add_argument('--gfpgan', type=Path, required=True)
-    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, unused by views, binocular and semantic')
-    parser.add_argument('--directions', type=Path, help='Fitted expression directions for semantic mode')
+    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, unused by views, binocular, semantic and appearance')
+    parser.add_argument('--directions', type=Path, help='Fitted semantic or appearance controls')
     parser.add_argument('--calibration', type=Path, help='Optional semantic reranking model from portrait_rerank_train')
     parser.add_argument('--landmarks', type=Path, help='Local HR-noSA model for reranking')
-    parser.add_argument('--strength', type=float, help='Semantic mode only, 0 to 2.25 (default 1)')
+    parser.add_argument('--strength', type=float, help='Semantic or appearance mode only, 0 to 2.25 (default 1)')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--replace-center', action='store_true',
-                        help='In semantic mode, keep the largest distinct set, preferring the center on ties.')
+                        help='In semantic or appearance mode, keep the largest distinct set, preferring the center on ties.')
     parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views', 'binocular',
-                                          'expression', 'medoid', 'semantic'),
+                                          'expression', 'medoid', 'semantic', 'appearance'),
                         default='motion',
-                        help='Semantic steers fitted expression features. Medoid combines regions of sharp renders.')
+                        help='Appearance adjusts gaze, brows and mouth texture. Semantic adjusts expression.')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
@@ -183,18 +186,21 @@ def main():
         calibration = opening.runner(args.landmarks, not args.cpu), params
     if args.mode == 'binocular' and args.replace_center:
         parser.error('--mode binocular requires the center')
-    if args.strength is not None and (args.mode != 'semantic' or not 0. <= args.strength <= 2.25):
-        parser.error('--strength requires semantic mode and a value between 0 and 2.25')
-    if args.mode == 'semantic':
-        import portrait_semantic_decoder as semantic
+    if args.strength is not None and (args.mode not in ('semantic', 'appearance') or not 0. <= args.strength <= 2.25):
+        parser.error('--strength requires semantic or appearance mode and a value between 0 and 2.25')
+    if args.mode in ('semantic', 'appearance'):
+        if args.mode == 'appearance':
+            import portrait_appearance_controls as controls
+        else:
+            import portrait_semantic_decoder as controls
         if args.directions is None:
-            parser.error('--mode semantic requires --directions')
-        bank = semantic.load(args.directions)
+            parser.error(f'--mode {args.mode} requires --directions')
+        bank = controls.load(args.directions)
         if args.strength is not None:
             bank = tuple(a*np.float32(args.strength) for a in bank)
     elif args.mode not in ('views', 'binocular'):
         if args.bank is None:
-            parser.error('--bank is required except for views, binocular and semantic')
+            parser.error('--bank is required except for views, binocular, semantic and appearance')
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,

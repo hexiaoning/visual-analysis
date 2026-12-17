@@ -1,0 +1,118 @@
+"""Offline research CLI for appearance variants from one screen photograph."""
+import argparse
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+import portrait_appearance_controls as controls
+import portrait_generator_shapes as generator
+import portrait_joint_heads as joint
+import portrait_opening as opening
+import portrait_regional_light as light
+import portrait_screen_atlas as atlas
+import portrait_screen_subpixel as adapter
+import portrait_shared_appearance as shared
+import portrait_style_feedback as style
+import restore_portrait_set as restore
+
+
+def select(raw, faces, errors, infer):
+    """Screen the whole set against the full crop before comparing any pair."""
+    shared._check(raw)
+    proxy = style.screen_input(raw)
+    camera = joint.BlockMeanCamera(16)
+    if (not 1 <= len(faces) <= 9 or len(errors) != len(faces) or infer is None
+            or any(not np.isfinite(e) or e < 0. for e in errors)
+            or any(p.shape != raw.shape or p.dtype != np.uint8
+                   or not camera.contains(proxy, p) for p in faces)):
+        raise ValueError("Expected valid predictions of the same observation")
+    base, _ = shared._guidance(raw)
+
+    def register(p):
+        return light.present(base, light.register(raw, p))
+
+    anchor = register(faces[0])
+    first = shared.measure(raw, anchor)
+    pictures, options = {}, {}
+    for j, (pic, err) in enumerate(zip(faces, errors)):
+        if err**2 > 2.*errors[0]**2:
+            continue
+        view = adapter.guard(register(pic), anchor) if j else anchor
+        score = shared.measure(raw, view) if j else first
+        if (shared.supported(score) and score['mean'] >= first['mean']-.06
+                and score['correlation'] >= first['correlation']-.08):
+            pictures[j] = view
+            options[j] = (j, view, score)
+    return atlas.select(pictures, (), options, infer, 4, {})
+
+
+def predict(raw, head, model, directions, infer, *, cpu=False):
+    proxy = style.screen_input(raw)
+    camera = joint.BlockMeanCamera(16)
+    for device in (['CPU'] if cpu else ['GPU', 'CPU']):
+        try:
+            encode, decode, devices = style.split_runner(model, device, transform=generator.steer)
+            features, initial = generator._prepare(proxy, head, encode, decode)
+            err = float(np.mean((np.float32(camera.forward(initial))-proxy)**2)**.5)
+            center = camera.project_smooth(proxy, initial)
+            rows = [(center, err), *controls.render(proxy, center, features, directions, decode)]
+            faces, errors = zip(*rows)
+            return select(raw, faces, errors, infer), devices
+        except RuntimeError:
+            if device == 'CPU':
+                raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source', type=Path)
+    parser.add_argument('output', type=Path, help='New directory')
+    parser.add_argument('--models', type=Path, required=True)
+    parser.add_argument('--landmarks', type=Path, required=True)
+    parser.add_argument('--joint-heads', type=Path, required=True)
+    parser.add_argument('--directions', type=Path, required=True)
+    parser.add_argument('--cpu', action='store_true')
+    args = parser.parse_args()
+    if args.output.exists():
+        parser.error("Output already exists")
+    cv2.setNumThreads(1)
+    cv2.ipp.setUseIPP(False)
+    photo = cv2.imdecode(np.frombuffer(args.source.read_bytes(), np.uint8), 1)
+    if photo is None:
+        raise ValueError("Cannot decode input photo")
+
+    def align(image):
+        return restore.align(image, args.models)
+
+    raw, _ = shared.align_screen(photo, align, allow_closeup=True)
+    if not shared.face_confirmed(raw, align):
+        raise ValueError("Unconfirmed face")
+    results, devices = predict(raw, joint.runner(args.joint_heads), args.models/'gfpgan-v1.4-fp32.onnx',
+                               controls.load(args.directions), opening.runner(args.landmarks, not args.cpu),
+                               cpu=args.cpu)
+    args.output.mkdir()
+
+    def write(name, pic):
+        ok, data = cv2.imencode('.png', pic)
+        if not ok:
+            raise OSError("Cannot encode output")
+        with (args.output/name).open('xb') as f:
+            f.write(data.tobytes())
+
+    write('input.png', raw)
+    records = []
+    for j, image, scores in results:
+        write(f'candidate-{j}.png', image)
+        write(f'replay-{j}.png', shared.replay(raw, image)[0])
+        records.append(dict(index=j, structural_agreement=scores['mean'], detail=scores['detail'],
+                            replay_correlation=scores['correlation']))
+    with (args.output/'results.json').open('x', encoding='utf8') as f:
+        json.dump(dict(generator_devices=devices, hypotheses=records,
+                       warning="Generated hypotheses only. Scores do not indicate identity or probability."),
+                  f, indent=2, allow_nan=False)
+
+
+if __name__ == '__main__':
+    main()

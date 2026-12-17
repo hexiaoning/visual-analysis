@@ -31,16 +31,21 @@ def weights(records):
     return directions.astype(np.float32)
 
 
-def train(read, names, infer, encode, count=128, progress=None):
+def train(read, names, infer, encode, count=128, progress=None, *,
+          describe=None, regress=None):
     """Sum the fitted slopes in a streaming pass. No per-photo features are kept."""
     if len(set(names)) != len(names) or not isinstance(count, int) or count < 36:
         raise ValueError("Expected distinct training files and a sufficient budget")
+    if describe is None:
+        describe = predictors
+    if regress is None:
+        regress = weights
     accepted, rows = [], []
     for name in names:
         pic = read(name)
         points = geometry.locate(pic, infer)
         try:
-            row = predictors(pic, points)
+            row = describe(pic, points)
         except ValueError:
             continue
         accepted.append(name)
@@ -49,7 +54,7 @@ def train(read, names, infer, encode, count=128, progress=None):
             break
     if len(rows) != count:
         raise ValueError("Insufficient usable training portraits")
-    coeff = weights(rows)
+    coeff = regress(rows)
     slopes = []
     for j, name in enumerate(accepted):
         features = encode(read(name))
@@ -63,12 +68,13 @@ def train(read, names, infer, encode, count=128, progress=None):
     return slopes, accepted, np.asarray(rows)
 
 
-def encoder(model, device):
-    """Stop at the 64-pixel modulation layer during the fitting pass."""
+def encoder(model, device, *, include_fine=False):
+    """Stop at the 64- or 128-pixel modulation layer during the fitting pass."""
     import openvino as ov
     core = ov.Core()
     graph, _ = feedback._graphs(core.read_model(str(model)))
-    partial = ov.Model([port.get_node().input_value(0) for port in graph.outputs[:9]],
+    count = 11 if include_fine else 9
+    partial = ov.Model([port.get_node().input_value(0) for port in graph.outputs[:count]],
                        graph.get_parameters(), 'expression_training')
     compiled = core.compile_model(partial, device, dict(
         PERFORMANCE_HINT='LATENCY', INFERENCE_PRECISION_HINT='f32'))

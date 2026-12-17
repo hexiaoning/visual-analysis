@@ -10,7 +10,7 @@ import numpy as np
 import portrait_semantic_fit as fit
 
 
-def build(archive, split, landmark_model, generator, *, count=128, cpu=False):
+def build(archive, split, landmark_model, generator, *, count=128, cpu=False, appearance=False):
     import openvino as ov
 
     train = split['train']
@@ -30,8 +30,12 @@ def build(archive, split, landmark_model, generator, *, count=128, cpu=False):
             try:
                 lm = ov.Core().compile_model(str(landmark_model), device, dict(
                     PERFORMANCE_HINT='LATENCY', INFERENCE_PRECISION_HINT='f32'))
-                encode, devices = fit.encoder(generator, device)
-                slopes, accepted, _ = fit.train(read, names, lambda x: lm(x)[0], encode, count)
+                kwargs = {}
+                if appearance:
+                    import portrait_appearance_controls as controls
+                    kwargs.update(describe=controls.predictors, regress=controls.weights)
+                encode, devices = fit.encoder(generator, device, include_fine=appearance)
+                slopes, accepted, _ = fit.train(read, names, lambda x: lm(x)[0], encode, count, **kwargs)
                 return slopes, dict(files=accepted, geometry=lm.get_property('EXECUTION_DEVICES'),
                                     generator=devices)
             except RuntimeError:
@@ -47,6 +51,7 @@ def main():
     parser.add_argument('--landmarks', required=True, type=Path)
     parser.add_argument('--gfpgan', required=True, type=Path)
     parser.add_argument('--count', type=int, default=128)
+    parser.add_argument('--appearance', action='store_true', help='Train appearance rather than expression controls')
     parser.add_argument('--cpu', action='store_true')
     args = parser.parse_args()
     if args.output.exists():
@@ -54,9 +59,11 @@ def main():
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     split = json.loads(args.split.read_text('utf-8-sig'))
-    slopes, record = build(args.archive, split, args.landmarks, args.gfpgan, count=args.count, cpu=args.cpu)
+    slopes, record = build(args.archive, split, args.landmarks, args.gfpgan, count=args.count,
+                           cpu=args.cpu, appearance=args.appearance)
     with args.output.open('xb') as f:
-        np.savez(f, **{f'd{i}': a for i, a in enumerate(slopes)})
+        prefix = 'a' if args.appearance else 'd'
+        np.savez(f, **{f'{prefix}{i}': a for i, a in enumerate(slopes)})
     print(json.dumps(record, ensure_ascii=True))
 
 
