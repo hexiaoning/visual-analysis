@@ -14014,3 +14014,32 @@ python scripts/portrait_motion_candidates.py input.png new-output --mode semanti
 Windows 11 上对同一批训练文件在 Intel UHD 630 和 CPU 执行，逐张量相对 L2 差最大约 1.39 × 10⁻⁵。164 号单图命令含初始化，GPU 67.26 秒，CPU 29.49 秒，均只保留基准，最大通道差 1。并发负载下的记录不能说明加速比。789 项测试通过。
 
 本机文档包括[现场图常规强度](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/stages.html>)、[现场图高强度](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/highstage.html>)、[两档强度对比](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/contrast.html>)、[筛选漏选](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/diagnose.html>)和[复现步骤](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/README.md>)。移除可重建的训练参数、数组、输入副本和可重新下载的评测依赖。
+
+#### 第 651 轮　用模糊预览的测量误差给相似候选排序
+
+第 650 轮留下的基准有时会排斥更像原片的近似版本。保持同一档生成强度、原有回放门槛和两两差异要求，只比较同样多的入选结果。加入可选的研究参数，默认行为和 Windows 应用保持原样。
+
+在固定的 960 张训练文件内，按 16 和 32 像素两档分别收集 320 对照片。将已知块均值交给四个预测头，取共同预览，HR-noSA 对预览和清晰图分别测量六个五官尺寸。前 256 对拟合带正则的线性校正，另 64 对记录联合残差。该预留部分的平均归一化五官误差分别由 1.653、0.891 降至 1.117、0.704。用这些残差做选图时的误差样本，不能再视作独立测试。推理只读一张模糊观测和本地参数。对每个可能的尺寸组合，在组内找形态误差和局部纹理不符程度之和最小的候选。最小化平均损失加四分之一的第 90 百分位损失，限制组内任意两张必须有可见差异。几何信号不足时回退。可用以下离线研究命令复现，16 像素输入须另训练对应尺寸的校正参数，方向文件使用上轮训练命令。
+
+```powershell
+python scripts/portrait_rerank_train.py aligned.zip split.json calibration32.npz --side 32 --joint-heads net-2199.onnx --landmarks hr-nosa-wflw-geometry.onnx
+python scripts/portrait_motion_candidates.py input.png new-output --mode semantic --replace-center --directions directions.npz --joint-heads net-2199.onnx --gfpgan gfpgan-v1.4-fp32.onnx --calibration calibration32.npz --landmarks hr-nosa-wflw-geometry.onnx
+```
+
+新抽 174 至 183 号文件，按文件名排除训练和前面实验，未按人排重。生成和选图进程禁止读取清晰参考。逐张锁定候选及入选编号后才对照原片。每组九张，旧版和本轮每组都只留一张。表中全池各列分别取最优，最后一列严格要求同一张同时改善三项。拆项是事后分析。
+
+| 选择 | 特征余弦 ↑ | LPIPS ↓ | 五官误差 ↓ | 三项同升组数 |
+| --- | ---: | ---: | ---: | ---: |
+| 第 650 轮 | 0.640891 | 0.150355 | 0.543066 | 0 |
+| 本轮 | 0.633751 | 0.150335 | 0.576913 | 1 |
+| 仅五官 | 0.630640 | 0.150388 | 0.586703 | 1 |
+| 仅纹理 | 0.648228 | 0.151256 | 0.596252 | 0 |
+| 全池事后上限 | 0.654920 | 0.149001 | 0.456282 | 4 |
+
+178 号选出 6 号图，虽然三项都改善，原片的笑容、视线与镜框细节仍有偏差。179、180、183 号的改善候选漏选，六张特征余弦下降。仅五官和联合排序在九组中相同。即使要求纹理和预测形态都支持换图，仍有四张特征退步。眼睛视线、唇缘和胡须等细节没有被六个尺寸充分描述。训练、筛选与形态测量共享 HR-noSA，不视为独立人眼评审。
+
+四组同一观测对应 4 张真实和 16 张构造参考，与第 650 轮同强度全池逐像素匹配。前后各留 9 张，允许纹理平移一像素的平均联合误差从 9.78 升至 10.75 倍容差，最差都是 34.05。全池 36 张为 9.09 倍。所有方案严格及平移后均为 0/20。调整排序无法补出池外缺失的细节。三张现场图也逐张重新对齐、复核原始 JPG 和候选散列。第一张仍取 0、4，第二张从 0 改为 2，第三张从 1、8 改为 4、5。经现场回放与旧候选比较均无新增，第三张眼睛和牙齿仍有失真。共 153 张都精确回放各自的低分辨率块均值，屏摄图只保证代理观测。
+
+Windows 11、Intel UHD 630 上，八组同池重排 GPU、CPU 均选中相同编号，中位耗时 5.66、7.63 秒。运行时出现 Intel 内核编译诊断。174 号含初始化的完整命令行 GPU、CPU 均输出 2 号，耗时 85.82、29.29 秒，GPU 与批量执行散列一致，两设备最大通道差 2。并发负载不同，不能据此断言完整流程加速。797 项测试通过。盲评页 30 题、270 个选项仅经过模拟交互测试，暂无真人答案。
+
+本机留存[原片对照与漏选](<F:/Data/Build/visual-analysis-dev/portrait-conditional-rerank-651/compare.html>)、[现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-rerank-651/screen.html>)、[离线盲评](<F:/Data/Build/visual-analysis-dev/portrait-conditional-rerank-651/human.html>)和[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-rerank-651/README.md>)。

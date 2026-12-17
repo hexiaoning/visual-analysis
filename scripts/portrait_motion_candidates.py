@@ -108,7 +108,7 @@ def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
     return selected
 
 
-def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion'):
+def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None):
     camera = joint.BlockMeanCamera(512//joint._side(raw))
     for device in (['CPU'] if cpu else ['GPU', 'CPU']):
         try:
@@ -119,7 +119,14 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
             if mode == 'semantic':
                 import portrait_semantic_decoder as semantic
                 variants = semantic.render(raw, center, features, bank, decode)
-                result = (_endpoints if replace_center else _select)(center, cost, variants)
+                if calibration is None:
+                    result = (_endpoints if replace_center else _select)(center, cost, variants)
+                else:
+                    from portrait_conditional_rerank import select
+                    pool = [(center, cost), *variants]
+                    pics, errors = zip(*pool)
+                    ids = select(raw, head, pics, errors, *calibration)
+                    result = [(i, *pool[i]) for i in ids]
             elif mode in ('views', 'binocular'):
                 identity = generator.grid((), (0., 0., 0.))
 
@@ -150,6 +157,8 @@ def main():
     parser.add_argument('--gfpgan', type=Path, required=True)
     parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, unused by views, binocular and semantic')
     parser.add_argument('--directions', type=Path, help='Fitted expression directions for semantic mode')
+    parser.add_argument('--calibration', type=Path, help='Optional semantic reranking model from portrait_rerank_train')
+    parser.add_argument('--landmarks', type=Path, help='Local HR-noSA model for reranking')
     parser.add_argument('--strength', type=float, help='Semantic mode only, 0 to 2.25 (default 1)')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--replace-center', action='store_true',
@@ -163,7 +172,15 @@ def main():
     cv2.ipp.setUseIPP(False)
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
     camera = joint.BlockMeanCamera(512//joint._side(raw))
-    bank = None
+    bank = calibration = None
+    if args.calibration is not None or args.landmarks is not None:
+        if (args.mode != 'semantic' or not args.replace_center
+                or args.calibration is None or args.landmarks is None):
+            parser.error('Reranking requires --mode semantic --replace-center --calibration and --landmarks')
+        import portrait_conditional_rerank as rank
+        import portrait_opening as opening
+        params = rank.load(args.calibration, len(raw), args.joint_heads, args.landmarks)
+        calibration = opening.runner(args.landmarks, not args.cpu), params
     if args.mode == 'binocular' and args.replace_center:
         parser.error('--mode binocular requires the center')
     if args.strength is not None and (args.mode != 'semantic' or not 0. <= args.strength <= 2.25):
@@ -180,7 +197,8 @@ def main():
             parser.error('--bank is required except for views, binocular and semantic')
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
-                               cpu=args.cpu, replace_center=args.replace_center, mode=args.mode)
+                               cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
+                               calibration=calibration)
     args.output.mkdir()
     records = []
     for j, pic, error in results:
@@ -194,7 +212,8 @@ def main():
             f.write(data.tobytes())
         records.append(dict(file=name, pre_projection_rmse=error))
     with (args.output/'results.json').open('x', encoding='utf8') as f:
-        json.dump(dict(gfpgan_devices=devices, mode=args.mode, hypotheses=records), f, indent=2, allow_nan=False)
+        json.dump(dict(gfpgan_devices=devices, mode=args.mode, calibrated=calibration is not None,
+                       hypotheses=records), f, indent=2, allow_nan=False)
 
 
 if __name__ == '__main__':
