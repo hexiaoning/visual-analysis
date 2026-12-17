@@ -103,6 +103,9 @@ def export(path, raw, selected, devices):
             records[-1]['spread_factor'] = m['spread_factor']
         if 'condition' in m:
             records[-1]['condition'] = m['condition']
+        if 'axis_degrees' in m:
+            records[-1].update(axis_degrees=m['axis_degrees'], reversal_score=m['reversal_score'],
+                               texture_level=m['texture_level'])
         if 'detail_source' in m:
             records[-1].update(detail_source=m['detail_source'], motion_change=m['motion_change'])
         if 'projection' in m:

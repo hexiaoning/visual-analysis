@@ -158,8 +158,10 @@ def predict(raw, path, *, cpu=False, detail_model=None, explore_shutter=False, m
 
 
 def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_model=None,
-            explore_shutter=False, motion_consensus=False, project_detail=False):
+            explore_shutter=False, motion_consensus=False, project_detail=False, direction_model=None):
     """Only invoke the full-crop decoder if the motion branch abstains."""
+    if direction_model is not None and detail_model is None:
+        raise ValueError('Directional pairs require a GFPGAN model')
     if project_detail and detail_model is None:
         raise ValueError('Projected detail requires a GFPGAN model')
     rows, devices = predict(raw, path, cpu=cpu, detail_model=detail_model, explore_shutter=explore_shutter,
@@ -169,7 +171,10 @@ def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_
         rows, devices = recover(raw, rows, recovery_model, devices, cpu=cpu)
     if rows and project_detail:
         from portrait_projected_detail import enhance
-        return enhance(raw, rows, detail_model, devices, cpu=cpu)
+        rows, devices = enhance(raw, rows, detail_model, devices, cpu=cpu)
+    if rows and direction_model is not None:
+        from portrait_directional_pair import expand
+        return expand(raw, rows, direction_model, detail_model, devices, cpu=cpu)
     if rows or fallback is None:
         return rows, devices
     full, hardware = fallback(raw)
@@ -203,7 +208,11 @@ def main():
                         help='Check additional distinct motion endpoints across transformed views')
     parser.add_argument('--project-detail', action='store_true',
                         help='Project fine GFPGAN gradients onto soft motion estimates and save their guides')
+    parser.add_argument('--direction-model', type=Path,
+                        help='Optional direction-trained shutter model to split a single supported middle view')
     args = parser.parse_args()
+    if args.direction_model and not args.detail_model:
+        parser.error('--direction-model requires --detail-model')
     if args.project_detail and not args.detail_model:
         parser.error('--project-detail requires --detail-model')
     if args.grid_views and not args.fallback_landmarks:
@@ -233,7 +242,7 @@ def main():
                                      fallback if args.fallback_landmarks else None, cpu=args.cpu,
                                      detail_model=args.detail_model, recovery_model=args.recovery_model,
                                      explore_shutter=args.explore_shutter, motion_consensus=args.motion_consensus,
-                                     project_detail=args.project_detail)
+                                     project_detail=args.project_detail, direction_model=args.direction_model)
     except ValueError as exc:
         parser.error(str(exc))
     export(args.output, raw, selected, hardware)

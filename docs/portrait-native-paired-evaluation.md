@@ -14776,3 +14776,39 @@ RB2V-Face 的 110 组有效单图各有四张短曝光参考。下表从原运�
 Windows 11 离线命令行复测 `rb-00008-0987`。CPU 用时 24.03 秒，Intel UHD 630 用时 76.09 秒，两者选中 2 和 130。CPU 导出的 8 张图与独立复算逐像素一致。运动和两次细节推理在 GPU.0 执行，导出与 CPU 单通道最大绝对差为 1。核显有内核编译警告，未观察到加速。7 项专项与 1,036 项全量测试通过。报告逐组检查了 871 张图和 20 张现场图的解码，改动组也展示同组未改的候选回放。
 
 [110 组实拍交互对比](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/index.html>) · [三张现场照片](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/field.html>) · [新增与丢失记录](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/audit.json>) · [清晰度分布](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/rollup.json>) · [设备复核](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/device.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/README.md>)
+
+## 第 673 轮　从一张中间估计推断两侧运动外观
+
+### 单图生成
+
+离线研究入口 `scripts/portrait_shutter_path.py` 新增可选 `--direction-model`，需要 `--detail-model`。在已有运动筛选、可选细节修正之后，仅当输出恰好是一张编号 2 的中间图时才尝试。没有运动估计或已有多候选时原样返回。未更改原生应用、整脸回退或默认选项。
+
+1. 以第 665 轮网络为起点。训练时用长曝光亮度梯度和真实首尾差做正则化最小二乘估计，将运动方向转至横向。加入已知方向的合成轨迹，水平翻转时同时反转时间顺序。训练 98 组、开发 10 组，训练 1,100 步，按开发误差选择第 700 步，定向裁切误差 0.04937 → 0.04676。这个开发评估用到短曝光计算方向，不能估计未知方向的实战表现。
+2. 推理只给一张图。尝试 0、45、90、135 度和各自的镜像，反转镜像预测的时间顺序，按整脸首尾变化的内积排序。尝试前两种方向，要求镜像一致性至少 0.8。以原候选为中心，将四个时刻的梯形加权变化均值归零。先在四档运动幅度上检查两端差异和运动补偿后的区域支持，粗选成功后在较大位移处加密采样。
+3. 在中间估计上只生成一张对齐的 GFPGAN 细节参考。分别从两个端点向中间估计求稠密光流，平滑并限制各轴位移，移动中间图和同一张细节参考。先补低频残差，再逐档尝试 25%、50%、75%、100% 的纹理迁移强度。每次都检查双向差异，要求两张图的平均结构吻合至少 0.87、最弱区域至少 0.73、回放相关至少 0.82，并限制噪声。成功时改为输出 170、173，失败时保留原图。分数是图像测量值，不能解释为真实相貌的概率。
+4. 方向和回放在像素空间计算。转动方向仅代表网络的采样轴，时间次序可反转。最终回放逐张计算，粗选的联合模拟不作为最终图的联合曝光证据。
+
+### 候选与实拍核对
+
+RB2V-Face 继续使用 110 组有效的单张长曝光和每组四帧短曝光。原始 112 组中有 2 组未成功裁切。训练、测试的拍摄编号分开。参考只在生成完成后用于评分。本轮根据其中 58 组的结果调试，且这些拍摄在历史工作中多次使用。以下是开发结果，无法证明泛化或主观外观相同。
+
+| 完整运动流程 | 候选 | 逐帧命中 / 440 | 相容分配 / 440 | 同时命中相异对 / 431 | 有差异且四帧全中 / 99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 672 轮 | 154 | 251 | 165 | 16 | 4 |
+| 加入方向选项 | 158 | 251 | 168 | 20 | 4 |
+
+未计整脸回退，4 组仍无运动候选，38 组仍零命中。58 组单候选全部用仓库代码复算并核对散列，4 组变为双候选。逐帧命中无新增也无丢失。新增相异对来自 `rb-00008-0148` 一对、`rb-00009-0122` 两对、`rb-00008-0124` 一对。另一个变化组 `rb-00010-0037` 仍为零命中。即使相异对通过，眼睑、视线、鼻形、头发也可与实拍不同。四帧全中的总组数仍为 12，其中 8 组没有通过相异检查的参考对。
+
+### 失败对照与选择
+
+- 若不筛选地评估全部四个原始时刻，逐帧命中 270 帧，相容 172 帧，同时命中 16 对。相对第 672 轮多 23 帧、丢 4 帧。23 帧中仅 1 帧至少有一个过线候选与未经补纹理的中间时刻 2 通过双向差异。此统计仍未检查该候选对最终输出的所有约束。将两个中间时刻的偏差取中点加入原候选，在 58 组里逐帧命中由 154 降至 150。
+- 在这 58 组里直接按方向追加端点，增加 9 张，未增加逐帧命中或相异对。粗选两端替换有 5 组触发，其中逐帧命中 12 → 10，相容分配 4 → 7，同时命中 0 → 4 对。缩小步长后这三项不变。
+- 对这 5 组，直接重采样、迁移纹理、强化细节三种诊断分别通过 12、11、6 帧，同时命中 1、4、3 对。诊断未强制删除近重复输出。最终自适应方案在同样五组为 12、7、4，分别对应逐帧、相容分配和相异对。最终双图均通过差异复查。
+
+### 补测与设备
+
+固定代码后对剩余 48 组已有双候选的输入，单独把未经修正的编号 2 中间图交给新分支，比较只保留这张中间图与启用方向分支的结果。触发 5 组，其中 `rb-00008-0994` 增加 1 对，其余四组仍零命中。逐帧 87 → 87 / 192，相容分配 47 → 48，同时命中 0 → 1 / 225。完整流程保留这些组已有的双候选，不能叠加此增量。
+
+Windows 11 离线复测。方向网络单独测试四张，CPU 1.52 秒，Intel UHD 630 为 0.59 秒，编译约为 1.13、10.06 秒，方向排序相同。完整命令行使用 `rb-00008-0148`，CPU 17.17 秒，GPU.0 为 121.37 秒，都输出编号 170、173，方向 0 度，纹理强度 0.5。CPU 导出与复算逐像素一致，核显候选与 CPU 单通道最大差 2，回放最大差 1。核显出现 CISA 内核编译警告，运行时还有并行复算及内存压力，单次耗时不能用于推断其他硬件的加速比。8 项专项及 1,044 项全量测试通过。
+
+[完整流程变更组与回放](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/index.html>) · [独立分支](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/independent.html>) · [纹理比较](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/warp.html>) · [方向追加](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/new.html>) · [粗选](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/pair.html>) · [缩小偏移](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/tight.html>) · [筛选诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/funnel.json>) · [仓库代码复算](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/verified.json>) · [设备复核](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/cli.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/README.md>)
