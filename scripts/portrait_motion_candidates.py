@@ -17,6 +17,7 @@ import portrait_set_selection as selection
 import portrait_style_feedback as style
 import portrait_texture_consensus as texture
 import portrait_texture_polish as polish
+import portrait_view_inversion as views
 
 
 def _select(center, cost, variants, *, replace_center=False):
@@ -85,7 +86,16 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
             _, primary = generator._prepare(raw, head, encode, decode)
             cost = float(np.mean((np.float32(camera.forward(primary))-raw)**2)**.5)
             center = camera.project_smooth(raw, primary)
-            result = _generate(raw, center, cost, bank, encode, decode, mode, replace_center)
+            if mode == 'views':
+                identity = generator.grid((), (0., 0., 0.))
+
+                def restore(pic):
+                    return decode((*encode(pic), identity))
+
+                proposals = views.render(raw, center, head, restore)
+                result = _select(center, cost, proposals, replace_center=replace_center)
+            else:
+                result = _generate(raw, center, cost, bank, encode, decode, mode, replace_center)
             return result, devices
         except RuntimeError:
             if device == 'CPU':
@@ -98,17 +108,21 @@ def main():
     parser.add_argument('output', type=Path, help='New directory for results')
     parser.add_argument('--joint-heads', type=Path, required=True)
     parser.add_argument('--gfpgan', type=Path, required=True)
-    parser.add_argument('--bank', type=Path, required=True, help='From portrait_registered_train.py')
+    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, optional for views')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--replace-center', action='store_true')
-    parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed'), default='motion',
-                        help='Crossed applies paired motions to refined textures after expanded selection')
+    parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views'), default='motion',
+                        help='Crossed combines motion and texture. Views corrects a prediction in several frames.')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
     camera = joint.BlockMeanCamera(512//joint._side(raw))
-    bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
+    bank = None
+    if args.mode != 'views':
+        if args.bank is None:
+            parser.error('--bank is required unless --mode views is selected')
+        bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode)
     args.output.mkdir()

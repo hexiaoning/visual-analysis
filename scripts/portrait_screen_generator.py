@@ -119,7 +119,9 @@ def coverage_views(raw, result, images, errors, landmarks, preview, residuals, l
 
 def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residuals=None, extra_limit=None,
             flow_model=None, transfer_flow=False, shape_model=None, texture_bank=None, region_products=False,
-            contour_model=None, registered_bank=None, subpixel=None, internal_profiles=False):
+            contour_model=None, registered_bank=None, subpixel=None, internal_profiles=False, view_inversion=False):
+    if view_inversion and landmarks is None:
+        raise ValueError('View inversion requires landmarks')
     if internal_profiles and landmarks is None:
         raise ValueError('Internal profiles require landmarks')
     if subpixel is not None and landmarks is None:
@@ -151,7 +153,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
     faces = list(light.predictions(raw, restore))
     fixed = light.choose(raw, faces, predict=restore, landmarks=landmarks)
     proxy = feedback.screen_input(raw)
-    coverage = (coverage or internal_profiles or subpixel is not None or registered_bank is not None
+    coverage = (coverage or view_inversion or internal_profiles or subpixel is not None or registered_bank is not None
                 or contour_model is not None or region_products
                 or texture_bank is not None or shape_model is not None or residuals is not None or flow_model is not None)
     if coverage:
@@ -209,6 +211,12 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
         from portrait_screen_subpixel import screen_candidates
         faces = (pic for _, pic, _ in render(proxy, restore))
         alternatives += screen_candidates(raw, [*result, *alternatives], landmarks, faces, 700)
+    if view_inversion and result:
+        from portrait_view_inversion import render
+        from portrait_screen_subpixel import screen_candidates
+        faces = (pic for pic, error in render(proxy, images[0], head, restore)
+                 if error**2 <= 2*errors[0]**2)
+        alternatives += screen_candidates(raw, [*result, *alternatives], landmarks, faces, 1200)
     # Regional compositions use previous outputs and require no further decoder call.
     study = light.format_rows(raw, result, tested+min(10, len(images)))
     if coverage:
@@ -220,7 +228,7 @@ def analyze(raw, head, encode, decode, landmarks=None, *, coverage=False, residu
 
 def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=None, extra_limit=None,
             flow_model=None, transfer_flow=False, shape_model=None, texture_bank=None, region_products=False,
-            contour_model=None, registered_bank=None, subpixel=None, internal_profiles=False):
+            contour_model=None, registered_bank=None, subpixel=None, internal_profiles=False, view_inversion=False):
     functions = None
     device = 'CPU' if cpu else 'GPU'
 
@@ -239,7 +247,7 @@ def runner(model, head, *, cpu=False, landmarks=None, coverage=False, residuals=
                                 transfer_flow=transfer_flow, shape_model=shape_model,
                                 texture_bank=texture_bank, region_products=region_products,
                                 contour_model=contour_model, registered_bank=registered_bank, subpixel=subpixel,
-                                internal_profiles=internal_profiles)
+                                internal_profiles=internal_profiles, view_inversion=view_inversion)
                 if flow_model is not None and hasattr(flow_model[0], 'devices'):
                     study['flow_devices'] = sorted(flow_model[0].devices)
                 if subpixel is not None:
@@ -271,6 +279,8 @@ def main():
                         help='Local training bank, requires --landmarks and implies --coverage')
     parser.add_argument('--contour-model', type=Path,
                         help='32px contour regression model, requires --landmarks and implies --coverage')
+    parser.add_argument('--view-inversion', action='store_true',
+                        help='Correct restorations in four frames, requires --landmarks and implies --coverage')
     parser.add_argument('--internal-profiles', action='store_true',
                         help='Sample edges from this image alone, requires --landmarks and implies --coverage')
     parser.add_argument('--subpixel', type=Path,
@@ -291,6 +301,8 @@ def main():
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.view_inversion and not args.landmarks:
+        parser.error('--view-inversion requires --landmarks')
     if args.internal_profiles and not args.landmarks:
         parser.error('--internal-profiles requires --landmarks')
     if args.subpixel and not args.landmarks:
@@ -342,7 +354,7 @@ def main():
                  extra_limit=args.extra_limit, flow_model=flow_model, transfer_flow=args.transfer_flow,
                  shape_model=shape_model, texture_bank=texture_bank, region_products=args.region_products,
                  contour_model=contour_model, registered_bank=registered_bank, subpixel=subpixel,
-                 internal_profiles=args.internal_profiles)
+                 internal_profiles=args.internal_profiles, view_inversion=args.view_inversion)
     studies = []
     for path in args.sources:
         pic = cv2.imdecode(np.frombuffer(path.read_bytes(), np.uint8), 1)
