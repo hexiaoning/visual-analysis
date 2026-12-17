@@ -63,6 +63,16 @@ def decorate(raw, pic):
     # Preserve portrait detail, limiting the amount of low-frequency correction.
     z = shared.luminance(pic)
     src = raw.astype('f')
+    # Where the uncorrected guide already follows every major contour,
+    # retain measured color and local geometry. Use the decoder for the
+    # missing high band only. Dark portraits need separate exposure fitting.
+    local = shared.agreement(shared.band(raw, (4., 16.)), shared.band(pic, (4., 16.)))
+    if min(local.values()) >= .90 and np.median(shared.luminance(raw)[201:400, 138:374]) >= 90.:
+        aligned = shared.luminance(shared.register(raw, pic))
+        original = shared.luminance(raw)
+        high = aligned-blur(aligned, 2.4)
+        middle = blur(aligned-original, 2.4)-blur(aligned-original, 8.)
+        return _bytes(src+(.83*high+.28*middle)[..., None])
     y = shared.luminance(src)
     color = blur(src-y[..., None], 12.)
     mid = np.median(y[200:400, 140:370])
@@ -103,7 +113,7 @@ def diffuse_guides(p):
     delta = blur(np.maximum(0., r-.5*(b+g)), 3.)
     mask = np.s_[201:400, 138:374]
     norm = np.percentile(delta[mask], 91)
-    if norm < 35. or np.median(r[mask]) < 1.35*np.median(g[mask]):
+    if np.median(shared.luminance(p)[mask]) >= 90. or norm < 35. or np.median(r[mask]) < 1.35*np.median(g[mask]):
         return
     ratio = np.clip(delta/norm, 0., 1.)
     matte = 45.+145.*np.sqrt(ratio)

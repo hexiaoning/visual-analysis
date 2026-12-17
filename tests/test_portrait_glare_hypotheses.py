@@ -34,6 +34,9 @@ class GlareTests(unittest.TestCase):
         self.assertEqual(list(views.highlights(self.flat)), [])
         red = self.flat.copy()
         red[:, :, 2] = 230
+        self.assertEqual(list(views.diffuse_guides(red)), [])
+        red[:, :, :2] = 32
+        red[:, :, 2] = 124
         self.assertIn('matte', dict(views.diffuse_guides(red)))
         bright = self.flat.copy()
         cv2.circle(bright, (201, 232), 13, (255, 255, 255), -1)
@@ -63,6 +66,14 @@ class GlareTests(unittest.TestCase):
                     patch.object(views.opening, 'measure', side_effect=[a, b]):
                 ids, *_ = views.choose(raw, {'a': raw, 'b': second}, None)
                 self.assertEqual(len(ids), count)
+
+    def test_supported_detail_preserves_input_chroma(self):
+        x = np.linspace(0., 4.*np.pi, 512)
+        y = np.uint8(115.+32.*np.cos(x[:, None])+32.*np.sin(x[None, :]))
+        observed = cv2.merge((y-10, y, y+25))
+        generated = cv2.merge((y, y, y))
+        out = views.decorate(observed, generated).astype(np.int16)
+        np.testing.assert_array_equal(out[:, :, 2]-out[:, :, 0], np.full(y.shape, 35))
 
     def test_reject_invalid_input_and_existing_directory(self):
         with self.assertRaises(ValueError):
