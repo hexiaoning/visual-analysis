@@ -14591,3 +14591,38 @@ Windows 11 上对 00010-0117 的长曝光裁切，CPU / Intel UHD 630 的预测�
 新增专项测试 7 项，完整测试 985 项通过。此为离线研究入口，尚未整合到 Windows 原生发行版。
 
 [48 组实拍对比与回放](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/results.html>) · [三张现场照片](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/field.html>) · [细节强度比较](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/ablation.html>) · [逐组结果](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/outcome.json>) · [候选像素核验](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/verification.json>) · [专项测试](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/unit-final.txt>) · [完整测试](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/suite-final.txt>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/README.md>)
+
+## 第 667 轮　单图细节修正与另外 64 组实拍复核
+
+本轮的 PCFlow 修正在开发集上改善了 3 组原来零命中的输入，但在追加评测中丢失更多参考，默认关闭。原有首选和候选筛选继续按第 666 轮运行。实验入口仅供本机研究，未改动正式原生应用。
+
+### 方法与边界
+
+- 原 48 组中 16 组完全未过，9 组来自 00010。对每张输入先估计四个时刻，以第 2 号为基础，对比了直接解码、不同强度的局部纹理、调低位移残差、变换视野后融合。直接用拉亮后解码的整图时为 0/192，其中光照变化会影响结构门槛。不能据此判断模型在其他输入上的表现。
+- 在 `portrait_shutter_path.py` 提供可选的 `--recovery-model`。当首选为第 2 号、静态回放相关至少 0.95、最弱区域的中频相关低于 0.95，且修正相对中频能量足够大时，从该候选构造曝光归一化输入，离线运行 PCFlow。将输出与当前候选配准，按局部轮廓强度控制引入的细节。在较软且位移修正较大时尝试较强的细节转移，要求细节强度不超过原先两倍。再检查清晰度、噪声、结构、回放和与其他候选的差异。沿用原候选编号，修正前后不会当作两种不同外观返回。
+- 推理不加载清晰参考。采用同一输入的仿射变换裁切四张对应短曝光，不使用参考重选位置。原 48 组在单图入口重跑了开启修正的运动和追加分支，核对编号、未变候选的像素和旧评分，并对修正图重新打分。追加评测来自本机已有 RB2V-Face 归档，核对成员 CRC，排除原 48 组及网络训练和开发样本。追加组与原评测是同一批拍摄编号，可能有相近帧，也可能在历史实验中出现过。修正策略在查看追加组评分前已固定。这批只比较修正前后的运动基础候选，不含额外端点解码或整脸回退。
+- 追加 64 组中 00008-0564、00009-0325 未通过人脸检测与裁切门槛，计分覆盖其余 62 组。各组参考均对应第 1、3、5、7 帧。两批均沿用此前特征、结构、边缘、相对清晰度门槛。分数不能证实人眼认为相同或真实身份。
+
+### 分批结果
+
+| 比较 | 原 48 组 | 追加 62 组 |
+|---|---:|---:|
+| 修改的输入数 | 13 | 17 |
+| 修正前通过 | 107/192 | 140/248 |
+| 开启修正后通过 | 112/192 | 132/248 |
+| 新增 / 丢失 | 5 / 0 | 1 / 9 |
+| 完全未通过 | 16 → 13 | 22 → 22 |
+| 四帧全通过 | 16 → 16 | 22 → 19 |
+| 仅采用修正量的 25% | 108 | 139 |
+| 仅采用修正量的 50% | 109 | 137 |
+| 仅采用修正量的 75% | 114 | 136 |
+
+原 48 组的 00009-0908、00009-0952、00010-0009 首次命中。追加批 17 个变化都使用较弱的细节修正，较强转移在这批没有触发。原有结构检查未能预测真实参考损失。各强度为事后诊断，未据此自动更换默认路径。下一步的误差分析应区分合成纹理、运动轨迹和原始信号缺失，保留逐例得失。
+
+### 设备和现场图
+
+Windows 11 上，上述三组输入分别在 CPU 和 Intel UHD 630 运行新模块，OpenVINO 报告 CPU、GPU.0，像素最大通道差为 1。已加载时每组 CPU 约 5.94 至 7.33 秒，核显约 2.52 至 2.95 秒。初次编译分别约 9.92 和 20.39 秒。并发负载下的单次计时，不代表独显。测试目录留有 Intel CISA 诊断。三张现场图重新对齐，像素与上轮一致，网纹检查均使运动分支弃权。新模块不会触发，沿用[上轮整脸回退记录](<F:/Data/Build/visual-analysis-dev/portrait-distinct-motion-666/field.html>)，本轮未重新生成整脸图。
+
+专项测试 8 项、完整测试 993 项通过。
+
+[原 48 组对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/run.html>) · [追加 64 组对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/e.html>) · [开发集明细](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/run-report.json>) · [追加集明细](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/e-report.json>) · [追加集降强度试验](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/mix-e.json>) · [单图导出核验](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/verify.json>) · [专项测试](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/unit-final.txt>) · [完整测试](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/suite-final.txt>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-recovery-667/README.md>)

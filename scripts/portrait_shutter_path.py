@@ -143,9 +143,12 @@ def predict(raw, path, *, cpu=False, detail_model=None):
         return output, [hardware, devices[0][1]] if devices else hardware
 
 
-def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None):
+def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_model=None):
     """Only invoke the full-crop decoder if the motion branch abstains."""
     rows, devices = predict(raw, path, cpu=cpu, detail_model=detail_model)
+    if rows and recovery_model is not None:
+        from portrait_shutter_recovery import recover
+        return recover(raw, rows, recovery_model, devices, cpu=cpu)
     if rows or fallback is None:
         return rows, devices
     full, hardware = fallback(raw)
@@ -170,6 +173,8 @@ def main():
                         help='Use full-crop models if temporal evidence is insufficient')
     parser.add_argument('--detail-model', type=Path,
                         help='Optional GFPGAN ONNX for independently verified moving endpoints')
+    parser.add_argument('--recovery-model', type=Path,
+                        help='Optional PCFlow model to refine uncertain middle states')
     args = parser.parse_args()
     if args.fallback_landmarks and args.models is None:
         parser.error('--fallback-landmarks requires --models')
@@ -194,7 +199,7 @@ def main():
 
         selected, hardware = resolve(raw, args.motion_model,
                                      fallback if args.fallback_landmarks else None, cpu=args.cpu,
-                                     detail_model=args.detail_model)
+                                     detail_model=args.detail_model, recovery_model=args.recovery_model)
     except ValueError as exc:
         parser.error(str(exc))
     export(args.output, raw, selected, hardware)

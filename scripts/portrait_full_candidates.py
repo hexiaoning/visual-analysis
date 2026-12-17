@@ -87,6 +87,8 @@ def export(path, raw, selected, devices):
         records.append(dict(index=j, structural_agreement=m['mean'], weakest_region=m['min'],
                             replay_correlation=m['correlation'], detail=m['detail'],
                             high_frequency_residual=m['noise']))
+        if 'detail_source' in m:
+            records[-1].update(detail_source=m['detail_source'], motion_change=m['motion_change'])
         if 'exposure' in m:
             write(f'exposure-{j}.png', m['exposure'])
             records[-1].update(endpoint=m['endpoint'], moving_agreement=m['moving_mean'],
