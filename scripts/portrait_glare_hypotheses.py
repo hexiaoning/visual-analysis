@@ -243,12 +243,40 @@ def choose(p, drafts, infer):
     return keep, images, scores, previews
 
 
+def stripe_candidate(p, decode):
+    """Check both the recovered lighting and a replay with the stripe restored."""
+    import portrait_exposure_stripe as stripe
+
+    match = stripe.scan(p)
+    if match is None:
+        return None
+    clean, lighting = match
+    draft = decode(next(guides(clean))[1])
+    _check(draft)
+    image = decorate(clean, draft)
+    quality, _ = score(clean, image)
+    if not plausible(quality):
+        return None
+    observed, preview = score(p, stripe.reapply(image, lighting))
+    if (observed['correlation'] < .90 or observed['mean'] < .85 or
+            observed['low'] < .75):
+        return None
+    observed.update(lighting=lighting, projected_detail=observed['detail'],
+                    detail=quality['detail'], corrected=quality)
+    return 'stripe', image, observed, preview
+
+
 def predict(raw, decode, infer):
     """Use one aligned photo and local GFPGAN and HR-noSA callables."""
     _check(raw)
     p = degrid(raw)
+    dark = list(diffuse_guides(p))
+    if dark:
+        candidate = stripe_candidate(p, decode)
+        if candidate is not None:
+            return [candidate]
     drafts = {}
-    for key, guide in [*guides(p), *diffuse_guides(p), *highlights(p)]:
+    for key, guide in [*guides(p), *dark, *highlights(p)]:
         decoded = decode(guide)
         _check(decoded)
         if key == 'mirror' or key.endswith('_flip'):
