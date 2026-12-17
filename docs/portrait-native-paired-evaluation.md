@@ -14996,3 +14996,23 @@ Windows 本机离线命令行在 00008-0006 上 CPU 25.88 秒、UHD 630 核显 1
 本地推断不读取图册。Python 审计钩子拒绝网络连接与数据集压缩包读取，未用系统级抓包。Intel UHD 630 的 OpenVINO 编码和解码记录均为 GPU.0。用同一张图测 64、32 两档，生成三份解码及引导的热运行耗时 GPU 9.14、8.28 秒，CPU 12.26、15.13 秒，不含模型加载及精确投影。三份直接解码经投影后最大通道差 1。存在并发负载及 Intel CISA 内核诊断信息，未测独显。仓库实现复跑两个尺寸，选图和输出散列吻合。全套 1,104 项通过，增加设备回退测试后五项专项另跑通过。提交 0174f0b 和 f22efc2，仅为研究入口，未改原生发布包。
 
 [现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/live.html>) · [配准实验](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/field.html>) · [第二张阴影实验](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/shadows.html>) · [20 张逐组对照](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/review.html>) · [指标](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/metrics.json>) · [运行设备](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/devices.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/confirmed.json>) · [本机命令](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/run.ps1>) · [清理](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/README.md>)
+
+## 第 681 轮　用同一原片的小变化检查外观误差
+
+沿用第 680 轮的 20 张 CelebA 和冻结结果。让每张原片分别经过 JPEG 质量 95、标准差 0.7 像素的高斯模糊、水平平移 0.65 像素，再投影到原来的块均值。120 份对照均改变了原片，且每份单独回放均逐像素等于对应的 32 或 64 像素输入。
+
+旧规则按参考集中最近邻距离的一半划界。32 像素下，三种对照依次通过 20、9、9 张。64 像素下通过 20、6、3 张。只往参考集加入同一张照片的 JPEG 对照，模糊和平移的 27 个原有通过项全部失效。参考集越密，尺度会越小。保留原有评分，另加不随参考集变化的检查。
+
+按每档前 10 张的 30 份对照，分别取纹理和几何误差的第 95 百分位（向上取整）。后 10 张要求同一候选同时通过两项。32、64 像素下，对照各通过 26/30、25/30。两档各有 45 对不同照片，均未通过。上一轮研究入口所选候选和扩大到 0、3、4、5、6、7 号后的候选集，两档对真实原片均为 0/10。只改评分没有解决外观差距。这些误差是程序代理指标，不能推断人的观感、身份或概率。
+
+另用后 10 张做信息量对照。固定 64 像素的两个阈值 0.010506、0.039124，在已知块均值相机下测试三种输入尺寸。分别从该观测做双三次插值和第 680 轮已训练的逐级亮度预测，随后独立投影。这里不经过 GAN。60 份结果全部逐像素通过回放。下表的纹理与几何误差为逐级预测的中位数。
+
+|输入边长|插值通过|逐级预测通过|纹理误差|几何误差|
+|---|---:|---:|---:|---:|
+|64|0/10|0/10|0.03664|0.37856|
+|128|0/10|0/10|0.02250|0.08821|
+|256|9/10|9/10|0.00618|0.00811|
+
+256 档中，两个方法都在第 10 号样本上超出纹理阈值。该档直接保留了更多原始信息，不能代表将模糊输入插值到 256 的效果，也未验证多种可能原片的覆盖。所有新增图片只在内存处理。未修改原生交付版。
+
+[对照误差](<F:/Data/Build/visual-analysis-dev/portrait-appearance-calibration-681/controls.json>) · [不同输入尺寸](<F:/Data/Build/visual-analysis-dev/portrait-appearance-calibration-681/detail.json>) · [评分复算](<F:/Data/Build/visual-analysis-dev/portrait-appearance-calibration-681/assess.py>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-calibration-681/README.md>)
