@@ -116,8 +116,10 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
             features, primary = generator._prepare(raw, head, encode, decode)
             cost = float(np.mean((np.float32(camera.forward(primary))-raw)**2)**.5)
             center = camera.project_smooth(raw, primary)
-            if mode in ('semantic', 'appearance'):
-                if mode == 'appearance':
+            if mode in ('semantic', 'appearance', 'anatomy'):
+                if mode == 'anatomy':
+                    import portrait_anatomical_grid as controls
+                elif mode == 'appearance':
                     import portrait_appearance_controls as controls
                 else:
                     import portrait_semantic_decoder as controls
@@ -158,25 +160,31 @@ def main():
     parser.add_argument('output', type=Path, help='New directory for results')
     parser.add_argument('--joint-heads', type=Path, required=True)
     parser.add_argument('--gfpgan', type=Path, required=True)
-    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, unused by views, binocular, semantic and appearance')
+    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, unused by views, binocular, anatomy, semantic and appearance')
     parser.add_argument('--directions', type=Path, help='Fitted semantic or appearance controls')
     parser.add_argument('--calibration', type=Path, help='Optional semantic reranking model from portrait_rerank_train')
-    parser.add_argument('--landmarks', type=Path, help='Local HR-noSA model for reranking')
+    parser.add_argument('--landmarks', type=Path, help='Local HR-noSA model for anatomy or reranking')
     parser.add_argument('--strength', type=float, help='Semantic or appearance mode only, 0 to 2.25 (default 1)')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--replace-center', action='store_true',
-                        help='In semantic or appearance mode, keep the largest distinct set, preferring the center on ties.')
+                        help='In anatomy, semantic or appearance mode, keep the largest distinct set, preferring the center on ties.')
     parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views', 'binocular',
-                                          'expression', 'medoid', 'semantic', 'appearance'),
+                                          'expression', 'medoid', 'semantic', 'appearance', 'anatomy'),
                         default='motion',
-                        help='Appearance adjusts gaze, brows and mouth texture. Semantic adjusts expression.')
+                        help='Anatomy changes feature positions based on the current facial landmarks.')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
     camera = joint.BlockMeanCamera(512//joint._side(raw))
     bank = calibration = None
-    if args.calibration is not None or args.landmarks is not None:
+    if args.mode == 'anatomy':
+        if (args.landmarks is None or args.calibration is not None or args.directions is not None
+                or args.strength is not None or args.bank is not None):
+            parser.error('Anatomy requires --landmarks and no bank, calibration, strength or directions')
+        import portrait_opening as opening
+        bank = opening.runner(args.landmarks, not args.cpu)
+    elif args.calibration is not None or args.landmarks is not None:
         if (args.mode != 'semantic' or not args.replace_center
                 or args.calibration is None or args.landmarks is None):
             parser.error('Reranking requires --mode semantic --replace-center --calibration and --landmarks')
@@ -198,9 +206,9 @@ def main():
         bank = controls.load(args.directions)
         if args.strength is not None:
             bank = tuple(a*np.float32(args.strength) for a in bank)
-    elif args.mode not in ('views', 'binocular'):
+    elif args.mode not in ('views', 'binocular', 'anatomy'):
         if args.bank is None:
-            parser.error('--bank is required except for views, binocular, semantic and appearance')
+            parser.error('--bank is required except for views, binocular, anatomy, semantic and appearance')
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
