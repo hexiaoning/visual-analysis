@@ -15239,3 +15239,36 @@ Windows 11 本机，离线实验脚本，未替换原生应用或发布。三张
 17 项测试通过。平场测试按校正前后的相对对比度衡量压暗程度，因为校正也改变整图曝光，初版采用绝对色值差小于 10 的测试曾测得 16。另检查校正后还原曝光的逐通道误差。5 份自含页面中共 247 张内嵌图片通过解码，现场对齐输入、5 张候选与对应回放均核对像素散列。
 
 [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/gallery.html>) · [30 张真实翻拍的细节实验](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/fine.html>) · [暗光失败例](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/stress.html>) · [暗带校正对比](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/correct.html>) · [追加两种暗带](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/repeat.html>) · [现场分数](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/selected.json>) · [首次曝光与回放复核](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/GPUrun.json>) · [散列检查](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/validation.json>) · [三张改判](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/retry.json>) · [最终对照](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/repeatgrade.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/README.md>)
+
+## 第 688 轮　同一次曝光内的变化与双帧分离
+
+两条路线均未采用。第一条把共同的清晰纹理沿估计运动轨迹搬到两个时刻，候选增加，实拍覆盖反而下降。第二条只用一张等权混合图预测两个分量，能精确回放混合图，仍未同时找回两张原帧。现场三图没有已知原片，也没有证据表明正好是两帧等权曝光，沿用第 687 轮的 1、2、2 张。没有将试验结果作为产品更新。
+
+### 110 组实拍长曝光
+
+沿用第 678 轮的 24 组开发和 86 组复测，均为已使用过的 RB2V-Face 片段。每张长曝光配四个实拍时刻。开发组以 0.85、1.35、1.95 三档运动强度分别得到 12、17、8 组通过内部检查的双图，固定 1.35 后只替换通过的 64 组，其他沿用基线。评分时要求差异明显的参考帧不能共用一个候选，同时检查候选更偏向对应帧。下表为自动判据，不能替代人眼同貌判断。
+
+|数据|方案|输出数|逐帧命中|可同时分配的帧|同时匹配的相异对|四帧全覆盖|
+|---|---|---:|---:|---:|---:|---:|
+|复测 86 组|第 678 轮|127|213/344|146/344|21/326|12/86|
+|复测 86 组|搬移纹理|155|114/344|89/344|16/326|9/86|
+|全部 110 组|第 678 轮|160|259/440|175/440|24/431|14/110|
+|全部 110 组|搬移纹理|199|133/440|104/440|19/431|9/110|
+
+64 组中仅 18 组在允许正负 64 像素平移后仍通过差异检查。扣除整体位移并保留原中间帧，另外尝试的 46 组没有可增补项。直接量实拍原帧时，440 帧有 334 帧通过关键点几何检查，660 对中只有 480 对可测。可测对均未通过双尺度眼口开合变化门槛。不能据此认定其余帧没有变化。
+
+### 18 组等权曝光压力测试
+
+前六组取自第 547 轮。新增十二组取同片段不同时刻的实拍帧，专挑眼口变化明显的样本，以两帧平均模拟曝光。训练与开发按片段分离，共用 98 组训练和 10 组开发数据，与新增测试片段分开。训练在 64 像素小块上允许交换顺序，预测全图时对镜像结果统一方向。把每通道差分限制到两侧均不越界的范围，再从观测加减同一个整数。先锁定两张输出再对照原帧，18 组输入均能逐像素回放。
+
+|处理|通过差异检查|检出眼口变化|面部平均绝对误差，越低越好|两帧同时匹配|
+|---|---:|---:|---:|---:|
+|输入直接与两张实拍比较|—|—|8.22|—|
+|预测差分|0/18|0/18|9.15|0/18|
+|选择首个通过差异检查的增益|16/18|3/18|14.96|0/18|
+
+开发损失从零差分的 0.05177 降至 0.04512。整脸误差在两种配对顺序中取较低者，仍只有 4 组比直接用混合图更低。观察首次结果后追加 1、1.5、2、3 倍增益试验，无通过时保留原值。仅 2 组比混合图误差低。实拍有 14 组通过开合检查，放大后仅第 11、13、17 组检出变化。第 11 组眼周已有明显重影，原帧的额头也有裁切镜像，不能只以关键点数值选候选。后续需隔离反射边界并在整脸上核对五官位置和纹理。
+
+OpenVINO FP32 的两次镜像推理及前后处理（不含差分投影与筛选）中位用时 CPU 17.34 ms、GPU 17.87 ms。两端分别记录到 7 个卷积算子，初始估计最大通道差为 1。模型未采用，已清除权重和全部中间数组。
+
+[实拍复测](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/test.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/tune.html>) · [双帧分离](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/paired.html>) · [放大差异](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/contrast.html>) · [核对记录](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/README.md>)
