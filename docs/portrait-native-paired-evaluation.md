@@ -14147,3 +14147,22 @@ Windows 11 上实跑第三张 JPG 和双眼选项，Intel UHD 630 的编译日�
 Windows 11 第三张 JPG 的命令实测含初始化，GPU 207.64 秒，CPU 114.64 秒，评测并发负载不同。Intel UHD 630 出现内核诊断，编解码都记录为 GPU.0。与分步结果逐像素一致，两路选择相同，候选最大通道差 2、回放 1。另用完整低分辨率命令处理一张 16 像素输入，编解码均为 GPU.0，耗时 95.67 秒，固定基准输出 0、8、12 号与分步结果一致。未证明 GPU 加速。两种方法已在 16 组有参考的样本上复验。835 项测试通过。
 
 [现场图前后对照](<F:/Data/Build/visual-analysis-dev/portrait-local-selection-655/sideby.html>) · [匿名对照](<F:/Data/Build/visual-analysis-dev/portrait-local-selection-655/human.html>) · [原片与选图](<F:/Data/Build/visual-analysis-dev/portrait-local-selection-655/compare.html>) · [复现步骤与固定基准记录](<F:/Data/Build/visual-analysis-dev/portrait-local-selection-655/README.md>)
+
+### 第 656 轮　固定眼球位置后重新生成表情
+
+单图研究入口 `portrait_motion_candidates.py --mode anatomy` 或 `portrait_appearance_screen.py --anatomy` 增加 `--complete-features --resynthesize`，现场图另用 `--balance-eyes`。默认路径不变。这轮沿用第 654 轮的基准保留规则，和上一轮的校准选图分开测。输入只有单幅模糊观测，生成阶段拒读清晰参考。保持眼球位置是对引导图的约束，不能保证神经网络输出的瞳孔形状。
+
+在基准人像上用 HR-noSA 定位眉毛、眼睑、嘴唇与嘴角，取四组联动表情，限制局部压缩和拉伸。把引导图缩到 128 像素再交给 GFPGAN 编解码，局部混合后检查投影前误差。每个输入最多用八个补充名额，含表情与区域组合。没有改变原有差异门槛。19 组共 299 个提案通过块均值逐像素回放，228、229、230 号没有产生额外表情。现场图回放到 32 像素代理输入，另测原裁切的结构吻合与相关性。
+
+| 自动选图 | 新图 10 组入选数 | 特征余弦 ↑ | LPIPS ↓ | 五官误差 ↓ | 多解 20 份参考平均误差倍数 ↓ | 最差倍数 ↓ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 原五官组合 | 16 | 0.6565 | 0.1717 | 0.6143 | 9.71 | 31.64 |
+| 表情重生成 | 19 | 0.6565 | 0.1704 | 0.6143 | 6.79 | 12.26 |
+
+224 至 233 号按文件隔离。前三个质量指标分别取组内最佳再平均，可能来自不同候选。新图只有 225 和 232 号新增入选。历史漏选 219、223 未改善，原组合池曾包含三项同时优于基准的候选，新池中消失。三张现场图仍为 4 号、7 号、2 和 6 号，与第 654 轮相同，第二张眼睛偏闭，第三张瞳孔仍失真。没有清晰原片，无法核对真实外观。
+
+多解测试要求同一候选同时满足对齐纹理与五官形状容差，误差倍数不超过 1 才命中。4 组共 4 份实拍及 16 份构造参考，两法均为 0/20。自动入选数 11 增至 14，改善集中在 -3 号。看完参考后从两边各 68 张提案中逐份挑选，平均倍数从 7.37 降至 5.71，仍为 0/20。-3 号原片眉眼距离与开口高度为 46.96、38.53（两眼间距归一为 128），基准为 28.68、21.82，新入选 9 号为 42.23、31.91。9 号对五份参考都是误差最小的候选，但牙齿拉长，额纹缺失。尚未获得人眼评分，暂不进入原生版。
+
+Windows 11 上第三张现场图完整命令复验含初始化。Intel UHD 630 编解码均记录 GPU.0，77.08 秒，CPU 49.70 秒。驱动有内核诊断，未证明加速。两路选图相同，候选和回放的最大通道差均为 1。842 项回归测试通过。匿名页用模拟操作复核 32 题，评分初始为空。
+
+[现场图与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-expression-resynthesis-656/final.html>) · [原片和自动选图对照](<F:/Data/Build/visual-analysis-dev/portrait-expression-resynthesis-656/compare.html>) · [匿名评测](<F:/Data/Build/visual-analysis-dev/portrait-expression-resynthesis-656/human.html>) · [复现步骤](<F:/Data/Build/visual-analysis-dev/portrait-expression-resynthesis-656/README.md>)

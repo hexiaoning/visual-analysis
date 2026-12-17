@@ -109,7 +109,9 @@ def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
 
 
 def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None,
-            complete_features=False, patch_model=None):
+            complete_features=False, patch_model=None, resynthesize=False):
+    if resynthesize and (not complete_features or patch_model is not None):
+        raise ValueError("Expression resynthesis requires completion without patch ranking")
     if patch_model is not None and not complete_features:
         raise ValueError("Patch selection requires completion")
     if complete_features and (mode != 'anatomy' or (replace_center and patch_model is None)
@@ -136,7 +138,12 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
                     result = _select(center, cost, pool[1:])
                     fixed = tuple(j for j, _, _ in result)
                     n = len(pool)
-                    pool.extend((pic, err) for pic, err, _ in completion.proposals(raw, *zip(*pool)))
+                    if resynthesize:
+                        import portrait_expression_resynthesis as expressions
+                        proposals = expressions.proposals(raw, center, cost, bank, encode, decode)
+                    else:
+                        proposals = completion.proposals(raw, *zip(*pool))
+                    pool.extend((pic, err) for pic, err, _ in proposals)
                     faces, errors = zip(*pool)
                     different = patterns.supplement(faces, motion.signatures(faces))
                     extra = motion.extend(fixed, range(n, len(pool)), different, errors)
@@ -198,7 +205,11 @@ def main():
                         help='Try additional combinations of the anatomical renders.')
     parser.add_argument('--patch-selection', type=Path,
                         help='Calibrated shape and texture model for fixed-size feature selection.')
+    parser.add_argument('--resynthesize', action='store_true',
+                        help='Use re-encoded expressions for the eight completion slots.')
     args = parser.parse_args()
+    if args.resynthesize and (not args.complete_features or args.patch_selection):
+        parser.error('--resynthesize requires --complete-features without --patch-selection')
     if args.patch_selection and not args.complete_features:
         parser.error('--patch-selection requires --complete-features')
     if args.complete_features and (args.mode != 'anatomy' or (args.replace_center and not args.patch_selection)):
@@ -247,7 +258,7 @@ def main():
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
                                calibration=calibration, complete_features=args.complete_features,
-                               patch_model=patch_model)
+                               patch_model=patch_model, resynthesize=args.resynthesize)
     args.output.mkdir()
     records = []
     for j, pic, error in results:
@@ -263,6 +274,7 @@ def main():
     with (args.output/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(gfpgan_devices=devices, mode=args.mode, complete_features=args.complete_features,
                        calibrated=calibration is not None, patch_selection=patch_model is not None,
+                       resynthesize=args.resynthesize,
                        center_fixed=not args.replace_center if patch_model is not None else None,
                        hypotheses=records), f, indent=2, allow_nan=False)
 

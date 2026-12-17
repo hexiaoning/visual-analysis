@@ -18,7 +18,8 @@ import portrait_style_feedback as style
 import restore_portrait_set as restore
 
 
-def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False, patch_selection=None):
+def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False,
+           patch_selection=None, expressions=None):
     """Screen the whole set against the full crop before comparing any pair."""
     if patch_selection is not None and not complete_features:
         raise ValueError("Patch selection requires completion")
@@ -58,7 +59,7 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
         import portrait_feature_completion as completion
         fixed = tuple(j for j, _, _ in selected)
         options.clear()
-        extra = list(completion.proposals(proxy, faces, errors))
+        extra = list(completion.proposals(proxy, faces, errors) if expressions is None else expressions)
         for j, (pic, err, _) in enumerate(extra, 10):
             ids.append(j)
             consider(j, pic, err)
@@ -84,7 +85,9 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
 
 
 def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, balance_eyes=False,
-            complete_features=False, patch_model=None):
+            complete_features=False, patch_model=None, resynthesize=False):
+    if resynthesize and (not complete_features or patch_model is not None):
+        raise ValueError("Expression resynthesis requires completion without patch ranking")
     if complete_features and not anatomy:
         raise ValueError('Completion requires anatomical renders')
     proxy = style.screen_input(raw)
@@ -102,7 +105,11 @@ def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, ba
                 proposals = controls.render(proxy, center, features, directions, decode)
             rows = [(center, err), *proposals]
             faces, errors = zip(*rows)
-            return select(raw, faces, errors, infer, balance_eyes=balance_eyes,
+            extra = None
+            if resynthesize:
+                import portrait_expression_resynthesis as expressions
+                extra = expressions.proposals(proxy, center, err, infer, encode, decode)
+            return select(raw, faces, errors, infer, balance_eyes=balance_eyes, expressions=extra,
                           complete_features=complete_features,
                           patch_selection=None if patch_model is None else (head, patch_model)), devices
         except RuntimeError:
@@ -127,7 +134,11 @@ def main():
                         help='Try extra feature combinations after screening the anatomical renders.')
     parser.add_argument('--patch-selection', type=Path,
                         help='Calibrated shape and texture model for fixed-size feature selection.')
+    parser.add_argument('--resynthesize', action='store_true',
+                        help='Use re-encoded expressions for the eight completion slots.')
     args = parser.parse_args()
+    if args.resynthesize and (not args.complete_features or args.patch_selection):
+        parser.error('--resynthesize requires --complete-features without --patch-selection')
     if args.patch_selection and not args.complete_features:
         parser.error('--patch-selection requires --complete-features')
     if args.complete_features and not args.anatomy:
@@ -154,7 +165,7 @@ def main():
                                None if args.anatomy else controls.load(args.directions),
                                opening.runner(args.landmarks, not args.cpu), cpu=args.cpu, anatomy=args.anatomy,
                                balance_eyes=args.balance_eyes, complete_features=args.complete_features,
-                               patch_model=patch_model)
+                               patch_model=patch_model, resynthesize=args.resynthesize)
     args.output.mkdir()
 
     def write(name, pic):
@@ -175,6 +186,7 @@ def main():
     with (args.output/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(generator_devices=devices, hypotheses=records, anatomy=args.anatomy,
                        complete_features=args.complete_features, patch_selection=patch_model is not None,
+                       resynthesize=args.resynthesize,
                        warning="Generated hypotheses only. Scores do not indicate identity or probability."),
                   f, indent=2, allow_nan=False)
 
