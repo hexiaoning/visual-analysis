@@ -43,13 +43,20 @@ def motion(raw, path, device, encode, decode, infer, existing, *, explore):
     return choices, hardware
 
 
-def predict(raw, gfpgan, landmarks, *, cpu=False, motion_model=None, motion_only=False, grid_views=False):
+def predict(raw, gfpgan, landmarks, *, cpu=False, motion_model=None, motion_only=False, grid_views=False,
+            sharp_portraits=False):
+    if sharp_portraits and (grid_views or motion_model is not None or motion_only):
+        raise ValueError('Sharp appearance is a separate full-crop mode')
     if motion_only and motion_model is None:
         raise ValueError('A temporal model is required for motion-only mode')
     for device in (['CPU'] if cpu else ['GPU', 'CPU']):
         try:
             encode, decode, devices = style.split_runner(gfpgan, device, transform=generator.steer)
             infer = opening.runner(landmarks, device == 'GPU')
+            if sharp_portraits:
+                import portrait_sharp_appearance as sharp
+                pics = sharp.proposals(raw, encode, decode)
+                return sharp.select(raw, pics, infer), devices
             rows = []
             if not motion_only:
                 priors = list(views.proposals(raw, encode, decode))
@@ -90,6 +97,8 @@ def export(path, raw, selected, devices):
         records.append(dict(index=j, structural_agreement=m['mean'], weakest_region=m['min'],
                             replay_correlation=m['correlation'], detail=m['detail'],
                             high_frequency_residual=m['noise']))
+        if 'distinction' in m:
+            records[-1]['distinction'] = m['distinction']
         if 'spread_factor' in m:
             records[-1]['spread_factor'] = m['spread_factor']
         if 'condition' in m:
@@ -121,7 +130,11 @@ def main():
     parser.add_argument('--motion-only', action='store_true',
                         help='Study just the temporal branch, which can abstain')
     parser.add_argument('--grid-views', action='store_true', help='Try a separate screen highlight interpretation')
+    parser.add_argument('--sharp-portraits', action='store_true',
+                        help='Generate separately checked sharp full-face appearances')
     args = parser.parse_args()
+    if args.sharp_portraits and (args.grid_views or args.motion_model or args.motion_only):
+        parser.error('--sharp-portraits cannot be combined with motion or grid views')
     if args.grid_views and args.motion_model:
         parser.error('--grid-views applies only to standalone full-crop predictions')
     if args.motion_only and args.motion_model is None:
@@ -143,7 +156,7 @@ def main():
         parser.error(str(exc))
     selected, devices = predict(raw, args.models/'gfpgan-v1.4-fp32.onnx', args.landmarks, cpu=args.cpu,
                                 motion_model=args.motion_model, motion_only=args.motion_only,
-                                grid_views=args.grid_views)
+                                grid_views=args.grid_views, sharp_portraits=args.sharp_portraits)
     export(args.output, raw, selected, devices)
 
 

@@ -14669,3 +14669,36 @@ RB2V-Face 沿用 48 组及另 64 组长曝光，后一批 2 组未达到人脸�
 在 00008-0964 已对齐输入上，启动器 CPU 与 Intel UHD 630 均输出 2、60，OpenVINO 运动网络分别报告 CPU 和 GPU.0。CPU 导出的原图、候选、曝光和静态回放与预存结果逐像素一致。核显新增候选与 CPU 的通道最大差 1，单次整条命令分别约 16.3、14.8 秒，有并行负载。19 组追加候选逐一复跑比对散列，3 份本地报告共 568 张内嵌图均可解码。 全套 1,015 项测试通过。
 
 [19 组新增与回放](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/replays.html>) · [原批变化](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/run.html>) · [追加批变化](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/e.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/coverage.json>) · [候选评测](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/policy.json>) · [推理核对](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/check.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/README.md>)
+
+## 第 670 轮　把清晰外观和运动覆盖分开检验
+
+离线实验入口 `scripts/portrait_full_candidates.py --sharp-portraits` 单独生成清晰外观。对一张原图对齐后抑制周期网纹，分别尝试局部亮度调整、亮斑压缩、拉伸和水平翻转再翻回。暗部严重缺失时只试前两种。各自经 GFPGAN 解码，配准后按局部对比度调节细节，用输入低频约束颜色与明暗。评分始终与未经网纹处理的对齐输入比较。四个区域平均结构至少 0.90，最低至少 0.75，回放相关至少 0.90，另查中频、细节与高频残差。无合格候选时允许留空。两张都通过双向多区域及平移消除后的差异检查才成对，优先选 HR-noSA 两个尺度开合差异稳定的组合。最多展示两张，未做身份概率估计。默认流程与 Windows 原生交付版不变。
+
+### 三张现场 JPG
+
+| 样本 | 候选 | 结构吻合 | 细节强度 | 模糊回放相关 | 仍然不确定的部分 |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1 | 80 | 0.992 | 4.53 | 0.981 | 眼皮和牙齿形状，去重后只留一张 |
+| 2 | 80 | 0.987 | 4.47 | 0.969 | 眼眶阴影和额头叠字 |
+| 2 | 81 | 0.949 | 4.49 | 0.904 | 眼睑、鼻翼、嘴角和皮肤纹理 |
+| 3 | 82 | 0.961 | 2.41 | 0.931 | 眼周反光和嘴部开合 |
+| 3 | 83 | 0.957 | 2.29 | 0.935 | 推断的镜框和嘴形 |
+
+现场无清晰原片。分数只描述候选和输入之间的关系，纹理强度也会受噪点影响。CPU 依次从三张原始 JPG 调用入口，五张候选与独立分步复算逐像素一致。第三张 CPU 约 23 秒，核显约 84 秒，两段生成器均报告 GPU.0，均选 82、83，平均绝对通道差各为 0.00088 和 0.00094（0–255）。核显运行期间有其他进程并行且出现 CISA 内核诊断，未证明加速。
+
+### 用实拍短曝光检验
+
+RB2V-Face 沿用上轮 48 加 62 组，每组仅用一张长曝光推断，先保存结果及散列，再以同时段 1、3、5、7 四帧短曝光独立核验。资料已多次用于探索，无法当作盲测。使用上轮特征、结构、边缘和清晰度联合门槛。相异实拍对要求两个外观分别由不同且可区分的候选覆盖。该指标只衡量有限的实拍参考。
+
+| 运动实验 | 逐帧通过 / 440 | 相容分配 / 440 | 同一分配覆盖的相异对 / 431 |
+| --- | ---: | ---: | ---: |
+| 第 669 轮 | 249 | 159 | 6 |
+| 加入扩大运动轨迹的端点 | 250 | 161 | 7 |
+
+扩大位移后对曝光路径采样反演，在 24 组中增加 29 张候选。rb-00010-0044 新增第 7 帧，rb-00008-0163 新覆盖 1 与 3 的组合。外推仍有重影，重新居中后 29 张均不能通过差异要求。PCFlow 补细节未保住这两项增益。整脸解码再融合时，7 像素尺度没有合格命中，16 像素只保留 rb-00008-0163 的第 1 帧命中。以上仅为诊断，不纳入应用。
+
+另用本轮清晰模式直接处理上述两组和 rb-00008-0964、rb-00009-0605 的原始长曝光，四组均只产生一张，分别命中 0、0、2、1 帧。原运动方案对应为 0、3、4、4 帧。样本有意选取，清晰模式无法替代运动覆盖流程。没有证据表明可覆盖所有潜在清晰原像。
+
+新增 7 项单元测试，完整测试 1,022 项通过。两份对比文档中 284 张内嵌图已逐张解码核验。临时数组 487 份、四次命令行导出 22 份，合计 721,031,811 字节，按清单核对后清理。未新增模型。
+
+[现场照片与回放](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/field.html>) · [短曝光实拍对比](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/motion.html>) · [设备与像素核验](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/checked.json>) · [四组直接核验](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/direct.json>) · [轨迹统计](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/widegrade.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/README.md>)
