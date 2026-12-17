@@ -13847,3 +13847,31 @@ Windows 11 上 GFPGAN 及关键点模型使用 GPU.0，Intel UHD 630 仍记录 C
 Windows 11 上，首张现场代理测试 CodeFormer 拆分前后 CPU 输出逐像素一致。拆分后编码和解码均使用 GPU.0，较原始 CPU 输出平均绝对误差 0.000365，最大 1。第二次推理 CPU 5.33 秒，GPU 3.59 秒，编译各 3.08、23.70 秒。仅测一张，不含候选筛选。测试套件 740 项通过。实验模块为 scripts/portrait_token_contrast.py，未接入默认应用或重新打包。
 
 本机 [分阶段现场对照](<F:/Data/Build/visual-analysis-dev/portrait-token-posterior-643/stages.html>)、[配对参考](<F:/Data/Build/visual-analysis-dev/portrait-token-posterior-643/review.html>)、[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-token-posterior-643/README.md>) 和 [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-token-posterior-643/retire.json>)。
+
+### 第 644 轮　从相似五官学习局部位移
+
+本轮只估计局部形变，不复制训练图的像素。用第 625 轮的 960 张训练图构建固定灰度库。对同一模糊观测，分别找出眼、鼻、嘴局部匹配的高频结构。双向光流在反向检查不一致的位置降低权重。按匹配误差加权，从位移样本提取均值和前两个主方向，组合出四组速度场，积分后对 GFPGAN 基准重采样。输出做精确块均值投影。提案的回放误差衡量已经投影过的基准在变形后、再次投影前的误差，不能与首次生成的原始误差等价比较。
+
+首批十张新图（94 至 103）共 40 个提案，34 个与基准有可见差异，互比 60 次中 53 次达到差异要求。部分眼睛上下错位、鼻翼被拉扯。追加左右反射的位移场加权、平滑和邻域伸展限制，只对位移做反射，保留原图本身的不对称。复测 40 个提案中 17 个与基准有可见差异，彼此仍有 53/60 次可区分。整组选图后同一张候选同时改善特征余弦、LPIPS 和五官形态误差的组数从 0 变成 4。已看过这些图，另取了十个未使用文件，参数不变。
+
+| 104 至 113 号独立验证 | 输出数 | 特征余弦 ↑ | LPIPS ↓ | 形态误差 ↓ | 局部相关 ↑ | 同图改善前三项 |
+|---|---:|---:|---:|---:|---:|---:|
+| 基准 | 10 | 0.6118 | 0.1465 | 0.4962 | 0.6357 | — |
+| 保留基准再追加 | 20 | 0.6125 | 0.1462 | 0.4262 | 0.6373 | 1 |
+| 同名额整组替换 | 20 | 0.5865 | 0.1464 | 0.5248 | 0.6056 | 1 |
+| 不筛选 | 50 | 0.6263 | 0.1446 | 0.4102 | 0.6406 | 1 |
+
+每项分别取组内最好再平均。只有 106 号出现三项共同改善，仍可见鼻孔、上唇与参考不一致。既有联合质量通过 0/10。按文件排重，未做身份隔离。由于允许替换基准会降低本次独立测试的平均特征余弦，实验入口默认保留基准。结果只支持探索局部扰动，移位无法凭空生成底图缺失的纹理或被遮挡的结构。
+
+四个同图多解输入共 20 份参考，未限制、限制后、两个集合并的未筛平均联合误差分别为 9.890、9.817、9.492 倍。再并入前轮存档的最佳误差，均值从 7.775 降至 7.421 倍，最差仍为 23.913 倍，命中始终为 0/20。合并跨轮使用了更多候选。三张现场图从 32 像素代理出发，两种方案都未达到追加条件。另将双侧约束应用到第 637 轮同一输入的 4、4、7 张高清候选。共 60 次尝试全部通过原图回放，其中 7 次与所有原有结果存在局部差异，均在第三张。无一同时通过双尺度五官筛选。未放宽筛选。盲评页随机排列五张结果，允许多选、全不选与导出评分，尚无真人评分。
+
+#### 研究入口
+
+```powershell
+python scripts/portrait_registered_train.py --archive <celeba_512_validation.zip> --split <split.json> --output <bank.npy>
+python scripts/portrait_motion_candidates.py <aligned.png> <new_output_dir> --joint-heads <net-2199.onnx> --gfpgan <gfpgan-v1.4-fp32.onnx> --bank <bank.npy>
+```
+
+适用输入为已对齐的 16×16 或 32×32 BGR 块均值观测。训练库和模型固定，运行时每次只读一张输入，不要求清晰原片。可用 --cpu 或 --replace-center。已通过命令入口复跑 16 和 32 像素各一组，分别 4 张和 5 张输出逐像素复现。Windows 11 上 GFPGAN 记录 GPU.0，Intel UHD 630 仍记录 CISA 内核头错误。测试将双向光流改走 OpenCL，含传输和其他局部处理的第二次运行耗时，32 像素 GPU 3.44 秒、CPU 1.39 秒，16 像素 GPU 1.44 秒、CPU 1.47 秒。两路像素平均绝对误差约 0.01，最大差 6 和 10。光流默认 CPU。749 项人像测试通过。实验未接入 Windows 发行版。
+
+本机 [独立验证](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/extra-review.html>)、[现场对照](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/full.html>)、[离线盲评](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/human.html>)、[复现记录](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/README.md>) 和 [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/retire.json>)。
