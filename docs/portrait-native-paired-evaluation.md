@@ -14876,3 +14876,27 @@ Windows 11 离线命令行对 0859 导出 2、60 两个候选。CPU 26.20 秒，
 同一张 rb-00009-0859 单图全流程均保留 2、60。CPU 用时 30.02 秒，Intel GPU.0 用时 105.16 秒，含模型加载，运行时另有磁盘和测试负载。8 张导出图逐通道最大差 1 灰阶。编号 2 有 133 个通道值不同，平均绝对偏差 0.00017。
 
 [19 组看图对照](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/index.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/report.json>) · [输出记录](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/checked.json>) · [实拍复核](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/verify.json>) · [整图试验](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/score.json>) · [独立特征](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/identity.json>) · [面部权重试验](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/blend.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/devices.json>) · [临时文件清单](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/README.md>)
+
+## 第 676 轮　单图清晰外观中的表情差异
+
+第 675 轮的光学预览只处理已选的运动中间候选，三张现场照片受网纹影响，无法进入该分支。本轮直接扩展 `scripts/portrait_full_candidates.py --sharp-portraits --expression-views`。在 `scripts/portrait_shutter_path.py` 也可以搭配模型目录和 `--fallback-landmarks` 使用 `--expression-fallback`，只在运动分支无结果时运行。两项默认关闭，原生 Windows 应用未变。采用本地 GFPGAN、HR-noSA 和对齐模型，无新增权重。
+
+保留原有清晰候选，再以反差压缩和镜像提亮两种条件，在原图 90% 尺度独立解码整张脸，反变换后与同一输入配准，按 11 像素尺度调整局部对比度。每张均须通过原始输入的结构、回放和噪声检查。有已有候选时，新增图细节强度不得低于已有中位数的 90%。比较每一对新旧图时，要求双向多区域差异检查通过，排除整体位移，还须在两个尺度上同时测到双眼开合或嘴部开合有稳定变化。最多四张。导出的 `changes` 逐一标明差异部位，`opening_heights` 记录两次测量。
+
+| 现场图 | 原候选 | 新增 | 观察 |
+|---|---|---|---|
+| 戴帽 | 80 | 无 | 过于相似 |
+| 白衣 | 80、81 | 无 | 眼睑和嘴角已有不同解释，额头叠字仍会被画成头发 |
+| 深色外衣 | 82、83 | 186 | 新增闭嘴外观，眼周反光仍有歧义 |
+
+先用这三张图探索 12 种条件和三种配准后的对比度尺度，最终每次只多推理两次。第三张的 82、83、186 号嘴部开合在两个裁切尺度下依次为 17.0/16.2、9.0/8.9、1.4/1.2 像素。新增图对输入的四区平均结构相关 0.967、回放相关 0.936、细节强度 2.35。三张均无清晰原片，不能据此确认真实嘴形、眼神或镜框。各项分数不表示外貌概率。
+
+### 已知实拍外观的复核
+
+- 从第 663 轮双摄复核的 10 组实拍生成 12 张清晰候选。与启用前相比，10 组均无新增候选。输入与清晰参考的特征余弦均值为 0.651，输出各组最佳均值 0.626。六项几何误差均值 0.658 → 0.608，细节强度 3.18 → 4.99。三项同时改善的同一张候选仅见于 3 组。各项最佳值可能来自不同的候选。057 侧脸的眼睛仍失真。
+- 第 670 轮的 4 组 RB2V-Face 单张长曝光，原有 4 个清晰模式结果逐像素复现。每组额外尝试两次，均未通过新增检查。16 帧中联合规则命中仍为 3 帧，4 组中有 2 组完全未命中。21 对差异实拍外观中，同时覆盖 0 对。另将初始运动路径及扩展端点和清晰视图比较，未测到同时通过差异和开合检查的组合。
+- 事后诊断在这 10 组双摄图上以局部相位相关约束亮度差和纹理强度。权重 1.0 时，逐项最佳的特征余弦均值 0.662、几何误差 0.584、细节强度 3.95，三项同时改善 4/10。但 049、079 的原候选对均不再通过差异检查，部分图也变糊。只留对照，未接入生成。以上均为重复使用的探索样本，不能证明已提升对真实外观的整体覆盖。
+
+Windows 本机从三张现场原始 JPG 运行命令行，CPU 输出与分步结果逐像素相同。第三张 CPU 与 Intel GPU.0 的编解码器均选出 82、83、186，最大通道差 2 灰阶。新增图平均绝对通道差 0.00221。单次含加载 CPU 55.73 秒，核显 109.29 秒，另有并行任务。脚本拦截 Python 联网请求，未做系统级断网抓包。9 项专项和 1,070 项全套测试通过。三份文档共 122 张内嵌图逐张解码通过。
+
+[现场候选和回放](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/index.html>) · [14 组实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/paired.html>) · [双摄与开合测量](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/grade.json>) · [运动联合评测](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/motioncheck.json>) · [运动兼容性检查](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/bridge.json>) · [设备与输出差异](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/devices.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/retire.json>) · [边缘约束诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/phase.html>) · [诊断分数](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/phgrade.json>) · [去重检查](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/phcheck.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/README.md>)

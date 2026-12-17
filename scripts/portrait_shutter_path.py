@@ -223,7 +223,11 @@ def main():
                         help='Optional full-resolution residual model for unmodified middle estimates')
     parser.add_argument('--optical-preview', action='store_true',
                         help='Experimental face-only optical rendering of a local shutter estimate')
+    parser.add_argument('--expression-fallback', action='store_true',
+                        help='Use sharp expression views for the full-face fallback')
     args = parser.parse_args()
+    if args.expression_fallback and (not args.fallback_landmarks or args.grid_views):
+        parser.error('--expression-fallback requires --fallback-landmarks and excludes --grid-views')
     if args.optical_preview and not (args.local_model and args.detail_model):
         parser.error('--optical-preview requires --local-model and --detail-model')
     if args.direction_model and not args.detail_model:
@@ -250,6 +254,9 @@ def main():
             raw = aligned(photo, lambda x: restore.align(x, args.models))
         def fallback(image):
             import portrait_full_candidates as full
+            if args.expression_fallback:
+                return full.predict(image, args.models/'gfpgan-v1.4-fp32.onnx', args.fallback_landmarks,
+                                    cpu=args.cpu, sharp_portraits=True, expression_views=True)
             return full.predict(image, args.models/'gfpgan-v1.4-fp32.onnx',
                                 args.fallback_landmarks, cpu=args.cpu, grid_views=args.grid_views)
 

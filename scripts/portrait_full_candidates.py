@@ -44,7 +44,9 @@ def motion(raw, path, device, encode, decode, infer, existing, *, explore):
 
 
 def predict(raw, gfpgan, landmarks, *, cpu=False, motion_model=None, motion_only=False, grid_views=False,
-            sharp_portraits=False):
+            sharp_portraits=False, expression_views=False):
+    if expression_views and not sharp_portraits:
+        raise ValueError('Expression views require sharp portraits')
     if sharp_portraits and (grid_views or motion_model is not None or motion_only):
         raise ValueError('Sharp appearance is a separate full-crop mode')
     if motion_only and motion_model is None:
@@ -56,7 +58,11 @@ def predict(raw, gfpgan, landmarks, *, cpu=False, motion_model=None, motion_only
             if sharp_portraits:
                 import portrait_sharp_appearance as sharp
                 pics = sharp.proposals(raw, encode, decode)
-                return sharp.select(raw, pics, infer), devices
+                selected = sharp.select(raw, pics, infer)
+                if expression_views:
+                    from portrait_expression_views import supplement
+                    selected = supplement(raw, selected, encode, decode, infer)
+                return selected, devices
             rows = []
             if not motion_only:
                 priors = list(views.proposals(raw, encode, decode))
@@ -99,6 +105,8 @@ def export(path, raw, selected, devices):
                             high_frequency_residual=m['noise']))
         if 'distinction' in m:
             records[-1]['distinction'] = m['distinction']
+        if m.get('condition') == 'expression-view':
+            records[-1].update(changes=m['changes'], opening_heights=m['openings'])
         if 'spread_factor' in m:
             records[-1]['spread_factor'] = m['spread_factor']
         if 'condition' in m:
@@ -154,7 +162,11 @@ def main():
     parser.add_argument('--grid-views', action='store_true', help='Try a separate screen highlight interpretation')
     parser.add_argument('--sharp-portraits', action='store_true',
                         help='Generate separately checked sharp full-face appearances')
+    parser.add_argument('--expression-views', action='store_true',
+                        help='Try more sharp views, checking for stable changes in eye or mouth opening')
     args = parser.parse_args()
+    if args.expression_views and not args.sharp_portraits:
+        parser.error('--expression-views requires --sharp-portraits')
     if args.sharp_portraits and (args.grid_views or args.motion_model or args.motion_only):
         parser.error('--sharp-portraits cannot be combined with motion or grid views')
     if args.grid_views and args.motion_model:
@@ -178,7 +190,8 @@ def main():
         parser.error(str(exc))
     selected, devices = predict(raw, args.models/'gfpgan-v1.4-fp32.onnx', args.landmarks, cpu=args.cpu,
                                 motion_model=args.motion_model, motion_only=args.motion_only,
-                                grid_views=args.grid_views, sharp_portraits=args.sharp_portraits)
+                                grid_views=args.grid_views, sharp_portraits=args.sharp_portraits,
+                                expression_views=args.expression_views)
     export(args.output, raw, selected, devices)
 
 
