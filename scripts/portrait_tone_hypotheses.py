@@ -150,6 +150,22 @@ def distinction(first, second, infer):
     return opening.change(opening.measure(first.face, infer), opening.measure(second.face, infer), fine)
 
 
+def _prefer(raw, profiles, score, threshold):
+    """Try correction on strong shadow or compression of the luminance range."""
+    gray = np.array([.114, .587, .299])
+    low, mid, high = np.percentile(region(raw) @ gray, [5, 50, 95])
+    dark, typical, light = np.asarray(profiles[0])[[4, 49, 94]] @ gray
+    shadow = mid < .5*typical and score > threshold
+    muted = high-low < .6*(light-dark) and mid >= typical
+    return bool(shadow or muted)
+
+
+def prefer_adjustment(raw, profiles, threshold):
+    if not np.isfinite(threshold) or threshold < 0:
+        raise ValueError("Invalid calibration threshold")
+    return _prefer(raw, profiles, deviation(raw, profiles), threshold)
+
+
 def predict(raw, weights, profiles, threshold, decode, infer):
     """Return one candidate or two distinct hypotheses, and the test outcome."""
     if not np.isfinite(threshold) or threshold < 0:
@@ -157,6 +173,6 @@ def predict(raw, weights, profiles, threshold, decode, infer):
     score = deviation(raw, profiles)
     first, other = [propose(raw, weights, target, decode) for target in (None, profiles[0])]
     reason = distinction(first, other, infer)
-    if score > threshold:
+    if _prefer(raw, profiles, score, threshold):
         first, other = other, first
     return ([first, other] if reason else [first]), score, reason

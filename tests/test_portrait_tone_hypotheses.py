@@ -46,7 +46,7 @@ class ToneHypothesesTests(unittest.TestCase):
         self.assertIsNone(reason)
         self.assertEqual(len(rows), 1)
         self.assertEqual(score, tone.deviation(raw, self.profiles))
-        self.assertTrue(rows[0].adjusted)
+        self.assertFalse(rows[0].adjusted)
         np.testing.assert_array_equal(rows[0].response.forward(rows[0].face), self.raw)
         np.testing.assert_array_equal(raw, self.raw)
 
@@ -62,6 +62,13 @@ class ToneHypothesesTests(unittest.TestCase):
                                            1000., lambda x: x, None)
             self.assertEqual(reason, 'eyes')
             self.assertEqual([v.adjusted for v in rows], [False, True])
+
+    def test_adjustment_needs_low_contrast_or_deep_shadow(self):
+        # Bright but flat, strongly shaded, and normal wide-range controls.
+        for code, state in ((185, True), (8, True)):
+            raw = np.full_like(self.raw, code)
+            self.assertEqual(tone.prefer_adjustment(raw, self.profiles, 1.), state)
+        self.assertFalse(tone.prefer_adjustment(self.raw, self.profiles, 0.))
 
     def test_bad_profile_and_bad_input(self):
         with self.assertRaises(ValueError):
