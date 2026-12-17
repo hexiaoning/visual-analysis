@@ -14900,3 +14900,28 @@ Windows 11 离线命令行对 0859 导出 2、60 两个候选。CPU 26.20 秒，
 Windows 本机从三张现场原始 JPG 运行命令行，CPU 输出与分步结果逐像素相同。第三张 CPU 与 Intel GPU.0 的编解码器均选出 82、83、186，最大通道差 2 灰阶。新增图平均绝对通道差 0.00221。单次含加载 CPU 55.73 秒，核显 109.29 秒，另有并行任务。脚本拦截 Python 联网请求，未做系统级断网抓包。9 项专项和 1,070 项全套测试通过。三份文档共 122 张内嵌图逐张解码通过。
 
 [现场候选和回放](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/index.html>) · [14 组实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/paired.html>) · [双摄与开合测量](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/grade.json>) · [运动联合评测](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/motioncheck.json>) · [运动兼容性检查](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/bridge.json>) · [设备与输出差异](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/devices.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/retire.json>) · [边缘约束诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/phase.html>) · [诊断分数](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/phgrade.json>) · [去重检查](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/phcheck.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-coverage-676/README.md>)
+
+## 第 677 轮　联合估计运动过程与脸部细节
+
+从一张长曝光图估计四个时刻。用 RB2V-Face 中 98 组真实长、短曝光训练，另取 10 组开发，按片段隔离。训练时约 32% 的局部样本用单帧模拟 13 个时刻再积分。冻结第 665 轮的模型，把四个 192 像素残差平面放大，和观测亮度一起送入 384 像素网络。联合约束运动、不同尺度边缘和四帧加权后的曝光，允许时间反序。开发损失 0.5070 → 0.4625。第 1275 步导出的 ONNX 为 272,523 字节，导出检查最大绝对误差 8.9×10⁻⁸。
+
+在 `scripts/portrait_shutter_path.py` 增加可选 `--layer-model`，需指定 `--detail-model`。仅处理运动明显、未被投影或其他模型修订的特定单张和双张组合。用同一输入生成一次 GFPGAN 细节，通过受限光流分别对齐到各时刻，按局部相关和反差融合。中心候选要保住输入结构、回放和细节。端点另需通过联合曝光和位移检验。重新选择整组时保留最少原有张数，新增图与保留图必须双向通过差异检查。每个端点有自己的回放轨迹，候选集不保证属于同一条真实轨迹。
+
+本轮调试 16 组，其中 4 组来自上一轮难例。其余 94 组未参与本轮调参，但以往已测过。冻结输出后才对新结果读实拍参考评分。初次测试 110 组中 37 组进入新分支，其中留出组 31 组，其余复用已核对的基线。逐帧统计允许一张候选命中多帧，分别匹配要求外观不同的实拍帧各有更接近自己的候选。两项均为自动近似指标。
+
+| 实拍范围和方法 | 逐帧通过 | 分别匹配 | 外观不同的帧对同时命中 |
+| --- | ---: | ---: | ---: |
+| 四个难例，第 676 轮直接清晰解码 | 3/16 | 3/16 | 0/21 |
+| 四个难例，第 674 轮运动基线 | 10/16 | 6/16 | 3/21 |
+| 四个难例，新分支 | 12/16 | 7/16 | 3/21 |
+| 全部，第 674 轮运动基线 | 256/440 | 172/440 | 20/431 |
+| 全部，新分支初次测试 | 240/440 | 160/440 | 20/431 |
+| 全部，收紧条件后事后复核 | 258/440 | 173/440 | 20/431 |
+
+初次留出 94 组逐帧从 216 降到 198，分别匹配从 146 降到 133。高结构相关不足以证明替换有益。根据这些失败复用第 674 轮的细节筛选规则，要求旧结果的细节强度小于 4、结构相关低于 0.99 且原图细纹相对轮廓的强度至少 0.25。核实生成和选择函数不变后复用已冻结结果，对新排除的输入实测直接返回原集合。21 组通过入口，仅 3 组输出变化。原留出组两项回到 216 和 146，没有超过基线。修订后不再算独立验证。
+
+四个难例按展示顺序逐帧通过 1、4、4、3 帧。侧脸的镜框更细，眼神仍不可靠。第二组的一张图可匹配四帧，分别匹配仍只有一帧。全量 159 张候选，35 组完全未命中。未证明覆盖全部可能外观。三张现场照片没有清晰原片，本轮不改变无运动结果时的回退分支。仅用于离线研究，默认关闭，未集成到 Windows 原生版。
+
+Windows 上对同一张侧脸做整条命令行测试，CPU 36.9 秒，UHD 630 的 GPU.0 为 203.5 秒，九项设备记录均符合预期。两者选择 191，候选和回放单通道最大差 1。计时包含初始化且有并行负载。初版全套 1080 项通过，收紧条件后复测运动和快门相关 73 项通过。
+
+[收紧条件后对照](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/guard.html>) · [修订后统计](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/review.json>) · [筛选核对](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/guard.json>) · [原始实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/index.html>) · [生成记录](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/selection.json>) · [初次评价](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/audit.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/devices.json>) · [训练曲线](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/model.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-motion-layers-677/README.md>)
