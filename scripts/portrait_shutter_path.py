@@ -158,8 +158,11 @@ def predict(raw, path, *, cpu=False, detail_model=None, explore_shutter=False, m
 
 
 def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_model=None,
-            explore_shutter=False, motion_consensus=False, project_detail=False, direction_model=None, local_model=None):
+            explore_shutter=False, motion_consensus=False, project_detail=False, direction_model=None, local_model=None,
+            optical_preview=False):
     """Only invoke the full-crop decoder if the motion branch abstains."""
+    if optical_preview and (local_model is None or detail_model is None):
+        raise ValueError('Optical preview requires local and GFPGAN models')
     if direction_model is not None and detail_model is None:
         raise ValueError('Directional pairs require a GFPGAN model')
     if project_detail and detail_model is None:
@@ -178,6 +181,9 @@ def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_
     if rows and local_model is not None:
         from portrait_local_shutter import expand as local_expand
         rows, devices = local_expand(raw, rows, local_model, devices, cpu=cpu)
+    if rows and optical_preview:
+        from portrait_optical_preview import expand as optical_expand
+        rows, devices = optical_expand(raw, rows, detail_model, devices, cpu=cpu)
     if rows or fallback is None:
         return rows, devices
     full, hardware = fallback(raw)
@@ -215,7 +221,11 @@ def main():
                         help='Optional direction-trained shutter model to split a single supported middle view')
     parser.add_argument('--local-model', type=Path,
                         help='Optional full-resolution residual model for unmodified middle estimates')
+    parser.add_argument('--optical-preview', action='store_true',
+                        help='Experimental face-only optical rendering of a local shutter estimate')
     args = parser.parse_args()
+    if args.optical_preview and not (args.local_model and args.detail_model):
+        parser.error('--optical-preview requires --local-model and --detail-model')
     if args.direction_model and not args.detail_model:
         parser.error('--direction-model requires --detail-model')
     if args.project_detail and not args.detail_model:
@@ -248,7 +258,7 @@ def main():
                                      detail_model=args.detail_model, recovery_model=args.recovery_model,
                                      explore_shutter=args.explore_shutter, motion_consensus=args.motion_consensus,
                                      project_detail=args.project_detail, direction_model=args.direction_model,
-                                     local_model=args.local_model)
+                                     local_model=args.local_model, optical_preview=args.optical_preview)
     except ValueError as exc:
         parser.error(str(exc))
     export(args.output, raw, selected, hardware)

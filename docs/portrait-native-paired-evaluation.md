@@ -14855,3 +14855,24 @@ Windows 11 离线复测。方向网络单独测试四张，CPU 1.52 秒，Intel 
 Windows 11 离线命令行对 0859 导出 2、60 两个候选。CPU 26.20 秒，Intel UHD 630 的 GPU.0 用时 80.07 秒，CPU 7 张图与独立复算完全一致，核显最大单通道差 1。机器同时有其他任务运行，单次耗时只作记录。8 项专项和 1,052 项全量测试通过。对比页内嵌的 388 张图逐张解码通过。
 
 [变化样本、回放及实拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/index.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/audit.json>) · [第 4 帧复测](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/fourth.json>) · [局部网络记录](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/model.json>) · [导出核对](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/cli.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/README.md>)
+
+## 第 675 轮　面部光学预览和实拍复核
+
+在 Windows 离线研究入口 `scripts/portrait_shutter_path.py` 增加默认关闭的 `--optical-preview`，与 `--local-model`、`--detail-model` 配合使用。未更改 Windows 原生应用。只处理第 674 轮局部修正过的编号 2，保留原有数量和其他编号。两种输入处理在 19 组中均未产生足够不同的新外观，因此不会把同一张脸的不同锐度列成两个候选。
+
+从单张输入估计对比度，用本地 GFPGAN 预测纹理。对齐到原候选的轮廓并校正局部对比度，在加窗人脸区域的频谱上拟合椭圆高斯模糊核。以该核约束正则化反演，中心混入 65% 修正，向脸外渐变到零。对量化后的最终画面重新模糊，检测四个区域的一致性、清晰度增幅和噪声。与其他已保留候选双向比较，未通过就沿用旧画面。原候选存为 `guide-2.png`，方向性回放 `optical-2.png` 与常规回放 `replay-2.png` 分开，分数不代表身份概率。未添加模型。
+
+### RB2V-Face 实拍检查
+
+从上轮 34 个有效样本取 5 组调参，另按固定哈希顺序取 14 组复核。两组都来自过去用过的素材，不能推断未知人群的表现。生成阶段禁用联网、禁止读取清晰参考。仅比较编号 2 的同一帧命中，沿用结构、边缘、清晰度和人脸特征的原联合门槛。第 4 帧单列。没有将调参结果算入复核。
+
+| 样本 | 实际切换 | 1、3、5、7 帧命中 | 至少命中一帧 | 第 4 帧命中 | 平均细节强度 | 第 4 帧特征余弦均值 |
+|---|---:|---:|---:|---:|---:|---:|
+| 调参 5 组 | 5 | 11 → 8 / 20 | 4 → 3 | 4 → 3 | 2.52 → 3.07 | 0.752 → 0.738 |
+| 复核 14 组 | 11 | 29 → 29 / 56 | 8 → 9 | 8 → 8 | 2.20 → 2.51 | 0.558 → 0.575 |
+
+复核中新命中 2 帧、失去 2 帧。rb-00009-0859 的镜框边缘和嘴唇变清晰，但镜框厚度、眼睛轮廓和鼻子仍有偏差，rb-00009-0952 的反光和眼形偏差更明显。回放相近仍可能画错。此预览未证明总体召回改善，维持默认关闭，不能证明已覆盖每种可能原像。
+
+同一张 rb-00009-0859 单图全流程均保留 2、60。CPU 用时 30.02 秒，Intel GPU.0 用时 105.16 秒，含模型加载，运行时另有磁盘和测试负载。8 张导出图逐通道最大差 1 灰阶。编号 2 有 133 个通道值不同，平均绝对偏差 0.00017。
+
+[19 组看图对照](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/index.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/report.json>) · [输出记录](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/checked.json>) · [实拍复核](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/verify.json>) · [整图试验](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/score.json>) · [独立特征](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/identity.json>) · [面部权重试验](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/blend.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/devices.json>) · [临时文件清单](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-optical-fit-675/README.md>)

@@ -108,6 +108,12 @@ def export(path, raw, selected, devices):
                                texture_level=m['texture_level'])
         if 'detail_source' in m:
             records[-1].update(detail_source=m['detail_source'], motion_change=m['motion_change'])
+        if 'optical_replay' in m:
+            name = f'optical-{j}.png'
+            write(name, m['optical_replay'])
+            angle, major, minor = m['optical_params']
+            records[-1]['optics'] = dict(replay=name, angle_degrees=angle, major_sigma=major,
+                                         minor_sigma=minor, agreement=m['optical_regions'])
         if 'local_guide' in m:
             guide = f'guide-{j}.png'
             write(guide, m['local_guide'])
