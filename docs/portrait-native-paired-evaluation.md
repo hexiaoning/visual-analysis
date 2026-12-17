@@ -15274,3 +15274,44 @@ OpenVINO FP32 的两次镜像推理及前后处理（不含差分投影与筛选
 [实拍复测](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/test.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/tune.html>) · [双帧分离](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/paired.html>) · [放大差异](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/contrast.html>) · [核对记录](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/README.md>)
 
 GPU 试验期间的[内核日志](<F:/Data/Build/visual-analysis-dev/portrait-burst-support-688/kernel.errors.txt>)记录了两条 CISA 内核头错误。18 组都返回了结果，尚未定位错误原因，不能认定兼容性验收通过。
+
+## 第 689 轮　多尺度预测与单张候选的独立回放
+
+新增研究模块 `scripts/portrait_detail_branches.py`。单张面积采样输入经两倍网络多次放大，每级用局部对比度归一化的邻域差分和当前分辨率预测四种亮度细节。每种解码沿用同一路径。双三次插值保留色度，约束四个子像素的平均值，在最后一层做整数投影。每张输出都单独缩回输入核对。翻拍图另走去网纹、曝光引导和完整裁切的模拟灰度回放，原始相机未知，不能保证精确反演。没有替换 Windows 原生应用。
+
+### 清晰原片对照
+
+从第 625 轮 CelebA 训练清单取 928 张拟合，另 32 张提供固定开发裁切，训练 2,400 步。中央分支用像素和细节损失，另三个分支在连续区域上取最小误差并加入平均误差。评测以第 681 轮的 10 张和另取的 12 张为准，按文件排除训练与开发，未验证身份隔离或生成模型预训练是否重合。每张照片各做四种分辨率的独立面积平均，未用其他分辨率或清晰原片辅助预测。生成与评分分开运行，推断进程拒绝打开清晰图压缩包和网络连接。
+
+沿用第 681 轮的固定纹理与几何上限 0.010506 和 0.039124。以下是中位误差及同一候选通过两项的数量，比较同一批输入。旧版为第 681 轮逐级预测，无生成解码。
+
+|输入边长|旧版纹理 → 本轮|旧版几何 → 本轮|旧版通过 → 本轮通过|
+|---|---:|---:|---:|
+|32|0.04012 → 0.03915|0.92606 → 0.75497|0/22 → 0/22|
+|64|0.03455 → 0.03255|0.34912 → 0.24580|0/22 → 0/22|
+|128|0.02062 → 0.01830|0.08531 → 0.06403|0/22 → 0/22|
+|256|0.00587 → 0.00506|0.00756 → 0.00652|21/22 → 22/22|
+
+四个分支共生成 352 张，全部独立回放通过。各组均未达到保留第二张的双向差异标准。88 项中 87 项纹理误差下降，64 项几何误差下降。第 10 张在 256 档纹理误差 0.01068 → 0.00871，刚好补足历史漏例。第 25 张在 64 档纹理误差升至 0.02920。即使事后选四个分支中最接近原片的一张，前三档仍无通过项。256 档本身含较多清晰信息，且这里只检验一张已知原片。
+
+### 清晰度和多种可能
+
+用 32 和 64 像素输入继续测试。以细节网络引导 GFPGAN，32 档另用镜像分支。比较两张的投影前误差、细节比和双向差异，直接解码后再按局部轮廓一致度转移高频。每张结果单独检查面积回放。44 组经筛选各只有一张。相对原片的局部细节强度中位数在 32 档由 0.367 升至 0.779，64 档由 0.634 升至 0.782。对应几何误差降至 0.479、0.212，纹理误差反而增至 0.04341、0.03343。第 10 张的 32 像素解码有清楚的眼睛，但眼形、眉毛和嘴角仍与原片不同。
+
+每组另将实拍原片的眼睑、鼻、嘴和组合形态分别改变并投影，形成五份可独立回放的参考。构造参考并非独立实拍。按第 680 轮的参考最近邻半距容差，32 和 64 档的平均相对误差从 7.055、5.150 降到 6.163、5.024。即使允许在内部全部结果中事后挑选，仍为 0/220。固定和相对指标都不能代替人的主观判断。
+
+### 三张翻拍与设备
+
+直接预测的第二张回放相关度达 0.981，眼区却接近纯黑。改成先校正亮度和反光，再以 64 或 32 像素观测预测细节，按第 687 轮的全图门槛筛选。第二张和第三张的两种外观均通过双向去重及两种尺度的嘴部开合检查。第二张 B 眼下弧线和第三张镜框可能是伪影。三张均无清晰原片。细节强度与回放相关度不能作身份或外观概率。
+
+|输入|候选|细节强度|轮廓均值|灰度回放相关度|
+|---|---|---:|---:|---:|
+|1|A|3.49|0.997|0.998|
+|2|A|4.04|0.874|0.914|
+|2|B|3.22|0.962|0.947|
+|3|A|5.22|0.931|0.984|
+|3|B|3.52|0.914|0.983|
+
+本机 Windows 上 OpenVINO FP32 细节网络每档均记录到 7 个 GPU 卷积。每档三张，各预热后重复三次，不含整数投影。按输入 32、64、128、256 排列，CPU 中位耗时 110、109、125、79 ms，Intel UHD 630 为 141、125、125、94 ms，最大浮点通道差 0.000290。存在并行负载。细节入口使用 CPU，GFPGAN 编解码均在 GPU.0。期间仍有两条 CISA 内核头错误，未定位，未验证目标独显。复跑三组的五张候选和回放图像散列逐张一致。相关 21 项测试通过。代码提交 2d02f90。
+
+[三张现场图及回放](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/gallery.html>) · [先直接解码的对照](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/field.html>) · [旧版和直接解码](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/comparison.html>) · [32 像素原片对比](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/result32.html>) · [64 像素原片对比](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/result64.html>) · [128 像素测试](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/level128.html>) · [256 像素测试](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/level256.html>) · [固定门槛](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/grades.json>) · [多解评测](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/scores.json>) · [复跑](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/matches.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/devices.json>) · [内核日志](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/kernel.errors.txt>) · [测试](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/unittest.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/README.md>)
