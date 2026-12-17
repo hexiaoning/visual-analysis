@@ -13875,3 +13875,27 @@ python scripts/portrait_motion_candidates.py <aligned.png> <new_output_dir> --jo
 适用输入为已对齐的 16×16 或 32×32 BGR 块均值观测。训练库和模型固定，运行时每次只读一张输入，不要求清晰原片。可用 --cpu 或 --replace-center。已通过命令入口复跑 16 和 32 像素各一组，分别 4 张和 5 张输出逐像素复现。Windows 11 上 GFPGAN 记录 GPU.0，Intel UHD 630 仍记录 CISA 内核头错误。测试将双向光流改走 OpenCL，含传输和其他局部处理的第二次运行耗时，32 像素 GPU 3.44 秒、CPU 1.39 秒，16 像素 GPU 1.44 秒、CPU 1.47 秒。两路像素平均绝对误差约 0.01，最大差 6 和 10。光流默认 CPU。749 项人像测试通过。实验未接入 Windows 发行版。
 
 本机 [独立验证](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/extra-review.html>)、[现场对照](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/full.html>)、[离线盲评](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/human.html>)、[复现记录](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/README.md>) 和 [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-feature-families-644/retire.json>)。
+
+### 第 645 轮　补全局部纹理并检查形变候选遗漏了什么
+
+对单张输入的眼、鼻和嘴分别检索相似的低分辨率结构。在同一份 960 张训练照片构建的固定灰度库中，按观测匹配和局部模式覆盖选取样本组。每组有一个代表和两个相邻样本。对齐高频结构，限制相对中位数的离群值，按局部能量校正对比度，再用基准图的颜色和低频结构合成。该方法引入了训练样本和模型推测的细节，可能产生错误的眼形、胡须和牙齿。所有输出按块均值投影回输入。与投影前误差一起记录，精确缩回输入不说明真实原貌已找到。
+
+研究入口沿用上一轮命令，增加可选参数 `--mode`。默认 `motion` 使用上一轮双侧约束位移。`texture` 为直接合成。看到重影后追加 `refined`，用基准图的前七层样式和各提案的空间条件调用 GFPGAN，只在局部融合生成结果。`expanded` 合并位移和再生成的候选，保留基准并检查回放、两两差异。独立运行只需单张已经对齐的 16 或 32 像素块均值图、固定权重与样本库。未改动原生发行版。
+
+| 第 114 至 125 号 | 筛后张数 | 特征余弦 ↑ | LPIPS ↓ | 形态误差 ↓ | 局部相关 ↑ | 同图改善前三项 |
+|---|---:|---:|---:|---:|---:|---:|
+| 基准 | 12 | 0.6732 | 0.1427 | 0.5495 | 0.6863 | — |
+| 双侧位移 | 26 | 0.6763 | 0.1424 | 0.5165 | 0.6919 | 0 |
+| 直接合成 | 37 | 0.6789 | 0.1427 | 0.4673 | 0.6884 | 0 |
+| 局部再生成 | 31 | 0.6970 | 0.1387 | 0.4708 | 0.6982 | 3 |
+| 扩展模式 | 43 | 0.7005 | 0.1389 | 0.4509 | 0.7038 | 3 |
+
+十二张新输入按文件排重，未按人物隔离。再生成和扩展是看到第一批结果后追加的同批复测。每个指标各自取组内最优再平均，候选数不同。两种追加方法共同改善三项的文件都是 116、123、124。保留全部九张会另有 120、121，但未过差异筛选。即使保留全部，既有联合质量检查仍为 0/12。第 116 号再生成后重影减轻，与实拍参考的牙齿排列仍有差异。第 106、111 号历史对照的基准像素与前轮相同。
+
+四组同观测的 20 份参考中，按单一候选同时满足纹理及形态要求计算，筛后位移、直接合成、再生成、扩展的平均联合误差分别为 9.919、9.474、9.746、9.448 倍。未筛选的九张合并为 8.914 倍，最差 31.701 倍。所有方案均为 0/20。把本轮直接合成加入历史全量池，事后平均最低误差由 7.421 降到 7.256 倍，最差仍为 23.913 倍。盲评页含上述 20 份和十二张新照片，共 32 组九选多题，允许全不选。未取得真人评分。
+
+三张现场图逐张核对 JPG 和对齐散列，沿用第 637 轮已有候选。直接合成和局部再生成各十二张，经对齐后都满足现场回放要求。与每个已有候选均有局部差异的分别只有一张、两张，均在第三组，都未通过双尺度形态检查。未向用户结果追加。不同于这些真实屏摄，量化块均值的回放只针对已知退化成立。
+
+Windows 11、UHD 630。GFPGAN 编码与解码均记录 GPU.0，仍见 CISA 内核头错误。单独复测局部纹理阶段，含传输的第二次运行，用 OpenCL 光流与纯 CPU 耗时分别为 32 像素 1.313、1.265 秒，16 像素 1.250、1.234 秒。最大通道差均为 2，局部光流沿用 CPU。扩展模式经命令入口复跑 116 号和一组 16 像素输入，分别有 5 张和 8 张候选逐像素复现。758 项人像测试通过。
+
+本机 [现场结果与回放](<F:/Data/Build/visual-analysis-dev/portrait-texture-completion-645/clean-stages.html>)、[配对对照](<F:/Data/Build/visual-analysis-dev/portrait-texture-completion-645/clean-review.html>)、[外观盲评](<F:/Data/Build/visual-analysis-dev/portrait-texture-completion-645/human.html>)、[复现步骤](<F:/Data/Build/visual-analysis-dev/portrait-texture-completion-645/README.md>) 和 [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-texture-completion-645/retire.json>)。
