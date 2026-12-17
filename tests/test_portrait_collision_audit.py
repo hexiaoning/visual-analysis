@@ -13,8 +13,8 @@ class CollisionTests(unittest.TestCase):
         rng = np.random.default_rng(29)
         source = rng.integers(0, 256, (512, 512, 3), dtype=np.uint8)
         original = source.copy()
-        for n in (16, 32):
-            camera = audit.joint.BlockMeanCamera(512//n)
+        for n in (16, 32, 64):
+            camera = audit.BlockMeanCamera(512//n)
             raw = camera.forward(source)
             result = audit.references(source, raw, landmarks())
             self.assertEqual(len({img.tobytes() for img in result.values()}), 5)
@@ -25,6 +25,12 @@ class CollisionTests(unittest.TestCase):
             np.testing.assert_array_equal(source, original)
             with self.assertRaises(ValueError):
                 audit.references(source, 255-raw, landmarks())
+
+    def test_rejects_invalid_observation_before_projection(self):
+        source = np.zeros((512, 512, 3), np.uint8)
+        for raw in (source[:64, :32], source[:64, :64, 0], source[:64, :64].astype(float)):
+            with self.assertRaisesRegex(ValueError, 'BGR8'):
+                audit.references(source, raw, landmarks())
 
     def test_degenerate_source_cannot_create_five_references(self):
         p = np.zeros((512, 512, 3), np.uint8)
