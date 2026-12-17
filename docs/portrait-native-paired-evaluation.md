@@ -15049,3 +15049,25 @@ Windows 本机离线命令行在 00008-0006 上 CPU 25.88 秒、UHD 630 核显 1
 Windows 11，Intel UHD 630，OpenVINO 编解码记录均为 GPU.0。对同一张低对比度输入，32、64 两档各生成两张并投影，显卡分别 6.73、6.66 秒，CPU 5.88、5.66 秒，不含加载。两种设备结果最大通道差 1。并发负载和显卡编译诊断信息可能影响耗时，本次未显示显卡提速。命令行另跑第二张现场图，输出散列、精确块回放与批测一致。初版全套 1,110 项通过，收紧自动校正后重跑六项专项通过。代码 48e965f、580aac1。未改动 Windows 原生发布包。
 
 [三张现场图及回放](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/live.html>) · [开发组对照](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/review.html>) · [新增留出组对照](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/held-review.html>) · [留出组分数](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/held-metrics.json>) · [同输入多外观压力测试](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/collisions.json>) · [显卡测试](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/gpu.json>) · [处理器测试](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/cpu.json>) · [验证记录](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/validation.json>) · [单图入口](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/run.ps1>) · [临时产物清单](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-tone-transfer-682/README.md>)
+
+## 第 683 轮　单帧均匀直线曝光
+
+在 C++ 独立工具 `native/tools/portrait_shutter`中验证一种局部可解的情形。输入为单张 512 × 512 BGR8，处理过程不读参考图、运动参数或身份图库。四方向奇数长度的截断窗口平均，边缘按有效像素数归一化并四舍五入。用自相关提名运动，用带状系统提出清晰引导，再用前缀和差分约束找精确可行的像素值。逐码回放另由独立的数组实现核对。该工具没有接入发行版。
+
+|运动采样点数|同时通过纹理和几何的观测数|
+|---|---:|
+|5|24/24|
+|11|20/24|
+|19|15/24|
+|31|9/24|
+|合计|68/96|
+
+24 张 CelebA 原片各模拟 4 次。早期参数选择接触过其中部分照片。8 张按文件名哈希另选的照片中 23/32 组过线，其他照片 45/64。沿用第 681 轮的纹理误差上限 0.010506、几何误差上限 0.039124，必须同一候选同时满足。原始输入仅 1/96 过线，候选的相对纹理对比度中位数从 0.506 提升到 0.972。全部 96 组各产生一个候选，方向和长度正确，回放最大通道误差为零。这些指标无法证明人眼认同外观。
+
+新增照片的 32 次观测还分别用原片和变化眼、鼻、嘴及组合后的四份投影做压力测试。每组五张都能精确回放，共 41/160 个参考过线，全部五个均过线仅 2/32 组。128 个变化投影都未通过双向五官差异筛选，部分有条纹，不能算作自然且不同的长相。当前工具未解决多外观覆盖，也没有依据提供身份概率。
+
+三张翻拍案例均无候选。把第 682 轮的 32 张低分辨率对照图用三次插值放大后，初版对其中 5 张给出运动候选。根据这批结果增加横向二阶差分均值下限 0.75 后，原 32 张及另外 16 张插值图均无候选。原 96 组输出散列完全一致。低纹理真实运动可能被一并排除。原生测试覆盖 324 个穷举比较、20 个边界样本及 4 个盲估方向。
+
+本机三线程初测平均每幅 229.4 ms。8 幅图分别测了 24 次预热后的运动提名，CPU 中位 30.92 ms，Intel UHD 630 OpenCL 路径 28.82 ms，参数相同，分数最大差 5.83×10⁻⁸ 以内。此处仅将滤波及转换交给 UMat，缺少逐算子 GPU 执行记录和完整流程加速证据。独立工具使用 CPU。
+
+[96 组对照](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/review.html>) · [同观测投影示例](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/witness.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/metrics.json>) · [逐图指标](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/measurements.json>) · [反例](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/collisions.json>) · [现场三图](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/field.json>) · [插值图](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/control.json>) · [耗时](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/bench.txt>) · [报告校验](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/validation.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-window-shutter-683/README.md>)
