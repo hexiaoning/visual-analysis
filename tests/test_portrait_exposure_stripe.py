@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import numpy as np
 import portrait_glare_hypotheses as views
 import portrait_exposure_stripe as stripe
@@ -37,3 +38,12 @@ class StripeTests(unittest.TestCase):
 
     def test_stripe_cannot_make_a_flat_field_a_face(self):
         self.assertIsNone(views.stripe_candidate(self.shaded, lambda p: np.zeros_like(p)))
+
+    def test_sufficient_stripe_evidence_does_not_require_red_cast(self):
+        neutral = self.shaded[:, :, 2:3].repeat(3, axis=2)
+        self.assertFalse(list(views.diffuse_guides(neutral)))
+        self.assertIsNotNone(stripe.scan(neutral))
+        result = ('stripe', neutral, {}, neutral)
+        with patch.object(views, 'degrid', return_value=neutral), \
+                patch.object(views, 'stripe_candidate', return_value=result):
+            self.assertEqual(views.predict(neutral, None, None)[0][0], 'stripe')

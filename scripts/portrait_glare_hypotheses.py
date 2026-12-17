@@ -270,13 +270,11 @@ def predict(raw, decode, infer):
     """Use one aligned photo and local GFPGAN and HR-noSA callables."""
     _check(raw)
     p = degrid(raw)
-    dark = list(diffuse_guides(p))
-    if dark:
-        candidate = stripe_candidate(p, decode)
-        if candidate is not None:
-            return [candidate]
+    candidate = stripe_candidate(p, decode)
+    if candidate is not None:
+        return [candidate]
     drafts = {}
-    for key, guide in [*guides(p), *dark, *highlights(p)]:
+    for key, guide in [*guides(p), *diffuse_guides(p), *highlights(p)]:
         decoded = decode(guide)
         _check(decoded)
         if key == 'mirror' or key.endswith('_flip'):
