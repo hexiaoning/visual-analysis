@@ -36,6 +36,19 @@ def _select(center, cost, variants, *, replace_center=False):
     return [(j, images[j], errors[j]) for j in chosen]
 
 
+def _endpoints(center, cost, variants):
+    """Let two distinct extremes replace a conflicting central prediction."""
+    pool = [(center, cost), *variants]
+    if len(pool) > 9 or any(not np.isfinite(e) or e < 0 for _, e in pool):
+        raise ValueError("Expected up to nine finite, nonnegative prediction errors")
+    pics, errors = zip(*pool)
+    eligible = [j for j, e in enumerate(errors) if e**2 <= 2*cost**2]
+    different = patterns.supplement(pics, motion.signatures(pics))
+    edges = {(a, b): different(a, b) for a in eligible for b in eligible if a < b}
+    ids = generator._pack(eligible, edges, errors)
+    return [(i, *pool[i]) for i in ids]
+
+
 def propose(raw, center, cost, bank, *, replace_center=False):
     return _select(center, cost, paired.render(raw, center, bank), replace_center=replace_center)
 
@@ -100,10 +113,14 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
     for device in (['CPU'] if cpu else ['GPU', 'CPU']):
         try:
             encode, decode, devices = style.split_runner(model, device, transform=generator.steer)
-            _, primary = generator._prepare(raw, head, encode, decode)
+            features, primary = generator._prepare(raw, head, encode, decode)
             cost = float(np.mean((np.float32(camera.forward(primary))-raw)**2)**.5)
             center = camera.project_smooth(raw, primary)
-            if mode in ('views', 'binocular'):
+            if mode == 'semantic':
+                import portrait_semantic_decoder as semantic
+                variants = semantic.render(raw, center, features, bank, decode)
+                result = (_endpoints if replace_center else _select)(center, cost, variants)
+            elif mode in ('views', 'binocular'):
                 identity = generator.grid((), (0., 0., 0.))
 
                 def restore(pic):
@@ -131,13 +148,16 @@ def main():
     parser.add_argument('output', type=Path, help='New directory for results')
     parser.add_argument('--joint-heads', type=Path, required=True)
     parser.add_argument('--gfpgan', type=Path, required=True)
-    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, optional for views and binocular')
+    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, unused by views, binocular and semantic')
+    parser.add_argument('--directions', type=Path, help='Fitted expression directions for semantic mode')
+    parser.add_argument('--strength', type=float, help='Semantic mode only, 0 to 2.25 (default 1)')
     parser.add_argument('--cpu', action='store_true')
-    parser.add_argument('--replace-center', action='store_true')
+    parser.add_argument('--replace-center', action='store_true',
+                        help='In semantic mode, keep the largest distinct set, preferring the center on ties.')
     parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views', 'binocular',
-                                          'expression', 'medoid'),
+                                          'expression', 'medoid', 'semantic'),
                         default='motion',
-                        help='Medoid combines sharp eye, nose and mouth regions from expression renders.')
+                        help='Semantic steers fitted expression features. Medoid combines regions of sharp renders.')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
@@ -146,9 +166,18 @@ def main():
     bank = None
     if args.mode == 'binocular' and args.replace_center:
         parser.error('--mode binocular requires the center')
-    if args.mode not in ('views', 'binocular'):
+    if args.strength is not None and (args.mode != 'semantic' or not 0. <= args.strength <= 2.25):
+        parser.error('--strength requires semantic mode and a value between 0 and 2.25')
+    if args.mode == 'semantic':
+        import portrait_semantic_decoder as semantic
+        if args.directions is None:
+            parser.error('--mode semantic requires --directions')
+        bank = semantic.load(args.directions)
+        if args.strength is not None:
+            bank = tuple(a*np.float32(args.strength) for a in bank)
+    elif args.mode not in ('views', 'binocular'):
         if args.bank is None:
-            parser.error('--bank is required except for views and binocular')
+            parser.error('--bank is required except for views, binocular and semantic')
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode)

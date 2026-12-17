@@ -13989,3 +13989,28 @@ Windows 11、UHD 630。GFPGAN 编码与解码均记录 GPU.0，仍见 CISA 内�
 命令行以局部代表优先重跑 154 和 -3 号。GFPGAN 编解码均记录为 GPU.0，五张输出与冻结结果逐像素一致。154 号单次含初始化 GPU 54.71 秒，CPU 33.54 秒，编号一致，像素最大通道差为 3。有并发负载，未测独显。默认流程未改，未集成到发布版。
 
 本机[新旧结果与原片](<F:/Data/Build/visual-analysis-dev/portrait-region-medoid-649/overview.html>)、[现场图及回放](<F:/Data/Build/visual-analysis-dev/portrait-region-medoid-649/stages.html>)、[多解与穷举](<F:/Data/Build/visual-analysis-dev/portrait-region-medoid-649/controls.html>)、[外观盲评](<F:/Data/Build/visual-analysis-dev/portrait-region-medoid-649/human.html>)和[复现记录](<F:/Data/Build/visual-analysis-dev/portrait-region-medoid-649/README.md>)。
+
+#### 第 650 轮　学习 GFPGAN 局部调节方向并比较两端候选
+
+上一轮的五官组合受原有整脸版本限制。本轮在生成阶段直接改变解码器特征。用 960 个训练文件按固定种子打乱，选出 128 张几何有效的照片。按文件名和评测集隔离，人物未排重。HR-noSA 测量六个相对尺寸，校正姿态、尺度、色彩和光照等变量，对 GFPGAN 样式及 8、16、32、64 四层空间调制特征拟合岭回归。按区域调节双眼开合、鼻翼宽度、嘴唇开合和嘴角弧度，弧度连带部分嘴宽。保留初始样式层和 128 至 512 像素的细层条件，用四行正交符号及其相反方向各生成一次。输出精确回放 16 或 32 像素块均值图。屏摄照片的这个检查只针对预处理后的观测。
+
+离线研究工具，正式版未改。训练和推理的本地命令如下，训练文件名放在 JSON 的 train 列表中，test 若存在须不相交。推理只看单张对齐的模糊图及本地模型，不需要训练照片或参考图。
+
+```powershell
+python scripts/portrait_semantic_train.py aligned.zip split.json directions.npz --landmarks hr-nosa-wflw-geometry.onnx --gfpgan gfpgan-v1.4-fp32.onnx
+python scripts/portrait_motion_candidates.py input.png new-output --mode semantic --directions directions.npz --joint-heads net-2199.onnx --gfpgan gfpgan-v1.4-fp32.onnx --strength 1 --replace-center
+```
+
+默认先放入基准。允许替换时，直接在最多九张图上选最大两两有差异的子集，张数相同优先保留基准，其次选投影前误差总和更小的一组。避免中间版本同时排斥两端。两种筛选都先排除投影前均方误差超过基准两倍的候选。输出的误差是投影前的均方根误差。
+
+十个新输入 164 至 173 号，90 张全池中六组存在同一候选同时改善特征余弦、LPIPS 和形态误差，按输入逐项取最佳后平均为 0.6133、0.1572 和 0.3774。两套筛选均只留基准，对应 0.5991、0.1589 和 0.4638。改用双尺度眼唇开合复核也未增加这些输入的结果。164 号唇部虽有变化，但鼻环和牙齿间隙仍然缺失。复查上轮四个退步样本 154、155、157、158 号，基准逐像素一致。全池中有三组存在三项改善，上轮有一组，最终入选都没有三项改善。两轮全池张数分别为每组 9 和 14，不能视为等预算比较。以上是事后参考评分，不能用来选择未知原片对应的候选。
+
+以眼距归一到 128 像素，十组中眼睛开合、鼻宽、嘴唇开合、嘴角弧度随正负控制同向变化的组数分别为 10、10、8、10，平均差值为 1.63、2.27、2.04、2.23。八个变体的测量范围覆盖真实眼睛开合、眉高、鼻宽、嘴宽、嘴唇开合、嘴角弧度的组数分别为 5、0、4、3、3、5。方向可控仍不足以覆盖真实外观。训练和测量共享关键点网络，不能当作独立人眼判断。
+
+对同一模糊观测对应多个参考的四组测试，共四张实拍和十六张构造参考。允许纹理平移一像素，形态和纹理都须在同一张候选上达标。分别按各自最接近的其他参考间距的一半归一，联合误差越小越好。常规强度下四组固定基准共留下 4 张，允许替换留下 9 张，未筛选共 36 张，三者平均联合误差为 10.51、9.78、9.09 倍容差。追加 2.25 倍强度后分别为 12、13、36 张，误差为 10.06、9.82、8.78 倍容差。所有方案无论是否平移都命中 0/20。这是代理指标，尚无人眼盲评结果。
+
+三张现场图每档各生成 24 个变体，两档均无新增通过筛选。高强度下第一张门牙拉长，第三张眼睛和牙齿有失真。两档共 252 个输出的块均值均与输入观测一致，不能由此推断真实长相。保留研究选项，暂不更换正式版。
+
+Windows 11 上对同一批训练文件在 Intel UHD 630 和 CPU 执行，逐张量相对 L2 差最大约 1.39 × 10⁻⁵。164 号单图命令含初始化，GPU 67.26 秒，CPU 29.49 秒，均只保留基准，最大通道差 1。并发负载下的记录不能说明加速比。789 项测试通过。
+
+本机文档包括[现场图常规强度](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/stages.html>)、[现场图高强度](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/highstage.html>)、[两档强度对比](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/contrast.html>)、[筛选漏选](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/diagnose.html>)和[复现步骤](<F:/Data/Build/visual-analysis-dev/portrait-semantic-decoder-650/README.md>)。移除可重建的训练参数、数组、输入副本和可重新下载的评测依赖。
