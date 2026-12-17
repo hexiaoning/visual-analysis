@@ -15110,3 +15110,37 @@ Windows 11，Intel UHD 630，OpenVINO 编解码记录均为 GPU.0。对同一张
 Windows 本机离线实验。对第二张现场图及唯一双候选公开图复跑仓库入口。Intel UHD 630 的 OpenVINO 编解码器运行记录包含 GPU.0 卷积，两个输入的四张候选均与实验版逐像素一致。CPU 的保留项一致，最大通道差 2。完整调用的 GPU 耗时 20.04、23.15 秒，CPU 22.22、27.68 秒，存在并发评测负载。GPU 编译时有 CISA 诊断，保留原始日志。960 张照片重算的均值与协方差逐值相同，9 项单元测试通过。脚本用于研究，未替换 Windows 原生交付程序。
 
 [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/live.html>) · [30 组同帧对照](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/public.html>) · [模拟暗光](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/shadow.html>) · [保留观测细节](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/ablation.html>) · [按视频划分的颜色和细节校正](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/comparison.html>) · [域外失败示例](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/transfer.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/metrics.json>) · [生成与选择记录](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/trials.json>) · [原片评测](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/scores.json>) · [额外对照](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/comparison.json>) · [CPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/parity-CPU.json>) · [GPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/parity-GPU.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-screen-sampling-684/README.md>)
+
+## 第 685 轮　从单帧估计局部运动轴
+
+本轮没有提高单图外观覆盖率。保留第 678 轮的运动结果和第 684 轮的翻拍结果，未更改 Windows 应用。三张现场图的网纹峰值为 0.1502、0.1527、0.0499，均超过运动分支的 0.02 上限。这个分支未给现场图增加候选。
+
+### 盲选
+
+在 RB2V-Face 上按视频分开 98 组训练、10 组开发和 110 组历史复测。每组输入只有一张 512 像素对齐的长曝光图。第 665 轮网络预测的时序差分与观测梯度一起输入小型卷积网络。用首尾短曝光之间的双向光流监督局部运动的长度和双角度，交换首尾不改变目标。推理时从同一张图生成四次变换的预测，统一方向后沿空间变化的运动轴做七点曝光积分，迭代四步修正中间帧。
+
+先冻结 110 组输入、时序差分和预测图的散列。沿用第 678 轮候选，只尝试补充 42 组可重建的单个中间态和 4 组空结果，其余 64 组沿用旧记录。曝光平均图需通过眼、鼻、口的轮廓检查，新候选还必须通过细节检查，且与已有候选双向去重。只增加 1 张，编号 rb-00008-0269，旧图和新图均未匹配到该组的短曝光。核对变动组的旧图距离与命中记录，未变动组未重跑旧模型全链。
+
+| 110 组复测 | 输出张数 | 独立命中 / 440 | 同时匹配 / 440 | 不同外观对 / 431 | 整组匹配 / 110 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 678 轮 | 160 | 259 | 175 | 24 | 14 |
+| 补充后 | 161 | 259 | 175 | 24 | 14 |
+
+24 组诊断和另 86 组复测都沿用历史样本。各组四个参考是一次运动期间的真实短曝光瞬间。它们可以测试能否区分同一段运动中的样子，无法穷举能产生同一模糊照片的所有原像。
+
+### 运动误差诊断
+
+下面只分析 24 组诊断样本。试验解码器每组保留四个时间点，未经过上面的补充筛选。不同外观对必须由两张不同输出分别匹配，且各自更接近所分配的短曝光。
+
+| 设置 | 独立命中 / 96 | 同时匹配 / 96 | 不同外观对 / 105 |
+| --- | ---: | ---: | ---: |
+| 单图预测运动 | 41 | 26 | 1 |
+| 放大局部运动差并加强细节 | 37 | 26 | 1 |
+| 在同一诊断组校准全局倍率 | 37 | 25 | 2 |
+| 额外读取两端真实短曝光估计运动，仅作诊断 | 53 | 38 | 10 |
+
+预测幅度至少 9 像素的 10 组，真实帧光流幅度与预测幅度之比的中位数为 2.168。只把这些输入的积分倍率由 1.15 改为 2.17，独立命中反而减少。额外读取短曝光时有提升，说明需要改进局部位移分布。这个结果不能计入单图成绩。
+
+Windows 本机离线复测，8 张输入各计时三次，统计范围为运动轴网络四视图特征和推理。CPU 中位数 45.90 ms，Intel UHD 630 中位数 55.37 ms。GPU.0 有 7 个卷积执行记录，输出最大绝对差 0.00000287 以内，保留 CISA 诊断日志。没有在 RTX 4070 SUPER 上验证。
+
+[新增候选与真实短曝光](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/review.html>) · [倍率诊断的全部十组](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/scale.html>) · [盲选记录](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/picks.json>) · [联合评分](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/judged.json>) · [真实帧辅助诊断](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/diagnostic.json>) · [三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/field.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/CPU.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/GPU.json>) · [验证记录](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/validation.json>) · [历史清理清单](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/earlier.json>) · [本轮清理清单](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/README.md>)
