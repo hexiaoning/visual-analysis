@@ -15348,3 +15348,23 @@ GPU 试验期间的[内核日志](<F:/Data/Build/visual-analysis-dev/portrait-bu
 OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 像素的采样，不含后续放大、投影和 GFPGAN。32、64 档中位 CPU 35.35、26.03 ms，Intel UHD 630 为 44.12、31.79 ms。GPU 有 8 个卷积执行记录，浮点最大通道差小于 0.0001。采样用 CPU，GFPGAN 编解码在 GPU.0 运行。并行负载存在，仍有两条 CISA 内核头错误，未验证目标独显。21 项单元测试通过。五组对照复核了新入口引导散列、冻结解码与原成本筛选，三张现场图另行实际解码。
 
 [现场候选与回放](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/gallery.html>) · [32 像素盲评](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/human.html>) · [32 像素原片对照](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/check32.html>) · [64 像素原片对照](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/check64.html>) · [64 像素融合](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/blend.html>) · [初期噪声试验](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/pilot.html>) · [测量](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/score.json>) · [设备](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/devices.json>) · [内核记录](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/kernel.errors.txt>) · [测试](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/unittest.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/README.md>)
+
+## 第 691 轮　同一张模糊人像的眼部与鼻口组合
+
+研究代码 `scripts/portrait_local_paths.py`（05d7a8d、0f630f0）只组合本张输入已生成的候选。结果不够可靠，保留为研究入口，Windows 原生应用未变更。
+
+用 22 张旧样本和另取的 10 张 CelebA 照片测试。新增照片按文件名排除了已有清单和训练、测试划分中的文件，未核对人物是否重合。每张缩成 32 × 32 的面积均值图，生成阶段不读取原片。第 690 轮的三种引导由本地 GFPGAN 解码，旧样本的输出散列和保留顺序与上次一致。动态规划选择一条横向分界线，尽量避开边缘和两张图差异大的部位。组合后校正边界附近的像素，保留能精确回放且可区分的结果。
+
+| 方法 | 总候选数 | 最佳候选误差下降的组数 | 各组最佳误差倍数均值 | 中位数 | 原片通过固定门槛 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原候选 | 86 | — | 10.35 | 9.62 | 0/32 |
+| 窄带分界 | 139 | 4 | 10.12 | 9.62 | 0/32 |
+| 绕开眼眶的曲线分界 | 142 | 6 | 10.08 | 9.62 | 0/32 |
+
+取每张候选的纹理误差和几何误差相对第 681 轮门槛的较大倍数，越小越好，至多 1 倍才通过。曲线法在 24 组增添 56 张，改善出现在第 14、15、19、33、36、41 组，最后一组仅从 11.81 降到 11.80。新增十组中有三组改善。原片和每组另四张构造参照共 160 张，固定与组内相对门槛下均为 0 命中。严格回放不能保证五官准确。盲评页尚无人工评审数据。
+
+三张现场翻拍图复用上轮报告中经逐像素散列验证的输入和候选。第 3 张曾多出两种通过差异与回放检查的组合，镜框出现断裂。对翻拍图新增边缘检查，分界线切过一侧独有的强边缘时取消该组合，复测保留数回到 1、2、3。此规则可能误删可用结果。原候选仍可能有眼睑粘连等问题，无法确认真实外观。回放相关度不是身份概率。
+
+20 项单元测试、盲评交互检查通过。抽查 4 组，代码与实验输出一致。OpenVINO 报告解码设备为 GPU.0，本机记录了 CISA 编译诊断，未验证所有算子是否在 GPU 执行。分界、回放检查在 CPU 上运行。
+
+[现场图与两张误例](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/gallery.html>) · [盲评页](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/human.html>) · [曲线组合](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/curved.html>) · [窄带组合](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/report.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/metrics.json>) · [现场复查](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/guardcheck.json>) · [编译记录](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/README.md>)
