@@ -60,3 +60,13 @@ class LocalPathsTest(unittest.TestCase):
             self.assertEqual(len(records), 2)
             self.assertIs(records[0][1], self.a)
             self.assertIs(records[1][1], self.b)
+
+    def test_screen_edge_crossing(self):
+        a = np.full_like(self.a, 128)
+        b = a.copy()
+        b[244:340, 314:320] = 16
+        seam = np.full(512, 295, np.int32)
+        self.assertTrue(paths.unmatched_edge(a, b, seam))
+        self.assertTrue(paths.unmatched_edge(b, a, seam))
+        self.assertFalse(paths.unmatched_edge(b, b.copy(), seam))
+        self.assertFalse(paths.unmatched_edge(b, np.roll(b, 2, axis=1), seam))

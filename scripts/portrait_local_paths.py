@@ -112,6 +112,22 @@ def predict(raw, velocity, detail, decode):
     return supplement(raw, [(i, p) for i, p, _ in haar.predict(raw, velocity, detail, decode)])
 
 
+def unmatched_edge(first, second, seam):
+    """Reject a screen splice if it cuts a strong line missing on the other side."""
+    def edges(p):
+        gray = cv2.cvtColor(p[232:342], cv2.COLOR_BGR2GRAY)
+        return cv2.Canny(cv2.GaussianBlur(gray, (5, 5), 1.), 28, 70)
+
+    a, b = edges(first), edges(second)
+    for source, target in ((a, b), (b, a)):
+        # Allow nearby edges in the other view for minor alignment errors.
+        y, x = np.nonzero(source & ~cv2.dilate(target, np.ones((9, 9), np.uint8)))
+        cross = (np.abs(y+232-seam[x]) <= 2) & (x > 116) & (x < 396)
+        if cross.any():
+            return True
+    return False
+
+
 def screen_supplement(raw, records, infer):
     """Recheck mixed captures under the screen model, without claiming exact replay."""
     import portrait_glare_hypotheses as glare
@@ -122,6 +138,8 @@ def screen_supplement(raw, records, infer):
     selected = list(records)
     for (a, first, *_), (b, second, *_) in combinations(list(selected), 2):
         seam = boundary(first, second)
+        if unmatched_edge(first, second, seam):
+            continue
         for name, upper, lower in [(f'{a}/{b}', first, second), (f'{b}/{a}', second, first)]:
             # Retain the lower donor's lighting across the join.
             offset = cv2.GaussianBlur(upper.astype('f')-lower, (0, 0), 16.)
