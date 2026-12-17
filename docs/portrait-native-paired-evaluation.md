@@ -15144,3 +15144,51 @@ Windows 本机离线实验。对第二张现场图及唯一双候选公开图复
 Windows 本机离线复测，8 张输入各计时三次，统计范围为运动轴网络四视图特征和推理。CPU 中位数 45.90 ms，Intel UHD 630 中位数 55.37 ms。GPU.0 有 7 个卷积执行记录，输出最大绝对差 0.00000287 以内，保留 CISA 诊断日志。没有在 RTX 4070 SUPER 上验证。
 
 [新增候选与真实短曝光](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/review.html>) · [倍率诊断的全部十组](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/scale.html>) · [盲选记录](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/picks.json>) · [联合评分](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/judged.json>) · [真实帧辅助诊断](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/diagnostic.json>) · [三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/field.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/CPU.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/GPU.json>) · [验证记录](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/validation.json>) · [历史清理清单](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/earlier.json>) · [本轮清理清单](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-motion-appearance-685/README.md>)
+
+## 第 686 轮　单张翻拍的反光处理与候选差异
+
+三张现场照片分别入选 1、1、2 张。第三张在两种裁切尺度上都有嘴部开合差异。是否戴眼镜、牙齿和眼部细节均不能从原图确认。三张都无原片，不能测真人命中率。已知原片的翻拍实测显示特征保真仍有损失，暂留在离线实验脚本，未更换 Windows 原生应用的算法。
+
+### 单张输入
+
+scripts/portrait_glare_hypotheses.py 从单图对齐人脸，抑制周期网纹，尝试亮度均衡、漫反射、镜像等引导，额外测试眼周反光。仅在暗部明显偏红时使用红色通道差异。GFPGAN 生成 512 像素提案，按观测修正颜色和明暗。亮度足够且四区轮廓相关度均不低于 0.90 时，尽量沿用实测色彩与轮廓。
+
+灰度投影缩到 64 × 64。选取使回放误差小的模糊尺度，在相邻交错区块上拟合局部亮度。生成器能看到整张图，回放只检查观测相容性。要求回放相关度至少 0.90，四区平均相关度至少 0.85，单区至少 0.75，另限制高频幅度。入选排序用回放相关度、四区均值和上限 4.5 的细节强度相乘。第二张还须双向去重，并由 HR-noSA 在两个尺度确认同方向的眼或嘴开合变化。输出最多两张，不能保证涵盖同一模糊观测的所有清晰原像。
+
+|案例|候选|细节强度|眼鼻口轮廓均值|灰度回放相关度|
+|---|---|---:|---:|---:|
+|1|镜像引导|3.67|0.997|0.998|
+|2|暗部反光处理|4.50|0.864|0.912|
+|3 A|镜像引导|5.98|0.917|0.983|
+|3 B|眼周反光处理|3.33|0.870|0.964|
+
+细节强度衡量局部高频对比。三项都未校准为人眼判断概率。第三张的 B 仍有框线，第二张眼部结构也可能有误。
+
+### 有数字原片的屏幕翻拍
+
+从历史 CoC 同帧翻拍样本中取 10 张强网纹图调参。早期方案对亮肤色也进行暗部偏色补偿，特征余弦只有 0.620。限制该处理并修正颜色后，固定方案，在相同场景的 10 张手机斜拍上复测。斜拍是不同拍摄条件，人物和场景有重复。入选后再与配准的数字原帧比较。
+
+|条件|共同出图|输入与原片平均特征余弦|第 684 轮|本轮|本轮纹理和几何联合通过|
+|---|---:|---:|---:|---:|---:|
+|强网纹调参|10/10|0.862|0.800|0.828|0/10|
+|手机斜拍|9/10|0.942|0.827|0.777|0/9|
+
+本轮两组各出 10 张，每图一张。第 684 轮未给 00029_phone-oblique 出图。斜拍全 10 张的输入与候选均值为 0.944 和 0.789，联合通过 0/10。网纹组和斜拍共同样本的候选细节强度分别为数字原片的 1.93 和 1.95 倍。增强纹理可能生成错误细节，这两组不足以支持替换现有算法。
+
+### 独立运动实验
+
+RB2V-Face 按视频分开 98 组训练、10 组开发和 110 组历史复测。用多尺度局部梯度和双角度运动轴估计重建七点长曝光，测试 GFPGAN 清晰先验与空间变化运动的组合。参考为同一曝光期间第 1、3、5、7 个短帧。参考用于训练或打分，推理只给长曝光。复测沿用第 678 轮定义。
+
+|方案|输出|独立命中 / 440|一致命中 / 440|成对联合命中 / 431|四帧全中 / 110|
+|---|---:|---:|---:|---:|---:|
+|第 678 轮|160|259|175|24|14|
+|单独使用新运动方案|116|98|83|1|1|
+|只补充旧结果|162|259|175|24|14|
+
+更大平移范围的诊断显示 431 对里只有 113 对仍有明显残差，保留旧分母便于比较。补充的两张没有提高覆盖，放弃这条路径，删除本轮临时运动模型。
+
+### 设备与检查
+
+Win11 Intel UHD 630 上，最终配置用 OpenVINO GPU.0 执行 GFPGAN，记录到 95 个卷积算子。按案例顺序分别约 13.18、18.63、16.90 秒，不含编译。与 CPU 缓存推理后按新策略重选的结果逐图核对，入选项一致，每通道最大差为 1/255。早期配置 CPU 顺序耗时约 21.06、27.57、36.64 秒，GPU 约 13.41、19.87、18.95 秒。其他任务并行，未在 RTX 上验收。反光和条件光照回归测试合计 10 项通过。
+
+[三张现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/gallery.html>) · [强网纹](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/adjusted.html>) · [手机斜拍](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/oblique.html>) · [运动诊断](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/field.html>) · [候选分数](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/apply.json>) · [运动统计](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/comparison.json>) · [GPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/revised-GPU.json>) · [校验记录](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/README.md>)
