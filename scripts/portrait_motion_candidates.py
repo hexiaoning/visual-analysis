@@ -86,14 +86,20 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
             _, primary = generator._prepare(raw, head, encode, decode)
             cost = float(np.mean((np.float32(camera.forward(primary))-raw)**2)**.5)
             center = camera.project_smooth(raw, primary)
-            if mode == 'views':
+            if mode in ('views', 'binocular'):
                 identity = generator.grid((), (0., 0., 0.))
 
                 def restore(pic):
                     return decode((*encode(pic), identity))
 
                 proposals = views.render(raw, center, head, restore)
-                result = _select(center, cost, proposals, replace_center=replace_center)
+                if mode == 'binocular':
+                    if replace_center:
+                        raise ValueError("Binocular selection preserves the center")
+                    from portrait_view_selection import select
+                    result = select(raw, center, cost, proposals)
+                else:
+                    result = _select(center, cost, proposals, replace_center=replace_center)
             else:
                 result = _generate(raw, center, cost, bank, encode, decode, mode, replace_center)
             return result, devices
@@ -108,20 +114,23 @@ def main():
     parser.add_argument('output', type=Path, help='New directory for results')
     parser.add_argument('--joint-heads', type=Path, required=True)
     parser.add_argument('--gfpgan', type=Path, required=True)
-    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, optional for views')
+    parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, optional for views and binocular')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--replace-center', action='store_true')
-    parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views'), default='motion',
-                        help='Crossed combines motion and texture. Views corrects a prediction in several frames.')
+    parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views', 'binocular'),
+                        default='motion',
+                        help='Binocular selects between original and eye-protected views.')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
     camera = joint.BlockMeanCamera(512//joint._side(raw))
     bank = None
-    if args.mode != 'views':
+    if args.mode == 'binocular' and args.replace_center:
+        parser.error('--mode binocular requires the center')
+    if args.mode not in ('views', 'binocular'):
         if args.bank is None:
-            parser.error('--bank is required unless --mode views is selected')
+            parser.error('--bank is required except for views and binocular')
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode)
