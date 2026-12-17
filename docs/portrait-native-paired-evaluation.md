@@ -13952,3 +13952,15 @@ Windows 11、UHD 630。GFPGAN 编码与解码均记录 GPU.0，仍见 CISA 内�
 139 号同一组 8 张图的保护与投影测试，预热后交替五次，CPU 中位 1.11 秒，OpenCV UMat 路径中位 1.25 秒，像素一致。UMat 环境识别到 UHD 630，未证明所有滤波算子在 GPU 上执行。保护步骤保留 CPU 实现。独立 CPU 命令行从 139 号模糊输入重跑并导出 5 张，全部通过回放、每对至多一张和相互差异检查。与冻结 GPU 图的 4 张结果不同。
 
 本机[入选结果与实拍参考](<F:/Data/Build/visual-analysis-dev/portrait-view-inversion-647/paired.html>)、[修改前后逐对查看](<F:/Data/Build/visual-analysis-dev/portrait-view-inversion-647/eye-comparison.html>)、[现场图复核](<F:/Data/Build/visual-analysis-dev/portrait-view-inversion-647/eye-screen.html>)。
+
+#### 第 648 轮　组合双眼和嘴部的局部细节
+
+研究命令 `scripts/portrait_motion_candidates.py --mode expression --bank <样本库.npy>` 沿用单张对齐的 16 或 32 像素输入。用 960 张独立训练照片构建局部库，双眼作为整体，与嘴部分别取至多 16 个匹配。按局部亮暗分布的重心、宽度和形状衡量差异，在组合空间兼顾平均距离和最远八分之一的距离。最多选四组，每组先用三个相近样本合成局部细节，再固定粗尺度风格用 GFPGAN 生成整脸。累计两步投影前的均方根误差，按误差和五官差异筛选。默认入口未变。
+
+以文件划分，不能保证按人物隔离。生成阶段禁止读取清晰参考。十张新实拍每张都有基准及八个变体。逐图逐项取最佳后平均，基准到合并筛选的 25 张，特征余弦 0.6450 → 0.6566，LPIPS 0.1532 → 0.1508，形态误差 0.5427 → 0.5427。不同指标可能来自不同图。全池有 144、146、149 号各至少一张候选同时改善三项，固定基准筛选后全漏。另四张历史难例中 137、140 号也有相同现象。历史基准的像素散列与本轮不同，不作跨轮配对比较。
+
+事后用相同张数允许替换基准（`--replace-center`），留下 144、146 的三项改善图。但十张的最佳特征余弦均值降至 0.6364，形态误差升至 0.5615。144 号仍缺少原片上唇的胡须。四组同图多解，平均联合误差从基准的 10.465 倍容差降至合并筛选的 9.680 倍，允许替换为 9.790 倍，全池为 7.634 倍。全部方案在形态和纹理同时命中上均为 0/20。该阈值仅作诊断。无真人评分。三张现场 JPG 对齐重验后各追加八个提案，均未通过相对第 637 轮已有结果的筛选，第三张尤其存在生成与原图不符的五官的风险。
+
+21 组共 189 张输出均能精确回放对应的块平均输入。现场图仅指转换后的代理观测。命令行重跑 144 号，记录的 GFPGAN 两段设备都是 GPU.0，含初始化 65.55 秒，CPU 36.95 秒，存在其他并发负载。两次均选 0、8，逐通道最大差 2。首批 GPU 仅选 0。-3 号重跑 GPU 保持 0、1、4，但像素亦有变化。不能保证跨批次稳定。未集成到正式应用或打包。
+
+本机[三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-expression-modes-648/stages.html>)、[实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-expression-modes-648/review.html>)、[盲评页](<F:/Data/Build/visual-analysis-dev/portrait-expression-modes-648/human.html>)和[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-expression-modes-648/README.md>)。

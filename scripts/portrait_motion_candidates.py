@@ -43,6 +43,17 @@ def propose(raw, center, cost, bank, *, replace_center=False):
 def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
     if mode == 'motion':
         return propose(raw, center, cost, bank, replace_center=replace_center)
+    if mode == 'expression':
+        from portrait_expression_modes import render
+        identity = generator.grid((), (0., 0., 0.))
+
+        def decode_expression(features):
+            return decode((*features, identity))
+
+        rows = list(render(raw, center, bank, encode, decode_expression))
+        drafts = [(a, first) for a, first, _, _ in rows]
+        refined = [(b, final) for _, _, b, final in rows]
+        return _select(center, cost, drafts+refined, replace_center=replace_center)
     if mode not in ('texture', 'refined', 'expanded', 'crossed'):
         raise ValueError("Unknown hypothesis mode")
     variants = list(texture.render(raw, center, bank))
@@ -117,9 +128,10 @@ def main():
     parser.add_argument('--bank', type=Path, help='From portrait_registered_train.py, optional for views and binocular')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--replace-center', action='store_true')
-    parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views', 'binocular'),
+    parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views', 'binocular',
+                                          'expression'),
                         default='motion',
-                        help='Binocular selects between original and eye-protected views.')
+                        help='Expression explores paired eye and mouth profiles and their refinements.')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
