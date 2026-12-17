@@ -81,3 +81,44 @@ class GlareTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             with self.assertRaises(FileExistsError):
                 views.run_file(None, Path(folder), None, None)
+
+    def test_shadow_guide_is_finite_on_clipped_channels(self):
+        p = np.zeros_like(self.flat)
+        p[:, 256:, 2] = 165
+        before = p.copy()
+        with np.errstate(divide='raise', invalid='raise'):
+            guide = views.shadow_guide(p)
+            result = views.shadow_render(p, self.flat)
+        np.testing.assert_array_equal(p, before)
+        self.assertEqual(guide.dtype, np.uint8)
+        self.assertEqual(result.shape, p.shape)
+        self.assertGreater(int(guide[270, 350, 1]), int(guide[270, 150, 1]))
+        np.testing.assert_array_equal(guide[:, :, 0], guide[:, :, 2])
+
+    def test_shadow_must_pass_replay_and_difference(self):
+        p = self.flat
+        valid = dict(correlation=.96, mean=.92, low=.84, detail=3.)
+        with patch.object(views, 'score', return_value=(dict(valid, low=.7), p)), \
+                patch.object(views, 'distinct') as compare:
+            self.assertIsNone(views.supplement(p, p, p, None))
+            compare.assert_not_called()
+        with patch.object(views, 'score', return_value=(dict(valid), p)), \
+                patch.object(views, 'distinct', side_effect=[None, 'mouth']):
+            self.assertIsNone(views.supplement(p, p, p, None))
+            name, _, score, _ = views.supplement(p, p, p, None)
+            self.assertEqual((name, score['difference']), ('shadow', 'mouth'))
+
+    def test_only_supplement_a_single_dark_result(self):
+        dim = self.flat.copy()
+        dim[:, :, :2] = 25
+        dim[:, :, 2] = 130
+        for p, keys, expected in ((self.flat, ['mirror'], 0), (dim, [], 0),
+                                  (dim, ['red', 'soft'], 0), (dim, ['matte'], 1)):
+            pics = dict.fromkeys(keys, p)
+            scores = {n: {} for n in keys}
+            with patch.object(views, 'degrid', return_value=p), \
+                    patch.object(views, 'choose', return_value=(keys, pics, scores, pics)), \
+                    patch.object(views, 'supplement', return_value=('shadow', p, {}, p)) as add:
+                results = views.predict(p, lambda image: image, None)
+            self.assertEqual(add.call_count, expected)
+            self.assertEqual([t[0] for t in results], keys+['shadow']*expected)

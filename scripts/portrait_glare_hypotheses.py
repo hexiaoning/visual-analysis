@@ -158,10 +158,61 @@ def plausible(q):
             1. <= q['detail'] <= 7.5)
 
 
-def choose(p, drafts, infer):
-    """Keep at most two. A changed reflection is not evidence of a new face."""
+def shadow_guide(p):
+    """Model a multiplicative shadow on a strongly red, dim capture."""
+    _check(p)
+    b, g, r = cv2.split(blur(p.astype('f'), 2.8))
+    red = np.maximum(0., r-.55*g-.45*b)
+    # The floor limits sensitivity to nearly black channel values.
+    ratio = np.sqrt(red/(np.minimum(b, g)+16.))
+    scale = max(.05, np.percentile(ratio[195:397, 135:376], 95))
+    tone = 50.+130.*np.minimum(1.22, ratio/scale)
+    return cv2.cvtColor(_bytes(tone), cv2.COLOR_GRAY2BGR)
+
+
+def shadow_render(p, draft):
+    """Restore measured mid-scale contrast and limit unsupported glints."""
+    _check(p)
+    _check(draft)
+    image = decorate(p, draft)
+    x = shared.luminance(p)
+    y = shared.luminance(image)
+    a, b = (blur(q, 3.)-blur(q, 18.) for q in (x, y))
+    dark = np.clip((54.-blur(x, 2.))/36., 0., 1.)
+    noise = np.maximum(y-blur(y, 3.)-3., 0.)*dark
+    gain = np.clip(np.sqrt((blur(b*b, 20.)+55.)/(blur(a*a, 20.)+55.)), .65, 1.2)
+    delta = np.clip(.9*(a*gain-b), -32., 32.)-.85*noise
+    base = _bytes(image.astype('f')+delta[..., None])
+    z = shared.luminance(base)
+    deep = np.clip((35.-blur(x, 3.))/29., 0., 1.)
+    attenuation = .65*deep*np.maximum(z-75., 0.)
+    fine = .30*(z-blur(z, 1.8))
+    return _bytes(base.astype('f')+(fine-attenuation)[..., None])
+
+
+def distinct(a, b, infer):
     from portrait_shutter_detail import different
 
+    if not (different(a, b) and different(b, a)):
+        return None
+    fine = shared.distance(shared.band(a, (.8, 4.)), shared.band(b, (.8, 4.)))
+    return opening.change(opening.measure(a, infer), opening.measure(b, infer), fine)
+
+
+def supplement(p, current, draft, infer):
+    """Only admit a different reading alongside a supported first candidate."""
+    pic = shadow_render(p, draft)
+    info, replay = score(p, pic)
+    if plausible(info):
+        change = distinct(current, pic, infer)
+        if change:
+            info['difference'] = change
+            return 'shadow', pic, info, replay
+    return None
+
+
+def choose(p, drafts, infer):
+    """Keep at most two. A changed reflection is not evidence of a new face."""
     _check(p)
     scores, images, previews = {}, {}, {}
     for key, draft in drafts.items():
@@ -184,10 +235,7 @@ def choose(p, drafts, infer):
     keep = pool[:1]
     for other in pool[1:]:
         a, b = images[pool[0]], images[other]
-        if not (different(a, b) and different(b, a)):
-            continue
-        fine = shared.distance(shared.band(a, (.8, 4.)), shared.band(b, (.8, 4.)))
-        change = opening.change(opening.measure(a, infer), opening.measure(b, infer), fine)
+        change = distinct(a, b, infer)
         if change:
             scores[other]['difference'] = change
             keep.append(other)
@@ -207,7 +255,12 @@ def predict(raw, decode, infer):
             decoded = cv2.flip(decoded, 1)
         drafts[key] = decoded
     names, images, scores, previews = choose(p, drafts, infer)
-    return [(key, images[key], scores[key], previews[key]) for key in names]
+    results = [(key, images[key], scores[key], previews[key]) for key in names]
+    if len(results) == 1 and 'matte' in drafts:
+        extra = supplement(p, results[0][1], decode(shadow_guide(p)), infer)
+        if extra is not None:
+            results.append(extra)
+    return results
 
 
 def run_file(source, target, models, landmarks, *, cpu=False):
