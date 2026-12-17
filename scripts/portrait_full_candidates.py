@@ -16,18 +16,54 @@ import portrait_shared_appearance as shared
 import portrait_style_feedback as style
 
 
-def predict(raw, gfpgan, landmarks, *, cpu=False):
+def motion(raw, path, device, encode, decode, infer, existing, *, explore):
+    from portrait_exposure_states import runner, states
+    from portrait_exposure_select import choose, options
+
+    model, hardware = runner(path, device)
+    residual = states(raw, model)
+    views = options(raw, residual, encode, decode)
+    if existing:
+        # Avoid adding a noticeably softer duplicate of a sharp appearance.
+        floor = float(np.median([row[2]['detail'] for row in existing]))*.90
+        choices = choose(raw, views, infer, existing)
+        choices = list(existing)+[row for row in choices[len(existing):] if row[2]['detail'] >= floor]
+    else:
+        choices = choose(raw, views, infer)
+    if not explore:
+        # In a standalone exposure study favor measured outlines over the
+        # decoder's sharper but sometimes displaced features.
+        from portrait_exposure_fusion import revise
+        choices = revise(raw, views[6], views[5], views[12], choices)
+    if explore and len(choices) < 4:
+        from portrait_exposure_endpoints import input_view, supplement
+        guide = input_view(raw)
+        conditioned = residual if guide is raw else states(guide, model)
+        choices = supplement(raw, conditioned, encode, decode, infer, choices)
+    return choices, hardware
+
+
+def predict(raw, gfpgan, landmarks, *, cpu=False, motion_model=None, motion_only=False):
+    if motion_only and motion_model is None:
+        raise ValueError('A temporal model is required for motion-only mode')
     for device in (['CPU'] if cpu else ['GPU', 'CPU']):
         try:
             encode, decode, devices = style.split_runner(gfpgan, device, transform=generator.steer)
-            priors = list(views.proposals(raw, encode, decode))
-            pics = anchor.pool(raw, priors)
-            if shadows.dark(raw):
-                for j, prior in enumerate(shadows.generate(raw, encode, decode), 25):
-                    pics[j] = anchor.anchor(raw, prior)
-            records = anchor.measurements(raw, pics)
             infer = opening.runner(landmarks, device == 'GPU')
-            return anchor.select(pics, records, infer), devices
+            rows = []
+            if not motion_only:
+                priors = list(views.proposals(raw, encode, decode))
+                pics = anchor.pool(raw, priors)
+                if shadows.dark(raw):
+                    for j, prior in enumerate(shadows.generate(raw, encode, decode), 25):
+                        pics[j] = anchor.anchor(raw, prior)
+                records = anchor.measurements(raw, pics)
+                rows = anchor.select(pics, records, infer)
+            if motion_model is not None and len(rows) < 4:
+                rows, hardware = motion(raw, motion_model, device, encode, decode, infer, rows,
+                                        explore=not motion_only)
+                devices = [*devices, hardware]
+            return rows, devices
         except RuntimeError:
             if device == 'CPU':
                 raise
@@ -66,7 +102,13 @@ def main():
     parser.add_argument('--models', type=Path, required=True)
     parser.add_argument('--landmarks', type=Path, required=True)
     parser.add_argument('--cpu', action='store_true')
+    parser.add_argument('--motion-model', type=Path,
+                        help='Supplement full-crop views with an offline short-exposure ONNX model')
+    parser.add_argument('--motion-only', action='store_true',
+                        help='Study just the temporal branch, which can abstain')
     args = parser.parse_args()
+    if args.motion_only and args.motion_model is None:
+        parser.error('--motion-only requires --motion-model')
     if args.output.exists():
         parser.error('Output already exists')
     cv2.setNumThreads(1)
@@ -82,7 +124,8 @@ def main():
         raw = aligned(photo, align)
     except ValueError as exc:
         parser.error(str(exc))
-    selected, devices = predict(raw, args.models/'gfpgan-v1.4-fp32.onnx', args.landmarks, cpu=args.cpu)
+    selected, devices = predict(raw, args.models/'gfpgan-v1.4-fp32.onnx', args.landmarks, cpu=args.cpu,
+                                motion_model=args.motion_model, motion_only=args.motion_only)
     export(args.output, raw, selected, devices)
 
 

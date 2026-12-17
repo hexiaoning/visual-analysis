@@ -14480,3 +14480,44 @@ Windows 11，Intel UHD 630。第三张现场图未启用两个可选复核开关
 Windows 11，CPU 完整入口用三张原始现场图及 057 的模糊 JPEG 验证，输入、入选图和回放像素逐一核对。三张现场图 CPU 耗时约 17.98、26.20、26.05 秒。第三张 Intel UHD 630 上 OpenVINO 的两阶段均报告 GPU.0，耗时 55.27 秒，入选编号相同，每通道最大差异 3。并发任务和 Intel 内核诊断日志使这些计时只适合本机观察，无独显验收。20 项专项测试和 951 项全套测试通过。
 
 [现场对比和回放](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/cases.html>) · [37 组实拍逐张对照](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/pairs.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/combined.json>) · [选图记录](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/chosen.json>) · [追加样本](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/validation.json>) · [057 复测](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/pair-057.json>) · [CPU 复测](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/end-case3-CPU.json>) · [核显复测](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/end-case3-GPU.json>) · [全套测试](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/final-tests.txt>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-full-modes-663/README.md>)
+
+## 第 664 轮　用一张长曝光照片估计四个短曝光外观
+
+第 663 轮的四次整脸解码主要改变了图像条件。这轮用真实曝光序列监督运动预测，检查同一张长曝光下的不同实拍瞬间能被覆盖多少。推理只接收一张图。新增研究入口参数 `--motion-model` 和 `--motion-only`，未改 Windows 原生应用或发布包。
+
+### 训练和生成
+
+- 使用本机 RB2V-Face 既有配准数据。训练集 98 组，开发集 10 组，每组只用长曝光输入对应的三个颜色通道及第 1、3、5、7 帧实拍监督。训练脚本不取前轮模型的预测通道。开发和训练的拍摄组分离。另外的 48 组来自 00008、00009、00010，每组 16 张长曝光输入，与训练和开发的拍摄组分离。这些照片已在历史实验中反复评测，本轮也根据其误差调过融合策略，不能当独立盲测。
+- 小型卷积网络输入为 192 像素亮度图，预测公共修正、斜率、曲率和奇对称变化，组合为四个时刻。训练时对整个裁片统一比较正序与倒序，加入亮度、边缘、变化幅度、对比度及曝光均值约束。训练 900 步，开发目标最低点在第 800 步，损失从重复输入的 0.02816 降至 0.02643。ONNX 与训练模型的开发样例最大浮点差约 3.9×10⁻⁷。
+- 原图、镜像、转置和转置镜像各估计一次，反变换后统一时间方向再平均。在原裁切上分别重建公共分量和运动变化。两种强度各给四个时刻，计分前冻结编号和像素散列。保留原始高频的方案仍可能偏糊。
+- 用共同中心图做一次 GFPGAN 解码，以估计的四个时刻为引导分别配准并转移细节。再与两张中间时刻的观测修正图共同参与筛选。依据观测的高频噪声、结构、回放和细节剔除不受支持的图，最多选四张互相有明显差异的结果。运动独立模式的最后一步仅针对单张相似候选，尝试以中间时刻为底图，按运动能量限制解码细节，检查回放、清晰度及预览差距后再替换。
+- 组合模式先保留第 663 轮所有入选图，尝试追加合格的运动候选，最后对起点和终点分别解码。低照度和强网纹只在补充分支里调整。未指定模型时保持原路径。本文的 192 帧统计仅针对运动独立模式。
+
+### 同一输入的多张实拍参考
+
+沿用历史评测门槛。同一候选对同一张参考须同时达到特征余弦 ≥0.55、结构相似度相对输入下降不超过 0.02、边缘吻合至少 0.10 且比输入提高至少 0.015、频带锐度比介于 0.52 和 1.58。一个候选可以覆盖多张相近参考。每组以糊图坐标配准四张参考，生成与筛选代码不传入参考。计分和融合调优在研究脚本中分阶段执行。
+
+| 评测路径 | 通过的参考 / 192 | 四张全通过 / 48 |
+|---|---:|---:|
+| 历史 Jin 四时刻记录 | 38 | 4 |
+| 历史扩展训练序列记录 | 47 | 4 |
+| 本轮四时刻，常规强度，筛选前 | 103 | 21 |
+| 本轮四时刻，较高强度，筛选前 | 110 | 24 |
+| 补充解码细节后四时刻，筛选前 | 95 | 12 |
+| 六个提案全部保留，仅诊断 | 118 | 25 |
+| 相似候选去重后，融合前 | 56 | 2 |
+| 最终运动独立模式 | 90 | 10 |
+
+最终 48 组中，44 组一张、3 组两张、1 组无合格输出。按每组通过 0、1、2、3、4 张参考依次有 17、3、7、11、10 组。按拍摄组统计，00008、00009、00010 各有 64 张参考，分别通过 39、44、7 张。第三组明显较弱。只看首张可覆盖 88 张，第二张新增 2 张。固定使用融合图能通过 94 张，但有部分在对比度和原图支持上不满足返回条件。可直接观察到某些计分通过的结果仍然有残余模糊和眼神偏差。没有人工等价判定，无法据此证明所有可能原像被覆盖。
+
+### 迁移到 37 组双摄照片和三张现场图
+
+沿用第 663 轮的独立对齐及三项同时改善定义，几何数据可用 35 组。原有入选结果 15/35，运动独立分支最后入选 6/35。把两份入选列表直接合并做事后诊断是 16/35，新增 079。把原有入选图与全部六个运动提案合并是 18/35，新增 042、050、079。042 的特征余弦仅从 0.83658 到 0.83677。这两个合并数没有经过跨列表去重，不能作为组合模式的产出。该实验表明运动分支在其他相机上不能稳定取代原路径。
+
+三张现场照片和 057 的组合模式均实际运行。入选依次为 23、25、24/23/22、21，与上轮 CPU 记录及候选散列一致。运动补充没有新增通过的清晰外观。057 仍然失真，第二张额前疑似屏幕字符仍被画成卷发。所有清晰细节均有推测成分，分数不能表示身份概率。
+
+### 设备核对
+
+Windows 11。组合模式第三张 CPU / Intel UHD 630 分别为 50.67 / 90.23 秒，三阶段均实测在相应设备运行，入选一致，候选通道最大相差 3。加入运动独立模式的融合步骤后再跑组合模式第三张，CPU 输出逐像素相同。最终运动独立模式 079 的 CPU / GPU 用时 13.58 / 57.64 秒，均选出 14，候选和回放最大相差 1。并发负载会影响计时，未验证独显性能。新增专项测试 19 项，完整测试 970 项通过。
+
+[48 组四时刻对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/exposure.html>) · [三张现场图及双摄难例](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/examples.html>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/model.json>) · [初选统计](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/summary.json>) · [最终命中](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/outcome.json>) · [双摄诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/reviseddual.json>) · [专项测试](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/unit-final.txt>) · [完整测试](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/suite-final.txt>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-inversion-664/README.md>)
