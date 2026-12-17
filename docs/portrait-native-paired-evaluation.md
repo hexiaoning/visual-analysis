@@ -13824,3 +13824,26 @@ Windows 11 离线重新读取三个原始 JPG 验证对齐与人脸检测，复�
 Windows 11 上 GFPGAN 及关键点模型使用 GPU.0，Intel UHD 630 仍记录 CISA 内核头错误。检索单独比较了两张 16 像素和两张 32 像素输入。含传输不含编译，CPU 每图约 0.13、2.80 秒，GPU 每图约 3.41、10.50 秒，最大像素差 0、1。并行任务影响计时，局部检索沿用 CPU。人像测试套件 734 项通过，增加眼周保护后重新运行本轮 11 项测试全部通过。未改 Windows 发行版。
 
 本机 [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-envelope-642/screen-review.html>)、[配对参考](<F:/Data/Build/visual-analysis-dev/portrait-appearance-envelope-642/review.html>)、[眉眼联动](<F:/Data/Build/visual-analysis-dev/portrait-appearance-envelope-642/brows.html>)、[保护眼周](<F:/Data/Build/visual-analysis-dev/portrait-appearance-envelope-642/protected.html>)、[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-envelope-642/README.md>) 和 [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-appearance-envelope-642/retire.json>)。
+
+### 第 643 轮　另一套人脸生成模型能补齐遗漏吗
+
+给同一张模糊图生成 GFPGAN 基准，再分别将单图预览和基准送入 CodeFormer 0.85 编码器，得到每个位置的两组码本分布。保留预览的空间特征。候选 1 直接解码预览的最高分编码。候选 2、3 只考虑分值达到该位置首选四分之一的编码，按两组对数分值之差分别加权和减权。差值截断在 ±2，权重为 0.75。这是模型内部的偏好，不能解释为真实人像的概率。
+
+第 84 至 93 号为新留出的十个 CelebA 文件，按文件与此前训练和评测清单排重。输入为 32×32 整数块均值图。包括历史对照、同图多解及现场代理在内，19 组共 76 张 512×512 输出均通过块均值精确回放。与真实屏摄是否吻合另行检查。评分进程只在每组生成结果锁定后读取参考。
+
+| 十个新输入 | 总张数 | 特征余弦 ↑ | LPIPS ↓ | 形态误差 ↓ | 局部相关 ↑ | 锐度比 |
+|---|---:|---:|---:|---:|---:|---:|
+| GFPGAN 基准 | 10 | 0.669 | 0.152 | 0.482 | 0.669 | 0.720 |
+| 保留基准再追加 | 11 | 0.669 | 0.151 | 0.482 | 0.669 | 0.737 |
+| 允许整组替换 | 11 | 0.650 | 0.146 | 0.470 | 0.653 | 0.892 |
+| 所有候选 | 40 | 0.676 | 0.142 | 0.401 | 0.675 | 0.905 |
+
+表中各项在每组独立取最优后平均。仅第 87 号出现同一张候选同时改善前三项，仍可见眼线和唇形偏差。既有联合质量检查通过 0/10。第 68、83 号历史对照的基准与上轮相同，第 83 号再次出现三项改善但筛后未保留。新输入的 30 张提案全部通过投影前回放误差限制，与基准的 30 次比较只有 1 次达到可见差异，三种 CodeFormer 输出互比 30 次均未达到。重新选图虽提高锐度，平均特征余弦却下降。
+
+四个多解输入的 20 份参考，沿用纹理和六项形态同时达标的要求。所有未筛结果的平均联合误差为 9.537 倍，上轮 9.308 倍。两轮合并后降至 9.210 倍，最差 31.938 倍。再并入第 639 轮保存的合并结果为 7.775 倍，最差 23.913 倍。均命中 0/20。允许全脸偏移一个像素时本轮仍为 0/20。即使用参考做事后任意仿射组合，纹理和形态各自最小相对误差依然分别为 2.026、1.259，均大于 1。该检查仅诊断当前描述空间，不能代替人眼验收。
+
+三张现场照片无清晰原片。9 张新提案中，对齐前 1 张通过现场回放要求，对齐后均通过，但每张都与第 637 轮对应输入的至少一个已有候选接近。未追加。分阶段页面保留调整前后及回放，供核查生成的假细节。
+
+Windows 11 上，首张现场代理测试 CodeFormer 拆分前后 CPU 输出逐像素一致。拆分后编码和解码均使用 GPU.0，较原始 CPU 输出平均绝对误差 0.000365，最大 1。第二次推理 CPU 5.33 秒，GPU 3.59 秒，编译各 3.08、23.70 秒。仅测一张，不含候选筛选。测试套件 740 项通过。实验模块为 scripts/portrait_token_contrast.py，未接入默认应用或重新打包。
+
+本机 [分阶段现场对照](<F:/Data/Build/visual-analysis-dev/portrait-token-posterior-643/stages.html>)、[配对参考](<F:/Data/Build/visual-analysis-dev/portrait-token-posterior-643/review.html>)、[复现说明](<F:/Data/Build/visual-analysis-dev/portrait-token-posterior-643/README.md>) 和 [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-token-posterior-643/retire.json>)。
