@@ -33,9 +33,39 @@ def _visible_subset(selected):
     return kept
 
 
+def _recall(proxy, head, options, selected, infer):
+    """Retain screen support and pairwise checks after any eye correction."""
+    import portrait_pool_recall as recall
+
+    if not selected:
+        return []
+    initial = {j: (j, p, s) for j, p, s in selected}
+    # Do not lower the minimum structural or replay support to fill a slot.
+    floors = {k: min(s[k] for _, _, s in selected) for k in ('mean', 'correlation')}
+    pool = {j: row for j, row in options.items()
+            if all(row[2][k] >= floor for k, floor in floors.items())}
+    pool.update(initial)
+    if len(pool) == len(selected):
+        return selected
+    rows = list(pool.values())
+    pictures = [p for _, p, _ in rows]
+    distinct = atlas.difference_test(pictures, infer, {})
+
+    def different(i, j):
+        return len(_visible_subset([rows[i], rows[j]])) == 2 and distinct(i, j)
+
+    start = [i for i, (j, _, _) in enumerate(rows) if j in initial]
+    table, penalty = recall.costs(proxy, head, pictures, screen=True)
+    penalty += np.array([2.-s['correlation']-s['min'] for _, _, s in rows])
+    picked = recall.exchange(table, penalty, start, different)
+    return [rows[i] for i in picked]
+
+
 def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False,
-           patch_selection=None, expressions=None, learned=None, joint_screen=False, layered=None):
+           patch_selection=None, expressions=None, learned=None, joint_screen=False, layered=None, recall_head=None):
     """Screen the whole set against the full crop before comparing any pair."""
+    if recall_head is not None and layered is None:
+        raise ValueError("Recall selection requires layered proposals")
     if layered is not None and not joint_screen:
         raise ValueError("Layered proposals require joint screening")
     if joint_screen and learned is None:
@@ -125,12 +155,18 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
     if balance_eyes:
         import portrait_eye_balance
         selected = portrait_eye_balance.alternative(raw, selected, infer)
-    return _visible_subset(selected) if layered is not None else selected
+    if layered is not None:
+        selected = _visible_subset(selected)
+        if recall_head is not None:
+            selected = _recall(proxy, recall_head, all_options, selected, infer)
+    return selected
 
 
 def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, balance_eyes=False,
             complete_features=False, patch_model=None, resynthesize=False, feature_modes=None,
-            joint_screen=False, layered=False):
+            joint_screen=False, layered=False, recall=False):
+    if recall and not layered:
+        raise ValueError('Recall selection requires layered proposals')
     if layered and not joint_screen:
         raise ValueError("Layered proposals require joint screening")
     if joint_screen and feature_modes is None:
@@ -170,6 +206,7 @@ def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, ba
                 additions = layers.proposals(proxy, center, err, infer)
             return select(raw, faces, errors, infer, balance_eyes=balance_eyes, expressions=extra,
                           learned=learned, joint_screen=joint_screen, layered=additions,
+                          recall_head=head if recall else None,
                           complete_features=complete_features,
                           patch_selection=None if patch_model is None else (head, patch_model)), devices
         except RuntimeError:
@@ -197,10 +234,13 @@ def main():
     parser.add_argument('--resynthesize', action='store_true',
                         help='Use re-encoded expressions for the eight completion slots.')
     parser.add_argument('--feature-modes', type=Path, help='Pooled appearance basis for additional eye and lip modes.')
+    parser.add_argument('--recall', action='store_true', help='Reconsider competing faces at the same display count.')
     parser.add_argument('--layered', action='store_true', help='Try eyelid and mouth occlusion variants.')
     parser.add_argument('--joint-screen', action='store_true',
                         help='Compare registered modes together before fixing any candidate.')
     args = parser.parse_args()
+    if args.recall and not args.layered:
+        parser.error('--recall requires --layered')
     if args.layered and not args.joint_screen:
         parser.error('--layered requires --joint-screen')
     if args.joint_screen and not args.feature_modes:
@@ -240,7 +280,7 @@ def main():
                                opening.runner(args.landmarks, not args.cpu), cpu=args.cpu, anatomy=args.anatomy,
                                balance_eyes=args.balance_eyes, complete_features=args.complete_features,
                                patch_model=patch_model, resynthesize=args.resynthesize,
-                               feature_modes=feature_modes, joint_screen=args.joint_screen, layered=args.layered)
+                               feature_modes=feature_modes, joint_screen=args.joint_screen, layered=args.layered, recall=args.recall)
     args.output.mkdir()
 
     def write(name, pic):
@@ -262,7 +302,7 @@ def main():
         json.dump(dict(generator_devices=devices, hypotheses=records, anatomy=args.anatomy,
                        complete_features=args.complete_features, patch_selection=patch_model is not None,
                        resynthesize=args.resynthesize, feature_modes=feature_modes is not None,
-                       joint_screen=args.joint_screen, layered=args.layered,
+                       joint_screen=args.joint_screen, layered=args.layered, recall=args.recall,
                        warning="Generated hypotheses only. Scores do not indicate identity or probability."),
                   f, indent=2, allow_nan=False)
 

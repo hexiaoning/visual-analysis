@@ -158,8 +158,23 @@ def extend_layers(faces, errors, fixed, start, infer):
     return tuple(motion.extend(fixed, range(start, len(faces)), different, errors))
 
 
+def choose_recall(raw, head, faces, errors, ids, start, infer):
+    import portrait_pool_recall as recall
+
+    visible = patterns.supplement(faces, motion.signatures(faces))
+    aperture = _opening_difference(faces, infer)
+
+    def different(i, j):
+        return visible(i, j) or (max(i, j) >= start and aperture(i, j))
+
+    return recall.select(raw, head, faces, errors, ids, different)
+
+
 def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None,
-            complete_features=False, patch_model=None, resynthesize=False, feature_modes=None, layered=False):
+            complete_features=False, patch_model=None, resynthesize=False, feature_modes=None, layered=False,
+            recall=False):
+    if recall and not layered:
+        raise ValueError("Recall selection requires layered proposals")
     if layered and feature_modes is None:
         raise ValueError('Layered proposals require feature modes')
     if feature_modes is not None and not resynthesize:
@@ -218,6 +233,8 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
                         pool.extend((pic, err) for pic, err, _ in additions)
                         faces, errors = zip(*pool)
                         ids += extend_layers(faces, errors, ids, next_id, bank)
+                        if recall:
+                            ids = choose_recall(raw, head, faces, errors, ids, next_id, bank)
                     if patch_model is not None:
                         import portrait_patch_selection as patches
                         ids = patches.select(raw, head, faces, errors, ids, different, bank, patch_model,
@@ -277,9 +294,12 @@ def main():
                         help='Calibrated shape and texture model for fixed-size feature selection.')
     parser.add_argument('--resynthesize', action='store_true',
                         help='Use re-encoded expressions for the eight completion slots.')
+    parser.add_argument('--recall', action='store_true', help='Allow joint replacement at the same candidate count.')
     parser.add_argument('--layered', action='store_true', help='Try eyelid and mouth occlusion variants.')
     parser.add_argument('--feature-modes', type=Path, help='Pooled appearance basis for additional eye and lip modes.')
     args = parser.parse_args()
+    if args.recall and not args.layered:
+        parser.error('--recall requires --layered')
     if args.layered and not args.feature_modes:
         parser.error('--layered requires --feature-modes')
     if args.feature_modes and not args.resynthesize:
@@ -339,7 +359,7 @@ def main():
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
                                calibration=calibration, complete_features=args.complete_features,
                                patch_model=patch_model, resynthesize=args.resynthesize,
-                               feature_modes=feature_modes, layered=args.layered)
+                               feature_modes=feature_modes, layered=args.layered, recall=args.recall)
     args.output.mkdir()
     records = []
     for j, pic, error in results:
@@ -356,7 +376,7 @@ def main():
         json.dump(dict(gfpgan_devices=devices, mode=args.mode, complete_features=args.complete_features,
                        calibrated=calibration is not None, patch_selection=patch_model is not None,
                        resynthesize=args.resynthesize, feature_modes=feature_modes is not None, layered=args.layered,
-                       center_fixed=not args.replace_center if patch_model is not None else None,
+                       recall=args.recall, center_fixed=not args.replace_center if patch_model is not None else None,
                        hypotheses=records), f, indent=2, allow_nan=False)
 
 
