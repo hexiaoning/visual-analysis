@@ -69,6 +69,11 @@ def guard(candidate, anchor):
 
 
 def expand(raw, proxy, existing, infer, predict, restore):
+    faces = (pic for _, _, pic, _ in model.render(proxy, predict, restore))
+    return screen_candidates(raw, existing, infer, faces, 600)
+
+
+def screen_candidates(raw, existing, infer, faces, start):
     """Validate against the actual screen crop, not just its coarse proxy."""
     pictures = {key: pic for key, pic, _ in existing}
     fixed = tuple(pictures)
@@ -84,7 +89,7 @@ def expand(raw, proxy, existing, infer, predict, restore):
                 and record['correlation'] >= baseline['correlation']-.08)
 
     options = {}
-    for key, (_, _, face, _) in enumerate(model.render(proxy, predict, restore), 600):
+    for key, face in enumerate(faces, start):
         if key in pictures:
             raise ValueError("Overlapping subpixel key")
         aligned = light.present(base, light.register(raw, face))
