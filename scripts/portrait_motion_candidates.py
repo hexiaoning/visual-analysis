@@ -108,7 +108,10 @@ def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
     return selected
 
 
-def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None):
+def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None,
+            complete_features=False):
+    if complete_features and (mode != 'anatomy' or replace_center or calibration is not None):
+        raise ValueError("Completion requires a fixed anatomy baseline")
     camera = joint.BlockMeanCamera(512//joint._side(raw))
     for device in (['CPU'] if cpu else ['GPU', 'CPU']):
         try:
@@ -124,7 +127,18 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
                 else:
                     import portrait_semantic_decoder as controls
                 variants = controls.render(raw, center, features, bank, decode)
-                if calibration is None:
+                if complete_features:
+                    import portrait_feature_completion as completion
+                    pool = [(center, cost), *variants]
+                    result = _select(center, cost, pool[1:])
+                    fixed = tuple(j for j, _, _ in result)
+                    n = len(pool)
+                    pool.extend((pic, err) for pic, err, _ in completion.proposals(raw, *zip(*pool)))
+                    faces, errors = zip(*pool)
+                    different = patterns.supplement(faces, motion.signatures(faces))
+                    extra = motion.extend(fixed, range(n, len(pool)), different, errors)
+                    result.extend((i, *pool[i]) for i in extra)
+                elif calibration is None:
                     result = (_endpoints if replace_center else _select)(center, cost, variants)
                 else:
                     from portrait_conditional_rerank import select
@@ -172,7 +186,11 @@ def main():
                                           'expression', 'medoid', 'semantic', 'appearance', 'anatomy'),
                         default='motion',
                         help='Anatomy changes feature positions based on the current facial landmarks.')
+    parser.add_argument('--complete-features', action='store_true',
+                        help='Try additional combinations of the anatomical renders.')
     args = parser.parse_args()
+    if args.complete_features and (args.mode != 'anatomy' or args.replace_center):
+        parser.error('--complete-features requires --mode anatomy without --replace-center')
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
@@ -212,7 +230,7 @@ def main():
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
-                               calibration=calibration)
+                               calibration=calibration, complete_features=args.complete_features)
     args.output.mkdir()
     records = []
     for j, pic, error in results:
@@ -226,7 +244,8 @@ def main():
             f.write(data.tobytes())
         records.append(dict(file=name, pre_projection_rmse=error))
     with (args.output/'results.json').open('x', encoding='utf8') as f:
-        json.dump(dict(gfpgan_devices=devices, mode=args.mode, calibrated=calibration is not None,
+        json.dump(dict(gfpgan_devices=devices, mode=args.mode, complete_features=args.complete_features,
+                       calibrated=calibration is not None,
                        hypotheses=records), f, indent=2, allow_nan=False)
 
 

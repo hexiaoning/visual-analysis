@@ -14103,3 +14103,24 @@ python scripts/portrait_appearance_screen.py photo.jpg new-screen --anatomy --mo
 Windows 11 上实跑第三张 JPG 和双眼选项，Intel UHD 630 的编译日志出现内核诊断。编解码记录为 GPU.0，与分步结果逐像素一致。GPU、CPU 完整命令含初始化分别耗时 108.12、51.59 秒，并发负载不同，未证明加速。两路选图相同，候选及回放的最大通道差为 1。820 项测试通过。模拟点击通过 32 题、288 个选项。
 
 本机文档包括[现场回放](<F:/Data/Build/visual-analysis-dev/portrait-anatomical-grid-653/final.html>)、[双眼调整对比](<F:/Data/Build/visual-analysis-dev/portrait-anatomical-grid-653/balanced.html>)、[原片对照](<F:/Data/Build/visual-analysis-dev/portrait-anatomical-grid-653/compare.html>)、[离线盲评](<F:/Data/Build/visual-analysis-dev/portrait-anatomical-grid-653/human.html>)和[复现步骤](<F:/Data/Build/visual-analysis-dev/portrait-anatomical-grid-653/README.md>)。
+
+## 第 654 轮　组合单张模糊图中尚未覆盖的眉眼、鼻子和嘴形
+
+研究命令 `portrait_motion_candidates.py --mode anatomy` 与 `portrait_appearance_screen.py --anatomy` 增加可选的 `--complete-features`。不替换原有入选。根据九张生成图的三个区域的纹理差，优先补充与已有图不同、同时有部分五官接近基准的组合。双眼一起选。两条接缝沿局部差异较小的位置过渡。以各来源中最大的投影前误差加上接缝回放代价检验组合，之后修正像素块均值，继续按原差异要求筛选。无新增模型，未接入原生版。
+
+每组锁定输出后再对照清晰参考。新增十张 CelebA 图片使用之前未测的文件，未按人物身份隔离。每图多生成八张，以下各列分别取组内最佳再平均。末列要求同一张的三项分数均优于基准。
+
+| 十组照片 | 总张数 | 特征余弦 ↑ | LPIPS ↓ | 五官误差 ↓ | 三项同升组数 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原筛选 | 16 | 0.6701 | 0.1530 | 0.4926 | 0 |
+| 加入组合后筛选 | 18 | 0.6701 | 0.1530 | 0.4926 | 0 |
+| 原全部提案 | 90 | 0.6900 | 0.1519 | 0.4385 | 2 |
+| 含组合的全部提案 | 170 | 0.7018 | 0.1509 | 0.3943 | 4 |
+
+新增入选在 205 和 208 号。204 和 206 号出现三项同升的组合，均未入选。候选总量增加，不能从事后最佳值推出同样数量下的改进。复核 196 号仍缺少透明眼镜，199 号两张组合三项同升，手部遮挡仍变形。
+
+四组多解共 4 张真实参考与 16 张构造参考。纹理允许平移一像素时，全池平均联合误差由 7.51 降至 7.37 倍容差，最差仍为 23.57。自动入选仍是 11 张，平均 9.71 倍。严格与允许平移两种口径均命中 0/20。未做真人盲评。
+
+19 组共 323 张图在呈现前均逐通道复现低分辨率输入。现场照片只对代理图满足此条件。打开双眼调整后复测三张原始 JPG，分别保留 4 号、7 号和 2、6 号。组合未通过追加筛选。第三张仍有瞳孔拉伸。Win11 运行第三张完整命令，Intel UHD 630 编译有内核诊断，编解码均记录 GPU.0，与分步结果逐像素一致。含初始化 GPU 用时 132.66 秒、CPU 68.60 秒，存在并发负载，未证明加速。选图相同，候选和回放最大通道差为 1。826 项测试通过。
+
+本机文档包括[三张照片与回放](<F:/Data/Build/visual-analysis-dev/portrait-feature-completion-654/final.html>)、[原片对比](<F:/Data/Build/visual-analysis-dev/portrait-feature-completion-654/compare.html>)和[复现与清理清单](<F:/Data/Build/visual-analysis-dev/portrait-feature-completion-654/README.md>)。

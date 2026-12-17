@@ -18,7 +18,7 @@ import portrait_style_feedback as style
 import restore_portrait_set as restore
 
 
-def select(raw, faces, errors, infer, *, balance_eyes=False):
+def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False):
     """Screen the whole set against the full crop before comparing any pair."""
     shared._check(raw)
     proxy = style.screen_input(raw)
@@ -36,23 +36,37 @@ def select(raw, faces, errors, infer, *, balance_eyes=False):
     anchor = register(faces[0])
     first = shared.measure(raw, anchor)
     pictures, options = {}, {}
-    for j, (pic, err) in enumerate(zip(faces, errors)):
+
+    def consider(j, pic, err):
         if err**2 > 2.*errors[0]**2:
-            continue
+            return
         view = adapter.guard(register(pic), anchor) if j else anchor
         score = shared.measure(raw, view) if j else first
         if (shared.supported(score) and score['mean'] >= first['mean']-.06
                 and score['correlation'] >= first['correlation']-.08):
             pictures[j] = view
             options[j] = (j, view, score)
+
+    for j, (pic, err) in enumerate(zip(faces, errors)):
+        consider(j, pic, err)
     selected = atlas.select(pictures, (), options, infer, 4, {})
+    if complete_features and len(selected) < 4:
+        import portrait_feature_completion as completion
+        fixed = tuple(j for j, _, _ in selected)
+        options.clear()
+        for j, (pic, err, _) in enumerate(completion.proposals(proxy, faces, errors), 10):
+            consider(j, pic, err)
+        selected.extend(atlas.select(pictures, fixed, options, infer, 4-len(fixed), {}))
     if balance_eyes:
         import portrait_eye_balance
         return portrait_eye_balance.alternative(raw, selected, infer)
     return selected
 
 
-def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, balance_eyes=False):
+def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, balance_eyes=False,
+            complete_features=False):
+    if complete_features and not anatomy:
+        raise ValueError('Completion requires anatomical renders')
     proxy = style.screen_input(raw)
     camera = joint.BlockMeanCamera(16)
     for device in (['CPU'] if cpu else ['GPU', 'CPU']):
@@ -68,7 +82,8 @@ def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, ba
                 proposals = controls.render(proxy, center, features, directions, decode)
             rows = [(center, err), *proposals]
             faces, errors = zip(*rows)
-            return select(raw, faces, errors, infer, balance_eyes=balance_eyes), devices
+            return select(raw, faces, errors, infer, balance_eyes=balance_eyes,
+                          complete_features=complete_features), devices
         except RuntimeError:
             if device == 'CPU':
                 raise
@@ -87,7 +102,11 @@ def main():
     parser.add_argument('--balance-eyes', action='store_true',
                         help='Try an alternative with less eye aperture imbalance. May change expression.')
     parser.add_argument('--cpu', action='store_true')
+    parser.add_argument('--complete-features', action='store_true',
+                        help='Try extra feature combinations after screening the anatomical renders.')
     args = parser.parse_args()
+    if args.complete_features and not args.anatomy:
+        parser.error('--complete-features requires --anatomy')
     if args.output.exists():
         parser.error("Output already exists")
     cv2.setNumThreads(1)
@@ -104,7 +123,8 @@ def main():
         raise ValueError("Unconfirmed face")
     results, devices = predict(raw, joint.runner(args.joint_heads), args.models/'gfpgan-v1.4-fp32.onnx',
                                None if args.anatomy else controls.load(args.directions),
-                               opening.runner(args.landmarks, not args.cpu), cpu=args.cpu, anatomy=args.anatomy, balance_eyes=args.balance_eyes)
+                               opening.runner(args.landmarks, not args.cpu), cpu=args.cpu, anatomy=args.anatomy,
+                               balance_eyes=args.balance_eyes, complete_features=args.complete_features)
     args.output.mkdir()
 
     def write(name, pic):
@@ -124,6 +144,7 @@ def main():
                             replay_correlation=scores['correlation']))
     with (args.output/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(generator_devices=devices, hypotheses=records, anatomy=args.anatomy,
+                       complete_features=args.complete_features,
                        warning="Generated hypotheses only. Scores do not indicate identity or probability."),
                   f, indent=2, allow_nan=False)
 
