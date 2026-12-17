@@ -14967,3 +14967,32 @@ Windows 本机离线命令行在 00008-0006 上 CPU 25.88 秒、UHD 630 核显 1
 在 Windows 11 上测三组实拍合成输入的双尺度平滑和双向平移，12 次中位耗时，CPU 为 24.77、27.00、25.37 ms。UHD 630 的 OpenCV UMat 路径为 29.69、27.59、24.96 ms，三个样本最大数值差均为 0。OpenCL 已启用，未逐算子跟踪，无法排除回落。未见稳定加速，保留 CPU 实现。86 组单图推断耗时中位数 187 ms。提交 2592f7b，完整测试 1,099 项通过。
 
 [50 组候选和评分、36 组未输出记录](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/pairs.html>) · [评分器自检](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/positive.json>) · [逐项统计](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/report.json>) · [冻结算法的输出散列与评分](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/held.json>) · [设备对比](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/timings.json>) · [全套测试](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/suite-final.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-observation-inverse-679/README.md>)
+
+## 第 680 轮　逐级亮度引导和逐张回放
+
+第 679 轮考查两张图合成一次曝光。本轮改用静态面积平均相机。每张 512×512 候选单独做不重叠块均值，逐通道四舍五入，必须逐像素等于输入。只适用于已知的模拟观测。实拍时先从完整人脸生成 32 和 64 像素的低分辨率观测，另按原始 512 像素裁切检查回放与结构。模拟回放通过不意味着能确定实拍相机或原片。
+
+研究模块 `scripts/portrait_octave_guides.py` 在 960 张 CelebA 图片上学习 32→64→128→256→512 各档的块内亮度变化。每级使用 7×7 邻域和固定的非线性特征，预测四个子像素相对父像素的差值，色度随插值保留。仅拟合小型线性读出。0 号为双三次插值后经本地 GFPGAN 解码，3 号以逐级预测引导解码，4 号增加亮度变化幅度并用镜像解码。三张各自投影，先对投影前误差和细节设相对门槛，再按两档局部特征、显示尺寸及平移补偿检查两两差异。去重后只剩一张时，3 号若满足门槛且投影前误差更小则优先。在原始 10 张样本上观察到该规则优于总是只留 0 号。
+
+### 真实原片与同一观测下的其他外观
+
+20 张照片各测试两个尺寸。前 10 张为第 662 轮的 284–293，后 10 张另取。已排除训练文件，未核验身份重合或 GFPGAN 预训练重合。每个输入先生成并锁定候选，评分进程才读取对应原片。每张原片配四张由原片改变眼睑、鼻、嘴或组合后重新投影的构造参考。旧批 32 像素全部 50 份参考的像素散列与第 662 轮相同。构造参考并非独立实拍，其中很多差异在预览下难以看出。两批 32 像素只有 13/80 份变化图与原片通过双向差异检查，64 像素为 3/80。
+
+沿用五份参考中最近邻距离的一半作纹理和几何容差，按同一候选的两项相对误差中较差者计分，选最低倍数。≤1 才通过。表中是对应参考的平均倍数，越低越好。容差随观测改变，跨分辨率另看原始误差。
+
+| 样本 | 输入 | 保留张数 | 单次解码的原片误差 | 本轮原片误差 | 单次解码的五参考误差 | 本轮五参考误差 | 同时通过两门槛 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 旧批 | 32 | 16 | 9.375 | 8.820 | 6.636 | 6.244 | 0/50 |
+| 旧批 | 64 | 10 | 7.820 | 7.065 | 5.388 | 5.044 | 0/50 |
+| 另取 | 32 | 13 | 9.265 | 9.084 | 6.041 | 5.867 | 0/50 |
+| 另取 | 64 | 10 | 8.266 | 7.783 | 5.535 | 5.306 | 0/50 |
+
+另取 10 张的原片，选中候选中的最佳匹配在 32 和 64 像素下的纹理误差为 0.0514、0.0379，几何误差为 0.441、0.286。旧批的 32 像素五参考指标仍落后于第 662 轮的 5.993。两轮的关键点推理设备也有差别。对照实验另做局部配准，按亮度引导修正中频。另取 10 张的 32 像素五参考误差降至 5.370，细节比从 0.885 降至 0.663。即使让裁判从六张中任选也没有一次双项达标。没有证据表明覆盖所有人眼可区分外观。
+
+### 现场图和设备
+
+本机 Windows 11 上，三张用户图的逐级引导入口各保留一张。回放相关为 0.973、0.982、0.965。第二张眼区仍暗，第三张镜框、唇形无原片可证。第二张调整亮度和偏色后额外生成的六张都能独立复现 32 像素块均值，对原照片的回放相关只有 0.778–0.817，均未达到 0.90。额外配准实验在第三张留下两个嘴形。回放相关不等于身份或真实性概率。
+
+本地推断不读取图册。Python 审计钩子拒绝网络连接与数据集压缩包读取，未用系统级抓包。Intel UHD 630 的 OpenVINO 编码和解码记录均为 GPU.0。用同一张图测 64、32 两档，生成三份解码及引导的热运行耗时 GPU 9.14、8.28 秒，CPU 12.26、15.13 秒，不含模型加载及精确投影。三份直接解码经投影后最大通道差 1。存在并发负载及 Intel CISA 内核诊断信息，未测独显。仓库实现复跑两个尺寸，选图和输出散列吻合。全套 1,104 项通过，增加设备回退测试后五项专项另跑通过。提交 0174f0b 和 f22efc2，仅为研究入口，未改原生发布包。
+
+[现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/live.html>) · [配准实验](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/field.html>) · [第二张阴影实验](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/shadows.html>) · [20 张逐组对照](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/review.html>) · [指标](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/metrics.json>) · [运行设备](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/devices.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/confirmed.json>) · [本机命令](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/run.ps1>) · [清理](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-static-cover-680/README.md>)
