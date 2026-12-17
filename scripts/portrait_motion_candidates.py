@@ -43,7 +43,7 @@ def propose(raw, center, cost, bank, *, replace_center=False):
 def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
     if mode == 'motion':
         return propose(raw, center, cost, bank, replace_center=replace_center)
-    if mode == 'expression':
+    if mode in ('expression', 'medoid'):
         from portrait_expression_modes import render
         identity = generator.grid((), (0., 0., 0.))
 
@@ -53,6 +53,12 @@ def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
         rows = list(render(raw, center, bank, encode, decode_expression))
         drafts = [(a, first) for a, first, _, _ in rows]
         refined = [(b, final) for _, _, b, final in rows]
+        if mode == 'medoid':
+            import portrait_region_medoid as regions
+            pool = [(center, cost)]
+            pool.extend((pic, err) for pic, err, _ in regions.alternatives(raw, center, cost, refined))
+            ids = regions.select(pool, keep_center=not replace_center)
+            return [(i, *pool[i]) for i in ids]
         return _select(center, cost, drafts+refined, replace_center=replace_center)
     if mode not in ('texture', 'refined', 'expanded', 'crossed'):
         raise ValueError("Unknown hypothesis mode")
@@ -129,9 +135,9 @@ def main():
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--replace-center', action='store_true')
     parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed', 'views', 'binocular',
-                                          'expression'),
+                                          'expression', 'medoid'),
                         default='motion',
-                        help='Expression explores paired eye and mouth profiles and their refinements.')
+                        help='Medoid combines sharp eye, nose and mouth regions from expression renders.')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
