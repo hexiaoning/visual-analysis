@@ -14812,3 +14812,46 @@ RB2V-Face 继续使用 110 组有效的单张长曝光和每组四帧短曝光�
 Windows 11 离线复测。方向网络单独测试四张，CPU 1.52 秒，Intel UHD 630 为 0.59 秒，编译约为 1.13、10.06 秒，方向排序相同。完整命令行使用 `rb-00008-0148`，CPU 17.17 秒，GPU.0 为 121.37 秒，都输出编号 170、173，方向 0 度，纹理强度 0.5。CPU 导出与复算逐像素一致，核显候选与 CPU 单通道最大差 2，回放最大差 1。核显出现 CISA 内核编译警告，运行时还有并行复算及内存压力，单次耗时不能用于推断其他硬件的加速比。8 项专项及 1,044 项全量测试通过。
 
 [完整流程变更组与回放](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/index.html>) · [独立分支](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/independent.html>) · [纹理比较](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/warp.html>) · [方向追加](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/new.html>) · [粗选](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/pair.html>) · [缩小偏移](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/tight.html>) · [筛选诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/funnel.json>) · [仓库代码复算](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/verified.json>) · [设备复核](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/cli.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-direction-673/README.md>)
+
+## 第 674 轮　基于原分辨率预测补充中间时刻细节
+
+### 方法与范围
+
+研究入口 `scripts/portrait_shutter_path.py` 增加可选 `--local-model`。每次仍只给一张图，无网络请求。原始长曝光与同一输入算出的中间估计，分别以原方向和旋转 180 度的方向运行局部网络。平均反变换后的修正量，取两路尺度 3.5 像素以下的细节，再加入中间图两个模糊尺度间的部分对比度。每个像素最多调整 55 级亮度。仅改变编号 2 的画面，保留原来的编号、数量和其他候选。改动后重新估计单张回放和结构，导出 `guide-2.png` 供检查。原生 Windows 应用与未指定模型时的行为均不变。
+
+从已有 RB2V-Face 原始 448 像素长曝光和第 1、3、5、7 帧短曝光取样，按文件长度、CRC 和拍摄编号复核。训练 98 组，开发 10 组。直接在原图上旋转缩放采样，预测亮度修正。训练目标兼顾各帧、两个中间时刻及与其中更近一帧的误差，约束多尺度边缘、局部对比度与低频偏移。训练 1,500 步，按开发误差保留第 200 步，未处理输入 0.65236，模型 0.56746。导出 512 像素 ONNX，单张复核与训练网络最大绝对误差约 2.16×10⁻⁷。
+
+### 选择过程和局限
+
+使用第 673 轮的 110 组，另有 2 张未通过裁切。已有四时刻评分仅使用第 1、3、5、7 帧。不同拍摄编号与训练隔离。生成代码禁止打开清晰参考，保存候选及哈希后由单独脚本加载实拍，沿用既有特征、结构、边缘、清晰度和同时分配条件。以下是反复调试后的自动评估，不能据此确认人的真实外观。
+
+按键名哈希取 24 组比较单张中间候选，96 帧中旧完整流程通过 62 帧，原始中间估计通过 61 帧。以下各档都只评一张，包含筛选前的图。
+
+| 方案 | 逐帧通过 |
+| --- | ---: |
+| 局部网络直接补偿、1.5 倍补偿 | 32、33 |
+| 与原中间估计混合、仅在中间估计上补高频 | 59、60 |
+| 加强残差、仅再次估计中间图、合并两路、普通带通增强 | 54、61、63、46 |
+| 用旧运动模型重算 320 像素区域，替换、叠加、折中、仅细节 | 60、54、62、54 |
+
+选择两路合并。67 组存在未经过细节投影、其他解码修正或方向替换的中间候选。其中 60 组通过初筛。要求区域平均结构吻合至少 0.95、最低至少 0.80、中频最低至少 0.82、静态回放相关至少 0.90、噪声不超过细节量的 55%，且新增细节在限定范围。与同组其他图仍必须通过双向差异检查。若保留原图，其评分直接沿用已核对的记录。
+
+### 实拍复测
+
+| 逐帧命中 | 上一轮 | 初筛 | 增加跳过条件后 |
+| --- | ---: | ---: | ---: |
+| 调试 24 组 / 96 帧 | 62 | 65 | 65 |
+| 后测 86 组 / 344 帧 | 189 | 181 | 191 |
+| 合计 110 组 / 440 帧 | 251 | 246 | 256 |
+| 相容分配 / 440 帧 | 168 | 164 | 172 |
+| 零命中组数 | 38 | 38 | 36 |
+
+后测出现原图已经清晰、继续补细节反而丢失命中的情况。根据这批失分调整跳过条件，细节强度达到 4、与输入平均结构吻合达到 0.99，或细纹与较宽轮廓的能量比低于 0.25 时，沿用已有估计。末列也用到了后测信息，不能当独立盲测。本地脚本核对了所有 67 组的最终分支选择和像素散列。
+
+最终改变 34 组。其候选相对实拍的清晰度比值中位数 0.703 → 0.820。原四帧口径新增 5 帧、丢失 0 帧，来自 `rb-00009-0859` 第 3、5 帧、`rb-00009-0952` 第 3 帧、`rb-00008-0467` 第 7 帧及 `rb-00009-0096` 第 1 帧。共 158 张输出，相异对覆盖仍为 20 / 431。相容分配四帧全中的组数 12 → 13，含明显差异的四帧全中仍为 4 / 99。没有增加相异外观覆盖。戴眼镜的 0859 样本虽通过部分评分，镜框、眼睛和鼻形仍严重模糊。
+
+冻结新增条件后，在 34 组变化样本上另看第 4 帧，通过 18 → 20，新增来自 0859 和 0952。另有 3 组本机保存了第 2、6 帧，6 帧合计 3 → 2，丢了 `rb-00009-0233` 的第 2 帧。额外参考均来自同次曝光，仍有样本相关性。其余 76 组输出不变，不计入这两项附加统计。
+
+Windows 11 离线命令行对 0859 导出 2、60 两个候选。CPU 26.20 秒，Intel UHD 630 的 GPU.0 用时 80.07 秒，CPU 7 张图与独立复算完全一致，核显最大单通道差 1。机器同时有其他任务运行，单次耗时只作记录。8 项专项和 1,052 项全量测试通过。对比页内嵌的 388 张图逐张解码通过。
+
+[变化样本、回放及实拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/index.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/audit.json>) · [第 4 帧复测](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/fourth.json>) · [局部网络记录](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/model.json>) · [导出核对](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/cli.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-recall-674/README.md>)

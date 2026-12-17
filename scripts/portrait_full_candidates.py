@@ -108,6 +108,10 @@ def export(path, raw, selected, devices):
                                texture_level=m['texture_level'])
         if 'detail_source' in m:
             records[-1].update(detail_source=m['detail_source'], motion_change=m['motion_change'])
+        if 'local_guide' in m:
+            guide = f'guide-{j}.png'
+            write(guide, m['local_guide'])
+            records[-1]['guide'] = guide
         if 'projection' in m:
             guide = f'guide-{j}.png'
             write(guide, m['guide'])
