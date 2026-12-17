@@ -6,6 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import portrait_crossed_motion as cross
 import portrait_feature_patterns as patterns
 import portrait_generator_shapes as generator
 import portrait_joint_heads as joint
@@ -41,7 +42,7 @@ def propose(raw, center, cost, bank, *, replace_center=False):
 def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
     if mode == 'motion':
         return propose(raw, center, cost, bank, replace_center=replace_center)
-    if mode not in ('texture', 'refined', 'expanded'):
+    if mode not in ('texture', 'refined', 'expanded', 'crossed'):
         raise ValueError("Unknown hypothesis mode")
     variants = list(texture.render(raw, center, bank))
     if mode != 'texture':
@@ -57,9 +58,23 @@ def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
             refined = polish.refine(raw, center, (drafts[i] for i in indices), encode, restore)
             for i, result in zip(indices, refined):
                 variants[i] = result
-    if mode == 'expanded':
+    if mode in ('expanded', 'crossed'):
         variants = list(paired.render(raw, center, bank)) + variants
-    return _select(center, cost, variants, replace_center=replace_center)
+    selected = _select(center, cost, variants, replace_center=replace_center)
+    if mode != 'crossed':
+        return selected
+    # Do not trade an existing view for an unverified combination.
+    extras = list(cross.render(raw, center, cost, variants, bank))
+    if extras:
+        pool = [(center, cost), *variants]
+        start = len(pool)
+        pool.extend((pic, error) for pic, error, _ in extras)
+        pictures, errors = zip(*pool)
+        different = patterns.supplement(pictures, motion.signatures(pictures))
+        fixed = [i for i, _, _ in selected]
+        added = motion.extend(fixed, range(start, len(pool)), different, errors)
+        selected.extend((i, *pool[i]) for i in added)
+    return selected
 
 
 def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion'):
@@ -86,8 +101,8 @@ def main():
     parser.add_argument('--bank', type=Path, required=True, help='From portrait_registered_train.py')
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--replace-center', action='store_true')
-    parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded'), default='motion',
-                        help='Expanded pools motion and refined texture hypotheses before duplicate removal')
+    parser.add_argument('--mode', choices=('motion', 'texture', 'refined', 'expanded', 'crossed'), default='motion',
+                        help='Crossed applies paired motions to refined textures after expanded selection')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
