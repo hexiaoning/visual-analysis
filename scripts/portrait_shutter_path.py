@@ -110,27 +110,35 @@ def select(raw, pictures):
     return []
 
 
-def predict(raw, path, *, cpu=False, detail_model=None, explore_shutter=False):
+def predict(raw, path, *, cpu=False, detail_model=None, explore_shutter=False, motion_consensus=False):
     from portrait_exposure_states import runner
 
     _check(raw)
-    def explore(pictures, rows):
-        if not explore_shutter or not rows or len(rows) >= 4:
-            return rows
-        from portrait_shutter_extent import supplement
-        return supplement(raw, pictures, rows)
+
+    def explore(pictures, rows, alternative):
+        if explore_shutter and rows and len(rows) < 4:
+            from portrait_shutter_extent import supplement
+            rows = supplement(raw, pictures, rows)
+        if alternative is not None:
+            from portrait_motion_consensus import supplement as expand
+            rows = expand(raw, alternative, rows)
+        return rows
 
     for device in (('CPU',) if cpu else ('GPU', 'CPU')):
         try:
             model, hardware = runner(path, device)
-            pictures = proposals(raw, model)
+            if motion_consensus:
+                from portrait_motion_consensus import branches
+                pictures, alternative = branches(raw, model)
+            else:
+                pictures, alternative = proposals(raw, model), None
         except RuntimeError:
             if device == 'GPU':
                 continue
             raise
         rows = select(raw, pictures)
         if detail_model is None or not rows or len(rows) >= 4:
-            return explore(pictures, rows), hardware
+            return explore(pictures, rows, alternative), hardware
         import portrait_shutter_detail as detail
         devices = []
 
@@ -146,13 +154,14 @@ def predict(raw, path, *, cpu=False, detail_model=None, explore_shutter=False):
             if device == 'GPU':
                 continue
             raise
-        return explore(pictures, output), [hardware, devices[0][1]] if devices else hardware
+        return explore(pictures, output, alternative), [hardware, devices[0][1]] if devices else hardware
 
 
 def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_model=None,
-            explore_shutter=False):
+            explore_shutter=False, motion_consensus=False):
     """Only invoke the full-crop decoder if the motion branch abstains."""
-    rows, devices = predict(raw, path, cpu=cpu, detail_model=detail_model, explore_shutter=explore_shutter)
+    rows, devices = predict(raw, path, cpu=cpu, detail_model=detail_model, explore_shutter=explore_shutter,
+                            motion_consensus=motion_consensus)
     if rows and recovery_model is not None:
         from portrait_shutter_recovery import recover
         return recover(raw, rows, recovery_model, devices, cpu=cpu)
@@ -185,6 +194,8 @@ def main():
     parser.add_argument('--grid-views', action='store_true', help='Try a separate screen highlight interpretation')
     parser.add_argument('--explore-shutter', action='store_true',
                         help='Try nearby shutter extents for additional verified motion endpoints')
+    parser.add_argument('--motion-consensus', action='store_true',
+                        help='Check additional distinct motion endpoints across transformed views')
     args = parser.parse_args()
     if args.grid_views and not args.fallback_landmarks:
         parser.error('--grid-views requires --fallback-landmarks')
@@ -212,7 +223,7 @@ def main():
         selected, hardware = resolve(raw, args.motion_model,
                                      fallback if args.fallback_landmarks else None, cpu=args.cpu,
                                      detail_model=args.detail_model, recovery_model=args.recovery_model,
-                                     explore_shutter=args.explore_shutter)
+                                     explore_shutter=args.explore_shutter, motion_consensus=args.motion_consensus)
     except ValueError as exc:
         parser.error(str(exc))
     export(args.output, raw, selected, hardware)

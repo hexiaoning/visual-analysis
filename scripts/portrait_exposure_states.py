@@ -37,7 +37,8 @@ def orient(frames):
     return np.stack([p if s == 1 else p[::-1] for s, p in zip(best, frames)])
 
 
-def states(raw, model):
+def predictions(raw, model):
+    """Return one shared observation and the four inverse-transformed predictions."""
     _check(raw)
     thumb = cv2.resize(raw, (192, 192), interpolation=cv2.INTER_AREA)
     plane = luminance(thumb)/255.
@@ -50,7 +51,12 @@ def states(raw, model):
         if flip:
             pred = pred[:, :, ::-1]
         arrays.append(pred.transpose(0, 2, 1) if transpose else pred)
-    group = orient(np.stack(arrays))
+    return plane, np.stack(arrays)
+
+
+def states(raw, model):
+    plane, frames = predictions(raw, model)
+    group = orient(frames)
     return 255.*(group.mean(axis=0)-plane)
 
 

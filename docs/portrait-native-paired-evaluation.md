@@ -14702,3 +14702,39 @@ RB2V-Face 沿用上轮 48 加 62 组，每组仅用一张长曝光推断，先�
 新增 7 项单元测试，完整测试 1,022 项通过。两份对比文档中 284 张内嵌图已逐张解码核验。临时数组 487 份、四次命令行导出 22 份，合计 721,031,811 字节，按清单核对后清理。未新增模型。
 
 [现场照片与回放](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/field.html>) · [短曝光实拍对比](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/motion.html>) · [设备与像素核验](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/checked.json>) · [四组直接核验](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/direct.json>) · [轨迹统计](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/widegrade.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-path-inversion-670/README.md>)
+
+## 第 671 轮　保留方向一致的运动变化
+
+新增离线研究选项 `scripts/portrait_shutter_path.py --motion-consensus`。输入仍为一张照片。复用现有运动网络的四次变换预测，保留原四路平均和原有的全部候选。另在脸部计算每路正放和倒放的差，选取两个时间差内积绝对值最大的方向，统一整条时间方向之后求均值。这个选择同时受变化幅度和方向影响。无共同变化时无需补充。以四帧梯形加权平均为中心，按 0.55、0.70、0.85、1、1.20、1.45 依次缩放各时刻到中心的距离。两端各自保留第一个符合条件的新外观。每张新增图的联合回放取自其自己的四时刻假设，不能把不同轨迹混合解释为一次真实曝光。
+
+只在已有运动候选时追加，最多四张。新图都要通过双向预览、两档尺度多个区域的差异及平移消除后的复查，并检查联合曝光、眼鼻口位移、运动补偿后的区域吻合、静态回放、噪声和细节。导出保留倍率、位移、联合曝光和单张回放。无新部署权重，默认关闭，未更改 Windows 原生版。
+
+### 实拍短曝光核验
+
+RB2V-Face 继续使用上轮的 110 组，每组四张短曝光参考，沿用联合门槛和同一分配下的相异外观检查。仍有两张原始长曝光未通过裁切，未计入 110。生成和筛选只用长曝光，写入散列后另行用短曝光评分。没有进入训练的测试拍摄编号在此前多次使用，属于开发诊断。第 669 轮运动、GFPGAN 细节和运动范围扩展作为基线，不含整脸回退。所有得分都只是代理指标。
+
+| 输入 | 逐帧通过 | 相容分配 | 同时覆盖相异对 | 含相异外观且四帧全过 |
+| --- | ---: | ---: | ---: | ---: |
+| 首批 48 组 | 108 → 108 / 192 | 79 → 80 | 5 → 6 / 166 | 0 → 0 / 42 |
+| 追加 62 组 | 141 → 143 / 248 | 80 → 82 | 1 → 4 / 265 | 0 → 1 / 57 |
+| 合计 | 249 → 251 / 440 | 159 → 162 | 6 → 10 / 431 | 0 → 1 / 99 |
+
+候选从 146 张增至 154 张。原有逐帧命中均保留，38 组仍无一帧通过。rb-00008-0987 新增的 130 对应实拍 1、3，原有 2 对应实拍 5、7。此组自动判定覆盖三对相异外观，但人眼可见眼睑和嘴部比实拍糊，未达到清晰原像的要求。rb-00009-0673 新覆盖 1、5 一对。其余六张追加图未增加这两项覆盖。
+
+### 检验其他方向
+
+- 两方向四时刻不筛选时得到 275/440 帧、37/431 对，含近重复和不可信运动。只按原幅度追加时只多一张，覆盖没有变化。用一张中间图向一个端点插值，再与另一端点一起替换原图，逐帧通过降到 240，虽可同时覆盖 10 对，仍放弃替换。
+- 用 98 组训练、10 组开发，在冻结原模型指导下提高原模型误差较大时刻的权重，兼顾两种尺度的边缘、轨迹和曝光一致性。训练 1,500 步，最低开发损失 0.57155，原模型为 0.56800。新模型独立补充没有新增候选，清理该权重。
+- 三张现场照片均按原始 JPG 重新运行清晰模式，原有 1、2、2 张保留结果的像素散列均一致。去网纹后用运动推断引导整脸解码，前两张缺少新的有效差异，第三张眼睛似乎有变化，但多个区域位移达到边界，鼻部支撑不足。未采用此路径。
+
+### 清晰度与吻合度冲突
+
+对新增候选的 8 组、16 张结果逐张用 GFPGAN 重建，并以 9 或 16 像素半径做局部对比度受限的细节迁移。与这 8 组的 32 帧实拍逐一核验。原运动图通过 16 帧并同时覆盖 4 对，9 像素通过 8 帧和 2 对，16 像素通过 10 帧和 2 对。三组结果均按同一套联合门槛评分。rb-00008-0987 清晰化后眼睛和嘴唇更清楚，眼神和嘴形也变了，两种半径都只通过第 5 帧。未用这些图替换选出的结果。
+
+### 本机验证
+
+以仓库代码重算了 110 组的四路基线、两路预测和追加选择。两条路径的四时刻像素散列均与实验记录一致，8 张新增图也一致。rb-00008-0987 从单图入口导出，CPU 的输入、候选、静态回放和曝光与复算逐像素一致。CPU 和 Intel UHD 630 同选 2、130，运动网络报告 CPU、GPU.0。核显各通道最大差 1，整条命令分别约 7.64 秒和 13.99 秒。单次计时存在并行负载，核显有 CISA 内核诊断，未证实提速。新增 7 项测试，完整 1,029 项通过。
+
+三份文档的 188 张内嵌局部图可独立解码。保留复现程序、文档、指标及散列，按清单移除中间数组、临时导出和未采用的修正模型。
+
+[八组实拍及回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/motion.html>) · [清晰化对比](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/sharp.html>) · [现场失败案例](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/field.html>) · [覆盖核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/audit.json>) · [各组复算](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/verified.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/device.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/README.md>)
