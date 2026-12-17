@@ -18,8 +18,10 @@ import portrait_style_feedback as style
 import restore_portrait_set as restore
 
 
-def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False):
+def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False, patch_selection=None):
     """Screen the whole set against the full crop before comparing any pair."""
+    if patch_selection is not None and not complete_features:
+        raise ValueError("Patch selection requires completion")
     shared._check(raw)
     proxy = style.screen_input(raw)
     camera = joint.BlockMeanCamera(16)
@@ -50,13 +52,31 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
     for j, (pic, err) in enumerate(zip(faces, errors)):
         consider(j, pic, err)
     selected = atlas.select(pictures, (), options, infer, 4, {})
-    if complete_features and len(selected) < 4:
+    ids = list(range(len(faces)))
+    all_options = options.copy()
+    if complete_features and (len(selected) < 4 or patch_selection is not None):
         import portrait_feature_completion as completion
         fixed = tuple(j for j, _, _ in selected)
         options.clear()
-        for j, (pic, err, _) in enumerate(completion.proposals(proxy, faces, errors), 10):
+        extra = list(completion.proposals(proxy, faces, errors))
+        for j, (pic, err, _) in enumerate(extra, 10):
+            ids.append(j)
             consider(j, pic, err)
-        selected.extend(atlas.select(pictures, fixed, options, infer, 4-len(fixed), {}))
+        if len(fixed) < 4:
+            selected.extend(atlas.select(pictures, fixed, options, infer, 4-len(fixed), {}))
+        if patch_selection is not None and selected:
+            import portrait_patch_selection as patches
+            head, model = patch_selection
+            all_options.update(options)
+            threshold = {k: min(s[k] for _, _, s in selected)-.01 for k in ('mean', 'correlation')}
+            eligible = [i for i, j in enumerate(ids) if j in all_options and
+                        all(all_options[j][2][k] >= v for k, v in threshold.items())]
+            distinct = atlas.difference_test(pictures, infer, {})
+            picked = patches.select(
+                proxy, head, [*faces, *(p for p, _, _ in extra)], [*errors, *(e for _, e, _ in extra)],
+                [ids.index(j) for j, _, _ in selected], lambda a, b: distinct(ids[a], ids[b]),
+                infer, model, eligible=eligible)
+            selected = [all_options[ids[i]] for i in picked]
     if balance_eyes:
         import portrait_eye_balance
         return portrait_eye_balance.alternative(raw, selected, infer)
@@ -64,7 +84,7 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
 
 
 def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, balance_eyes=False,
-            complete_features=False):
+            complete_features=False, patch_model=None):
     if complete_features and not anatomy:
         raise ValueError('Completion requires anatomical renders')
     proxy = style.screen_input(raw)
@@ -83,7 +103,8 @@ def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, ba
             rows = [(center, err), *proposals]
             faces, errors = zip(*rows)
             return select(raw, faces, errors, infer, balance_eyes=balance_eyes,
-                          complete_features=complete_features), devices
+                          complete_features=complete_features,
+                          patch_selection=None if patch_model is None else (head, patch_model)), devices
         except RuntimeError:
             if device == 'CPU':
                 raise
@@ -104,7 +125,11 @@ def main():
     parser.add_argument('--cpu', action='store_true')
     parser.add_argument('--complete-features', action='store_true',
                         help='Try extra feature combinations after screening the anatomical renders.')
+    parser.add_argument('--patch-selection', type=Path,
+                        help='Calibrated shape and texture model for fixed-size feature selection.')
     args = parser.parse_args()
+    if args.patch_selection and not args.complete_features:
+        parser.error('--patch-selection requires --complete-features')
     if args.complete_features and not args.anatomy:
         parser.error('--complete-features requires --anatomy')
     if args.output.exists():
@@ -121,10 +146,15 @@ def main():
     raw, _ = shared.align_screen(photo, align, allow_closeup=True)
     if not shared.face_confirmed(raw, align):
         raise ValueError("Unconfirmed face")
+    patch_model = None
+    if args.patch_selection:
+        import portrait_patch_selection as patches
+        patch_model = patches.load(args.patch_selection, 32, args.joint_heads, args.landmarks)
     results, devices = predict(raw, joint.runner(args.joint_heads), args.models/'gfpgan-v1.4-fp32.onnx',
                                None if args.anatomy else controls.load(args.directions),
                                opening.runner(args.landmarks, not args.cpu), cpu=args.cpu, anatomy=args.anatomy,
-                               balance_eyes=args.balance_eyes, complete_features=args.complete_features)
+                               balance_eyes=args.balance_eyes, complete_features=args.complete_features,
+                               patch_model=patch_model)
     args.output.mkdir()
 
     def write(name, pic):
@@ -144,7 +174,7 @@ def main():
                             replay_correlation=scores['correlation']))
     with (args.output/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(generator_devices=devices, hypotheses=records, anatomy=args.anatomy,
-                       complete_features=args.complete_features,
+                       complete_features=args.complete_features, patch_selection=patch_model is not None,
                        warning="Generated hypotheses only. Scores do not indicate identity or probability."),
                   f, indent=2, allow_nan=False)
 

@@ -59,12 +59,9 @@ def explore(raw, proxy, existing, infer, model, limit=4):
     return select(pictures, fixed, options, infer, limit, landmarks)
 
 
-def select(pictures, fixed, options, infer, limit, landmarks):
-    """Check visible differences against the full set of already chosen faces."""
-    if not options:
-        return []
+def difference_test(pictures, infer, landmarks):
+    """Reuse the same visible and two-scale shape tests for any screening order."""
     visual = patterns.supplement(pictures, motion.signatures(pictures, None))
-    pool = [j for j in options if all(visual(j, k) for k in fixed)]
 
     @lru_cache(maxsize=None)
     def shape(k):
@@ -81,7 +78,15 @@ def select(pictures, fixed, options, infer, limit, landmarks):
     def different(j, k):
         return visual(j, k) and repeated_change(shape(j), shape(k))
 
-    pool = [j for j in pool if all(repeated_change(shape(j), shape(k)) for k in fixed)]
+    return different
+
+
+def select(pictures, fixed, options, infer, limit, landmarks):
+    """Check visible differences against the full set of already chosen faces."""
+    if not options:
+        return []
+    different = difference_test(pictures, infer, landmarks)
+    pool = [j for j in options if all(different(j, k) for k in fixed)]
     conflict = {(j, k) for j, k in combinations(pool, 2) if not different(j, k)}
 
     def score(group):

@@ -109,9 +109,12 @@ def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
 
 
 def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None,
-            complete_features=False):
-    if complete_features and (mode != 'anatomy' or replace_center or calibration is not None):
-        raise ValueError("Completion requires a fixed anatomy baseline")
+            complete_features=False, patch_model=None):
+    if patch_model is not None and not complete_features:
+        raise ValueError("Patch selection requires completion")
+    if complete_features and (mode != 'anatomy' or (replace_center and patch_model is None)
+                              or calibration is not None):
+        raise ValueError("Completion needs anatomy and replacement needs patch selection")
     camera = joint.BlockMeanCamera(512//joint._side(raw))
     for device in (['CPU'] if cpu else ['GPU', 'CPU']):
         try:
@@ -137,7 +140,12 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
                     faces, errors = zip(*pool)
                     different = patterns.supplement(faces, motion.signatures(faces))
                     extra = motion.extend(fixed, range(n, len(pool)), different, errors)
-                    result.extend((i, *pool[i]) for i in extra)
+                    ids = fixed+tuple(extra)
+                    if patch_model is not None:
+                        import portrait_patch_selection as patches
+                        ids = patches.select(raw, head, faces, errors, ids, different, bank, patch_model,
+                                             keep_center=not replace_center)
+                    result = [(i, *pool[i]) for i in ids]
                 elif calibration is None:
                     result = (_endpoints if replace_center else _select)(center, cost, variants)
                 else:
@@ -188,9 +196,13 @@ def main():
                         help='Anatomy changes feature positions based on the current facial landmarks.')
     parser.add_argument('--complete-features', action='store_true',
                         help='Try additional combinations of the anatomical renders.')
+    parser.add_argument('--patch-selection', type=Path,
+                        help='Calibrated shape and texture model for fixed-size feature selection.')
     args = parser.parse_args()
-    if args.complete_features and (args.mode != 'anatomy' or args.replace_center):
-        parser.error('--complete-features requires --mode anatomy without --replace-center')
+    if args.patch_selection and not args.complete_features:
+        parser.error('--patch-selection requires --complete-features')
+    if args.complete_features and (args.mode != 'anatomy' or (args.replace_center and not args.patch_selection)):
+        parser.error('Completion needs anatomy and replacement needs patch selection')
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     raw = cv2.imdecode(np.frombuffer(args.input.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
@@ -228,9 +240,14 @@ def main():
         if args.bank is None:
             parser.error('--bank is required except for views, binocular, anatomy, semantic and appearance')
         bank = detail.Bank(np.load(args.bank, allow_pickle=False, mmap_mode='r'))
+    patch_model = None
+    if args.patch_selection:
+        import portrait_patch_selection as patches
+        patch_model = patches.load(args.patch_selection, len(raw), args.joint_heads, args.landmarks)
     results, devices = predict(raw, joint.runner(args.joint_heads), bank, args.gfpgan,
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
-                               calibration=calibration, complete_features=args.complete_features)
+                               calibration=calibration, complete_features=args.complete_features,
+                               patch_model=patch_model)
     args.output.mkdir()
     records = []
     for j, pic, error in results:
@@ -245,7 +262,8 @@ def main():
         records.append(dict(file=name, pre_projection_rmse=error))
     with (args.output/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(gfpgan_devices=devices, mode=args.mode, complete_features=args.complete_features,
-                       calibrated=calibration is not None,
+                       calibrated=calibration is not None, patch_selection=patch_model is not None,
+                       center_fixed=not args.replace_center if patch_model is not None else None,
                        hypotheses=records), f, indent=2, allow_nan=False)
 
 
