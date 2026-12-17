@@ -15315,3 +15315,36 @@ GPU 试验期间的[内核日志](<F:/Data/Build/visual-analysis-dev/portrait-bu
 本机 Windows 上 OpenVINO FP32 细节网络每档均记录到 7 个 GPU 卷积。每档三张，各预热后重复三次，不含整数投影。按输入 32、64、128、256 排列，CPU 中位耗时 110、109、125、79 ms，Intel UHD 630 为 141、125、125、94 ms，最大浮点通道差 0.000290。存在并行负载。细节入口使用 CPU，GFPGAN 编解码均在 GPU.0。期间仍有两条 CISA 内核头错误，未定位，未验证目标独显。复跑三组的五张候选和回放图像散列逐张一致。相关 21 项测试通过。代码提交 2d02f90。
 
 [三张现场图及回放](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/gallery.html>) · [先直接解码的对照](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/field.html>) · [旧版和直接解码](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/comparison.html>) · [32 像素原片对比](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/result32.html>) · [64 像素原片对比](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/result64.html>) · [128 像素测试](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/level128.html>) · [256 像素测试](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/level256.html>) · [固定门槛](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/grades.json>) · [多解评测](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/scores.json>) · [复跑](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/matches.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/devices.json>) · [内核日志](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/kernel.errors.txt>) · [测试](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/unittest.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-detail-branches-689/README.md>)
+
+## 第 690 轮　从同一张模糊人像采样不同的局部细节
+
+新增研究入口 `scripts/portrait_haar_flow.py`，提交 935ff77。单图条件下产生细节方向相反的两份引导，加上第 689 轮确定性引导，一起用本地 GFPGAN 分别解码。32 像素的 22 组中，21 组保留了多个外观，10 组有新增候选比确定性解码更接近实拍原片。没有一组达到严格双项门槛，未替换 Windows 原生应用。
+
+### 方法与独立回放
+
+- 复用上轮的 928 张 CelebA 训练文件和 32 张开发文件，局部随机裁切，训练 3,200 步。网络预测二维 Haar 变换的横向、纵向和斜向差分随噪声变化的速度。先减双三次插值，以局部对比度归一化。条件包括当前分辨率、邻域亮度差、局部对比度及噪声水平。在 32、64、128 档训练一次两倍放大。每级保持块的亮度均值，裁剪越界值后最终再作整数投影。
+- 先用 4 张照片的 8 个输入检查直接采样。较强的 1.32 倍初始噪声产生皮肤颗粒和眼部变形。正式实验将正负初始噪声固定为种子 8、幅度 0.90，八步积分，逐级放大到 128，后续由第 689 轮网络补齐到 512。中间引导不能作为清晰人像交付。
+- 每张解码独立投影。相对确定性解码，投影前均方误差不得超过两倍，局部细节强度须在 0.8 至 1.3 倍。新增图与每张保留图均须双向通过细节及缩略图差异检查。只从单张观测选择，原片在两档预测各自冻结后才用于评分。44 个输入、132 份解码及其 132 份引导均能逐像素回放对应面积平均观测。这是模拟相机条件，不能推及未知实拍相机。
+
+### 单一实拍原片与五种可能外观
+
+同上轮 22 张测试照片，按文件隔离，不保证人物或预训练不重合。原分支为本轮的确定性引导直接解码，44 份输出均复现第 689 轮直接解码的像素散列。固定误差倍数取同一张候选的纹理和几何误差相对第 681 轮门槛的较大值，再由评分程序取该组最小值。越低越好，至多 1 才通过。选中哪张最接近原片需要知道答案，应用无法预知。
+
+|输入边长|保留张数|有多张的组数|原分支中位倍数|保留集最佳中位倍数|改善组数|通过组数|
+|---|---:|---:|---:|---:|---:|---:|
+|32|59|21/22|11.220|9.326|10/22|0/22|
+|64|22|0/22|5.437|5.437|0/22|0/22|
+
+32 档平均倍数由 12.739 降到 10.279。排除四张先看过内部引导的照片，剩下 18 组全部保留多张，8 组改善。与上轮转移高频后的最终输出另比，32 档有 16 组改善、6 组退步，64 档有 10 组改善、12 组退步。第 13 张的较佳新候选减少了眼镜痕迹，但鼻孔和牙齿形状仍不合。第 19 张眼部和嘴角更接近原片，视线仍有偏差。盲评页随机排列原片组别和组内候选，支持多选、均不像以及事后揭示方法。只在当前页面内存中统计。未收集独立人评，不能由自动误差推断人眼通过率。
+
+每组一张原片加四份分别投影回同一观测的构造参考，沿用第 680 轮最近邻半距规则。32 档平均误差 6.258 → 6.014，64 档维持 5.412。即使事后从未筛选的全部三张中挑选，两档合计的五参考匹配仍为 **0/220**。四份构造参考不能代表四张真实原片。
+
+64 档另外评估按局部差异融合三个近似结果，细节强度不足原分支 84% 时回退。全幅修正有 5 组变化，其中 4 组改善。半幅修正有 14 组改善、6 组退步、2 组不变，误差倍数中位数 5.437 → 5.345，细节比中位数 0.899 → 0.829。未采用这一替换。
+
+### 现场三图
+
+每张仅从当前照片重新对齐。对原路径选中的曝光方式，取 32 像素引导做正负两次采样，回到完整原始人脸检查模拟回放、局部轮廓、细节强度、双向差异和双尺度眼口变化。保留第 689 轮的五张原有候选，逐张复核图像和回放散列。三图分别保留 1、2、3 张。第三张 C 相对 A、B 都有眼部开合变化，细节强度 3.762，轮廓均值 0.911，灰度回放相关度 0.982。眼镜边缘与眼睑粘连，疑似生成伪影。三张均无已知原片，分数不能解释为真实外观或身份概率。
+
+OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 像素的采样，不含后续放大、投影和 GFPGAN。32、64 档中位 CPU 35.35、26.03 ms，Intel UHD 630 为 44.12、31.79 ms。GPU 有 8 个卷积执行记录，浮点最大通道差小于 0.0001。采样用 CPU，GFPGAN 编解码在 GPU.0 运行。并行负载存在，仍有两条 CISA 内核头错误，未验证目标独显。21 项单元测试通过。五组对照复核了新入口引导散列、冻结解码与原成本筛选，三张现场图另行实际解码。
+
+[现场候选与回放](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/gallery.html>) · [32 像素盲评](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/human.html>) · [32 像素原片对照](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/check32.html>) · [64 像素原片对照](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/check64.html>) · [64 像素融合](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/blend.html>) · [初期噪声试验](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/pilot.html>) · [测量](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/score.json>) · [设备](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/devices.json>) · [内核记录](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/kernel.errors.txt>) · [测试](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/unittest.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-haar-flow-690/README.md>)
