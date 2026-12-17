@@ -14738,3 +14738,41 @@ RB2V-Face 继续使用上轮的 110 组，每组四张短曝光参考，沿用�
 三份文档的 188 张内嵌局部图可独立解码。保留复现程序、文档、指标及散列，按清单移除中间数组、临时导出和未采用的修正模型。
 
 [八组实拍及回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/motion.html>) · [清晰化对比](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/sharp.html>) · [现场失败案例](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/field.html>) · [覆盖核验](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/audit.json>) · [各组复算](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/verified.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/device.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-motion-671/README.md>)
+
+## 第 672 轮　补充清晰细节时保留不同的运动外观
+
+单图离线入口 `scripts/portrait_shutter_path.py` 新增可选 `--project-detail`，配合已有 `--detail-model` 使用。仅对已选的运动候选补充细节，保留编号和返回数量。整脸回退与原生 Windows 正式版没有变化。
+
+先对每个候选计算人脸内部细纹理与较宽轮廓的能量比。细节强度已达 1.6 的图不处理。整组平均比值低于 0.25 时，对局部边缘方向也一致的位置采用较强的修正，其他组只引入更细的纹理。将 GFPGAN 输出配准到各自的运动候选，按局部明暗和对比度调整亮度梯度，在余弦变换域抑制会移动大轮廓的低频修正，保留原有颜色。要求细节提升、噪声受限，复查原候选和输入的结构、回放、运动补偿后的区域吻合，以及与其他候选的双向差异。失败时保留该位置的原图。
+
+每个实际修正的候选同时导出 `guide-N.png` 留作复核。清晰图和原估计计作同一候选。静态回放、结构量和细节量按新图重算。若有联合曝光模拟及运动位移，`motion_basis` 指明生成它们时使用的原运动估计，`projected_regions` 另存修正后在这些位移处的区域分数。没有用清晰帧选图。
+
+### 方案选择与泄漏边界
+
+- 第 671 轮新追加的 8 组、16 张候选用于调试。原估计在 32 帧实拍中通过 16 帧，同时覆盖 4 对相异外观。之前整脸解码的两种强度仅通过 8 和 10 帧。第一组梯度实验测试四档，逐帧为 14、11、10、10。第二组在低频上施加更强约束，四档为 12、14、13、17，单独看边缘引导版本同时覆盖 7 对。选出两档，再按每组纹理比例自动选择。
+- 先抽 12 组单候选复测，未经强度保护会从 36 降到 23 帧，据此增加跳过已有纹理和不合格修正的检查。该批也参与调试。随后固定参数测试 12 组双候选，各 6 组来自原细节分支和运动幅度分支。再固定实现补测余下 78 组。各组拍摄编号均与模型训练隔离，但这些测试图已在此前研究中用过，不能视为独立盲测。
+- 继续按照第 669 轮联合规则，要求特征、结构、边缘和清晰度同时符合。相异参考还要在同一分配中对应不同且更像各自参考的候选。自动判定并不能确认人眼外观相同，短曝光只是一次曝光期间有限的真实外观。
+
+### 实拍结果
+
+RB2V-Face 的 110 组有效单图各有四张短曝光参考。下表从原运动候选到补细节方案，分母为参考帧、相异参考对或有相异参考的组数。相容帧要求同一组在一次分配下同时通过。
+
+| 批次 | 逐帧命中 | 相容帧 | 同时覆盖相异对 | 有差异且四帧全中 |
+| --- | ---: | ---: | ---: | ---: |
+| 调试 8 组 | 16 → 18 / 32 | 11 → 14 / 32 | 4 → 9 / 39 | 1 → 3 / 8 |
+| 单候选 12 组 | 36 → 36 / 48 | 24 → 24 / 48 | 0 → 0 / 38 | 0 → 0 / 9 |
+| 双候选 12 组 | 24 → 23 / 48 | 13 → 13 / 48 | 1 → 1 / 59 | 0 → 0 / 12 |
+| 追加 78 组 | 175 → 174 / 312 | 114 → 114 / 312 | 5 → 6 / 295 | 0 → 1 / 70 |
+| 合计 110 组 | 251 → 251 / 440 | 162 → 165 / 440 | 10 → 16 / 431 | 1 → 4 / 99 |
+
+共 154 张候选，4 组没有运动候选。39 组的 61 张发生变化，其中 39 张只补细纹，22 张使用边缘引导。仅在这 61 张中，细节强度相对于同组参考平均值的比值中位数由 0.612 升至 0.768。这是纹理量，不能解释为真实细节恢复率。
+
+逐帧新增和丢失各 6 帧，38 组仍零命中。相容分配下四帧全中的组数从 9 增至 12，其中有明显差异的新增组为 `rb-00009-0673`、`rb-00009-0560` 和 `rb-00009-0537`。反例 `rb-00008-0624` 丢失第 1、7 帧。参数固定后最后 90 组逐帧 199 → 197 / 360，相容帧维持 127，同时覆盖相异对 6 → 7 / 354。有差异且全中 0 → 1 / 82。收益集中在调试样本，保留为可选实验。
+
+### 现场与设备
+
+三张现场原图都有屏摄网纹，运动分支退出。原清晰模式输出 1、2、2 张，与第 670 轮像素散列相同。额外诊断在去网纹和轻度平滑的图上强制投影。第二张脸仍有明显斑纹，第三张眼口边缘变软，后两组的两种投影均未通过双向差异检查。诊断图不计作新候选。没有清晰原片，不能据此验证外貌。
+
+Windows 11 离线命令行复测 `rb-00008-0987`。CPU 用时 24.03 秒，Intel UHD 630 用时 76.09 秒，两者选中 2 和 130。CPU 导出的 8 张图与独立复算逐像素一致。运动和两次细节推理在 GPU.0 执行，导出与 CPU 单通道最大绝对差为 1。核显有内核编译警告，未观察到加速。7 项专项与 1,036 项全量测试通过。报告逐组检查了 871 张图和 20 张现场图的解码，改动组也展示同组未改的候选回放。
+
+[110 组实拍交互对比](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/index.html>) · [三张现场照片](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/field.html>) · [新增与丢失记录](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/audit.json>) · [清晰度分布](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/rollup.json>) · [设备复核](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/device.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-anchored-sharpness-672/README.md>)

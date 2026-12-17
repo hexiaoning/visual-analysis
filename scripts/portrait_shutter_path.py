@@ -158,13 +158,18 @@ def predict(raw, path, *, cpu=False, detail_model=None, explore_shutter=False, m
 
 
 def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_model=None,
-            explore_shutter=False, motion_consensus=False):
+            explore_shutter=False, motion_consensus=False, project_detail=False):
     """Only invoke the full-crop decoder if the motion branch abstains."""
+    if project_detail and detail_model is None:
+        raise ValueError('Projected detail requires a GFPGAN model')
     rows, devices = predict(raw, path, cpu=cpu, detail_model=detail_model, explore_shutter=explore_shutter,
                             motion_consensus=motion_consensus)
     if rows and recovery_model is not None:
         from portrait_shutter_recovery import recover
-        return recover(raw, rows, recovery_model, devices, cpu=cpu)
+        rows, devices = recover(raw, rows, recovery_model, devices, cpu=cpu)
+    if rows and project_detail:
+        from portrait_projected_detail import enhance
+        return enhance(raw, rows, detail_model, devices, cpu=cpu)
     if rows or fallback is None:
         return rows, devices
     full, hardware = fallback(raw)
@@ -196,7 +201,11 @@ def main():
                         help='Try nearby shutter extents for additional verified motion endpoints')
     parser.add_argument('--motion-consensus', action='store_true',
                         help='Check additional distinct motion endpoints across transformed views')
+    parser.add_argument('--project-detail', action='store_true',
+                        help='Project fine GFPGAN gradients onto soft motion estimates and save their guides')
     args = parser.parse_args()
+    if args.project_detail and not args.detail_model:
+        parser.error('--project-detail requires --detail-model')
     if args.grid_views and not args.fallback_landmarks:
         parser.error('--grid-views requires --fallback-landmarks')
     if args.fallback_landmarks and args.models is None:
@@ -223,7 +232,8 @@ def main():
         selected, hardware = resolve(raw, args.motion_model,
                                      fallback if args.fallback_landmarks else None, cpu=args.cpu,
                                      detail_model=args.detail_model, recovery_model=args.recovery_model,
-                                     explore_shutter=args.explore_shutter, motion_consensus=args.motion_consensus)
+                                     explore_shutter=args.explore_shutter, motion_consensus=args.motion_consensus,
+                                     project_detail=args.project_detail)
     except ValueError as exc:
         parser.error(str(exc))
     export(args.output, raw, selected, hardware)

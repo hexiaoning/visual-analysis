@@ -105,6 +105,15 @@ def export(path, raw, selected, devices):
             records[-1]['condition'] = m['condition']
         if 'detail_source' in m:
             records[-1].update(detail_source=m['detail_source'], motion_change=m['motion_change'])
+        if 'projection' in m:
+            guide = f'guide-{j}.png'
+            write(guide, m['guide'])
+            records[-1].update(guide=guide, projection=m['projection'], guide_match=m['guide_match'])
+            if 'projected_regions' in m:
+                records[-1]['projected_regions'] = m['projected_regions']
+            if 'exposure' in m:
+                # The shutter simulation and fitted shifts belong to the source trajectory.
+                records[-1]['motion_basis'] = guide
         if 'exposure' in m:
             write(f'exposure-{j}.png', m['exposure'])
             records[-1].update(endpoint=m['endpoint'], moving_agreement=m['moving_mean'],
