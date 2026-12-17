@@ -1,0 +1,76 @@
+"""Measure coverage of simultaneously plausible appearances, without reusing a look.
+
+For evaluation only. No reference image is available to prediction or selection.
+"""
+from itertools import combinations, product
+import math
+
+import portrait_shared_appearance as shared
+from portrait_shutter_detail import different
+
+
+def assign(eligible, distances, ref_pairs, candidate_pairs):
+    """Find a single largest consistent assignment across up to four observations.
+
+    Reuse is allowed only for similar references. For each visibly different pair,
+    insist on distinct outputs and that each output prefers its assigned reference.
+    """
+    if len(eligible) > 4 or len(distances) > 4:
+        raise ValueError("Expected at most four references and four candidates")
+    refs = sorted(eligible)
+    if any(set(row) != set(refs) or not all(math.isfinite(d) and d >= 0 for d in row.values())
+           for row in distances.values()):
+        raise ValueError("Incomplete or invalid distance matrix")
+    if any(not set(ids).issubset(distances) for ids in eligible.values()):
+        raise ValueError("Unknown candidate")
+    if any(len(p) != 2 or not set(p).issubset(refs) or p[0] == p[1] for p in ref_pairs):
+        raise ValueError("Unknown or repeated reference")
+    if any(len(p) != 2 or not set(p).issubset(distances) or p[0] == p[1] for p in candidate_pairs):
+        raise ValueError("Unknown or repeated candidate")
+    ref_pairs = {tuple(sorted(p)) for p in ref_pairs}
+    allowed = {tuple(sorted(p)) for p in candidate_pairs}
+
+    def compatible(a, b, x, y):
+        return (tuple(sorted((x, y))) in allowed and
+                distances[x][a] < distances[x][b] and distances[y][b] < distances[y][a])
+
+    pairs = {}
+    for a, b in sorted(ref_pairs):
+        pairs[a, b] = {(x, y) for x, y in product(eligible[a], eligible[b]) if compatible(a, b, x, y)}
+    best, key = {}, (0, 0, 0.)
+    for picks in product(*[(*sorted(eligible[a]), None) for a in refs]):
+        selected = {a: x for a, x in zip(refs, picks) if x is not None}
+        if len(selected) < len(best):
+            continue
+        tested = [(a, b) for a, b in pairs if a in selected and b in selected]
+        if all((selected[a], selected[b]) in pairs[a, b] for a, b in tested):
+            rank = len(selected), len(tested), -sum(distances[x][a] for a, x in selected.items())
+            if rank > key:
+                best, key = selected, rank
+    return dict(assignment=best, independent=[a for a in refs if eligible[a]],
+                pair_count=len(pairs), possible=sum(bool(v) for v in pairs.values()),
+                consistent=key[1], complete=bool(refs) and len(best) == len(refs))
+
+
+def evaluate(refs, pics, eligible):
+    """Evaluate only supplied full-face outputs. Never splice evidence across faces."""
+    if set(refs) != set(eligible) or not 1 <= len(refs) <= 4 or len(pics) > 4:
+        raise ValueError("Invalid reference or candidate set")
+
+    def pairs(images):
+        return [(a, b) for a, b in combinations(sorted(images), 2)
+                if different(images[a], images[b]) and different(images[b], images[a])]
+
+    def features(p):
+        return [shared.band(p, scales) for scales in ((.8, 4.), (1.6, 7.))]
+
+    def distance(left, right):
+        return sum(sum(shared.distance(a, b).values()) for a, b in zip(left, right))/8.
+
+    fields = {i: features(p) for i, p in refs.items()}
+    matrix = {}
+    for j, pic in pics.items():
+        target = features(pic)
+        matrix[j] = {i: distance(target, field) for i, field in fields.items()}
+    a, b = pairs(refs), pairs(pics)
+    return dict(assign(eligible, matrix, a, b), distances=matrix, ref_pairs=a, candidate_pairs=b)

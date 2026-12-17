@@ -90,6 +90,8 @@ def export(path, raw, selected, devices):
         records.append(dict(index=j, structural_agreement=m['mean'], weakest_region=m['min'],
                             replay_correlation=m['correlation'], detail=m['detail'],
                             high_frequency_residual=m['noise']))
+        if 'spread_factor' in m:
+            records[-1]['spread_factor'] = m['spread_factor']
         if 'condition' in m:
             records[-1]['condition'] = m['condition']
         if 'detail_source' in m:

@@ -1,0 +1,65 @@
+import unittest
+
+import numpy as np
+import portrait_appearance_coverage as coverage
+
+
+class AppearanceCoverage(unittest.TestCase):
+    def setUp(self):
+        self.targets = {'a': [1, 2], 'b': [1, 2]}
+        self.distance = {1: {'a': .1, 'b': .8}, 2: {'a': .9, 'b': .2}}
+        self.pair = [('a', 'b')]
+
+    def test_one_candidate_hits_both_but_does_not_cover_distinct_looks(self):
+        result = coverage.assign({'a': [1], 'b': [1]}, self.distance, self.pair, [(1, 2)])
+        self.assertEqual(len(result['independent']), 2)
+        self.assertEqual(result['assignment'], {'a': 1})
+        self.assertFalse(result['complete'])
+
+    def test_shared_candidate_allowed_for_similar_references(self):
+        result = coverage.assign({'a': [1], 'b': [1]}, self.distance, [], [])
+        self.assertTrue(result['complete'])
+        self.assertEqual(result['pair_count'], 0)
+
+    def test_two_copies_cannot_serve_different_looks(self):
+        result = coverage.assign(self.targets, self.distance, self.pair, [])
+        self.assertFalse(result['complete'])
+
+    def test_both_prefer_the_same_reference(self):
+        self.distance[2]['a'] = .01
+        result = coverage.assign(self.targets, self.distance, self.pair, [(1, 2)])
+        self.assertFalse(result['complete'])
+
+    def test_distinct_candidates_prefer_their_own_references(self):
+        result = coverage.assign(self.targets, self.distance, [('b', 'a')], [(2, 1)])
+        self.assertEqual(result['assignment'], {'a': 1, 'b': 2})
+        self.assertEqual(result['consistent'], 1)
+        self.assertTrue(result['complete'])
+
+    def test_individually_possible_pairs_can_conflict(self):
+        d = {1: {'a': 0., 'b': 2., 'c': 1.}, 2: {'a': 1., 'b': 0., 'c': 2.},
+             3: {'a': 2., 'b': 1., 'c': 0.}, 4: {'a': 1., 'b': 0., 'c': 2.}}
+        result = coverage.assign({'a': [1], 'b': [2, 4], 'c': [3]}, d,
+                                 [('a', 'b'), ('b', 'c')], [(1, 2), (3, 4)])
+        self.assertEqual(result['possible'], 2)
+        self.assertEqual(result['consistent'], 1)
+        self.assertFalse(result['complete'])
+
+    def test_no_prediction(self):
+        result = coverage.assign({'a': [], 'b': []}, {}, self.pair, [])
+        self.assertFalse(result['complete'])
+        self.assertFalse(result['assignment'])
+
+    def test_bad_data(self):
+        with self.assertRaises(ValueError):
+            coverage.assign(self.targets, {}, self.pair, [])
+        self.distance[1]['a'] = np.nan
+        with self.assertRaises(ValueError):
+            coverage.assign(self.targets, self.distance, self.pair, [])
+
+    def test_real_image_operations(self):
+        a, b = np.random.default_rng(21).integers(0, 255, (2, 512, 512, 3), dtype=np.uint8)
+        result = coverage.evaluate({'a': a, 'b': b}, {1: b.copy(), 2: a.copy()}, self.targets)
+        self.assertTrue(result['complete'])
+        self.assertEqual(result['consistent'], 1)
+        self.assertEqual(result['assignment'], {'a': 2, 'b': 1})

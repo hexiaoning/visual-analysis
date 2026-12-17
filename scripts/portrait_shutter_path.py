@@ -110,10 +110,16 @@ def select(raw, pictures):
     return []
 
 
-def predict(raw, path, *, cpu=False, detail_model=None):
+def predict(raw, path, *, cpu=False, detail_model=None, explore_shutter=False):
     from portrait_exposure_states import runner
 
     _check(raw)
+    def explore(pictures, rows):
+        if not explore_shutter or not rows or len(rows) >= 4:
+            return rows
+        from portrait_shutter_extent import supplement
+        return supplement(raw, pictures, rows)
+
     for device in (('CPU',) if cpu else ('GPU', 'CPU')):
         try:
             model, hardware = runner(path, device)
@@ -124,7 +130,7 @@ def predict(raw, path, *, cpu=False, detail_model=None):
             raise
         rows = select(raw, pictures)
         if detail_model is None or not rows or len(rows) >= 4:
-            return rows, hardware
+            return explore(pictures, rows), hardware
         import portrait_shutter_detail as detail
         devices = []
 
@@ -140,12 +146,13 @@ def predict(raw, path, *, cpu=False, detail_model=None):
             if device == 'GPU':
                 continue
             raise
-        return output, [hardware, devices[0][1]] if devices else hardware
+        return explore(pictures, output), [hardware, devices[0][1]] if devices else hardware
 
 
-def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_model=None):
+def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_model=None,
+            explore_shutter=False):
     """Only invoke the full-crop decoder if the motion branch abstains."""
-    rows, devices = predict(raw, path, cpu=cpu, detail_model=detail_model)
+    rows, devices = predict(raw, path, cpu=cpu, detail_model=detail_model, explore_shutter=explore_shutter)
     if rows and recovery_model is not None:
         from portrait_shutter_recovery import recover
         return recover(raw, rows, recovery_model, devices, cpu=cpu)
@@ -176,6 +183,8 @@ def main():
     parser.add_argument('--recovery-model', type=Path,
                         help='Optional PCFlow model to refine uncertain middle states')
     parser.add_argument('--grid-views', action='store_true', help='Try a separate screen highlight interpretation')
+    parser.add_argument('--explore-shutter', action='store_true',
+                        help='Try nearby shutter extents for additional verified motion endpoints')
     args = parser.parse_args()
     if args.grid_views and not args.fallback_landmarks:
         parser.error('--grid-views requires --fallback-landmarks')
@@ -202,7 +211,8 @@ def main():
 
         selected, hardware = resolve(raw, args.motion_model,
                                      fallback if args.fallback_landmarks else None, cpu=args.cpu,
-                                     detail_model=args.detail_model, recovery_model=args.recovery_model)
+                                     detail_model=args.detail_model, recovery_model=args.recovery_model,
+                                     explore_shutter=args.explore_shutter)
     except ValueError as exc:
         parser.error(str(exc))
     export(args.output, raw, selected, hardware)

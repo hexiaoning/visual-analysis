@@ -14638,3 +14638,34 @@ Windows 11 上，上述三组输入分别在 CPU 和 Intel UHD 630 运行新模�
 第三张经完整 CPU 启动器导出，4 张候选与封存图逐像素一致。对新增分支单独复测，CPU 和 Intel UHD 630 的 OpenVINO 编解码器分别报告 CPU、GPU.0，预处理与筛选在 CPU 运行。两边均保留 24、23、22、29，新增图平均绝对通道差 0.00048（0–255）。本机单次加载 17.42 / 47.31 秒，加载后单次分支 5.78 / 5.42 秒，其他任务并行，不能据此承诺加速。GPU 编译产生 CISA 寄存器区间诊断，推理返回成功，保留本机日志。7 项新增测试及全套 1000 项通过。
 
 [三张照片与回放](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/field.html>) · [18 组配对](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/paired.html>) · [平滑对照](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/controls.html>) · [选择记录](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/selection.json>) · [配对评分](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/graded.json>) · [对照评分](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/observed.json>) · [推理记录](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/timing.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-grid-views-668/README.md>)
+
+## 第 669 轮　同一曝光下不同人像外观的覆盖
+
+对单张模糊图估计四个短曝光时刻。新增实验参数 `--explore-shutter`，保留原候选，以四帧梯形加权平均为中心，将时刻间差值分别乘以 0.78 和 1.35。在像素截断与取整前，加权平均值保持不变。从相邻时刻补充有支持的边缘，检查整组曝光、区域运动、噪声、细节和运动补偿后的局部一致性。追加的首尾候选与每一张已选图都需要双向通过预览、两尺度多区域差异及消除整体平移后的检查。上限四张。导出时记录运动倍率、四帧曝光模拟、单图回放和结构量。无新权重，默认关闭。此次改动仅用于离线研究入口，未更改 Windows 原生交付版。
+
+### 一张候选不能代表所有明显不同的外观
+
+RB2V-Face 沿用 48 组及另 64 组长曝光，后一批 2 组未达到人脸裁切标准，余下共 110 组。每组使用第 1、3、5、7 张短曝光为评测参考。生成阶段仅使用长曝光和本地模型，核对观测与历史散列，每组先写入候选和散列再由独立脚本评分。测试与训练按拍摄编号隔离。两批资料均曾用于研究，不能视为独立盲测。短曝光是曝光过程中实际出现的外观，不能说明单独模糊任意一张就会精确复现长曝光。
+
+逐帧命中沿用原有特征余弦、结构相似度、边缘和相对清晰度门槛，允许多帧命中同一候选。新增评估会找出实拍中双向通过差异检查的参考对。若两张参考可区分，必须各有通过原门槛的候选，两张候选彼此也要可区分，而且在眼鼻口两档尺度的轮廓距离上各自严格更接近自己对应的参考。穷举每组可相容的分配，先最大化分配帧数，再最大化其中可区分的参考对数，最后最小化总距离。不能在不同配对之间切换分配。所有判断为自动代理，尚无人眼校准，不提供真实外观概率。
+
+### 逐帧与整组结果
+
+| 指标 | 48 组原版 | 48 组追加运动幅度 | 62 组原版 | 62 组追加运动幅度 |
+|---|---:|---:|---:|---:|
+| 输出图数 | 54 | 60 | 73 | 86 |
+| 逐帧命中 | 107/192 | 108/192 | 140/248 | 141/248 |
+| 逐帧四张全中 | 16 | 17 | 22 | 23 |
+| 相容分配命中 | 78 | 79 | 79 | 80 |
+| 同时覆盖的差异对 | 3/166 | 5/166 | 0/265 | 1/265 |
+| 相容分配四张全中 | 4 | 4 | 4 | 4 |
+
+这里的原版指 192 像素运动模型与已有 GFPGAN 端点补充。两批共追加 19 张，原有图全部保留，仅 00008-0964 和 00009-0605 增加了逐帧和组合覆盖。追加批的 3 对可分别匹配，但同一分配中只同时支持 1 对。保留的 8 组全中样本均没有检测到可区分的参考对。在其余 99 组含明显差异的输入上，没有一组能同时匹配全部四张参考。即使通过检查仍可见眼周重影、口部模糊。两种倍率还没有获得普遍有效的证据。
+
+### 未采用的模型和验证
+
+另用 98 组训练、10 组开发样本，以 512 像素长曝光和四个低分辨率运动残差为输入，学习四个短曝光灰度修正量。训练 1,200 步，按开发集选第 700 步。直接替换基础运动模型后，逐帧命中从 104 和 140 降至 99 和 135。优先使用修正端点再补充 GFPGAN，仅在原批 00008-0384 新增一对，追加批没有收益。未并入推理入口。
+
+在 00008-0964 已对齐输入上，启动器 CPU 与 Intel UHD 630 均输出 2、60，OpenVINO 运动网络分别报告 CPU 和 GPU.0。CPU 导出的原图、候选、曝光和静态回放与预存结果逐像素一致。核显新增候选与 CPU 的通道最大差 1，单次整条命令分别约 16.3、14.8 秒，有并行负载。19 组追加候选逐一复跑比对散列，3 份本地报告共 568 张内嵌图均可解码。 全套 1,015 项测试通过。
+
+[19 组新增与回放](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/replays.html>) · [原批变化](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/run.html>) · [追加批变化](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/e.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/coverage.json>) · [候选评测](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/policy.json>) · [推理核对](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/check.json>) · [清理清单](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/retire.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-native-exposure-669/README.md>)
