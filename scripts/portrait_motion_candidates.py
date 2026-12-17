@@ -108,8 +108,60 @@ def _generate(raw, center, cost, bank, encode, decode, mode, replace_center):
     return selected
 
 
+def _opening_difference(faces, infer):
+    """Allow a substantial mouth opening only with visible corroboration at two scales."""
+    from functools import lru_cache
+    import portrait_shape_statistics as geometry
+
+    @lru_cache(None)
+    def state(i):
+        scale = cv2.getRotationMatrix2D((256., 306.), 0., .925)
+        reduced = cv2.warpAffine(faces[i], scale, (512, 512), borderMode=cv2.BORDER_REPLICATE)
+        points = [geometry.locate(img, infer) for img in (faces[i], reduced)]
+        try:
+            return np.stack([geometry.measurements(p) for p in points])
+        except ValueError:
+            return None
+
+    @lru_cache(None)
+    def preview(i):
+        gray = cv2.cvtColor(faces[i][120:432, 100:412], cv2.COLOR_BGR2GRAY)
+        return cv2.resize(gray, (78, 78), interpolation=cv2.INTER_AREA)[11:69, 9:69].astype(np.float32)
+
+    @lru_cache(None)
+    def patches(i):
+        return patterns.patches(faces[i])
+
+    def different(i, j):
+        if np.mean((preview(i)-preview(j))**2) < 6.**2:
+            return False
+        first, second = state(i), state(j)
+        if first is None or second is None:
+            return False
+        delta = first-second
+        stable = np.where(delta[0]*delta[1] > 0., np.abs(delta).min(axis=0), 0.)
+        if stable[4] < 7.:
+            return False
+        fine, coarse = patterns.gaps(patches(i), patches(j))[:, 2]
+        return (fine >= .40 and coarse >= .15) or (stable[4] >= 14. and stable[1] >= 6.)
+
+    return different
+
+
+def extend_layers(faces, errors, fixed, start, infer):
+    visible = patterns.supplement(faces, motion.signatures(faces))
+    aperture = _opening_difference(faces, infer)
+
+    def different(i, j):
+        return visible(i, j) or aperture(i, j)
+
+    return tuple(motion.extend(fixed, range(start, len(faces)), different, errors))
+
+
 def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='motion', calibration=None,
-            complete_features=False, patch_model=None, resynthesize=False, feature_modes=None):
+            complete_features=False, patch_model=None, resynthesize=False, feature_modes=None, layered=False):
+    if layered and feature_modes is None:
+        raise ValueError('Layered proposals require feature modes')
     if feature_modes is not None and not resynthesize:
         raise ValueError("Feature modes require expression resynthesis")
     if resynthesize and (not complete_features or patch_model is not None):
@@ -159,6 +211,13 @@ def predict(raw, head, bank, model, *, cpu=False, replace_center=False, mode='mo
                         faces, errors = zip(*pool)
                         different = patterns.supplement(faces, motion.signatures(faces))
                         ids += tuple(motion.extend(ids, range(next_id, len(pool)), different, errors))
+                    if layered:
+                        import portrait_layered_features as layers
+                        next_id = len(pool)
+                        additions = layers.proposals(raw, center, cost, bank)
+                        pool.extend((pic, err) for pic, err, _ in additions)
+                        faces, errors = zip(*pool)
+                        ids += extend_layers(faces, errors, ids, next_id, bank)
                     if patch_model is not None:
                         import portrait_patch_selection as patches
                         ids = patches.select(raw, head, faces, errors, ids, different, bank, patch_model,
@@ -218,8 +277,11 @@ def main():
                         help='Calibrated shape and texture model for fixed-size feature selection.')
     parser.add_argument('--resynthesize', action='store_true',
                         help='Use re-encoded expressions for the eight completion slots.')
+    parser.add_argument('--layered', action='store_true', help='Try eyelid and mouth occlusion variants.')
     parser.add_argument('--feature-modes', type=Path, help='Pooled appearance basis for additional eye and lip modes.')
     args = parser.parse_args()
+    if args.layered and not args.feature_modes:
+        parser.error('--layered requires --feature-modes')
     if args.feature_modes and not args.resynthesize:
         parser.error('--feature-modes requires --resynthesize')
     if args.resynthesize and (not args.complete_features or args.patch_selection):
@@ -277,7 +339,7 @@ def main():
                                cpu=args.cpu, replace_center=args.replace_center, mode=args.mode,
                                calibration=calibration, complete_features=args.complete_features,
                                patch_model=patch_model, resynthesize=args.resynthesize,
-                               feature_modes=feature_modes)
+                               feature_modes=feature_modes, layered=args.layered)
     args.output.mkdir()
     records = []
     for j, pic, error in results:
@@ -293,7 +355,7 @@ def main():
     with (args.output/'results.json').open('x', encoding='utf8') as f:
         json.dump(dict(gfpgan_devices=devices, mode=args.mode, complete_features=args.complete_features,
                        calibrated=calibration is not None, patch_selection=patch_model is not None,
-                       resynthesize=args.resynthesize, feature_modes=feature_modes is not None,
+                       resynthesize=args.resynthesize, feature_modes=feature_modes is not None, layered=args.layered,
                        center_fixed=not args.replace_center if patch_model is not None else None,
                        hypotheses=records), f, indent=2, allow_nan=False)
 

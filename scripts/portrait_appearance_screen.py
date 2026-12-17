@@ -18,9 +18,26 @@ import portrait_style_feedback as style
 import restore_portrait_set as restore
 
 
+def _visible_subset(selected):
+    """Suppress near-duplicates at viewing scale, after all rendering and eye adjustments."""
+    kept, previews = [], []
+    for result in sorted(selected, key=lambda row: row[0]):
+        gray = cv2.cvtColor(result[1], cv2.COLOR_BGR2GRAY)
+        small = cv2.resize(gray[120:432, 100:412], (78, 78), interpolation=cv2.INTER_AREA)
+        patch = small[11:69, 9:69].astype(np.float32)
+        # Earlier modes win a tie. A small displacement can move a landmark
+        # substantially even when the visible appearance hardly changes.
+        if all(np.mean((patch-other)**2) >= 4.**2 for other in previews):
+            kept.append(result)
+            previews.append(patch)
+    return kept
+
+
 def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=False,
-           patch_selection=None, expressions=None, learned=None, joint_screen=False):
+           patch_selection=None, expressions=None, learned=None, joint_screen=False, layered=None):
     """Screen the whole set against the full crop before comparing any pair."""
+    if layered is not None and not joint_screen:
+        raise ValueError("Layered proposals require joint screening")
     if joint_screen and learned is None:
         raise ValueError("Joint screening requires learned features")
     if learned is not None and (not complete_features or expressions is None or patch_selection is not None):
@@ -97,18 +114,25 @@ def select(raw, faces, errors, infer, *, balance_eyes=False, complete_features=F
             consider(j, pic, err)
         if joint_screen:
             all_options.update(options)
+            if layered is not None:
+                options.clear()
+                for j, (pic, err, _) in enumerate(layered, 30):
+                    consider(j, pic, err)
+                all_options.update(options)
             selected = atlas.select(pictures, (), all_options, infer, 4, {}, prefer_families=False)
         else:
             selected.extend(atlas.select(pictures, fixed, options, infer, 4-len(fixed), {}))
     if balance_eyes:
         import portrait_eye_balance
-        return portrait_eye_balance.alternative(raw, selected, infer)
-    return selected
+        selected = portrait_eye_balance.alternative(raw, selected, infer)
+    return _visible_subset(selected) if layered is not None else selected
 
 
 def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, balance_eyes=False,
             complete_features=False, patch_model=None, resynthesize=False, feature_modes=None,
-            joint_screen=False):
+            joint_screen=False, layered=False):
+    if layered and not joint_screen:
+        raise ValueError("Layered proposals require joint screening")
     if joint_screen and feature_modes is None:
         raise ValueError("Joint screening requires learned features")
     if feature_modes is not None and not resynthesize:
@@ -140,8 +164,12 @@ def predict(raw, head, model, directions, infer, *, cpu=False, anatomy=False, ba
             if feature_modes is not None:
                 import portrait_feature_modes as modes
                 learned = modes.proposals(proxy, center, err, infer, encode, decode, feature_modes)
+            additions = None
+            if layered:
+                import portrait_layered_features as layers
+                additions = layers.proposals(proxy, center, err, infer)
             return select(raw, faces, errors, infer, balance_eyes=balance_eyes, expressions=extra,
-                          learned=learned, joint_screen=joint_screen,
+                          learned=learned, joint_screen=joint_screen, layered=additions,
                           complete_features=complete_features,
                           patch_selection=None if patch_model is None else (head, patch_model)), devices
         except RuntimeError:
@@ -169,9 +197,12 @@ def main():
     parser.add_argument('--resynthesize', action='store_true',
                         help='Use re-encoded expressions for the eight completion slots.')
     parser.add_argument('--feature-modes', type=Path, help='Pooled appearance basis for additional eye and lip modes.')
+    parser.add_argument('--layered', action='store_true', help='Try eyelid and mouth occlusion variants.')
     parser.add_argument('--joint-screen', action='store_true',
                         help='Compare registered modes together before fixing any candidate.')
     args = parser.parse_args()
+    if args.layered and not args.joint_screen:
+        parser.error('--layered requires --joint-screen')
     if args.joint_screen and not args.feature_modes:
         parser.error('--joint-screen requires --feature-modes')
     if args.feature_modes and not args.resynthesize:
@@ -209,7 +240,7 @@ def main():
                                opening.runner(args.landmarks, not args.cpu), cpu=args.cpu, anatomy=args.anatomy,
                                balance_eyes=args.balance_eyes, complete_features=args.complete_features,
                                patch_model=patch_model, resynthesize=args.resynthesize,
-                               feature_modes=feature_modes, joint_screen=args.joint_screen)
+                               feature_modes=feature_modes, joint_screen=args.joint_screen, layered=args.layered)
     args.output.mkdir()
 
     def write(name, pic):
@@ -231,7 +262,7 @@ def main():
         json.dump(dict(generator_devices=devices, hypotheses=records, anatomy=args.anatomy,
                        complete_features=args.complete_features, patch_selection=patch_model is not None,
                        resynthesize=args.resynthesize, feature_modes=feature_modes is not None,
-                       joint_screen=args.joint_screen,
+                       joint_screen=args.joint_screen, layered=args.layered,
                        warning="Generated hypotheses only. Scores do not indicate identity or probability."),
                   f, indent=2, allow_nan=False)
 
