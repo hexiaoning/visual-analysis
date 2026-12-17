@@ -159,8 +159,10 @@ def predict(raw, path, *, cpu=False, detail_model=None, explore_shutter=False, m
 
 def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_model=None,
             explore_shutter=False, motion_consensus=False, project_detail=False, direction_model=None, local_model=None,
-            optical_preview=False, layer_model=None):
+            optical_preview=False, layer_model=None, shutter_interval=False):
     """Only invoke the full-crop decoder if the motion branch abstains."""
+    if shutter_interval and optical_preview:
+        raise ValueError('Shutter interval excludes optical preview')
     if layer_model is not None and (detail_model is None or optical_preview):
         raise ValueError('Motion layers require detail and exclude optical preview')
     if optical_preview and (local_model is None or detail_model is None):
@@ -186,6 +188,9 @@ def resolve(raw, path, fallback=None, *, cpu=False, detail_model=None, recovery_
     if rows and layer_model is not None:
         from portrait_motion_layers import expand as layer_expand
         rows, devices = layer_expand(raw, rows, path, layer_model, detail_model, devices, cpu=cpu)
+    if rows and shutter_interval:
+        from portrait_shutter_interval import expand as interval_expand
+        rows, devices = interval_expand(raw, rows, path, devices, cpu=cpu)
     if rows and optical_preview:
         from portrait_optical_preview import expand as optical_expand
         rows, devices = optical_expand(raw, rows, detail_model, devices, cpu=cpu)
@@ -226,6 +231,8 @@ def main():
                         help='Optional direction-trained shutter model to split a single supported middle view')
     parser.add_argument('--local-model', type=Path,
                         help='Optional full-resolution residual model for unmodified middle estimates')
+    parser.add_argument('--shutter-interval', action='store_true',
+                        help='Try two supported looks within the estimated shutter interval')
     parser.add_argument('--layer-model', type=Path, help='Experimental 384px joint shutter refinement model')
     parser.add_argument('--optical-preview', action='store_true',
                         help='Experimental face-only optical rendering of a local shutter estimate')
@@ -234,6 +241,8 @@ def main():
     args = parser.parse_args()
     if args.expression_fallback and (not args.fallback_landmarks or args.grid_views):
         parser.error('--expression-fallback requires --fallback-landmarks and excludes --grid-views')
+    if args.shutter_interval and args.optical_preview:
+        parser.error('--shutter-interval excludes --optical-preview')
     if args.layer_model and (not args.detail_model or args.optical_preview):
         parser.error('--layer-model requires --detail-model and excludes --optical-preview')
     if args.optical_preview and not (args.local_model and args.detail_model):
@@ -274,7 +283,7 @@ def main():
                                      explore_shutter=args.explore_shutter, motion_consensus=args.motion_consensus,
                                      project_detail=args.project_detail, direction_model=args.direction_model,
                                      local_model=args.local_model, optical_preview=args.optical_preview,
-                                     layer_model=args.layer_model)
+                                     layer_model=args.layer_model, shutter_interval=args.shutter_interval)
     except ValueError as exc:
         parser.error(str(exc))
     export(args.output, raw, selected, hardware)
