@@ -15192,3 +15192,50 @@ RB2V-Face 按视频分开 98 组训练、10 组开发和 110 组历史复测。�
 Win11 Intel UHD 630 上，最终配置用 OpenVINO GPU.0 执行 GFPGAN，记录到 95 个卷积算子。按案例顺序分别约 13.18、18.63、16.90 秒，不含编译。与 CPU 缓存推理后按新策略重选的结果逐图核对，入选项一致，每通道最大差为 1/255。早期配置 CPU 顺序耗时约 21.06、27.57、36.64 秒，GPU 约 13.41、19.87、18.95 秒。其他任务并行，未在 RTX 上验收。反光和条件光照回归测试合计 10 项通过。
 
 [三张现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/gallery.html>) · [强网纹](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/adjusted.html>) · [手机斜拍](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/oblique.html>) · [运动诊断](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/field.html>) · [候选分数](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/apply.json>) · [运动统计](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/comparison.json>) · [GPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/revised-GPU.json>) · [校验记录](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-internal-motion-686/README.md>)
+
+## 第 687 轮　暗光中的第二种外观与横向阴影校正
+
+三张无原片的现场图现在保留 1、2、2 张。原有四张均保留。第二张新增的闭嘴外观通过了双向去重、两种裁切尺度的嘴部开合变化以及模糊回放。眼部亮纹和鼻翼仍有疑点。图中反光和模型生成的镜框、牙齿等都不能证明实际存在。候选、分数和另一张照片的特征余弦都不能当作真人概率。
+
+|输入|候选|细节强度|四区轮廓均值|灰度回放相关度|
+|---|---|---:|---:|---:|
+|1|A|3.67|0.997|0.998|
+|2|A 露齿|4.50|0.864|0.912|
+|2|B 闭嘴|3.04|0.959|0.948|
+|3|A|5.98|0.917|0.983|
+|3|B|3.33|0.870|0.964|
+
+### 单图方法
+
+仅在原有暗红条件成立且只入选一张时，另用红色超出蓝绿通道的部分与较暗通道的比值构造引导。分母加常数以限制近黑噪声。GFPGAN 解码后补回观测中间频带的对比，限制深暗像素中无支持的高亮。和先前结果共用回放、局部轮廓、细节、平移去重及 HR-noSA 检查。第二张两次嘴部开合差为 9.40、9.74，第三张为 6.89、7.48，单位为对齐后的像素。形状差异只能证明两个输出不同。
+
+另检查是否存在覆盖大部分画面的乘性暗带。在 7 个倾角、3 个邻域距离上比较逐列对数亮度。要求 14 个区段至少 12 个共同支持，排除搜索边界峰。只拟合一个平滑衰减和全局通道增益。若通过，先用校正图生成清晰人像，再逆转亮度曲线、重新叠加暗带检查原始观测。校正域和回放域均须通过。通过时只给该分支的一张，未通过则继续原路径。三张现场图均未触发此分支。
+
+### 同帧翻拍、调试与失败
+
+在此前使用的 CoC 10 个场景、每场景 3 种拍摄条件上测试。先冻结候选和散列，再读取配准的数字帧。自适应去网纹使平均特征余弦从输入的 0.891 升到 0.908，27/30 改善。随着生成细节加重，平均值分别降至 0.890 和 0.866。最强版本的左眼、右眼和嘴部平均纹理误差为 0.0149、0.0156 和 0.0153，去网纹后未生成时分别为 0.0080、0.0089 和 0.0086。限制低频变化后得到 0.884，严格纹理和几何联合检查仍为 0/30。它在现场图上过于模糊，未接入。
+
+复用第 684 轮的 10 张强网纹图加模拟暗光、偏色与跨眼阴影，逐张核对加暗后输入的散列。直接生成的首选平均余弦仅 0.421。新增比值引导在 00071 上增加了一张，余弦由 0.300 到 0.353，但两张都误画眼镜。按每组得分最高者事后统计为 0.426。这个失败促使后续增加暗带校正。
+
+|10 张暗带调试图|平均特征余弦|相对原片纹理强度|纹理和几何联合通过|
+|---|---:|---:|---:|
+|模拟暗光输入|0.627|0.58|0/10|
+|仅校正|0.820|1.11|0/10|
+|校正并生成清晰版|0.793|1.94|0/10|
+|校正后限制低频变化|0.808|1.27|0/10|
+
+三种处理的余弦均在 10/10 上高于输入。按需要清晰候选的目标，实验入口采用校正并生成的版本。00071 的余弦为 0.729，镜框大部分消失，眼角仍有线条。只校正的数值更高，观感更模糊。这批图用于调试，不能证明外观覆盖率。
+
+### 更换暗带参数及入口核对
+
+对另外 10 张手机斜拍和 10 张穿戴设备翻拍分别叠加两种倾角、中心、深度和宽度不同的全宽暗带。另测同样位置但只在中央显著的局部阴影。收紧区段支持条件后，检测到 20/20 全宽暗带，在 20 个局部阴影、30 张未经模拟的翻拍和 3 张现场图上均未触发。最初的宽松条件把第二张现场图的发际线附近误判成暗带。模拟和调试均用已见场景，未知相机的表现仍待验证。
+
+初次入口在 20 张中有 3 张受暗红条件阻挡。去除对整图偏红和低亮度的依赖，改由跨列证据触发。重新推理这 3 张，复用其余 17 张已经走相同校正路径的输出。整体余弦从输入 0.657 到首次入口 0.753，再到修正后的 0.797，20/20 高于输入。平均几何误差从 0.302 升至 0.359，纹理强度是数字帧的 1.93 倍，纹理几何联合仍为 0/20。无法据此证明对未知原片取得相同人眼外观。
+
+### 实现与核对
+
+Windows 11 本机，离线实验脚本，未替换原生应用或发布。三张现场图按仓库照片重新对齐，使用 Intel UHD 630 的 OpenVINO GPU.0 运行 GFPGAN，记录 95 个卷积算子。含对齐、不含模型编译的单次时间约 14.06、26.05、16.28 秒。最终入口用保存的解码结果复查引导像素、入选项、候选、分数和回放，均与先前完整运行一致。第二张的首选和新增分支在 CPU 重算与 GPU 结果的最大通道偏差分别为 1、2 个灰度级。首个模拟暗带样本 CPU 和 GPU 的最大通道偏差为 1。未在 RTX 目标机上验收。
+
+17 项测试通过。平场测试按校正前后的相对对比度衡量压暗程度，因为校正也改变整图曝光，初版采用绝对色值差小于 10 的测试曾测得 16。另检查校正后还原曝光的逐通道误差。5 份自含页面中共 247 张内嵌图片通过解码，现场对齐输入、5 张候选与对应回放均核对像素散列。
+
+[现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/gallery.html>) · [30 张真实翻拍的细节实验](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/fine.html>) · [暗光失败例](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/stress.html>) · [暗带校正对比](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/correct.html>) · [追加两种暗带](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/repeat.html>) · [现场分数](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/selected.json>) · [首次曝光与回放复核](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/GPUrun.json>) · [散列检查](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/validation.json>) · [三张改判](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/retry.json>) · [最终对照](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/repeatgrade.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-source-spectrum-687/README.md>)
