@@ -79,6 +79,9 @@ def fit(coarse, truth):
 
 
 def load(path):
+    if str(path).lower().endswith('.onnx'):
+        from portrait_edge_posterior import EdgeModel
+        return EdgeModel(path)
     with np.load(path, allow_pickle=False) as z:
         if z['version'].item() != 1:
             raise ValueError("Unknown innovation model")
@@ -103,6 +106,10 @@ def fields(mean, modes):
 
 
 def guides(raw, predict, model):
+    import portrait_edge_posterior as edge
+    if isinstance(model, edge.EdgeModel):
+        yield from edge.guides(raw, predict, model)
+        return
     side = joint._side(raw)
     camera = joint.BlockMeanCamera(128//side)
     central = next(joint.candidates(raw, predict))

@@ -21,17 +21,21 @@ def paired(image, predict):
     return coarse, truth
 
 
-def train(archive, split, predict, output):
+def train(archive, split, predict, output, *, edge=False):
+    minimum = 128 if edge else 64
     names = split['train']
-    if (not isinstance(names, list) or len(names) < 64 or not all(isinstance(n, str) for n in names)
+    if (not isinstance(names, list) or len(names) < minimum or not all(isinstance(n, str) for n in names)
             or len(set(names)) != len(names) or set(names).intersection(split.get('test', []))):
-        raise ValueError('Require 64 or more distinct training filenames separate from test files')
+        raise ValueError(f'Require {minimum} or more distinct training filenames separate from test files')
     coarse = np.empty((len(names), 128, 128), np.uint8)
     truth = np.empty_like(coarse)
     with ZipFile(archive) as data:
         for i, name in enumerate(names):
             image = cv2.imdecode(np.frombuffer(data.read(name), np.uint8), cv2.IMREAD_COLOR)
             coarse[i], truth[i] = paired(image, predict)
+    if edge:
+        from portrait_edge_train import train as fit_edges
+        return fit_edges(coarse, truth, output)
     weights, mean, modes = innovation.fit(coarse, truth)
     with output.open('xb') as handle:
         np.savez(handle, version=1, weights=weights, mean=mean, modes=modes)
@@ -41,11 +45,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('archive', 'split', 'joint-heads', 'output'):
         parser.add_argument('--'+name, type=Path, required=True)
+    parser.add_argument('--edge', action='store_true',
+                        help='Train the conditional ONNX model directly without a pair cache')
     args = parser.parse_args()
     cv2.setNumThreads(1)
     cv2.ipp.setUseIPP(False)
     split = json.loads(args.split.read_text('utf-8-sig'))
-    train(args.archive, split, joint.runner(args.joint_heads), args.output)
+    train(args.archive, split, joint.runner(args.joint_heads), args.output, edge=args.edge)
 
 
 if __name__ == '__main__':
