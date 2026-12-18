@@ -17082,3 +17082,35 @@ Windows 原生实验工具 PortraitMoments 增加 --exposure-brackets。每次�
 按曝光位移检查后 9 组各保留两个候选。相对上一轮同时匹配增加 2 帧，仍有 3 组没有命中任何参照，且细节提升有限。以上均为开发集复查。人眼一致性和独立测试集的覆盖率尚待验证。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/cases.html>) · [九组实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/paired.html>) · [局部迁移与清晰参照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/matched.html>) · [局部迁移评分](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/matchedgrade.json>) · [固定位置对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/detail.html>) · [实拍参照评分](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/compare.json>) · [细节迁移消融](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/graded.json>) · [四次裁切诊断](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/anatomy.json>) · [翻拍 CPU](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/siteCPU.json>) · [翻拍 GPU](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/siteGPU.json>) · [两设备差异](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/visual.json>) · [异常路径](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/errors.json>) · [减半修正消融](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/finegrade.json>) · [重复运行](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/repeatCPU.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/README.md>)
+
+## 第 743 轮　双轨迹预测与局部清晰边缘复核
+
+四个实拍时刻中，眼、鼻、嘴的位置可以随转头明显改变。此前把局部运动压成一个方向，本轮让模型从一张模糊图提出两种运动范围。输入为 192 像素亮度及同一照片在第 665 轮模型上的四个预测。网络从较小和较大两种运动幅度开始，各自学习四个时刻的修正。损失对整组正序和倒序取较小值，再以 85% 的较好轨迹误差加 15% 的两轨迹平均误差训练。两条轨迹没有被强行拉开。
+
+沿用 RB2V-Face 训练 98 组、开发 10 组。训练 1,000 步，在开发集选择第 800 步。损失从 0.04936 降至 0.04911。导出 OpenVINO 可读的 ONNX，单例与训练端最大绝对差 5.96×10⁻⁸。三张翻拍和三张实拍用 CPU、Intel UHD 630 分别复测，两级模型的设备日志已核对。六组单图模型推理耗时中位数分别约 122、101 毫秒，未计模型加载、筛选和图像读写。预测值最大差 3.58×10⁻⁷。并行任务影响计时，另有 CISA 诊断日志。
+
+旧原生 --exposure-brackets 在本轮的 74 张输入上逐个复现 PNG。实拍分为上轮 9 组及编号 00009、00010 其余 62 组。二者不重叠，均与训练分开，但属于历史复测，编号 00009 也在 9 组中出现。每次只送入单图，冻结候选与摘要后才另行读实拍参照。
+
+### 筛选与配对
+
+9 组共 36 帧。筛选前新模型两条轨迹分别逐帧命中 20、23 帧，同时匹配各 14 帧。第 742 轮局部细节修正为 21、17 帧。在此前三组零命中样本上尝试原轨迹及两条新轨迹，每条四个位置、三种增益，每组 36 个解释均未通过，保留失败图。直接给已有列表追加端点，71 组没有一张同时满足支持和差异要求。
+
+另取端点相对中间时刻的偏差，或两轨迹间的速度差，沿该方向取亮度增减相反的两张图。逐像素平均与原生中间图完全相等。按两处五官差异、补偿平移后的可见差异、联合曝光、局部轮廓、噪声、细节和回放相关至少 0.90 筛选。在 62 组中只尝试替换原来只有一张输出的组。以下是进一步检查关键点之前的表现。
+
+| 62 组历史实拍 | 逐帧 / 248 | 同时匹配 / 248 | 零命中组 | 四帧同时命中组 | 不同外观对 / 253 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 741 轮原生曝光 | 132 | 91 | 22 | 6 | 10 |
+| 原轨迹的端点偏差 | 121 | 87 | 23 | 5 | 10 |
+| 新模型两轨迹的平均端点偏差 | 121 | 88 | 23 | 5 | 10 |
+| 两轨迹速度差 | 130 | 92 | 21 | 7 | 12 |
+| 按回放和局部吻合选一对 | 120 | 88 | 22 | 5 | 11 |
+
+用 HR-noSA 在四种裁切下检查全部 57 对互补图。7 对只有一类稳定变化，其他没有检出。三张翻拍依次有 3、2、0 对进入此步，没有一对达到两类五官稳定变化的要求。故不新增用户候选。未替换桌面或原生研究工具的既有路径。
+
+### 为什么没有采用高一帧的版本
+
+增加离线配对检查脚本 scripts/portrait_contour_recall.py。分别在眼、鼻、口四区沿法向取强梯度峰，每 4×4 小块最多取一个，各区至多 80 个。到另一幅图的 3 像素半径内寻找同向峰，方向夹角至多 30 度，较弱峰强度至少为较强峰的 60%。再比较各峰在细粗尺度下的梯度比值，较低者至少为较高者的 80%。最后按区域取均值。反向比较用于发现候选额外画出的轮廓。没有可用边缘的区域不贡献分数。该诊断对配准误差敏感，也不等价于人眼判断。
+
+速度差使 rb-00010-0044 的第 7 帧刚超过旧阈值，特征余弦 0.552，但镜框和嘴唇仍模糊。清晰参照的强边缘仅 9.7% 有对应，反向为 13.9%。rb-00009-0113 同时匹配从 3 增至 4，rb-00010-0117 从 3 降至 2。对速度差实际替换的 12 组 48 帧，事后按每帧双向调和均值选较好候选，平均正向覆盖从 28.1% 增至 30.8%，反向从 36.8% 降至 35.0%。此项使用参照挑选，只衡量候选库可达效果。当前实验无法证明人眼外观一致。
+
+[三组失败对照](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/failures.html>) · [局部边缘复核](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/edges.html>) · [三张翻拍筛选](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/cases.html>) · [九组轨迹](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/pilot.html>) · [互补图复测](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/pairheld.html>) · [实拍评分](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/pairheld.json>) · [关键点复核](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/shape.json>) · [训练曲线](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/weights.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/timings.json>) · [轮廓测试](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/tests.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/README.md>)
