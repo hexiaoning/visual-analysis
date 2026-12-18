@@ -47,3 +47,9 @@ class SeparationTest(unittest.TestCase):
         np.testing.assert_array_equal(extra[-1], q)
         with self.assertRaises(ValueError):
             list(method.variants(raw+1, parents))
+
+    def test_unprojected_screen_pair(self):
+        p = np.zeros((512, 512, 3), np.uint8)
+        self.assertFalse(np.shares_memory(p, method.extrapolate(p, p)))
+        with self.assertRaises(ValueError):
+            method.extrapolate(p, p[:256])

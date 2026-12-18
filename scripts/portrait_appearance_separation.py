@@ -36,22 +36,31 @@ def _motion(first, second):
     return vec*(amplitude*taper/np.sqrt(1.+(amplitude*norm/4.8)**2))[..., None]
 
 
+def extrapolate(first, second):
+    """Extend a pair before applying the observation-specific replay test."""
+    for p in (first, second):
+        if not isinstance(p, np.ndarray) or p.dtype != np.uint8 or p.shape != (512, 512, 3):
+            raise ValueError('Expected a pair of 512px BGR8 images')
+    a, b = [cv2.cvtColor(p[ROI], cv2.COLOR_BGR2GRAY) for p in (first, second)]
+    draft = first.copy()
+    if not np.array_equal(a, b):
+        y, x = np.indices(a.shape, dtype=np.float32)
+        f = _motion(a, b)
+        draft[ROI] = cv2.remap(first[ROI], x+f[..., 0], y+f[..., 1],
+                               cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    return draft
+
+
 def variants(raw, parents):
     local._luma(raw)
     if len(parents) != 5 or any(not BlockMeanCamera(16).contains(raw, p) for p in parents):
         raise ValueError('Expected five aligned proposals for a single observation')
-    base = parents[0]
-    y, x = np.indices(base[ROI].shape[:2], dtype=np.float32)
-    gray = [cv2.cvtColor(p[ROI], cv2.COLOR_BGR2GRAY) for p in parents]
     for i, j in ((1, 2), (2, 1), (3, 4), (4, 3)):
-        if np.array_equal(gray[i], gray[j]):
-            yield parents[i].copy()
-            continue
-        f = _motion(gray[i], gray[j])
-        draft = parents[i].copy()
-        draft[ROI] = cv2.remap(draft[ROI], x+f[..., 0], y+f[..., 1],
-                               cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-        yield project_face(raw, base, draft)
+        draft = extrapolate(parents[i], parents[j])
+        if np.array_equal(draft, parents[i]):
+            yield draft
+        else:
+            yield project_face(raw, parents[0], draft)
 
 
 def representatives(eligible, distances, edges, budget=5):
