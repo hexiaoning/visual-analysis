@@ -118,7 +118,42 @@ def combine(rows, seam):
             yield (i, j), pic, float(cost)
 
 
-def select(variants, infer, budget=5):
+def balanced(labels, allowed, visible, dist, costs, budget):
+    """Cover both control axes under the same pairwise appearance constraints."""
+    from itertools import combinations
+
+    n = len(labels)
+    a = sorted(set(allowed))
+    if (not a or n > 25 or a[0] < 0 or a[-1] >= n or not 1 <= budget <= 5
+            or visible.shape != (n, n) or dist.shape != (n, n) or len(costs) != n
+            or not np.isfinite(visible).all() or not np.isfinite(dist).all()
+            or not np.isfinite(costs).all() or not np.allclose(visible, visible.T)):
+        raise ValueError("Invalid compatibility problem")
+    best = None
+    for k in range(1, min(budget, len(a))+1):
+        groups = np.array(list(combinations(a, k)), dtype=np.int32)
+        ii, jj = np.triu_indices(k, 1)
+        groups = groups[(visible[groups[:, ii], groups[:, jj]] >= 1.).all(axis=1)]
+        if not len(groups):
+            break
+        axes = np.sort(np.asarray(labels)[groups], axis=1)
+        unique = 1+(np.diff(axes, axis=1) != 0).sum(axis=1)
+        count = unique.min(axis=1)*8 + unique.sum(axis=1)
+        groups = groups[count == count.max()]
+        for j in range(0, len(groups), 512):
+            batch = groups[j:j+512]
+            residual = dist[batch].min(axis=1)[:, a]
+            losses = residual.mean(1)+.35*residual.max(1)
+            costs_mean = np.asarray(costs)[batch].mean(1)
+            winner = np.lexsort((costs_mean, losses))[0]
+            key = (-int(count.max()), float(losses[winner]), float(costs_mean[winner]),
+                   tuple(map(int, batch[winner])))
+            if best is None or key < best:
+                best = key
+    return list(best[-1])
+
+
+def select(variants, infer, budget=5, *, balance=False):
     """Cover both eyes and mouth without using test references or labels."""
     from portrait_texture_alignment import descriptors
 
@@ -158,11 +193,13 @@ def select(variants, infer, budget=5):
             residual = dist[ids+[i]][:, allowed].min(0)
             return float(residual.mean()+.35*residual.max()), costs[i], i
         ids.append(min(options, key=loss))
+    if balance:
+        ids = balanced([v[0] for v in variants], allowed, visible, dist, costs, budget)
     return ids, dict(allowed=allowed, shapes=shapes.tolist(), levels=levels,
                      min_change=[float(visible[i, ids[:j]].min()) for j, i in enumerate(ids) if j])
 
 
-def predict(raw, detail, encode, decode, infer, directions, budget=5):
+def predict(raw, detail, encode, decode, infer, directions, budget=5, *, balance=False):
     """Only raw varies by subject. Return selected images with uncalibrated measurements."""
     from portrait_detail_branches import restore
 
@@ -170,7 +207,7 @@ def predict(raw, detail, encode, decode, infer, directions, budget=5):
     rows, seam = proposals(raw, guide, encode, decode, infer, directions)
     variants = list(combine(rows, seam))
     try:
-        ids, info = select(variants, infer, budget)
+        ids, info = select(variants, infer, budget, balance=balance)
     except ValueError:
         if len(variants) != 1 or not 1 <= budget <= 25:
             raise

@@ -73,3 +73,18 @@ class ExpressionTests(unittest.TestCase):
         self.assertEqual(info['min_change'], [])
         with self.assertRaises(ValueError):
             controls.select(variants, None, 0)
+
+    def test_balanced_grid(self):
+        labels = [(i, j) for i in range(3) for j in range(3)]
+        dist = np.ones((9, 9)) - np.eye(9)
+        visible = dist.copy()
+        visible[0, 4] = visible[4, 0] = 0.
+        ids = controls.balanced(labels, range(9), visible, dist, np.ones(9), 3)
+        self.assertEqual(len(ids), 3)
+        self.assertFalse(0 in ids and 4 in ids)
+        self.assertTrue(all(len({labels[i][c] for i in ids}) == 3 for c in (0, 1)))
+        alone = controls.balanced(labels, [2, 6], 0*visible, dist, np.ones(9), 3)
+        self.assertEqual(len(alone), 1)
+        self.assertIn(alone[0], [2, 6])
+        with self.assertRaises(ValueError):
+            controls.balanced(labels, [], visible, dist, np.ones(9), 3)
