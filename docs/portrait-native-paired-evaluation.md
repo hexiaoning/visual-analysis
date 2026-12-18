@@ -15864,3 +15864,34 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 Win11 研究环境，基础生成设备 GPU.0。HR-noSA 的 CPU 与 GPU 耗时中位数为 0.760 和 0.540 秒，GPU 执行 213 个卷积，最大关键点偏差 0.00068 像素以内。初版附加特征测量为 0.429 和 0.428 秒，GPU 执行 103 个卷积，性能接近。62 项单元测试通过。核对 504 个配对生成位置的逐通道回放和外围像素，其中两版共享 120 张基础图。候选存在重复。保留实验记录，未更新正式应用或发布包。
 
 [原片与两版最优候选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/comparison-local.html>) · [三张现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/final-gallery.html>) · [改版实际筛选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/oriented.html>) · [初版实际筛选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/final-report.html>) · [本地盲评](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/review.html>) · [误差诊断](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/diagnostics.json>) · [候选组合穷举](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/frontier.json>) · [文件核验](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/README.md>)
+
+## 第 709 轮　五张基础候选上的联合形变和眉眼位移限制
+
+研究代码 e97a545、6a446af。每次只输入一张 32×32 的 BGR8 模糊图，生成五张 GFPGAN 基础图及八张联合形变尝试。用第 703 至 707 轮 146–229 号的 84 对记录做校准。基础图的六项几何量包括眼睑开合、眉眼距离、鼻宽、嘴宽、嘴部开合和嘴角弧度。估计各基础分支的均值、离散度、方向差及对模糊图直接放大测量的偏差。按每项五官各自的留一预测误差来收缩修正幅度，保留多项测量同时出现的偏差。另用第 707 轮 288 次形变的实际响应校准运动量。生成器根据这一分布和五个起点选择每次尝试，再用成图后的实测位移修正下一次预测。保留旧候选，新增时检查采样偏差、极端亮度、局部细节强度及两两可见差异，最多五张。另测同张数替换、自由替换和所有尝试。
+
+校准集分七折按连续 12 张留出，检查几何中心误差。五张均值 0.5313，旧回归 0.5430，直接按模糊图放大测量 0.9875，新回归未收缩时 0.5508，收缩后 0.5322。收缩后嘴角改善，整体与直接均值接近。用全体 84 组拟合，嘴宽、嘴角权重为 0.292、0.796，另外四项归零。分折衡量中心估计，未用于评判形变响应。测试集按文件名及像素散列与校准集隔离。230–241 是重复输入，242–253 是新抽取的 CelebA 图。无法保证人物及通用模型的预训练样本互斥。
+
+检查 230、232、236、239、242 号后发现眉毛上移可能与眼睑形变叠加，236 号眼睛被拉圆。第二版用眼高和眉眼间隙确定两个方向的共同位移上限，超限则从对应的基础图重新成图。另列 243–253 号的 11 张结果，便于排除已目视检查的样本。所有合成输入均取原片 16×16 块的四舍五入均值。沿用第 681 轮几何和纹理阈值，每个参照取整张候选的最小联合误差，每组最难参照取其中最大值。每组包含原片与四张回放相同的构造参照，误差越小越好，1 以内才达标。程序分数不能换算为人眼认可概率。
+
+| 方案 | 24 组总张数 | 平均原片误差 | 平均最难参照误差 |
+| --- | ---: | ---: | ---: |
+| 基础筛选 | 43 | 12.654 | 21.635 |
+| 保留全部五张基础图 | 120 | 10.849 | 20.131 |
+| 初版只追加 | 110 | 11.296 | 19.807 |
+| 眉眼限幅后只追加 | 95 | 11.401 | 20.126 |
+| 限幅后同张数替换 | 43 | 12.336 | 20.982 |
+| 限幅后自由替换 | 108 | 11.679 | 19.183 |
+| 限幅后高召回 | 101 | 11.307 | 20.059 |
+| 限幅后全部尝试 | 312 | 9.507 | 17.034 |
+
+限幅后 8 组改善原片误差，12 组改善最难参照误差，原候选仍在，其他组不变。同张数替换时有 13 组改善原片误差，4 组退步。243–253 号的平均原片误差从 14.144 到 12.305，最难参照从 21.146 到 19.412。初版中有 106 次形变触发限幅。对这些尝试，成图相对起点的眼睑开合绝对变化第 95 百分位从 4.04 降至 2.04，眉眼距从 5.59 降至 2.76，单位为眼距的 1/128。236 号眼睛拉伸减轻，表情仍有偏差。限幅牺牲了部分覆盖范围。
+
+研究入口 portrait_visible_expansion.predict 的 high_recall=True 保留常规筛选并取消五张上限。在十三个版本中穷举能加入的最大两两兼容子集，同张数按最远和平均遗漏距离排序。评分前先固定候选编号。234、243、249、252 号共增加六张，只有 249 号的原片误差进一步从 21.00 降到 18.75，笑容和牙齿仍与原片不同。高召回按已有图计算，无需额外解码。直接保留五张基础图的原片误差均值仍低于高召回方案，说明差异筛选还会漏掉更接近的版本。
+
+24 张原片和 96 张构造参照均未达标，即便放开到每组全部十三张，严格覆盖仍为 0/120。按限幅版全池逐项检查，24 组里有 9 组的真实眼睑开合落在所有候选的区间外，眉眼距离、鼻宽、嘴宽、嘴部开合、嘴角弧度依次为 3、2、5、6、6 组。假定每项几何量可以独立取所有候选最小值与最大值之间的任意数，仍有 14 组越过几何误差上限。若允许分别挑眼、鼻、嘴三个部位的最佳测量组合，平均几何误差仍达 6.73 倍。单看纹理，24 组均无达标候选。这些是假定能自由组合测量值的误差下界，不能作为成图或人眼盲评通过。盲评交互已测，尚无人工评分。
+
+三张现场图沿用已保存的对齐输入。各试 8、16、16 种限幅形变，每种核对四种回放方式。为避免差分叠加导致双边缘，形变直接作用于原始解码输出，再按现场回放及双尺度差异筛选。160 次新尝试均未通过。沿用第 705 轮的 1、2、4 张候选。第 708 轮第二张有明显重影的试验追加图没有沿用。第二张保留候选中仍有眼部伪影，第三张镜框不稳定。缺少清晰原片，不可验证真实长相。
+
+Win11 离线研究环境。基础解码使用 GPU.0。HR-noSA 的 CPU 和 GPU 中位数耗时分别为 0.863 和 0.532 秒，GPU 执行了 213 个卷积，最大坐标差 0.0033 像素以内。初版特征比较在并行负载下 CPU 为 0.373 秒、GPU 为 0.635 秒，采用 CPU。70 项测试通过。核对 504 个配对生成位置的逐通道回放及外围像素，其中两版共用 120 张基础图，部分限幅前后图片相同。七份报告按验证清单检查，高召回页另验 30 张内嵌图。未修改 Windows 原生应用及发布包。
+
+[原片和事后最佳图](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/comparison-local.html>) · [同一候选的眉眼调整前后](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/eyes.html>) · [实测翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/final-gallery.html>) · [高召回追加](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/expanded.html>) · [限幅版筛选](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/safe.html>) · [限幅版盲评](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/bounded-review.html>) · [初版筛选](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/final-report.html>) · [初版盲评](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/review.html>) · [误差诊断](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/diagnostics.json>) · [分部位误差下界](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/limits.json>) · [文件核验](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/README.md>)
