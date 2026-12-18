@@ -16115,3 +16115,33 @@ Windows 离线研究原型，未接入原生应用。上轮的 12 组里，误�
 核验 754 张配对候选的逐像素回放、局部拼接边界和筛选约束。319、326 号使用默认模式从单图完整复跑，两次输出与分步记录逐像素一致。其余模式在相同无损候选上复核选图。GPU 运行编解码与关键点推理，关键点抽查最大坐标差为 0.0051 像素以内。并发运行时 8 GB 主机一度仅余约 100 MB 内存，记录到两条 CISA 编译诊断，尚未定位到具体算子。未完成目标机验收。141 项自动测试、60 次盲评交互模拟和 4 页共 1,711 张内嵌图解码通过。
 
 [配对对照与实际输出](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/compare.html>) · [两种最坏情况筛选](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/coverage.html>) · [现场三图与回放](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/final-gallery.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/review.html>) · [各区误差下限](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/floor.json>) · [额外误差上界](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/bounds.json>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/summary.json>) · [完整性核对](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-balanced-frontier-716/README.md>)
+
+## 第 717 轮　对齐眼唇细节，验证保留既有候选能否提升覆盖
+
+Windows 离线研究原型，未接入原生应用。目标是让每个可能的清晰外观都能找到一个像它的候选。本轮发现两组新候选更接近实拍原片，但与已选图过于相似，都未通过差异检查。保留原有结果避免了退步，最终输出对实拍原片的平均最低误差持平。
+
+从 CelebA 验证资料按文件名排除既有清单和训练集，用固定散列选出 338 至 349 号共 12 张。没有验证身份互斥。319 号用作旧例检查，单独展示。每组只输入一幅 32 × 32 分块均值缩图，生成 512 × 512 候选。生成时隔离真值表和原片库。评分时每组使用一张实拍原片及四张能缩回同一输入的构造参照。此处的相机模型和有限参照不能代表所有现场退化和可能原像。
+
+**新增细节从哪里来。** 以 254 张训练图建立灰度眼唇局部样本库。对原向和镜像图分别搜索横纵 ±12 像素、间隔 4 像素的位移。每区选 24 个不同来源，以岭回归估计匹配的带通细节，再选取有区别的残差。每组沿用 37 张基础图，另生成 12 张。试做版在 319 号出现重影，339 号有暗斑。修订版用双向光流、局部变形、对比度和相关性限制细节迁移。只修改眼唇范围，重新满足原输入的分块均值。两版基础图选择及细节强度也有变化，无法把全部差异归因于光流。
+
+12 组新增的单图质量通过数由 89/144 提升到 144/144。试做版原片平均最低误差为 9.642，尽管数值更低，重影仍肉眼可见。该分支仅用于说明指标的局限。
+
+**评分与选图。** 取局部纹理误差与六项几何均方根误差分别除以第 681 轮固定阈值后的较大值，越小越好。先为每张参照取最接近的一张，再按组统计。最差项列是每组最差参照误差的均值。候选池行使用参照事后选优，只表示本次生成能达到的限度。
+
+| 方法 | 12 组张数 | 实拍 | 全部参照 | 最差项 |
+| --- | ---: | ---: | ---: | ---: |
+| 基础候选池 | 444 | 10.022 | 11.612 | 15.839 |
+| 加入对齐细节后的候选池 | 588 | 9.862 | 11.473 | 15.638 |
+| 只从基础池按外观筛选 | 115 | 12.117 | 13.674 | 18.623 |
+| 扩大后按外观重新筛选 | 109 | 12.560 | 13.929 | 18.825 |
+| 保留原有外观筛选结果再追加 | 116 | 12.117 | 13.674 | 18.623 |
+
+重新筛选在 340、344、347 号退步，另 9 组持平。新求解器以位集合搜索满足两两差异约束的最小最坏半径，次级择优与旧枚举算法不同。研究入口 `portrait_phase_selection.predict` 默认用 `retain`，保留基础池的外观筛选结果和顺序。在与所有保留图兼容的新增候选中，穷举互相也能区分的子集，先最小化最坏距离，再最小化平均距离。保留全部旧图能保证对任一给定参照的最小误差不升，不能保证有候选达到阈值。
+
+只有 341 号追加了索引 44 的一张图。最接近实拍原片的新增图在 341 号为索引 43，与已选 32 冲突，在 346 号为索引 39，与已选 12、21、8、23 冲突。索引从 0 开始。两组池内误差分别由 8.354 降至 7.531、由 7.937 降至 6.832。即使放开筛选，修订版 588 张图对 60 张参照也没有一项达到 ≤1，最低为 3.328。当前主要缺口仍在生成，单靠放宽差异检查不能补齐。没有真人盲评结果。
+
+**现场回放与完整性。** 沿用第 690 轮保存的三张现场对齐输入。5 个分支各做 12 张细节候选，每张回放 4 次。89 次回放或细节不足，44 次差异不足，107 次双尺度开合检查未通过。另重现既有的两张补充结果，合计仍为 1、3、4 张。现场无清晰原片，无法核实真实外观。分数不表示身份概率。
+
+核验 1,066 张配对实验图逐像素缩回输入，检查新增图眼唇范围以外的像素与对应基础图一致。319、338 号从单图完整复跑，GPU 两阶段编解码的 16 张输出与分步记录逐像素一致。关键点与 CPU 抽查最大坐标差分别为 0.00504 和 0.00116 像素。保留 CISA 编译诊断，未完成目标机验收。152 项自动测试、60 次盲评交互模拟、78 种对照视图和两个页面内 1,364 张预览解码通过。已清理临时模型、候选数组及重复文档。
+
+[配对对照与盲评](<F:/Data/Build/visual-analysis-dev/portrait-local-innovations-717/gallery.html>) · [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-local-innovations-717/final-gallery.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-local-innovations-717/summary.json>) · [逐组评分](<F:/Data/Build/visual-analysis-dev/portrait-local-innovations-717/measure.json>) · [保留记录](<F:/Data/Build/visual-analysis-dev/portrait-local-innovations-717/protect.json>) · [完整性](<F:/Data/Build/visual-analysis-dev/portrait-local-innovations-717/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-innovations-717/README.md>)
