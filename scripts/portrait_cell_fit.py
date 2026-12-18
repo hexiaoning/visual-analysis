@@ -110,7 +110,7 @@ def choose(images, infer, side):
     return dict(**graph, ids=ids, states=states.tolist(), points=np.asarray(points).tolist())
 
 
-def predict(raw, upsample, decode, fit, infer):
+def proposals(raw, upsample, decode, fit, infer):
     """Only raw is an observation. Other arguments are fixed offline operators."""
     _check(raw, (32, 64, 128))
     guide = detail.restore(raw, upsample)
@@ -118,4 +118,9 @@ def predict(raw, upsample, decode, fit, infer):
     b = cv2.flip(decode(cv2.flip(detail.restore(raw, upsample, 2), 1)), 1)
     images, diagnostics = render(raw, guide, (a, b), fit)
     record = choose(images, infer, len(raw))
+    return images, record, diagnostics
+
+
+def predict(raw, upsample, decode, fit, infer):
+    images, record, diagnostics = proposals(raw, upsample, decode, fit, infer)
     return [(NAMES[i], images[i]) for i in record['ids']], dict(**record, fit=diagnostics)
