@@ -16441,3 +16441,37 @@ Windows 原生 C++ 算子按双眼方向绘制低位金属细框和大尺寸全�
 第 461 组和第三张现场图重跑单图入口与实验路径的入选散列一致。GFPGAN 编解码器均记录为 GPU.0。固定参数后的 4 张在本机同时运行其他任务时分别耗时约 46、50、208、219 秒，后两次出现严重内存压力。未单独验证目标独显速度。全部 76 项测试通过，核对 170 张初版及修订图、24 张独立测试输出和 4 个页面的 240 张预览。实验代码保留 Windows C++ 图层算子和研究用 Python 编排，未接入正式应用。
 
 [三张现场图与模拟回放](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/cases.html>) · [清晰原片对照](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/paired.html>) · [固定参数后复测](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/unseen.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/blind.html>) · [校准记录](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/heads.json>) · [现场数值](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/scene.json>) · [复测数值](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/unseen.json>) · [核验结果](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/README.md>)
+
+## 第 728 轮　从不同脸部比例生成候选
+
+本轮在送入 GFPGAN 之前改变人脸的几何比例。纵向用单调函数伸缩，横向让眼睛和嘴部所在高度的缩放量不同，叠加小角度偏转和剪切。模型生成后用逆变换回到原坐标，边界保留原引导图。四组变换各产生直接回映、局部配准两个版本，再从四张配准结果得到稳健加权图和局部细节图。十个版本全部投影回同一 32 × 32 彩色观测，每个色道按 16 × 16 面积平均再取整。
+
+只给生成器和筛选器单张缩图。第 727 轮的入选集作为起点，候选先过画质与两两可见差异检查，再按整张图的几何与纹理距离选取至多三个补充版本。筛选同时考虑平均距离和大误差，避免只覆盖密集区域。八组开发图只测十个分支。另从 CelebA 验证档案按文件名排除已列出的训练、筛查和上轮抽样池，随机种子 728 抽取 490 至 497 八组重新运行完整对照。没有按人物身份隔离，也不能排除其他历史实验曾经用过同一张图。每组用一张清晰原片及四种可缩回同一观测的受控变化作评估。
+
+### 固定筛选的结果
+
+| 八组复测 | 保留数 | 原片最小外观误差均值 ↓ | 五种参照平均误差 ↓ | 原片最高特征余弦均值 ↑ |
+|---|---:|---:|---:|---:|
+| 旧版 | 59 | 12.624 | 14.219 | 0.6970 |
+| 仅增补 | 61 | 12.624 | 14.219 | 0.7060 |
+| 等量可行组合等概率抽取的期望 | 61 | 12.624 | 未计 | 0.7082 |
+| 看过复测结果后试验替换 | 56 | 12.666 | 14.527 | 0.7118 |
+| 不筛选的完整池，仅看可达上限 | 139 | 11.765 | 13.600 | 0.7181 |
+
+外观误差取六项五官测量与局部纹理归一化误差的较大值。每项分别在一组中取最优，两列最优值可能来自不同的图。40 个参照均未达到误差 ≤ 1，包括保留所有版本时。即使所有图可精确缩回输入，仍不足以保证人眼看起来一样。盲评页面通过 40 题交互与导出检查，尚无人眼评审记录。
+
+新增 80 张里面有 79 张过画质检查，只有第 490 组有图同时与全部旧图足够不同。两张入选后该组最高余弦从 0.6662 升至 0.7379，但清晰原片的闭眼和牙齿细节仍有差别。按各组相同增补数量枚举合法组合，仅这一组有两种选择，余下七组各只有空集，尚无证据说明当前排序优于随机。16 组直接回映和局部配准各取四张中的最低误差，均值分别 13.669、13.656。单张稳健融合与局部细节结果分别为 16.165、15.798。配准收益很小。
+
+### 允许旧版本退出的复查
+
+第 492 组有五张新图的两项原片指标同时胜过旧集合中的最优值，却都被差异检查排除。研究接口增加可选的 `replace=True`。它将旧图与新图各占一半权重，搜索两两有差异且通过质量检查的组合，保留至多三张新图。仅用候选本身衡量代表性。此次调整是在查看复测分数后设计的，复用同一批图，不能作为独立泛化结果。
+
+第 492 组从七张减到五张，新选中稳健融合版，最低误差从 11.587 降至 7.887，最高余弦从 0.7570 升至 0.7592，但眼周仍有过度平滑。第 497 组删掉了原有的低误差版本，最低误差从 5.286 升至 9.323，尽管最高余弦由 0.6570 升至 0.7012。第 493 组旧集合中有两对未通过当前差异判定。替换后所有组均通过逐对检查，但平均外观误差没有改善。后续可优先保护代表独特细节的旧图，再独立评测。
+
+### 三张现场图与运行核验
+
+现场用相同翻拍截图中的人脸区域，先去网格并处理曝光，再生成十个分支，各做四种回贴。上轮预览仅供目视对照。独立筛选本轮回贴图，分别留 1、1、2 张，回放相关 0.9947、0.9099、0.9832 和 0.9833，相对纹理强度 0.938、1.033、0.886 和 1.001。第三组两张按嘴部开合差异通过，眼睑也有变化，眼镜反光和面颊仍有伪影。没有清晰原片，不能把这些值解释为身份概率。
+
+本机 Windows 离线研究流程使用 C++ 坐标变换与 Python 编排，未接入正式应用。GFPGAN 编解码均报告 GPU.0，关键点网络有卷积执行记录。运行目录中有两条 CISA 内核头错误，原因未确定。第 490 组单图重跑的七个输出散列均与分步结果一致，不能据此确认所有内核或目标独显运行无误。并行存在其他任务时，新分支计时约 16 至 255 秒，未包含最终筛选和模型启动。82 项测试通过，独立复核了 249 张缩图回放、402 张页面预览。
+
+[现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/cases.html>) · [八组复测](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/unseen.html>) · [独立盲评](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/blind.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/paired.html>) · [生成记录](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/views.json>) · [复测明细](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/unseen.json>) · [现场测量](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/scene.json>) · [核验结果](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/final-validation.json>) · [等量组合与漏选](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/diagnostics.json>) · [替换试验](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/exchange-score.json>) · [运行日志](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/README.md>)
