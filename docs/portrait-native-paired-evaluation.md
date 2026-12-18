@@ -15928,3 +15928,35 @@ Windows 11 离线研究环境。GFPGAN 使用 GPU.0。HR-noSA 和 GlintR100 的 
 核验 312 张候选的逐通道回放及编辑区域外像素，并独立解码四份报告中的 1,326 张内嵌图。保留报告、测量、散列及复现文档，清理临时训练库、中间图和归档后的脚本副本。
 
 [原片并排对照](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/comparison-local.html>) · [三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/final-gallery.html>) · [完整候选](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/final-report.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/review.html>) · [比较统计](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/comparison.json>) · [跨轮差异](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/diagnostics.json>) · [几何下界](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/limits.json>) · [校验结果](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/README.md>)
+
+## 第 711 轮　整脸组合库和全库纹理检索
+
+研究实现 bd04362。每次仅输入一张 32×32 彩色图。与第 710 轮共用 254 张训练样本及五张 GFPGAN 起点。配对测试用 CelebA 的 254–265 号复测及 266–277 号新增图片。新增文件名排除已登记样本及训练划分，无法验证人物和通用模型预训练样本互斥。生成时禁止打开清晰测试集和原片登记表。每组一张原片和四张投影到同一输入的构造参照。沿用第 681 轮阈值，纹理及几何误差同时在 1 倍内才达标。每份参照取整张候选的最低联合误差，每组最难参照取其中最大值。
+
+每个起点生成原位、四种轮廓变化和上下左右各三像素的局部位移。上下区域分界贴齐 16×16 采样块，连接处保留三像素公共边缘。每一块独立校验原始三通道整数均值。固定外围和三段互不重叠的整块替换使所有地址都能准确重放输入。第 271 组鼻部去重后剩 43 种，其余每段各有 45 种。共 3,238 个分区片段，组成 2,182,950 个组内地址。检查每个片段，按需成图。地址只代表无损像素组合，不能据此推断有同样多的人眼可分辨外观。
+
+自动流程以三段局部带通差异之和寻找离已有组合最远的八个地址。五张起点和八张整脸预览都实际成图。保留基础筛选结果，经回放、局部能量和两两差异检查后再追加，常规最多五张。高召回取消数量限制。全库按需浏览单独开放，未经逐张外观验收。
+
+生成后才使用清晰参照进行诊断。对九种全局配准偏移，计算各段描述向量差和段间交叉项，逐地址评价整张脸。全库检索只对纹理项穷举。对每份参照另外用五张起点的几何测量及预计形变幅度查找一个联合估计地址，再对两类地址实际成图、提取关键点并复算联合误差。第 271 组去重后缺少完整的方向映射，跳过第二种估计。诊断池包含十三张预览及使用本组五份参照查出的地址，真实推理看不到原片。该池不保证联合误差全局最小。
+
+| 方案 | 总张数 | 平均原片误差 | 平均最难参照误差 |
+| --- | ---: | ---: | ---: |
+| 基础筛选 | 48 | 12.042 | 20.560 |
+| 五张起点 | 120 | 10.753 | 18.986 |
+| 常规追加 | 67 | 11.756 | 19.745 |
+| 高召回追加 | 69 | 11.756 | 19.745 |
+| 自由替换 | 76 | 11.379 | 19.440 |
+| 十三张预览 | 312 | 9.761 | 17.087 |
+| 使用参照的诊断池 | 532 | 8.385 | 16.013 |
+
+常规追加使 3 组原片误差改善，其他不变。改善全部来自复测样本，12 组新增样本均无改善。解除数量限制多留了两张，未降低平均误差。自由替换改善 9 组、退步 2 组。事后检索让 14 组找到比十三张预览更接近原片的整脸。相比五张起点，24 组的最佳原片纹理误差均降低，均值从 4.500 降到 4.284 倍。
+
+对 24 张原片和 96 张构造参照，全部地址的纹理搜索最小值为 2.827 倍，快速计算与检索所得图像直接测量的最大绝对差低于 0.000000008。仅纹理项就已超出严格阈值，联合通过 0/120。该结论限于本次测试、生成空间与自动量度。
+
+额外允许用清晰原片拟合三段全部纹理变化向量的任意线性组合。分九种偏移求最小二乘，丢弃极小特征值，另对系数二范数上限 3 的遗漏方向扣除误差余量。24 张原片的这一乐观估计最小 2.238 倍，平均 3.618 倍。仅是描述向量空间的数值诊断，不对应可直接生成的人像。即使同时使用大量位置和轮廓变化，仍缺失原片的局部纹理。下一步应优先改变纹理生成方式。
+
+三张现场翻拍使用第 690 轮各自的对齐输入和同图生成的起点。分区库仅保持起点图的块均值，实际回放另用现场图评分。五个起点各挑八种整脸组合，每种核对四种回放方式。160 次新尝试里 10 次未通过质量检查，82 次差异不足，67 次未通过双尺度开合检查。第二张新增一个闭口版本，回放相关度 0.925，平均局部轮廓吻合度 0.879。最终保留 1、3、4 张，其中第三张复现一张既有候选。第二张仍有眼下细线和眼部伪影，第三张镜框不稳定。无清晰原片，无法确认真实长相。上述分数不代表身份或相貌正确的概率。
+
+Windows 11 离线实验。GFPGAN 使用 GPU.0。HR-noSA 的 CPU 和 GPU 中位数分别为 0.668 和 0.493 秒，最大坐标差 0.000565 像素以内。GPU 执行 213 个卷积，配对生成使用 GPU，独立评分使用 CPU。83 项单元测试通过。已检查盲评页的 120 组交互和两个组合页的控件，尚无人工评分。本轮未修改原生应用或打包。
+
+[现场结果及回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/final-gallery.html>) · [切换现场组合](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/live.html>) · [配对交互对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/browse.html>) · [原片并排对比](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/comparison.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/review.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/summary.json>) · [全库与实测误差](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/scores.json>) · [线性混合诊断](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/span.json>) · [验证清单](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/README.md>)
