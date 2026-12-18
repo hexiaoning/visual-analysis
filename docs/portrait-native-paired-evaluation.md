@@ -15395,3 +15395,34 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 25 项单元测试和盲评交互测试通过。Glint R100 的 6 个样例在 OpenVINO CPU 和 GPU.0 各记录 103 个卷积，单张中位耗时分别为 419 和 337 毫秒，余弦矩阵最大差约 4.77 × 10⁻⁷，选用 GPU。4 张位移重采样分别重复 3 次，CPU 18.1 毫秒，含数据往返的 GPU 73.8 毫秒，GPU 记录 GridSample，最大像素差 1，保留 CPU。GFPGAN 使用 GPU.0，工作目录有 CISA 编译诊断，未验证每个生成算子的执行设备。未在目标独显机复测。
 
 [三张现场图及回放](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/gallery.html>) · [去重损失](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/discarded.html>) · [原片与保留集](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/report.html>) · [随机盲评](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/human.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/device.json>) · [重采样设备](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/speed.json>) · [内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/README.md>)
+
+## 第 693 轮　单图生成的眼睑、虹膜与唇形候选
+
+研究代码 `scripts/portrait_aperture_guides.py`（687dd0b、ae7abef）。原有 86 张保留不动，另列 62 张候选。32 组中，新增候选在 6 组提高最佳特征余弦，在 3 组降低最佳几何与纹理综合误差。只有第 36 组的一张新增候选同时超出两项各自的旧最佳表现。严格双项门槛仍为 0/32，没有替换原生应用。
+
+### 同一模糊图的多种眼口解释
+
+第 692 轮的 57 张额外采样相对主分支，眼睛开度变化最大约 0.96，按双眼间距折合成 128 像素计算。本轮先在生成结果上定位眼角和瞳孔，以眼睑曲线控制虹膜的可见范围，另给出唇缝、嘴角、口腔明暗。将引导降到 128 像素后交给本地 GFPGAN 重新生成完整人像，取局部组合。两个方向共得到四种眼口组合。基础图和四种组合均用独立的整数面积均值复核，160 张逐像素回放正确。组内开度极差的中位数为眼睛 5.13、嘴部 9.57。模型可能画错眼神、眼镜、牙齿和唇形。
+
+每组只输入一张 32 × 32 模糊图。复用第 691 轮的 32 张 CelebA 照片，测试集已多次用于诊断。以两种裁切尺度检查双眼或嘴部开合，并检查相应部位的细节差异。根据可区分的候选对枚举组内每两张都能区分的最大集合。保守模式要求保留基础图，允许投影前均方根误差至多 3。高召回模式允许 4，允许两端外观共同取代中间状态。只放宽至 4 且指定保留基础图时，有 10 组能展示多张。放开基础图限制后增至 23 组，但会有 17 组失去基础图。
+
+| 方案 | 候选张数 | 最佳余弦均值 | 最佳误差倍数均值 | 达到余弦 0.55 |
+| --- | ---: | ---: | ---: | ---: |
+| 单张基础图 | 32 | 0.6321 | 12.69 | 27/32 |
+| 保守筛选 | 45 | 0.6373 | 12.56 | 27/32 |
+| 仅高召回筛选 | 77 | 0.6425 | 13.76 | 26/32 |
+| 第 690 轮原有候选 | 86 | 0.6744 | 10.35 | 31/32 |
+| 原有候选与高召回补充 | 148 | 0.6812 | 10.24 | 31/32 |
+| 原有候选加全部未筛选组合 | 214 | 0.6833 | 9.85 | 31/32 |
+
+`portfolio` 分开返回原分支和补充结果，后者移除重复的基础图。两栏之间可能有相近外观。原分支的历史结果按同一批输入和确定性基础图散列复核，原分支的两种附加采样沿用上轮测量，未在本轮完整重跑组合入口。对比页中原分支使用经过核验的历史 JPEG 预览，评分使用原先对无损图像的测量。增加候选数本身也会提高取最佳值的机会。
+
+最佳特征余弦与最佳误差按组分别取最优，两项可能对应不同图像。0.55 只作诊断，不能视作人眼相同或身份概率。误差取几何与纹理两项相对于第 681 轮固定门槛的最大倍数，至多 1 倍才通过。所有方案对 32 张原片及 128 张构造参照的固定和组内门槛命中均为零。第 36 组最佳余弦从 0.6142 变为 0.6642，最佳误差从 13.12 降到 11.24 倍，仍有明显差距。盲评页对每组的五种参照逐一提问，检查入选集中是否每种参照都至少有一张被选。该页评估高召回筛选，未纳入旧分支的额外采样。模拟点击通过，不计作人工评审。
+
+### 现场照片和设备
+
+三张现场图分别保留 1、2、4 张。以第 690 轮无损报告里的输入和已验证候选为起点，检查翻拍回放、局部轮廓和开合差异。第三张新增 D 的眼睛更大、嘴部闭合，回放相关度 0.981，但眼镜与眼部重叠，视线不自然。现场图没有清晰原片，未核实真实长相。
+
+31 项单元测试通过。6 个输入上 Glint R100 特征提取 CPU 与 GPU.0 中位耗时 227 和 248 毫秒，各记录 103 个卷积，余弦矩阵最大差约 4.77 × 10⁻⁷，本轮使用 CPU。HR-noSA 双尺度测量 CPU 与 GPU.0 中位耗时 985 和 534 毫秒，GPU 记录 213 个卷积，开度最大差 0.000052 像素。研究接口可传入默认优先 GPU 的 opening.runner，配对基准沿用 CPU 以复核历史测量。GFPGAN 解码使用 GPU.0，工作目录出现 CISA 编译诊断，未核实全部生成算子的执行设备。
+
+[原有与补充候选](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/portfolio.html>) · [现场照片与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/gallery.html>) · [高召回筛选](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/recall.html>) · [保守筛选](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/report.html>) · [五种参照盲评](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/human.html>) · [测量汇总](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/device.json>) · [关键点设备](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/landmark.json>) · [编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/README.md>)
