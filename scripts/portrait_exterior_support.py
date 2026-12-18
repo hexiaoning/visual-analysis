@@ -243,7 +243,8 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
 
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
             optics, heads, sections, solver, support, calibration, *, stable=True, transfer=None,
-            surface=None, refine_surface=False, contour_lock=None, exchange=False, elastic=None):
+            surface=None, refine_surface=False, contour_lock=None, exchange=False, elastic=None,
+            quilt=None):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -290,6 +291,14 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
                 pics, pts, current = clean_pics, clean_pts, clean
         else:
             labels.extend('surface-'+str(j+1) for j in range(len(current['steps'])))
+        result = dict(**current, baseline=result)
+    if quilt is not None:
+        if elastic is not None:
+            raise ValueError('Choose either joint texture sampling or elastic profiles')
+        from portrait_gradient_quilt import extend as synthesize
+        operator, bank = quilt
+        pics, pts, current = synthesize(raw, pics, pts, result['ids'], infer, operator, bank, calibration)
+        labels.extend('quilt-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, baseline=result)
     if elastic is not None:
         from portrait_elastic_profile import extend as vary
