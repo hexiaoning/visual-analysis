@@ -27,7 +27,20 @@ class PhaseTest(unittest.TestCase):
         for p in moved:
             self.assertTrue(BlockMeanCamera(16).contains(self.raw, p))
             self.assertFalse(np.array_equal(self.pic, p))
-            self.assertTrue(np.array_equal(self.pic[:48], p[:48]))
+            outer = np.ones((512, 512), bool)
+            outer[128:416, 128:384] = False
+            self.assertTrue(np.array_equal(self.pic[outer], p[outer]))
+
+    def test_no_halo_from_protected_blocks(self):
+        anchor = np.full_like(self.pic, 100)
+        anchor[::4, :, 2] += 1
+        raw = BlockMeanCamera(16).forward(anchor)
+        draft = anchor.copy()
+        draft[240:260, 200:225] += 20
+        q = method.project_face(raw, anchor, draft)
+        self.assertTrue(BlockMeanCamera(16).contains(raw, q))
+        self.assertTrue(np.array_equal(anchor[:128], q[:128]))
+        self.assertTrue(np.array_equal(anchor[:, :128], q[:, :128]))
 
     def test_illegal_fields(self):
         for f in (self.f[:, :9], self.f.astype(float), self.f+1.01, self.f+np.nan):

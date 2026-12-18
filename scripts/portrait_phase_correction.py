@@ -38,6 +38,25 @@ def _warp(anchor, field):
     return pic
 
 
+def project_face(raw, anchor, draft):
+    """Solve only over whole editable blocks. Fixed blocks cannot leak color."""
+    _check(anchor)
+    _check(draft)
+    camera = BlockMeanCamera(16)
+    if not camera.contains(raw, anchor):
+        raise ValueError("Invalid anchor")
+    sub = raw[7:27, 7:25]
+    solved = camera.project_smooth(sub, draft[ROI])
+    # Both images already have the same quantized block means. Keep one
+    # full outer ring unchanged and fade the next ring to half strength.
+    y, x = np.mgrid[:20, :18]
+    edge = np.minimum.reduce([y, x, 19-y, 17-x])
+    alpha = np.minimum(edge*128, 255).astype(np.uint8)
+    out = anchor.copy()
+    out[ROI] = camera.mix_preimages(sub, anchor[ROI], solved, alpha)
+    return out
+
+
 def correct(raw, anchor, fields):
     """Return all research proposals, including the unchanged baseline for scoring."""
     _check(anchor)
@@ -50,12 +69,10 @@ def correct(raw, anchor, fields):
             or fields.dtype != np.float32 or not np.isfinite(fields).all()
             or np.max(np.abs(fields)) > 1.00001):
         raise ValueError("Invalid motion or contrast field")
-    preserve = np.ones(anchor.shape[:2], dtype=bool)
-    preserve[ROI] = False
     pictures = [anchor.copy()]
     for field in fields.reshape(4, 3, 40, 36):
         draft = _warp(anchor, field)
-        pic = camera.project_smooth(raw, draft, preserve=preserve, feather=5.)
+        pic = project_face(raw, anchor, draft)
         if not camera.contains(raw, pic):
             raise ArithmeticError("Projection failed")
         pictures.append(pic)
