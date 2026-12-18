@@ -15716,3 +15716,24 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 设备测试用相同的三张非基础引导图。编码和解码在 GPU 上分别执行 72 和 23 个卷积，前向中位耗时合计 2.27 秒，CPU 为 2.54 秒，像素通道最大差 1 级，使用 GPU。Glint 评测另选用较快的 CPU。68 项测试通过。盲评页随机排列参照和五张候选，已模拟 120 次选择，尚无真人评审数据。本轮未修改 Windows 应用或发布包。
 
 [五图与原片](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/final-report.html>) · [随机盲评](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/review.html>) · [现场首轮](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/final-gallery.html>) · [现场频段替换](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/transfer.html>) · [综合评测](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/final-metrics.json>) · [纹理误差](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/texture.json>) · [漏选检查](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/loss.json>) · [设备计时](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/bench.json>) · [核查](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/verified.json>) · [高召回复测](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/recall-metrics.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/README.md>)
+
+## 第 703 轮　用眼睛和嘴部的开合引导局部细节生成
+
+研究代码 bd1054e、f32e002。使用第 699 轮已有测量的 254 张训练照片，每个区域分别匹配 56 个邻居。先用局部回归从亮度细节和五官测量中分别扣除低分辨率观测能解释的部分，再回归两者的残差。镜像匹配时反转水平视线和偏转方向。尝试两组正负偏移，分别侧重眼口开合、视线与嘴角变化。以 0.55 倍均值修正为中心，限制 128 像素网格上的亮度变化到 ±48。以单张 32×32 彩图为输入，保留第 689 轮基础图，四个引导版本分别经过投影、GFPGAN 解码及观测校正。沿用第 702 轮高召回筛选。
+
+用 CelebA 的 12 组原样复测和 12 组新增文件对照。按文件排除训练图，未验证人物身份完全分离。先固定生成结果，后读清晰图。每组有真实清晰参照及四个构造的同观测参照。每个 512×512 候选按 16×16 整数面积均值缩回时，120 张均逐像素吻合。该检验只覆盖指定的模糊算子。
+
+| 样本 | 基础图误差 | 全部五张中最小误差 | 筛选后最小误差 | 保留总张数 | 留下最优的组数 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 146–157 | 12.918 | 9.307 | 11.385 | 21 | 2/12 |
+| 158–169 | 13.017 | 9.583 | 11.561 | 18 | 4/12 |
+
+表中误差为相对于真实清晰参照的两项归一化误差的较大值，逐组取最小再平均。沿用第 681 轮阈值，越小越好。全部候选与 120 个参照逐一按组匹配，没有一组参照同时通过两项严格阈值。没有人眼盲评数据，无法据此宣称外观一致。盲评页已通过 120 个界面任务的自动化检查，复测组混排两轮候选并共用基础图。
+
+共同的 12 组上，五张全留时上轮为 10.756，本轮 9 组改善、2 组退步、1 组不变。高召回筛选后上轮为 11.076，本轮 2 组改善、5 组退步。全部 24 组里，筛选前有 16 组存在同一张候选同时改善误差与 R100 余弦，筛选后剩 5 组。14 组留下多张。眼高、口部开合、水平视线、嘴角弧度、鼻宽按预期方向变化的次数依次为 13、15、16、17、9。控制仍不稳定，筛查漏掉了 18 组中按清晰参照计算的最优图。保留旧版供比较。
+
+三张翻拍共取五种输入组合，解码 20 张，每张分别尝试直接输出、两个固定带宽与逐区域调整带宽，共 80 个版本。沿用原图回放、局部轮廓、清晰度、双向去重和两尺度关键点约束。仅第三张的均衡曝光、开合负方向直接输出通过新增门槛，与三张旧图分别在嘴、嘴、眼处有差异。模糊回放相关系数 0.983，局部轮廓平均 0.922，细节相对值 0.979。三组共保留 1、2、4 张。眼镜反光和嘴形仍有推测成分，第二张部分试验版本眼部有重影。三张均无清晰原片，评分不能作为身份概率。
+
+本机同输入测得生成模型 CPU、GPU 中位耗时 2.533、2.316 秒，选 GPU，卷积计数 72 和 23，像素差峰值 1。R100 分别为 0.351、0.386 秒，选 CPU。74 项测试通过。本轮仅供实验，未替换原生交付程序。
+
+[配对对照](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/final-report.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/review.html>) · [翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/final-gallery.html>) · [分组结果](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/final-metrics.json>) · [方向与跨轮对照](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/response.json>) · [验证](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/README.md>)
