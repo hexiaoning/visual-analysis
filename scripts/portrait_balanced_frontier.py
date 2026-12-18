@@ -142,10 +142,8 @@ def extend(raw, pics, graph, center, recent, history, infer):
                       recipes=recipes, original=original, chosen=chosen)
 
 
-def predict(raw, guides, upsample, decode, bank, response, model, residual, infer, *,
-            selection='balanced'):
-    if selection not in ('balanced', 'minimax', 'appearance'):
-        raise ValueError('Unknown selection rule')
+def generate(raw, guides, upsample, decode, bank, response, model, residual, infer):
+    """Return the complete candidate pool before choosing an output subset."""
     contour = sampler.contour
     parents = list(contour.pose.aperture.predict(raw, guides, upsample, decode))
     pics = parents+[q for q, _ in contour.variants(raw, parents, bank, response, infer)]
@@ -155,6 +153,15 @@ def predict(raw, guides, upsample, decode, bank, response, model, residual, infe
     images, report = extend(raw, final, graph, rec['goal_center'], residual, bank['residual'], infer)
     names = list(sampler.LABELS)+[f'gap-{i+1}' for i in range(len(final)-21)]
     names += [f'joint-{i+1}' for i in range(len(report['recipes']))]
+    return images, report, names
+
+
+def predict(raw, guides, upsample, decode, bank, response, model, residual, infer, *,
+            selection='balanced'):
+    if selection not in ('balanced', 'minimax', 'appearance'):
+        raise ValueError('Unknown selection rule')
+    images, report, names = generate(raw, guides, upsample, decode, bank, response, model,
+                                     residual, infer)
     selected = select_final(images, report, selection)
     return [(names[i], images[i]) for i in selected['ids']]
 
