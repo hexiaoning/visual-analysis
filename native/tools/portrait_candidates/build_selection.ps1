@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$MsvcDirectory,
     [Parameter(Mandatory)][string]$WindowsSdkDirectory,
     [string]$WindowsSdkVersion = '10.0.26100.0',
-    [ValidateSet('select','fit')][string]$Target = 'select'
+    [ValidateSet('select','fit','cover')][string]$Target = 'select'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +14,9 @@ $lib = Join-Path $WindowsSdkDirectory "Lib\$WindowsSdkVersion"
 $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
 Push-Location -LiteralPath $OutputDirectory
 try {
-    $sources = if ($Target -eq 'fit') {
+    $sources = if ($Target -eq 'cover') {
+        Join-Path $PSScriptRoot 'injective_cover.cpp'
+    } elseif ($Target -eq 'fit') {
         Join-Path $PSScriptRoot 'cell_fit.cpp'
     } else {
         Join-Path $PSScriptRoot 'representative_set.cpp'
