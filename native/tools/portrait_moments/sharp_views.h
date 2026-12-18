@@ -6,6 +6,7 @@
 
 namespace portrait_moments {
 cv::Mat screenInput(const cv::Mat &image);
+bool clippedEye(const cv::Mat &image);
 
 struct SharpView {
     cv::Mat image;

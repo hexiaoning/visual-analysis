@@ -344,6 +344,26 @@ std::vector<SharpView> exposureDetail(const Mat &raw, const std::vector<Mat> &vi
     return result;
 }
 
+// A dark bar can survive blur replay and be common to every draft. Check the
+// final tonal range, excluding small pupils, thin lashes and unlit regions.
+bool clippedEye(const Mat &image) {
+    if (image.type() != CV_8UC3 || image.size() != Size(side, side))
+        throw std::invalid_argument("Expected an aligned 512x512 BGR portrait.");
+    for (int i = 0; i < 2; ++i) {
+        Mat eye = light(image(regions[i]), true);
+        if (mean(eye)[0] < 45.)
+            continue;
+        Mat center = eye(Rect(12, 13, 84, 39)), labels, stats, centroids;
+        int count = connectedComponentsWithStats(center <= 3., labels, stats, centroids);
+        for (int j = 1; j < count; ++j)
+            if (stats.at<int>(j, CC_STAT_WIDTH) * 3 >= center.cols &&
+                stats.at<int>(j, CC_STAT_HEIGHT) >= 5 &&
+                stats.at<int>(j, CC_STAT_AREA) * 25 >= center.size().area())
+                return true;
+    }
+    return false;
+}
+
 std::vector<SharpView> selectSharp(const Mat &raw, const std::vector<Mat> &drafts,
                                    ov::InferRequest &landmarks) {
     if (raw.type() != CV_8UC3 || raw.size() != Size(side, side) || (drafts.size() != 1 && drafts.size() != 5))
@@ -380,7 +400,8 @@ std::vector<SharpView> selectSharp(const Mat &raw, const std::vector<Mat> &draft
         bool artifact = false;
         for (Rect r : regions)
             artifact |= excessive(before[i], a, r);
-        if (artifact || excessive(check[i], b, portrait) || excessive(after[i], c, portrait))
+        if (artifact || excessive(check[i], b, portrait) || excessive(after[i], c, portrait) ||
+            clippedEye(finished[i]))
             continue;
         SharpView view{finished[i], 0., 0., 0., int(i)};
         Signature shape;

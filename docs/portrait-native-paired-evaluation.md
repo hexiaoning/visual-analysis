@@ -17114,3 +17114,26 @@ Windows 原生实验工具 PortraitMoments 增加 --exposure-brackets。每次�
 速度差使 rb-00010-0044 的第 7 帧刚超过旧阈值，特征余弦 0.552，但镜框和嘴唇仍模糊。清晰参照的强边缘仅 9.7% 有对应，反向为 13.9%。rb-00009-0113 同时匹配从 3 增至 4，rb-00010-0117 从 3 降至 2。对速度差实际替换的 12 组 48 帧，事后按每帧双向调和均值选较好候选，平均正向覆盖从 28.1% 增至 30.8%，反向从 36.8% 降至 35.0%。此项使用参照挑选，只衡量候选库可达效果。当前实验无法证明人眼外观一致。
 
 [三组失败对照](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/failures.html>) · [局部边缘复核](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/edges.html>) · [三张翻拍筛选](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/cases.html>) · [九组轨迹](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/pilot.html>) · [互补图复测](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/pairheld.html>) · [实拍评分](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/pairheld.json>) · [关键点复核](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/shape.json>) · [训练曲线](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/weights.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/timings.json>) · [轮廓测试](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/tests.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-opposed-trajectories-743/README.md>)
+
+## 第 744 轮　原始分辨率的曝光预测与眼部过暗检查
+
+用 [HyperCUT 作者公开的 RB2V-Face](https://github.com/VinAIResearch/HyperCUT) 比较单张模糊图对应的多张实拍短曝光。训练用 98 组、选检查点用 10 组。按组读取 448 像素原始观测及第 1、3、5、7 帧，训练时用光流将清晰参照对齐到观测。第一个网络直接学习无序的四张短曝光和中心引导图，第二个增加曲线运动合成曝光和细节损失。推理只读取单张照片。训练和研究脚本不随应用分发。
+
+两次开发集损失各自从 0.06938 降至 0.06134、从 0.07113 降至 0.06730。两个网络分别在 Windows 的 CPU 和 Intel UHD 630 上核对了相同的 29 个输入，最大浮点差小于 0.000001。此处没有测试整条链路的 GPU 性能。
+
+实拍比较使用以前读过的 110 组，每组四帧。基线为第 741 轮曝光候选，重新生成的 146 张 PNG 文件哈希全部一致。实验使用第二个网络给原候选补充局部细节，检查不通过时沿用原候选，共修改 79 组。下表按所有组统计，允许同一候选分别匹配不同参照。共同约束列沿用旧评测的联合匹配规则。
+
+| 分组 | 候选数 | 单独匹配帧数（前 → 后） | 共同约束下匹配帧数（前 → 后） | 四帧同时通过组数（前 → 后） |
+| --- | ---: | ---: | ---: | ---: |
+| 先导 9 组 | 18 | 20 → 20 | 15 → 15 | 1 → 1 |
+| 追加 39 组 | 48 | 110 → 113 | 76 → 75 | 5 → 4 |
+| 后测 62 组 | 80 | 132 → 134 | 91 → 90 | 6 → 6 |
+| 合计 110 组 | 146 | 262 → 267 | 182 → 180 | 12 → 11 |
+
+先导集上单独采用两组网络各自的三个预测视图，共同约束下均只匹配 12/36 帧。补充细节后，全部 110 组中仍有 33 组未单独命中任何参考，模型不纳入默认路径。这里使用的是算法判据，未进行人眼盲测。四个曝光时刻也不能代表全部可能的原像。
+
+现场翻拍只输入单图，先去网纹，在两个缩放比例上试用新的引导图，再用原生生成器输出。第 2 张一度出现双眼大片纯黑，生成器回放相关仍有 0.921。原生工具增加最终成图的眼部连通暗区检查，淘汰这张后另一分支通过。两眼的合成测试均通过，均匀低亮度、窄线和局部小黑块不会触发。深色镜片仍可能被误拒。
+
+在 Windows 本机 CPU 上复跑原生 --sharp-screen，三张现场图分别返回 1、2、1 张，四个文件与第 742 轮哈希完全一致。另用实验引导运行 --sharp-views。两路结果都在最初去网纹的输入上复查回放、轮廓和细节。优先保留通过外观差异及至少两类五官变化检查的原生组合，未找到组合时在回放和平均轮廓离最优参考均不超过 0.02 的候选中综合比较细节、回放和轮廓。对比页第 1、3 张采用实验引导，第 2 张保留原生两张，眼形和嘴部开合有变化。三张均缺少清晰原片，无从判断生成细节的真实性。合并选择仅用于本次研究，没有接入桌面版。
+
+[三张现场图与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/final.html>) · [旧版失真诊断](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/cases.html>) · [先导集](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/check-pilot.html>) · [追加组](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/check-more.html>) · [后测组](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/check-held.html>) · [实拍统计](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/summary.json>) · [候选选择](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/final.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/README.md>)

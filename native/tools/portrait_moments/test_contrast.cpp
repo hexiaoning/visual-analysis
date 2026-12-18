@@ -45,6 +45,18 @@ int main() {
         expectInvalid([&] { selectSharp(flat, {flat, flat}, unused); });
         expectInvalid([&] { selectSharp(flat, {flat.col(1)}, unused); });
         require(selectSharp(flat, {flat}, unused).empty());
+        expectInvalid([&] { clippedEye(flat.row(0)); });
+        require(!clippedEye(cv::Mat::zeros(512, 512, CV_8UC3)));
+        for (int x : {165, 291}) {
+            cv::Mat eye(512, 512, CV_8UC3, cv::Scalar::all(110));
+            eye(cv::Rect(x, 233, 15, 14)).setTo(cv::Scalar::all(0));
+            require(!clippedEye(eye));
+            eye.setTo(cv::Scalar::all(110));
+            eye(cv::Rect(x, 233, 60, 3)).setTo(cv::Scalar::all(0));
+            require(!clippedEye(eye));
+            eye(cv::Rect(x, 233, 60, 10)).setTo(cv::Scalar::all(3));
+            require(clippedEye(eye));
+        }
         std::array<double, 4> distances{};
         require(!changedRegions(flat, flat, distances));
         const auto single = bracketViews(flat, offsets);
