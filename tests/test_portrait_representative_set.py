@@ -86,3 +86,31 @@ class Native(unittest.TestCase):
         g['diagnostics'] = [dict(eligible=False) for _ in x]
         with self.assertRaises(ValueError):
             self.engine.select(x, g)
+
+    def test_protected_search(self):
+        for _ in range(50):
+            x, g = fixture(self.rng, 11)
+            good = [i for i, row in enumerate(g['diagnostics']) if row['eligible']]
+            old = []
+            for j in good:
+                if all(g['edges'][j, i] for i in old):
+                    old.append(j)
+            locks = sorted(old, key=lambda j: np.linalg.norm(x[j]-x[:5].mean(0)))[:2]
+            allowed = [j for j in good if j in locks or all(g['edges'][j, i] for i in locks)]
+            d = objective(x, self.offsets)
+            best = min(rank(ids, d, allowed, len(self.offsets))
+                       for k in range(1, len(allowed)+1)
+                       for ids in itertools.combinations(allowed, k)
+                       if set(locks).issubset(ids) and
+                       all(g['edges'][j, l] for j, l in itertools.combinations(ids, 2)))
+            result = self.engine.select(x, g, previous=old)
+            self.assertEqual(set(result['locked']), set(locks))
+            self.assertEqual(best[3], sum(1 << i for i in result['ids']))
+            self.assertAlmostEqual(best[0], result['mean'])
+
+    def test_invalid_prior(self):
+        x, g = fixture(self.rng, 8)
+        g['edges'][:] = False
+        for ids in ([], [-1], [1, 0], [0, 0], [False], [8]):
+            with self.assertRaises(ValueError):
+                self.engine.select(x, g, previous=ids)

@@ -39,8 +39,9 @@ class Selector:
                        vector(np.uint32), vector(np.float64)]
         fn.restype = ctypes.c_int
         self._select = fn
+        self._lib = lib
 
-    def select(self, shapes, graph, *, limit=5000000):
+    def select(self, shapes, graph, *, limit=5000000, previous=None):
         s = _rows(shapes)
         edges = np.asarray(graph['edges'])
         eligible = np.array([v['eligible'] for v in graph['diagnostics']])
@@ -52,7 +53,22 @@ class Selector:
         masks = np.array([_mask(row) for row in edges], np.uint64)
         ids = np.empty(n, dtype=np.uint32)
         stats = np.empty(4)
-        count = self._select(n, s, masks, _mask(eligible), len(self.offsets), self.offsets,
+        valid = _mask(eligible)
+        locked = []
+        if previous is not None:
+            base = list(previous)
+            if (not base or any(type(i) is not int or not 0 <= i < n for i in base)
+                    or len(set(base)) != len(base)):
+                raise ValueError('Invalid previous indices')
+            guard = self._lib.fixed_centers
+            guard.argtypes = [*self._select.argtypes[:4], ctypes.c_uint64, self._select.argtypes[2]]
+            guard.restype = ctypes.c_int
+            response = np.zeros(2, np.uint64)
+            if guard(n, s, masks, valid, sum(1 << i for i in base), response) != 0:
+                raise ValueError('Inconsistent previous selection')
+            valid, bits = map(int, response)
+            locked = [i for i in base if bits >> i & 1]
+        count = self._select(n, s, masks, valid, len(self.offsets), self.offsets,
                              limit, ids, stats)
         if not 0 < count <= n:
             raise ValueError('Native selector rejected graph or calibration')
@@ -60,12 +76,14 @@ class Selector:
         if (not eligible[chosen].all() or len(set(chosen)) != count
                 or any(not edges[j, k] for i, j in enumerate(chosen) for k in chosen[:i])):
             raise RuntimeError('Invalid representatives returned by selector')
-        return dict(ids=chosen, mean=float(stats[0]), worst=float(stats[1]),
+        if not set(locked).issubset(chosen):
+            raise RuntimeError('Missing central representative')
+        return dict(ids=chosen, locked=locked, mean=float(stats[0]), worst=float(stats[1]),
                     nodes=int(stats[2]), exact=bool(stats[3]))
 
 
 def predict(raw, guides, upsample, decode, bank, response, model, residual,
-            infer, prior, velocity, selector, *, refine=False):
+            infer, prior, velocity, selector, *, refine=False, preserve_center=False):
     """Select across all rendered hypotheses. Returns labeled images and diagnostics."""
     import portrait_phase_selection as phase
     import portrait_velocity as sampling
@@ -86,5 +104,9 @@ def predict(raw, guides, upsample, decode, bank, response, model, residual,
     pics = pool+draws
     points = list(np.float32(report['points']))+[locate(p, infer) for p in draws]
     states, record = graph(pics, points)
-    result = selector.select(states[:, :6], record)
+    initial = None
+    if preserve_center:
+        seed = phase.protect(base, info, pool, report)['ids']
+        initial = sampling.append(pool, report['points'], seed, draws, infer)['ids']
+    result = selector.select(states[:, :6], record, previous=initial)
     return [(labels[j], pics[j]) for j in result['ids']], result

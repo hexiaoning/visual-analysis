@@ -162,6 +162,38 @@ struct Search {
 };
 }
 
+Mask center_options(std::span<const FaceShape> shapes, std::span<const Mask> distinct,
+                    Mask eligible, Mask previous, Mask& fixed) {
+    const auto n = shapes.size();
+    if (n < 5 || n > 64 || n != distinct.size() || !previous || (previous & ~eligible) ||
+        (n < 64 && eligible >> n))
+        throw std::invalid_argument("Invalid previous selection");
+    validate(shapes);
+    FaceShape center{};
+    for (unsigned i = 0; i < 5; ++i)
+        for (unsigned j = 0; j < center.size(); ++j)
+            center[j] += shapes[i][j];
+    for (auto& value : center) value /= 5;
+    std::vector<std::pair<double, unsigned>> ranked;
+    for (Mask m = previous; m;) {
+        const unsigned id = take(m);
+        const Mask others = previous ^ (Mask{1} << id);
+        if ((distinct[id] & previous) != others)
+            throw std::invalid_argument("Previous results are not mutually distinct");
+        ranked.emplace_back(distance(center, shapes[id]), id);
+    }
+    std::sort(ranked.begin(), ranked.end());
+    Mask all = eligible;
+    fixed = 0;
+    for (unsigned j = 0; j < 2 && j < ranked.size(); ++j) {
+        const unsigned id = ranked[j].second;
+        const Mask bit = Mask{1} << id;
+        fixed |= bit;
+        all &= distinct[id] | bit;
+    }
+    return all;
+}
+
 RepresentativeSet select_representatives(std::span<const FaceShape> shapes, std::span<const Mask> distinct,
                                          Mask eligible, std::span<const FaceShape> calibration, Mask node_limit) {
     const auto n = shapes.size();

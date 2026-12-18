@@ -18,6 +18,12 @@ struct RepresentativeSet {
     bool exact;
 };
 
+// Keep the two previous results nearest the five-prediction center. Return
+// all eligible rows compatible with both, including the fixed rows themselves.
+// Every maximal clique of this induced subgraph contains the fixed rows.
+std::uint64_t center_options(std::span<const FaceShape> shapes, std::span<const std::uint64_t> distinct,
+                             std::uint64_t eligible, std::uint64_t previous, std::uint64_t& fixed);
+
 // The first five rows are the five initial predictions. Each bit of distinct[i]
 // indicates whether the corresponding whole portrait may accompany i.
 // Calibration rows are historical errors, never landmarks of the query's source.

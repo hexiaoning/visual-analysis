@@ -25,3 +25,17 @@ extern "C" __declspec(dllexport) int select_faces(
         return -1;
     }
 }
+
+extern "C" __declspec(dllexport) int fixed_centers(
+    unsigned n, const double* shapes, const std::uint64_t* edges, std::uint64_t eligible,
+    std::uint64_t previous, std::uint64_t* out) noexcept {
+    if (!n || n > 64 || !shapes || !edges || !out) return -1;
+    try {
+        std::vector<FaceShape> x(n);
+        for (unsigned i = 0; i < n; ++i) std::copy_n(shapes + 6*i, 6, x[i].begin());
+        out[0] = center_options(x, {edges, n}, eligible, previous, out[1]);
+        return 0;
+    } catch (...) {
+        return -1;
+    }
+}
