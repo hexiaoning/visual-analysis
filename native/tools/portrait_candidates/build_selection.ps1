@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$MsvcDirectory,
     [Parameter(Mandatory)][string]$WindowsSdkDirectory,
     [string]$WindowsSdkVersion = '10.0.26100.0',
-    [ValidateSet('select','fit','cover','detail','aperture','flow','optics','section','paths','exterior')][string]$Target = 'select'
+    [ValidateSet('select','fit','cover','detail','aperture','flow','optics','section','paths','exterior','transfer')][string]$Target = 'select'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +14,9 @@ $lib = Join-Path $WindowsSdkDirectory "Lib\$WindowsSdkVersion"
 $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
 Push-Location -LiteralPath $OutputDirectory
 try {
-    $sources = if ($Target -eq 'exterior') {
+    $sources = if ($Target -eq 'transfer') {
+        Join-Path $PSScriptRoot 'region_transfer.cpp'
+    } elseif ($Target -eq 'exterior') {
         Join-Path $PSScriptRoot 'exterior_support.cpp'
     } elseif ($Target -eq 'paths') {
         Join-Path $PSScriptRoot 'path_cover.cpp'
