@@ -16288,3 +16288,27 @@ Windows 离线实验使用一张 32 × 32 输入。399 和 405 复查旧结果�
 研究代码 b16b74c。195 项相关测试通过，独立匹配检查在 21 组的 2,460 个极大互异组上核验四种选择，483 张生成图逐像素缩回输入。另用仓库入口重跑 399、406 和三张现场图，输出散列一致。GFPGAN 编解码均使用 GPU.0。盲评页面完成 80 题交互模拟，尚无真人评分。本轮未替换应用默认方法。
 
 [现场图与翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/cases.html>) · [留出组盲评](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/blind.html>) · [配对原片与筛选对照](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/paired.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/outcomes.json>) · [整体特征](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/appearance.json>) · [分组核验](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/oracle.json>) · [入口复测](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/verified.json>) · [回放核查](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/README.md>)
+
+## 第 723 轮　把眼口细节分歧送回生成模型
+
+从同一张 32 × 32 缩图开始。取已对齐的两张生成图，分离两个尺度间的亮度差。双眼作为整体，眼区和嘴部施加相反的变化。两种方向都先投影回相同观测，再分别用 GFPGAN 直接或镜像解码。每次保留配准前和配准后的投影，新增四张。原生匹配器容量扩大到 27 张。只追加的策略保留全部已选图，联合重选允许替换，保留反馈分支的策略在反馈图合格时至少保留一张，再尽量降低合格候选到最近入选图的最大距离。所有自动输出都要通过原有质量与两两差异检查。
+
+复查 406、416、421 和三张现场图，旧的各 23 张图与上轮无损散列一致。422 至 429 是按文件名排除训练清单和旧样本后的新增原片，未核查人物是否重复。下表仅含新增 8 组，每组含真实清晰原片和 4 张可缩回相同观测的构造参照。清晰参照仅用于评价。前三种筛选在读取评分前固定，保留反馈分支是在看到部分结果后追加的探索。等量检查在联合重选集合中按原方案张数截取，最小化合格候选至子集的最大距离，再比较均值。两个平均指标按组分别取最优图，可能来自不同候选。
+
+| 方案 | 总张数 | 原片误差 ↓ | 五参照平均误差 ↓ | 原片整体特征余弦 ↑ |
+| --- | ---: | ---: | ---: | ---: |
+| 原筛选 | 28 | 12.287 | 14.431 | 0.6832 |
+| 只追加 | 28 | 12.287 | 14.431 | 0.6832 |
+| 联合重选 | 30 | 11.741 | 13.944 | 0.7018 |
+| 联合重选后等量检查 | 28 | 11.998 | 14.342 | 0.6874 |
+| 保留反馈分支 | 29 | 12.191 | 14.386 | 0.7060 |
+| 原 23 张全部尝试 | 184 | 10.525 | 12.520 | 0.7186 |
+| 新 27 张全部尝试 | 216 | 10.378 | 12.360 | 0.7342 |
+
+联合重选的原片误差 2 组改善、1 组退步，整体特征余弦 3 组改善、其余不变。只有 426 组存在同一张入选图同时严格超过原筛选的两个最佳值。等量检查时这样的组数降为 0。若允许查看全部尝试，原 23 张中有 2 组存在这样的图，扩大到 27 张后有 4 组。所有 40 个参照均未达到原有自动误差 ≤ 1 的标准。不能据此推定真人判断，盲评目前仅做过软件模拟。
+
+421 组新图与多张旧图差异不足。保留反馈分支使其原片误差从 10.234 降到 4.229，但在新增组中有 3 组退步。416 的闭眼会被生成微睁。现场三图联合重选后进入回贴的分别有 2、4、2 张，32 次回贴有 16 次未通过质量检查，13 次差异不足，每组最终各留 1 张。第二张采用新分支。第一张的细纹、第二张的牙齿及第三张的镜框样线条均不宜作事实依据。现场图没有真实清晰原片。三张回贴相关值 0.994、0.910、0.983 只反映特定回放过程的一致性，无法证明真实长相。
+
+Windows 离线研究代码 d397b10，应用默认流程未改动。45 项关联测试通过。GFPGAN 两段在 GPU.0 上执行，14 组的 378 张无损输出独立整数缩放后逐像素等于输入。另用仓库入口重跑 421、426 和三张现场图，复核保留反馈分支的像素散列和联合重选编号。下一步需解决闭眼与睁眼选项缺失、镜框样伪影和新分支入选后损失的旧外观。
+
+[联合重选与原片](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/joint.html>) · [现场图和翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/cases-joint.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/blind.html>) · [各分支与落选原因](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/paired.html>) · [只追加的现场图](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/cases.html>) · [保留反馈分支的现场图](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/cases-required.html>) · [综合评分](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/comparison.json>) · [等量检查](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/ablation.json>) · [入口复测](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/verified.json>) · [预览核验](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/README.md>)
