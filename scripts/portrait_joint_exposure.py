@@ -99,3 +99,26 @@ def additions(raw, anchor, bank, upsample, decode):
         generated = decode(expose(view))
         # Refit the lighting against the unaltered measured block means.
         yield project_face(raw, anchor, generated)
+
+
+def select(pics, infer):
+    import portrait_appearance_separation as selection
+    if len(pics) != 13:
+        raise ValueError('Expected nine original and four coupled proposals')
+    record = selection.choose(pics, infer)
+    good = [d['eligible'] for d in record['diagnostics']]
+    d, e = [np.asarray(record[key]) for key in ('distances', 'edges')]
+    old = selection.representatives(good[:9], d[:9, :9], e[:9, :9])
+    # The original set is always feasible under these identical gates.
+    same = selection.representatives(good, d, e, len(old), exact=True)
+    return dict(record, old=old, equal=same)
+
+
+def predict(raw, bank, upsample, decode, infer):
+    import portrait_aperture_regression as aperture
+    import portrait_appearance_separation as selection
+    parents = list(aperture.predict(raw, bank, upsample, decode))
+    pics = parents+list(selection.variants(raw, parents))
+    pics.extend(additions(raw, parents[0], bank, upsample, decode))
+    labels = selection.LABELS+LABELS
+    return [(labels[i], pics[i]) for i in select(pics, infer)['ids']]

@@ -42,3 +42,12 @@ class JointExposureTest(unittest.TestCase):
             out = model.project_face(raw, a, model.expose(p))
             self.assertTrue(camera.contains(raw, out))
             np.testing.assert_array_equal(a[:128], out[:128])
+
+    def test_exact_cardinality(self):
+        from portrait_appearance_separation import representatives
+        edges = np.zeros((13, 13), bool)
+        edges[3, 12] = edges[12, 3] = True
+        dist = np.ones((13, 13))-np.eye(13)
+        self.assertEqual(set(representatives([True]*13, dist, edges, 2, exact=True)), {3, 12})
+        with self.assertRaises(ValueError):
+            representatives([True]*13, dist, edges, 3, exact=True)

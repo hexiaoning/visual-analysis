@@ -63,12 +63,12 @@ def variants(raw, parents):
             yield project_face(raw, parents[0], draft)
 
 
-def representatives(eligible, distances, edges, budget=5):
+def representatives(eligible, distances, edges, budget=5, *, exact=False):
     """Find mutually distinct representatives, including for overlapping groups."""
     ok = np.asarray(eligible)
     dist = np.asarray(distances, float)
     adj = np.asarray(edges)
-    if (ok.ndim != 1 or not 1 <= ok.size <= 12 or ok.dtype != bool or not ok.any()
+    if (ok.ndim != 1 or not 1 <= ok.size <= 13 or ok.dtype != bool or not ok.any()
             or type(budget) is not int or not 1 <= budget <= 5
             or dist.shape != (ok.size, ok.size) or adj.shape != dist.shape
             or not np.isfinite(dist).all() or (dist < 0).any()
@@ -86,14 +86,23 @@ def representatives(eligible, distances, edges, budget=5):
                 len(ids), ids)
 
     subsets = (ids for n in range(1, min(budget, len(pool))+1)
-               for ids in combinations(pool, n) if all(adj[i, j] for i, j in combinations(ids, 2)))
-    best = min(subsets, key=risk)
+               for ids in combinations(pool, n) if (not exact or n == budget) and all(adj[i, j] for i, j in combinations(ids, 2)))
+    best = min(subsets, key=risk, default=None)
+    if best is None:
+        raise ValueError('Not enough distinct eligible proposals')
     return sorted(best, key=lambda i: risk((i,)))
 
 
 def select(pics, infer):
     if len(pics) != len(LABELS):
         raise ValueError('Expected five originals and four motion extensions')
+    return choose(pics, infer)
+
+
+def choose(pics, infer):
+    """Use the same visibility and quality gates for additional generators."""
+    if not 5 <= len(pics) <= 13:
+        raise ValueError('Expected five originals and up to eight extensions')
     sig = [grid.profile(p, infer) for p in pics]
     check = local._quality(pics, sig)
     good = [r['eligible'] for r in check]
@@ -107,7 +116,7 @@ def select(pics, infer):
         distance[i, j] = distance[j, i] = np.hypot(delta, .35*band/.025)
     def solve(n):
         return representatives(good[:n], distance[:n, :n], adj[:n, :n])
-    return dict(ids=solve(9), core=solve(5), diagnostics=check,
+    return dict(ids=solve(len(pics)), core=solve(5), diagnostics=check,
                 edges=adj.tolist(), distances=distance.tolist())
 
 
