@@ -73,3 +73,25 @@ class VelocityTest(unittest.TestCase):
         self.assertLess(f[0, 0, 1], -10.)
         self.assertGreater(f[0, 3, 2], 10.)
         self.assertEqual(np.count_nonzero(f[0]), 2048)
+
+    def test_optional_refinement_rechecks_candidates(self):
+        from unittest.mock import patch
+        import portrait_phase_selection as phase
+        import portrait_mark_alternatives as correction
+
+        prior = [self.base]
+        new = [self.base.copy() for _ in range(3)]
+        alt = [self.base.copy() for _ in range(3)]
+        with (patch.object(phase.previous, 'generate', side_effect=lambda *a:(prior, {}, ['base'])),
+              patch.object(phase, 'extend', return_value=(prior, {'points': []})),
+              patch.object(phase, 'protect', return_value={'ids': [0]}),
+              patch.object(velocity, 'generate', return_value=new),
+              patch.object(correction, 'alternatives', return_value=[(p, []) for p in alt]) as adjust,
+              patch.object(velocity, 'append', return_value={'ids': [0, 2]}) as choose):
+            plain = velocity.predict(self.raw, *([None]*10))
+            self.assertIs(plain[1][1], new[1])
+            adjust.assert_not_called()
+            cleaned = velocity.predict(self.raw, *([None]*10), refine=True)
+            self.assertIs(cleaned[1][1], alt[1])
+            self.assertIs(choose.call_args.args[3][1], alt[1])
+            self.assertEqual([q for q, _ in cleaned], ['base', 'refined-2'])

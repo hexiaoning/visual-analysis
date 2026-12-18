@@ -127,7 +127,7 @@ def append(pics, points, initial, extra, infer):
 
 
 def predict(raw, guides_bank, upsample, decode, bank, response, model, residual,
-            infer, prior, velocity):
+            infer, prior, velocity, *, refine=False):
     """End-to-end single observation entry point. No access to clear references."""
     import portrait_phase_selection as phase
 
@@ -138,7 +138,11 @@ def predict(raw, guides_bank, upsample, decode, bank, response, model, residual,
     kept = phase.protect(base, info, pool, report)['ids']
     labels += [f'phase-{i+1}' for i in range(len(pool)-len(base))]
     extra = list(generate(raw, base[0], velocity, decode))
+    if refine:
+        from portrait_mark_alternatives import alternatives
+        extra = [p for p, _ in alternatives(raw, extra)]
     result = append(pool, report['points'], kept, extra, infer)
-    labels += [f'velocity-{i+1}' for i in range(len(extra))]
+    prefix = 'refined' if refine else 'velocity'
+    labels += [f'{prefix}-{i+1}' for i in range(len(extra))]
     candidates = pool+extra
     return [(labels[j], candidates[j]) for j in result['ids']]
