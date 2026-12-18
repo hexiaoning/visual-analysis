@@ -15368,3 +15368,30 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 20 项单元测试、盲评交互检查通过。抽查 4 组，代码与实验输出一致。OpenVINO 报告解码设备为 GPU.0，本机记录了 CISA 编译诊断，未验证所有算子是否在 GPU 执行。分界、回放检查在 CPU 上运行。
 
 [现场图与两张误例](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/gallery.html>) · [盲评页](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/human.html>) · [曲线组合](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/curved.html>) · [窄带组合](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/report.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/metrics.json>) · [现场复查](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/guardcheck.json>) · [编译记录](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-paths-691/README.md>)
+
+## 第 692 轮　从一张模糊图联合估计五官位移和光照
+
+研究入口 `scripts/portrait_conditioned_displacement.py`（3382fd2）对第 690 轮解码后尚未投影的人像估计连续位移。保留为实验，不替换原生应用。32 组中只有第 15、25、40、41 组的保留集中存在同一张图，同时优于原分支最佳特征余弦和最佳双项误差。严格双项门槛仍为 0/32，现场照片没有可用于核验的清晰原片。
+
+### 同一输入的复测
+
+使用第 691 轮全部 32 张照片，模拟 32 × 32 面积观测。生成和校正期间禁止打开配对原片和目标清单。原分支的 96 张投影图和保留顺序与上轮散列记录一致。由低分辨率残差、横纵梯度和局部曝光求高斯场的条件均值，在主分支上另采两条相反方向。对坐标变化限幅、防止折叠，重新严格投影。所有入池候选均通过独立整数回放检查。
+
+| 方案 | 张数 | 最佳特征余弦均值 | 最低一组最佳余弦 | 达到 0.55 | 最佳双项误差倍数均值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 690 轮保留集 | 86 | 0.6744 | 0.5245 | 31/32 | 10.35 |
+| 第 691 轮含分区组合 | 142 | 未测 | 未测 | 未测 | 10.08 |
+| 校正与额外采样，去重前 | 143 | 0.6842 | 0.5705 | 32/32 | 10.46 |
+| 校正后保留集 | 86 | 0.6793 | 0.5393 | 31/32 | 10.97 |
+
+特征取 Glint R100 固定对齐后的向量余弦。沿用 0.55 作诊断参考，未经人眼校准。双项误差取几何、纹理相对于第 681 轮固定门槛的较大倍数，至多 1 才通过。表内两项分别取最优，可能来自不同候选。保留集在 21 组提高最佳特征余弦，10 组降低最佳双项误差。6 组两项分别改善，其中 4 组有同一候选同时改善。32 张原片加 128 张构造参照，固定和组内门槛都没有命中。没有人工盲评结果。
+
+- 校正前后，投影前的回放均方根误差均值从 4.035 降至 3.722，但按双项误差最小选图，眼部开度的标准化偏差从 −0.217 变成 −0.251。改善回放不保证形状正确。
+- 额外采样中有 57 张进入候选池，均被原有近似重复检查滤掉。7 组因此丢失最高特征余弦，11 组丢失最低双项误差。第 10 组被滤掉的图有 0.607 的余弦，眼睛明显偏窄，双项误差达 25.69 倍。仍需让采样覆盖不同开度、眼睑和嘴型，同时避免按特征分单独选图。
+- 三张翻拍图使用第 690 轮报告的无损输入和候选，逐一验证像素散列。翻拍观测按曝光和模糊回放另行估计。轮廓、回放、细节和差异检查都通过才替换。第二张 A、第三张 C 发生小幅调整，保留数仍为 1、2、3。第三张 C 仍有眼睑和疑似镜框粘连，分数不能解释为真实外观的概率。
+
+### 运行核验
+
+25 项单元测试和盲评交互测试通过。Glint R100 的 6 个样例在 OpenVINO CPU 和 GPU.0 各记录 103 个卷积，单张中位耗时分别为 419 和 337 毫秒，余弦矩阵最大差约 4.77 × 10⁻⁷，选用 GPU。4 张位移重采样分别重复 3 次，CPU 18.1 毫秒，含数据往返的 GPU 73.8 毫秒，GPU 记录 GridSample，最大像素差 1，保留 CPU。GFPGAN 使用 GPU.0，工作目录有 CISA 编译诊断，未验证每个生成算子的执行设备。未在目标独显机复测。
+
+[三张现场图及回放](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/gallery.html>) · [去重损失](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/discarded.html>) · [原片与保留集](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/report.html>) · [随机盲评](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/human.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/device.json>) · [重采样设备](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/speed.json>) · [内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditioned-displacement-692/README.md>)
