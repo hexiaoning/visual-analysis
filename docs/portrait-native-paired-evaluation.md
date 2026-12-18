@@ -16052,3 +16052,31 @@ GFPGAN 编解码记录为 GPU.0，关键点采用第 712 轮设备对照选择�
 GFPGAN 编解码及配对候选 HR-noSA 测量使用 GPU.0，记录卷积执行情况。清晰参照和现场关键点用 CPU。290、302 两组共 42 张对比 CPU 与 GPU 的关键点，最大偏差小于 0.009 像素。两组从五个起点重复生成，21 张散列及入选顺序均复现。保留编译诊断。121 项单元测试和 120 项盲评页面交互检查通过。程序模拟点击没有计入人工结果。
 
 [追加与边缘修正对比](<F:/Data/Build/visual-analysis-dev/portrait-gaze-and-smile-714/recall.html>) · [同张数对比与全部尝试](<F:/Data/Build/visual-analysis-dev/portrait-gaze-and-smile-714/compare.html>) · [现场三图与回放](<F:/Data/Build/visual-analysis-dev/portrait-gaze-and-smile-714/final-gallery.html>) · [同张数方案盲评](<F:/Data/Build/visual-analysis-dev/portrait-gaze-and-smile-714/review.html>) · [第一版评分](<F:/Data/Build/visual-analysis-dev/portrait-gaze-and-smile-714/summary.json>) · [追加与修正评分](<F:/Data/Build/visual-analysis-dev/portrait-gaze-and-smile-714/final-scores.json>) · [复测核验](<F:/Data/Build/visual-analysis-dev/portrait-gaze-and-smile-714/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-gaze-and-smile-714/README.md>)
+
+## 第 715 轮　补充五官变化，复测筛选时遗漏的候选
+
+本轮为 Windows 离线研究原型，未接入原生应用。用第 714 轮的 23 张原片校准九项特征的联合偏差，排除用来检查接缝的 307 号。另从 CelebA 验证包按文件名排除训练、测试和历史清单，选取 314 至 325 号共 12 张。没有验证各集合间人物身份互斥。生成仅接收一张 32 × 32 缩图。实拍原片和四种能缩回同一输入的构造图只用于评分。构造图不能代表所有可能外观。
+
+在 21 张基础候选上，用近期偏差和 84 条历史记录构造 340 种待覆盖的特征组合。对覆盖较差的方向最多补 8 张。以基础图为边界，过渡后按 16 × 16 分块均值约束重新投影，再实测五官和候选间差异。枚举通过质量和差异检查的所有极大团，按最近距离的均值、四次幂均值的四次方根和最大值加权选择一组。权重分别为 0.46、0.34、0.20。这个最优性只适用于设定的候选、约束和距离。
+
+按第 681 轮锁定的阈值，分别计算对齐局部纹理误差和六项几何均方根误差与阈值的比值，取较大值。对每张参照取同一张完整候选的最低误差。表中为 12 组平均，越小越好。每组最差值为五张参照各自最低误差的最大值。
+
+| 方案 | 候选总数 | 实拍原片 | 五参照均值 | 每组最差值 |
+| --- | ---: | ---: | ---: | ---: |
+| 第 714 轮选图，过渡前 | 61 | 13.412 | 15.458 | 21.651 |
+| 原 21 张改用全局筛选，过渡前 | 73 | 13.759 | 15.309 | 21.842 |
+| 过渡后筛选 21 张 | 63 | 13.098 | 15.221 | 22.772 |
+| 过渡后筛选 29 张 | 93 | 12.997 | 15.179 | 22.851 |
+| 过渡前全部 21 张 | 252 | 11.233 | 13.137 | 20.039 |
+| 过渡后全部 21 张 | 252 | 10.879 | 13.023 | 20.343 |
+| 过渡后全部 29 张 | 348 | 10.414 | 12.677 | 19.953 |
+
+**没有达到覆盖目标。** 未筛选的 29 张中，315 和 324 号因新增候选更接近原片。最终保留了 46 张补充候选，却无一在保留组内取得原片最低误差。12 组各自最接近实拍原片的候选都与至少一张入选图存在差异约束冲突。原片平均误差比上轮过渡前选图略低，五参照最差误差反而增加。即便保留全部 29 张，也只有 0/60 张参照达到双阈值，最小误差 4.357。盲评页面未收集人工结论。后续需分别检查五官运动能否改善最差参照，以及差异约束导致的遗漏。
+
+307 号用于检查接缝，未计入表格。对新图的前 21 张，在原拼接线处，候选与基础图三通道平均值之差的一阶变化绝对值均值由 2.972 降至 0。边缘 40 像素区域内该项的第 99 百分位均值从 20.08 降至 10.66。过渡会改变五官测量，故按最终像素复判。307 号全部 29 张最小误差 7.91，筛选后为 15.08。
+
+现场三图沿用实拍回放流程，从五个已有分支补充 40 张，四种回放共 160 次，均没有通过全部要求。复现此前的两个追加结果，仍分别保留 1、3、4 张。现场图没有清晰原片，不能据此判断真实长相。现场回放和配对集的分块均值模拟不同。
+
+核对 650 张配对实验图的逐像素缩回结果、改动边界与筛选约束。307、314 号分别从单图重新执行完整预测，入选图哈希与分步结果一致，GPU 执行编码和解码，CPU 复查两组关键点的最大坐标差小于 0.0015 像素。129 项自动测试和 60 个盲评任务的交互模拟通过。
+
+[新图与原片对比](<F:/Data/Build/visual-analysis-dev/portrait-compatible-cover-715/compare.html>) · [307 局部](<F:/Data/Build/visual-analysis-dev/portrait-compatible-cover-715/seam.html>) · [现场三图与回放](<F:/Data/Build/visual-analysis-dev/portrait-compatible-cover-715/final-gallery.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-compatible-cover-715/review.html>) · [结果汇总](<F:/Data/Build/visual-analysis-dev/portrait-compatible-cover-715/summary.json>) · [单项评分](<F:/Data/Build/visual-analysis-dev/portrait-compatible-cover-715/measure.json>) · [完整性核对](<F:/Data/Build/visual-analysis-dev/portrait-compatible-cover-715/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-compatible-cover-715/README.md>)
