@@ -34,6 +34,30 @@ class ChartTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             charts.consensus(raw, [pic]*3+[pic+1])
 
+    def test_replacement_matches_exhaustive_search(self):
+        from itertools import combinations
+        rng = np.random.default_rng(15)
+        for _ in range(12):
+            graph = np.triu(rng.random((9, 9)) > .25, 1)
+            graph |= graph.T.copy()
+            rec = dict(edges=graph, diagnostics=[dict(eligible=i != 3) for i in range(9)])
+            values = rng.normal(size=(9, 5))
+            gap = np.linalg.norm(values[:, None]-values, axis=2)
+            rows = []
+            for n in range(1, 7):
+                for ids in combinations([0, 1, 2, 4, 5, 6, 7, 8], n):
+                    if sum(i >= 4 for i in ids) > 3:
+                        continue
+                    if not all(graph[i, j] for i, j in combinations(ids, 2)):
+                        continue
+                    err = gap[:, ids].min(1)
+                    a = (err[:3].mean()+err[4:].mean())/2
+                    b = ((err[:3]**4).mean()+(err[4:]**4).mean())/2
+                    rows.append((.6*a+.4*b**.25, list(ids)))
+            result = charts._representatives(gap, rec, 4, 3)
+            self.assertAlmostEqual(result['loss'], min(rows)[0])
+            self.assertEqual(result['ids'], min(rows)[1])
+
     def test_coverage(self):
         from unittest.mock import patch
         pic = np.full((512, 512, 3), 111, np.uint8)

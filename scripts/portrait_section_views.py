@@ -107,7 +107,58 @@ def render(raw, upsample, decode, fit, sections):
     return mapped+registered+list(consensus(raw, registered)), residual
 
 
-def choose(base, extra, landmarks, *, limit=3):
+def _representatives(gap, rec, old, limit):
+    """Minimize distance to the whole pool over compatible candidate sets.
+
+    An old image need not survive if a new view represents that neighborhood
+    better. Balance old/new populations so decodes from a single family
+    cannot win purely by replication. Only maximal sets need evaluation.
+    """
+    ok = [i for i, row in enumerate(rec['diagnostics']) if row['eligible']]
+    edges = np.asarray(rec['edges'], bool)
+    if (not ok or len(ok) > 26 or edges.shape != gap.shape or
+            not np.array_equal(edges, edges.T) or edges.diagonal().any()):
+        raise ValueError('Unsupported candidate graph')
+    groups = [[j for j in ok if (j < old) == flag] for flag in (True, False)]
+    groups = [g for g in groups if g]
+    weights = np.zeros(len(gap))
+    for g in groups:
+        weights[g] = 1./(len(groups)*len(g))
+    def rank(ids):
+        err = gap[:, ids].min(1)
+        loss = .6*(weights@err)+.4*(weights@err**4)**.25
+        return float(loss), len(ids), ids
+
+    # At most ten new views. Enumerating compatible subsets of just these
+    # and resolving conflicts in the old set avoids a full powerset search.
+    def search(ids, pool, cap):
+        if not pool or len(ids) == cap:
+            yield tuple(sorted(ids))
+            return
+        i = pool[0]
+        tail = pool[1:]
+        keep = [j for j in tail if edges[i, j]]
+        yield from search(ids+[i], keep, cap)
+        # Skipping a universal vertex cannot improve a monotone objective
+        # unless the remaining budget could be filled without it.
+        if len(keep) < len(tail) or len(ids)+len(pool) > cap:
+            yield from search(ids, tail, cap)
+
+    def options(ids, pool):
+        yield from search(ids, [i for i in ok if i < old and
+                                all(edges[i, j] for j in ids)], old+limit)
+        if len(ids) < limit:
+            for k, i in enumerate(pool):
+                yield from options(ids+[i], [j for j in pool[k+1:] if edges[i, j]])
+
+    choices = (rank(ids) for ids in options([], [j for j in ok if j >= old]) if ids)
+    result = min(choices, default=None)
+    if result is None:
+        raise ValueError('No eligible candidates within budget')
+    return dict(ids=list(result[2]), loss=result[0])
+
+
+def choose(base, extra, landmarks, *, limit=3, replace=False):
     """Cover the new views that are poorly represented in the old selection."""
     from portrait_expression_sampler import graph
     from portrait_texture_alignment import descriptors
@@ -129,6 +180,8 @@ def choose(base, extra, landmarks, *, limit=3):
     band = np.stack([descriptors(p)[4] for p in images])
     texture = np.sqrt(np.mean((band[:, None]-band)**2, 2))
     gap = np.maximum(delta/.5, texture/.05)
+    if replace:
+        return dict(**_representatives(gap, rec, old, limit), **rec)
     ok = [i for i in range(old, len(images)) if rec['diagnostics'][i]['eligible']]
     edges = np.asarray(rec['edges'])
     ids = list(range(old))
@@ -154,7 +207,7 @@ def choose(base, extra, landmarks, *, limit=3):
 
 
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
-            optics, heads, sections):
+            optics, heads, sections, *, replace=False):
     import portrait_optical_layers as optical
     _check(raw)
     prior, _ = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -162,5 +215,8 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
     base = [p for _, p in prior]
     extra, diagnostics = render(raw, upsample, decode, fit, sections)
     pts = [locate(p, infer) for p in base+extra]
-    info = choose(base, extra, pts)
+    info = choose(base, extra, pts, replace=replace)
+    if replace:
+        pool = list(prior)+list(zip(LABELS, extra))
+        return [pool[j] for j in info['ids']], dict(fit=diagnostics, **info)
     return prior+[(LABELS[j], extra[j]) for j in info['added']], dict(fit=diagnostics, **info)
