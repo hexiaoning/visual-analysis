@@ -85,11 +85,14 @@ def _differences(a):
 
 
 class Bank:
-    def __init__(self, crops, low):
+    def __init__(self, crops, low, *, preserve=True):
         if (crops.ndim != 3 or not 32 <= len(crops) <= 2048 or crops.shape[1:] != (384, 352)
                 or crops.dtype != np.uint8 or low.shape != (len(crops), 24, 22)
                 or not np.isfinite(low).all() or low.min() < 0 or low.max() > 255):
             raise ValueError('Expected aligned crops and paired block observations')
+        if type(preserve) is not bool:
+            raise ValueError('Expected a boolean contour option')
+        self.preserve = preserve
         self.crops = crops
         self.low = low
 
@@ -227,7 +230,10 @@ def extend(raw, pictures, points, previous, infer, operator, bank, calibration, 
         pic, grid = render(raw, pictures[i], fields[i], delta, operator)
         texture = None
         if index is not None:
-            pic, texture = index.render(pic, 5719+j)
+            guide = pic
+            pic, texture = index.render(guide, 5719+j)
+            if bank.preserve:
+                pic = retain(raw, guide, pic)
         try:
             keypoints = joint.locate(pic, infer)
             y = geometry([keypoints])[0]
@@ -241,3 +247,36 @@ def extend(raw, pictures, points, previous, infer, operator, bank, calibration, 
     _, report = graph(pics, marks)
     ids, trace = select(geometry(marks), targets, report, previous, n, limit=6)
     return pics, marks, dict(**report, prior=list(previous), ids=ids, start=n, steps=steps, trace=trace)
+
+
+def retain(raw, guide, proposal):
+    """Retain existing contours and draw the unexplained texture component.
+
+    Estimate the component parallel to the guide's detail locally. Only
+    remove negative transfer, since increasing existing contrast is useful.
+    The power cap limits unsupported contrast in smooth skin and shadows.
+    """
+    for pic in (guide, proposal):
+        if not joint.CAMERA.contains(raw, pic):
+            raise ValueError('Different block means')
+
+    def smooth(p, sigma=5.):
+        return cv2.GaussianBlur(p, (0, 0), sigma, borderType=cv2.BORDER_REFLECT_101)
+
+    base = cv2.cvtColor(guide[joint.ROI], cv2.COLOR_BGR2GRAY).astype('f')
+    change = cv2.cvtColor(proposal[joint.ROI], cv2.COLOR_BGR2GRAY).astype('f')-base
+    detail = base-smooth(base, 2.8)
+    # Remove coarse illumination errors from an otherwise matched patch.
+    change -= smooth(change, 3.2)
+    power = smooth(detail*detail)
+    loss = np.clip(-smooth(change*detail)/(power+3.), 0., .90)
+    novel = change+loss*detail
+    energy = smooth(novel*novel)
+    gain = np.minimum(1.12, np.sqrt((6.25+.27*power)/(1.+energy)))
+    correction = 32.*np.tanh(gain*novel/32.)
+    draft = guide.copy()
+    draft[joint.ROI] = np.rint(guide[joint.ROI].astype('f')+correction[..., None]).clip(0, 255)
+    result = joint.project_face(raw, guide, draft)
+    if not joint.CAMERA.contains(raw, result):
+        raise ArithmeticError('Detail correction changed the observation')
+    return result

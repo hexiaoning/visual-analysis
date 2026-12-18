@@ -104,3 +104,25 @@ class BankTests(unittest.TestCase):
             self.index.render(np.zeros_like(self.guide), 2)
         with self.assertRaises(ValueError):
             self.bank.index(self.raw.astype(float))
+
+    def test_detail_preserves_camera(self):
+        q, _ = self.index.render(self.guide, 101)
+        result = quilt.retain(self.raw, self.guide, q)
+        self.assertTrue(quilt.joint.CAMERA.contains(self.raw, result))
+        self.assertFalse(np.array_equal(self.guide, result))
+        np.testing.assert_equal(result[:128], self.guide[:128])
+        with self.assertRaises(ValueError):
+            quilt.retain(self.raw, self.guide, np.zeros_like(q))
+        with self.assertRaises(ValueError):
+            quilt.Bank(self.crops, self.low, preserve=1)
+
+    def test_preserves_aligned_texture(self):
+        gray = np.tile(np.array([90, 90, 166, 166], np.uint8), 128)
+        q = np.repeat(np.tile(gray, (512, 1))[:, :, None], 3, 2)
+        flat = np.full_like(q, 128)
+        result = quilt.retain(quilt.joint.CAMERA.forward(q), q, flat)
+        # A flat proposal cancels all detail. The 90% compensation cap
+        # leaves 3.8 gray levels of loss, rounded to four in uint8.
+        region = np.s_[160:352, 160:352]
+        np.testing.assert_allclose(result[region], q[region], rtol=0, atol=4)
+        self.assertGreaterEqual(result[region].std(), 34.)
