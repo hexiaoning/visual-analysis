@@ -252,15 +252,13 @@ def expand(raw, drafts, points, template, infer, cover):
                       states=states.tolist(), dist=distances.tolist())
 
 
-def predict(raw, upsample, decode, fit, infer, cover, *, policy='blink'):
+def first_pass(raw, upsample, decode, fit, infer, cover):
     """Generate from one aligned 32px image and fixed, offline model parameters."""
     from portrait_cell_fit import proposals, NAMES as primary
     from portrait_branch_feedback import rerender
     from portrait_lid_modes import alternatives
     from portrait_shape_statistics import locate
 
-    if policy not in ('baseline', 'blink'):
-        raise ValueError('Invalid selection policy')
     if not isinstance(raw, np.ndarray) or raw.shape != (32, 32, 3) or raw.dtype != np.uint8:
         raise ValueError('Expected one 32px BGR8 image')
     drafts, info, _ = proposals(raw, upsample, decode, fit, infer)
@@ -273,5 +271,12 @@ def predict(raw, upsample, decode, fit, infer, cover, *, policy='blink'):
     names = list(primary)+[f'{s}-{i+1}' for s in ('motion', 'mirror-motion') for i in range(8)]
     names.extend(('feedback-a', 'feedback-a-fit', 'feedback-b', 'feedback-b-fit',
                   'blink', 'skin-blink', 'mirror-blink', 'mirror-skin-blink'))
+    return pics, names, record
+
+
+def predict(raw, upsample, decode, fit, infer, cover, *, policy='blink'):
+    if policy not in ('baseline', 'blink'):
+        raise ValueError('Invalid selection policy')
+    pics, names, record = first_pass(raw, upsample, decode, fit, infer, cover)
     ids = record['groups'][policy]
     return [(names[i], pics[i]) for i in ids], dict(**record, ids=ids)
