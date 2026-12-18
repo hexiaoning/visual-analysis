@@ -15763,3 +15763,34 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 本机生成网络 CPU、GPU 中位耗时 2.244、2.175 秒，实测 GPU 两段执行 72 和 23 个卷积，像素最大相差 1。R100 分别为 0.435、0.430 秒，两端实测 103 个卷积。两项均选 GPU，本次差距小。29 项测试通过，另核验盲评页 120 次操作及 24 行事后比较。未替换 Windows 原生交付程序。
 
 [配对与同张数比较](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/final-report.html>) · [随机盲评](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/review.html>) · [三张现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/final-gallery.html>) · [误差及特征](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/comparison.json>) · [最难参照分析](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/frontier.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/README.md>)
+
+## 第 705 轮　让眼睑、鼻翼和嘴形共同变化，并用观测估计筛选权重
+
+代码 3e0ee07、d4a6811、3b1d0e5。复测 170–181 号和新增 182–193 号 CelebA 照片。输入为单张 32×32 BGR8 彩图，模糊模型为 16×16 色块整数均值。按文件名排除已登记样本和训练集合，无法保证人物及通用模型预训练数据完全互斥。所有试验脚本和模型在本机运行。每个输入先固定第 704 轮方法的九张候选，再生成四张联动候选。主筛选在读取该组清晰参照前固定，额外加权实验在独立进程中执行，禁止读取原片和参照名单。
+
+从 254 张带测量值的训练图中选择 72 个全脸近邻。计算扣除低分辨率可预测部分后各项测量的协方差。沿眼部开合、鼻口轮廓及口腔亮度三个方向组合四个控制向量，分别作用于眼、鼻、嘴各自 56 个近邻的亮度残差回归。保留相同的 512 像素细节引导。用局部平滑亮度提亮暗区，在 GFPGAN 解码后把结果投影回未经提亮的输入，保持脸外不变。
+
+旧方法和扩展方法沿用相同的采样偏差、极端亮度、纹理强度和逐对五官变化检查。额外对比严格限制为旧方法在每组的实际入选张数。加权版本以 254 张配对数据训练含截距的核岭回归，预测九个眼、鼻、嘴测量，含口内亮度相对嘴唇的差值。用留一误差估计协方差，将与预测差异较小的候选赋予更高的覆盖权重，保留最大遗漏代价。该权重只影响筛选，不代表外观正确的概率。
+
+第 681 轮的几何与纹理容差保持不变。对每个参照用同一张候选的两项误差中较大者，取候选集中的最小值。各组有实拍原片和四张同观测构造图。下表为按组平均的误差倍数，1 以内达标。R100 取每组最高余弦的平均，最优候选可能与误差最低的一张不同。原片只用于事后评估。
+
+| 方法 | 总张数 | 全部原片 | 新增 12 组原片 | 最难参照 | R100 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 上轮筛选 | 76 | 14.595 | 15.965 | 22.915 | 0.671 |
+| 加联动，同张数 | 76 | 14.619 | 16.472 | 22.841 | 0.672 |
+| 加联动和观测权重，同张数 | 76 | 14.451 | 16.164 | 22.869 | 0.665 |
+| 加联动，每组最多五张 | 83 | 14.488 | 16.212 | 22.731 | 0.672 |
+| 事后追加试验 | 82 | 14.595 | 15.965 | 22.891 | 0.673 |
+| 原九张全留 | 216 | 13.403 | 14.370 | 21.647 | 0.686 |
+| 四张联动替代四张位移，九张全留 | 216 | 13.046 | 14.292 | 21.028 | 0.692 |
+| 全十三张，事后分析 | 312 | 12.682 | 13.904 | 20.537 | 0.694 |
+
+四张联动替代四张位移后，原片误差 7 组改善、8 组变差、9 组持平。实际同张数筛选只有 5 组替换了候选，原片 2 组改善、1 组变差。加权后 5 组改善、8 组变差。第 174 组暗部的最佳误差从 21.05 降到 17.98，筛选漏掉该图。第 175 组筛选后从 11.40 降至 6.47。第 176 组四个新版本均有露齿伪影。模糊图预测口部开合 11.8，原片测量为 0.04。加权同张数筛查移除了基础图，仍保留开合接近零的另一张。第 193 组同张数误差从 26.78 升至 32.87。相近的亮度分布不能可靠推出遮挡、牙齿和唇线。
+
+看到第 193 组后另做保留试验，代码 720ba84。保持上轮的入选照片和次序，只能在剩余名额内从四张新图追加，要求通过质量和每一对的差异检查。对 24 组追加 6 张，涉及 5 组。直接核对 120 个参照的最佳误差均未升高，只有第 179 组联合变化、第 192 组眼睑变化的误差下降。此项在已看过结果的同批样本上做，仍需独立复测。
+
+312 张均按指定模糊模型逐像素回放吻合。严格门槛通过 0/120，未进行真人盲评。即使查看清晰参照再从十三张里选，最低误差仍有 4.505 倍。19 组最难的是多处五官联合变化。三张翻拍新生成 20 张，按四种方式处理共 80 个版本，23 个未过质量，18 个差异不足，39 个未过双尺度开合。第三张上轮入选图已按像素散列复现，三组仍为 1、2、4 张。没有清晰原片可确认。
+
+本机 CPU 和 GPU 的生成中位耗时分别为 3.645 和 2.207 秒，GPU 两段分别执行 72 和 23 个卷积，像素峰值差 1。R100 分别为 0.629 和 0.428 秒，执行 103 个卷积。均选 GPU。37 项测试通过，另检查盲评 120 项和事后对照 24 行。未替换原生交付版。
+
+[配对及同张数对比](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/final-report.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/review.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/final-gallery.html>) · [筛选比较](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/comparison.json>) · [眼口诊断](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/diagnostics.json>) · [覆盖分析](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/frontier.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/README.md>)
