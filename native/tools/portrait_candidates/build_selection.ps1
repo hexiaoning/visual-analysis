@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$MsvcDirectory,
     [Parameter(Mandatory)][string]$WindowsSdkDirectory,
     [string]$WindowsSdkVersion = '10.0.26100.0',
-    [ValidateSet('select','fit','cover','detail','aperture')][string]$Target = 'select'
+    [ValidateSet('select','fit','cover','detail','aperture','flow')][string]$Target = 'select'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +14,9 @@ $lib = Join-Path $WindowsSdkDirectory "Lib\$WindowsSdkVersion"
 $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
 Push-Location -LiteralPath $OutputDirectory
 try {
-    $sources = if ($Target -eq 'aperture') {
+    $sources = if ($Target -eq 'flow') {
+        Join-Path $PSScriptRoot 'joint_flow.cpp'
+    } elseif ($Target -eq 'aperture') {
         Join-Path $PSScriptRoot 'partial_aperture.cpp'
     } elseif ($Target -eq 'detail') {
         Join-Path $PSScriptRoot 'contour_distances.cpp'
