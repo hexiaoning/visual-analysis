@@ -16530,3 +16530,56 @@ Windows 原生 C++ 算子按双眼方向绘制低位金属细框和大尺寸全�
 本机 Windows 离线实验使用 C++ 求解和 Python 研究编排，未接入发行版。GFPGAN 两段均报告 GPU.0，关键点网络有卷积执行记录。内核日志仍出现两条 CISA 头错误，本次未确定原因。第 500 组单图入口重跑的六张输出散列与分步流程一致，加载模型后的重跑用时约 228 秒。未验收目标独显。88 项测试通过，核对 184 张输入回放及四个页面的 226 张预览。沿每条目标线段另取 257 点，对照有保护和无保护两种方案的最大距离与积分结果。20 题盲评交互及导出已测试，尚无人眼评审。
 
 [三张翻拍图和模拟回放](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/cases.html>) · [四张新样本与原片](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/unseen.html>) · [两张历史难例](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/paired.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/blind.html>) · [历史复测](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/retro-score.json>) · [连续距离和补图记录](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/paths.json>) · [保留结果](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/retained.json>) · [新增样本测量](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/unseen.json>) · [现场图测量](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/scene.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/final-validation.json>) · [可达范围与诊断源码](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/hull.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/kernel.errors.txt>) · [原片直接复核](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/direct-check.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/README.md>)
+
+## 第 730 轮　从成对样本估计候选范围以外的五官组合
+
+第 729 轮的六张原片和二十四张受控变化，在六项几何测量上都超出了原候选的凸包。本轮在 Windows 上从各自的单张 32 × 32 缩图重新生成，分别复现上轮完整初始池和入选集，并用独立校准的偏差分布测量拓展效果。三张现场图沿用各自的翻拍裁切和预处理方法。六个历史组用于开发，新抽四组按文件名排除既有训练集和已登记的筛查及历史样本。没有按人物身份隔离，四张不能代表整体人群。
+
+### 方法
+
+校准使用 27 张独立的 CelebA 清晰图及其缩图对应的模型输出。沿用 726 的 15 份偏差记录，再从其余 12 组存档的候选关键点与平方距离反推出训练参照的六个测量值。以两张配准稿的均值为基准，保留眼睑开合、眉眼间距、鼻翼宽度、嘴宽、嘴部开合和嘴角弧度在同一张脸上的联合变化。整体限制极端偏差的长度，允许围绕中位数的反向和收缩方向。推理只取六维偏差，既不读取训练图，也不读取当前清晰参照。
+
+以四个配准视图的测量中位数为中心。Windows C++ 算子求偏差目标到可用候选凸包的投影。用投影权重计算上界，用分离平面计算下界。选取范围外且邻近候选稀少的目标，适量延长偏差方向。根据这张脸上测得的响应矩阵求有界控制量，每次从完整候选一次采样，投影到原缩图像素后重测。只用通过质量检查的试探更新响应和支撑范围。每张最多十二次试探，旧入选图保留，另增最多五张。所有入选图须通过两两差异检查。
+
+初版允许从多种已有候选出发。目视发现第 500 组眼睛、鼻下轮廓及第 497 组眼周出现拉伸。修订版仅从四个配准视图和两个融合版本出发。以位移场导数的最大奇异值限制局部拉伸，逐个双线性单元检查四角，将过大的位移向恒等变换收缩。默认阈值为 0.23，仅约束新增采样映射，不能消除生成模型本身的缺陷。
+
+### 单张原片与同一模糊输入下的多种参照
+
+13 组中每组各尝试 12 张初版和 12 张限幅版。两版都保留上轮的 85 张入选图，初版再加入 56 张，限幅版加入 6 张。下表按每组原片先取最低外观误差或最高特征余弦，再在组间求平均。外观误差取六项几何和对齐纹理归一化误差中较大者。两项最优值可能来自不同图。完整池包含未通过质量和差异检查的版本，仅用来判断生成能力。
+
+| 样本 | 筛选方式 | 图数 | 原片误差 ↓ | 五种参照平均误差 ↓ | 原片特征余弦 ↑ |
+|---|---|---:|---:|---:|---:|
+| 历史六组 | 原入选 | 35 | 10.515 | 12.959 | 0.6753 |
+| 历史六组 | 初版入选 | 65 | 10.083 | 12.189 | 0.6823 |
+| 历史六组 | 限幅入选 | 36 | 10.515 | 12.959 | 0.6753 |
+| 历史六组 | 扩展前全池 | 121 | 9.301 | 12.173 | 0.6962 |
+| 历史六组 | 初版全池 | 193 | 8.869 | 10.606 | 0.7023 |
+| 历史六组 | 限幅全池 | 193 | 8.861 | 11.510 | 0.7005 |
+| 新抽四组 | 原入选 | 30 | 8.828 | 10.553 | 0.5986 |
+| 新抽四组 | 初版入选 | 44 | 8.828 | 10.148 | 0.5986 |
+| 新抽四组 | 限幅入选 | 33 | 8.828 | 10.430 | 0.6295 |
+| 新抽四组 | 扩展前全池 | 89 | 8.567 | 9.796 | 0.6547 |
+| 新抽四组 | 初版全池 | 137 | 8.530 | 9.398 | 0.6635 |
+| 新抽四组 | 限幅全池 | 137 | 7.961 | 9.476 | 0.6595 |
+
+初版第 503 组最佳原片误差从 18.727 降到 16.133，限幅版没有保住该收益。初版完整池到四个新原片的几何凸包距离下界均值从 6.087 降到 2.828，限幅版降到 5.488。几何范围扩大并不保证已有一张整脸看起来像原片。十组各一张原片和四张受控变化，两版完整池均无一张参照达到现行整脸误差 ≤ 1 的门槛。还没有人眼评审。
+
+限幅版新抽四组中，三组各增一张，一组没有增补。最高余弦均值提高，原片最低误差均值没变。每组固定增补数量后都只有一种合规组合，因此与等量随机对照完全相同。初版新抽四组仅 512 组有多个选择。对照不足以证明排序本身有效。
+
+### 生成与去重的冲突
+
+| 组 | 扩展前全池 → 限幅全池 | 限幅入选 | 落选编号 | 触发近似判断的旧图编号 |
+|---|---:|---:|---:|---|
+| 500 | 9.239 → 6.600 | 11.516 | 22 | 1、2 |
+| 510 | 11.482 → 10.139 | 12.253 | 27 | 0、1、6 |
+| 513 | 6.884 → 5.801 | 6.884 | 28 | 0 |
+
+三张落选图都通过了质量检查。只有第 500 组这张图的余弦也超过了旧集合最高值。第 510 和 513 组的最低误差图在特征余弦上都不占优。未使用原片决定保留哪张。下一步优先检验同一近似组内的替换，要求保住旧图独有的细节，并对照新增组上的最坏损失。
+
+### 现场回贴与核验
+
+限幅版三组翻拍分别保留 1、1、2 张，与第 729 轮相同。回放相关为 0.9952、0.9104、0.9832、0.9835，相对纹理强度为 0.940、1.031、0.886、1.038。第三组眼镜和脸颊仍有伪影。没有清晰原片，回放分数不能解释为身份概率。初版第二、第三组曾选到外推版本，考虑到眼口形变，研究入口默认采用限幅版。
+
+本机离线研究流程使用 C++ 和 Python 编排。两段 GFPGAN 均报告 GPU.0，关键点网络有 GPU 卷积执行记录。CISA 日志仍有两条内核头错误，原因未定位。第 510 组从单张缩图重跑的 8 张限幅入选图像素散列与分步推理一致，模型加载后约 68 秒。99 项测试通过。两版分别检查了 429 张图的逐像素缩图一致性，其中 273 张共用。检查了九个页面的 957 张预览以及两份各 20 题的盲评交互和导出。未在目标独显上验收，未接入发行版。
+
+[三组漏选对照](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/selection-review.html>) · [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-cases.html>) · [四张新样本](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-unseen.html>) · [六张历史样本](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-paired.html>) · [限幅盲评](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-blind.html>) · [未限幅对照](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/unseen.html>) · [校准记录](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/calibration.json>) · [范围变化](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/growth.json>) · [复测数值](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-unseen.json>) · [等量对照](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-equal-budget.json>) · [完整核验](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/final-validation.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/README.md>)
