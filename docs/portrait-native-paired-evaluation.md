@@ -16227,3 +16227,42 @@ CPU 与 GPU 各用 16 张图计时，七张引导的速度场积分中位耗时�
 - Windows 下相关 183 项测试通过。三档各抽一个样本重新走完整研究入口，入选编号和像素散列一致。53 次单图生成的 491 张候选均逐像素回放通过。OpenVINO 报告 GFPGAN 编解码使用 GPU，关键点模型记录了 GPU 卷积执行。编译器有 CISA 诊断，结果已留档，未做全量跨设备验证。
 
 [三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/cases.html>) · [12 组配对对照](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/paired.html>) · [8 组留出对照](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/holdout.html>) · [实际入选及评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/expanded.json>) · [留出评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/heldscore.json>) · [完整入口复跑](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/verified.json>) · [核查结果](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/README.md>)
+
+## 第 721 轮　为可区分的人像组合保留一一对应的候选
+
+第 720 轮第 376 组中，固定入选的配准图与其余 14 张都不满足同时展示的差异门槛。不过这些落选图中有些彼此明显不同。先选中心再去重会把两种可能同时归到中心。本轮在相同质量与差异规则下，允许中心被替换。用同一张 32 × 32 输入生成原来的 15 张，另从已生成的镜像配准图增加 8 个眼睑、鼻翼与嘴型组合。没有引入第二张观察图。
+
+### 一一对应的检查
+
+视通过质量检查的候选为顶点，允许同时展示的两张之间连边。要求每个两两可区分的组都能匹配到一组入选版本，同一组中两张不同的候选不能共用一个代表。最大组有多少张，输出就必须至少有多少张。输出本身也要两两可区分，因此张数固定为最大组的大小。这项选择会增加输出，未设定强制保留中心的要求。
+
+求解器枚举极大团，逐个检查所有最大团能否作为输出。每个可行小组都能扩成极大团，因此仅需对极大团做二分图匹配。两图成本沿用 portrait_appearance_radius 的联合误差变化上界。在离散成本中二分查找允许所有匹配的最低上限，平局依次取平均最近成本较小、编号掩码较小的结果。这个保证只适用于已生成且通过质量检查的有限集合，无法证明生成器覆盖了所有原像，也没有把误差换算成人眼概率。
+
+实现见 2e421c8。匹配求解器是 Windows 原生 C++，Python 研究入口为 portrait_injective_cover.predict，尚未接入正式应用。98 组随机小图与独立暴力枚举的全部单射比较一致。对 16 张输入分别检查 15 和 23 张两种候选池，另一份程序按 Hall 条件复核共 2,701 个极大团，核对了最大张数、最小上限及平局决策。
+
+### 配对实测
+
+第 376 组只用于排查。其余 12 个 CelebA 文件为本轮新样本，按文件隔离，未核对身份隔离。沿用原片和四个相同缩图的构造变化，每个参照取组内最小联合误差。参照只在生成与筛选之后用于评分。下表为 12 组的均值，越小越好，≤ 1 通过。最差一列先逐组取五个参照的最大误差，再跨组平均。
+
+| 候选池与方法 | 入选总数 | 原片 | 五参照平均 | 五参照最差 | 原片改善／退步／持平，相对第 720 轮 |
+|---|---:|---:|---:|---:|---:|
+| 15 张，原筛选 | 20 | 11.87 | 14.52 | 20.83 | — |
+| 15 张，加权筛选 | 33 | 11.08 | 12.97 | 18.40 | 8／4／0 |
+| 15 张，分组匹配 | 33 | 11.21 | 13.30 | 18.54 | 7／4／1 |
+| 23 张，加权筛选 | 47 | 10.45 | 12.13 | 17.41 | 11／1／0 |
+| 23 张，分组匹配 | 47 | 9.97 | 12.06 | 16.81 | 11／1／0 |
+| 23 张，含质量不合格图，仅看上限 | 276 | 8.50 | 10.44 | 15.29 | 12／0／0 |
+
+23 张池两种筛选逐组入选张数相等。分组匹配比加权筛选改善 5 组，退步 1 组，持平 6 组。第 399 组贡献了大部分降幅。原片的最佳纹理误差均值反而从 4.53 升至 4.58，15 张池的均值也未优于加权方案。第 398 组原筛选的 11.38 比分组匹配的 12.12 更好。即使允许查看全部生成图仍为 0/60 通过，最小误差 4.15。没有真人盲评结果。
+
+第 376 组复跑的前 15 张和上轮像素哈希一致。原筛选原片误差 9.33，15 张池分组匹配为 3.87，扩到 23 张后为 7.47。完整池里的最佳值为 3.65，仍未入选。扩大候选池时原有匹配不一定保留，下一步需要检查哪些特征被扩充后的版本覆盖或挤掉。
+
+### 独立复核及现场图
+
+评测结束后才用离线 glintr100 做独立复核。沿用第 720 轮的引导图对齐方式，按组取与原片特征余弦最高的版本。原筛选、23 张池加权筛选、23 张池分组匹配的均值为 0.674、0.680、0.673，全部 23 张为 0.704。分组匹配对加权筛选为 2 组改善、3 组退步、7 组不变。第 399 组联合误差从 8.91 降至 5.14，整体特征余弦却从 0.686 降至 0.657。几何与纹理测量的改善没有在这项检查中重现。两项都不能替代人眼。新分支只作研究选项。
+
+三张翻拍人脸使用先前存档的对齐图。每张的前 15 个候选与上轮哈希相同。分组匹配从缩图中分别选出 2、3、2 个版本。额外将这 7 张在直接、窄频、宽频、分区四种设置下重新对照翻拍输入。28 次回放有 13 次未通过质量检查，12 次差异不足，每张现场图只留 1 个版本。前两张采用窄频叠加，沿用了既有同图生成的底图。第三张是直接回放，眼镜轮廓可能来自亮斑误判。没有现场清晰原片，回放无法证明五官正确。
+
+Windows 下 190 项相关测试通过。五张输入走完整入口复跑，全部入选版本的编号与像素哈希一致，平均 14.50 秒。原生分组匹配本身在 16 组中平均约 0.58 毫秒，不含模型和距离计算。OpenVINO 报告 GFPGAN 在 GPU 执行，关键点每次记录 213 个 GPU 卷积。编译器存在 CISA 诊断，第 376 组 CPU 关键点复核最大差异为 0.000214 像素。368 张候选逐像素回放到各自的 32 像素输入，57 张通过缩图筛选。
+
+[现场图与翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/cases.html>) · [留出组盲评](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/blind.html>) · [配对原片与筛选对照](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/paired.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/outcomes.json>) · [整体特征](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/appearance.json>) · [分组核验](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/oracle.json>) · [入口复测](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/verified.json>) · [回放核查](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/README.md>)
