@@ -5,7 +5,7 @@ import portrait_compatible_cover as cover
 from portrait_texture_alignment import descriptors
 
 # Recorded before these experiments (portrait-appearance-calibration-681).
-TOLERANCES = (.0105059929192066, .039124185823203)
+TOLERANCES = (.01050599291920662, .03912418582320298)
 
 
 def pairwise(states, textures, tolerances=TOLERANCES):
