@@ -16180,3 +16180,29 @@ Windows 离线研究原型，未接入原生应用。第 717 轮的配准细节�
 CPU 与 GPU 各用 16 张图计时，七张引导的速度场积分中位耗时分别为 0.339 和 0.282 秒，两端均记录 7 个卷积，最大输出差 0.000069。包括解码和投影的七张新增图中位耗时 30.05 秒，存在并发负载。关键点抽查 CPU 与 GPU 最大坐标差小于 0.0006 像素。保留 CISA 编译诊断。350 号默认模式、351 号局部替代模式从单图重跑共 24 张输出，逐像素匹配。独立训练入口完成 50 步短测，用本次 5,000 步权重再导出的 ONNX 散列相同。160 项自动测试、60 次盲评交互模拟和 72 种对照视图通过。核对 924 张配对实验图逐像素回放，重算两种局部替代并检查散列，解码 5 页共 1,532 张预览。模型副本和无损中间数组已清理。
 
 [12 组简明对照](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/short.html>) · [展开全部候选与盲评](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/gallery.html>) · [现场三图与回放](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/final-gallery.html>) · [局部替代](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/detail.html>) · [较大邻域对照](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/spots.html>) · [默认统计](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/summary.json>) · [替代统计](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/second-summary.json>) · [完整性检查](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-observation-trained-718/README.md>)
+
+## 第 719 轮　单图候选联合筛选与中心保留
+
+单图生成器仍会把不同版本的视线、眼睑和牙齿画错。过去按顺序追加候选，先入选的版本可能挡住更接近原片的版本。本轮将通过质量检查且彼此有可见差异的候选放在一起选，检查这样能否减少漏选。只改变筛选，不增加生成器能表达的细节。实现见 ad80f2f、8d3cfc4，Windows x64 原生 C++ 求解器，Python 仅用于研究调用与测试，未切换交付版。
+
+对每张 32 × 32 输入，沿用上一轮 49 张基础图和 7 张条件采样图，另测试替换这 7 张的局部修正版。每个分支分别在 56 张上建图。点是通过原有质量规则的版本，边表示允许同时展示。求解器搜索极大团，以六维几何均方根距离评估最近版本。对前五个预测的均值加 155 个历史偏差，所得平均距离占 60%，当前全部候选的平均距离占 40%。历史偏差含早先 23、84 个样本以及由第 715 至 718 轮距离表解出的 48 个样本，未读取待测清晰原片。仅对既定目标和候选池讨论最优，超出搜索预算会显式标为未证实最优。
+
+先在 48 组历史样本上排除各自的偏差项，比较多种权重。原筛选与联合筛选的原片误差均值分别为 11.66、10.76。历史样本用于选方法。另取 CelebA 验证集 12 个新文件，按文件隔离，未做身份隔离。每组用真实原片及四个保持相同缩图的人工变化做评测，后四者仅供压力测试。每个参照先在组内取最小误差，误差取归一化几何与纹理误差中的较大值，≤ 1 通过。真实原片一列只计 12 张，五参照最差一列先逐组取最大值再平均。分数未经人眼校准，不能换算为置信度。
+
+| 局部修正分支 | 总张数 | 原片 | 五参照平均 | 五参照最差 | 原片改善／退步／持平 |
+|---|---:|---:|---:|---:|---:|
+| 旧筛选 | 108 | 11.05 | 13.54 | 19.96 | — |
+| 联合筛选 | 126 | 10.47 | 12.78 | 18.68 | 7／3／2 |
+| 联合筛选按旧组长度截断 | 108 | 10.68 | 12.86 | 18.78 | 5／5／2 |
+| 保留两个中心版本 | 116 | 11.04 | 13.61 | 19.33 | 2／1／9 |
+| 完整池含不合格图，仅作诊断 | 672 | 8.24 | 10.63 | 16.27 | 11／0／1 |
+
+前六组的原片误差从 8.90 升至 9.52，观察到退步后才设计保留两个中心版本的选项。此选项在前六组回到 8.90，后六组旧筛选、联合筛选和保留中心分别为 13.20、11.42、13.17。第 363 组联合筛选丢失较好的眼部版本，误差 6.09 升至 11.61。第 373 组从 12.79 降到 4.48，但牙齿和面部纹理仍有偏差。保留中心也会挡住这次改善。未经局部修正的分支原片误差由 11.05 变为 11.07。不能据此把联合筛选当成普遍改进。
+
+即使事后用原片挑完整池，两分支也均为 0/60 达到联合阈值。修正分支入选图的最佳纹理误差均值从 4.69 变成 4.72，整个池也只有 4.53。后续需优先改善眼部与嘴部的细节生成。展示页的最佳版本由评测参照挑出，实际推理仅输出一组候选。尚无独立人眼盲评结果，未证明覆盖所有可能原像。
+
+12 组 756 张图全部逐像素回放到各自输入。24 次普通联合筛选与独立枚举的 1,180,359 个极大团核对一致。每次联合筛选平均约 36 毫秒，完整生成和两分支建图平均 74.68 秒。GPU 记录及 CPU 关键点抽查保存在测量文件。Windows 下与本轮相关的 166 项测试通过，含普通及保留中心的随机小图穷举比对。
+
+三张现场图采用已归档的对齐翻拍输入，各用一种主视图生成 18、11、14 张，再做直接、窄频、宽频和分区回放。172 次尝试里，73 次不满足回放或细节要求，23 次差异不足，76 次未通过双尺度眼口开合检查。没有新增合格候选，保留之前的 1、3、4 张。没有现场清晰原片，不能将这些数量当作召回。GPU 编译器留下 CISA 报错日志，12 组配对和 3 组现场推理均完成，两路执行记录分别有 213 和 7 个卷积。前两组共 28 张图的 CPU 关键点复核最大坐标差为 0.0087 像素，未做全量跨设备验证。
+
+[12 组并排比较](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/short.html>) · [全部尝试与盲评](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/gallery.html>) · [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/final-gallery.html>) · [分组汇总](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/outcomes.json>) · [逐图入选](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/sets.json>) · [独立穷举](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/oracle.json>) · [回放与图文核查](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/README.md>)
