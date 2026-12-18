@@ -36,6 +36,7 @@ $Program = @(
     "/Fe$Exe", (Join-Path $PSScriptRoot "main.cpp"),
     (Join-Path $PSScriptRoot "exposure_quantiles.cpp"),
     (Join-Path $PSScriptRoot "exposure_contrast.cpp"),
+    (Join-Path $PSScriptRoot "exposure_brackets.cpp"),
     (Join-Path $PSScriptRoot "..\portrait_candidates\band_motion.cpp"),
     (Join-Path $PSScriptRoot "..\portrait_candidates\short_exposure.cpp")
 )
@@ -55,7 +56,7 @@ if ($CheckContrast) {
     $TestExe = Join-Path $Folder.FullName "TestContrast.exe"
     $TestArguments = $CompilerOptions + @(
         "/Fe$TestExe", (Join-Path $PSScriptRoot "test_contrast.cpp"),
-        (Join-Path $Objects "exposure_contrast.obj")
+        (Join-Path $Objects "exposure_contrast.obj"), (Join-Path $Objects "exposure_brackets.obj")
     ) + $LinkOptions
     & (Join-Path $MsvcDirectory "bin\Hostx64\x64\cl.exe") @TestArguments
     if ($LASTEXITCODE) { throw "Failed to compile exposure contrast checks." }

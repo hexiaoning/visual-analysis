@@ -31,6 +31,8 @@ int main() {
         for (auto& field : offsets)
             field = cv::Mat::zeros(192, 192, CV_32F);
         cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(41, 90, 170));
+        const auto single = bracketViews(flat, offsets);
+        require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         const auto unchanged = middleView(flat, offsets);
         require(cv::norm(unchanged, flat, cv::NORM_INF) == 0.);
         require(cv::norm(fuseContrast(flat, offsets, unchanged), flat, cv::NORM_INF) == 0.);
@@ -55,6 +57,7 @@ int main() {
         expectInvalid([&] { fuseContrast(step, offsets, flat.col(0)); });
         offsets[1].at<float>(77, 77) = std::numeric_limits<float>::quiet_NaN();
         expectInvalid([&] { middleView(step, offsets); });
+        expectInvalid([&] { bracketViews(step, offsets); });
         offsets[1] = cv::Mat::zeros(192, 191, CV_32F);
         expectInvalid([&] { fuseContrast(step, offsets, center); });
         std::cout << "Exposure contrast checks passed.\n";

@@ -17027,3 +17027,28 @@ Windows 本机 Intel GPU 批量推理，472 张基础候选和 400 张新候选�
 三张翻拍图沿用各自原图的对齐裁切。单独做曝光校正仍有阴影和条纹。另行测试 GFPGAN 的三种输入条件。原有筛查在第三张误留镜框破碎的图。增加局部纹理检查，如果脸部超过 1% 的区域边缘强度大于三个版本局部中位数的两倍，则排除该图。阈值参考了这三张图，未经独立验证。筛选后每张保留一个版本。第一和第三张选择对照，第二张选择先校正细节的版本。镜框、牙齿和眼神都可能由模型推测。没有真实清晰原片，无法核验本人外观。Intel 驱动留下 CISA 内核诊断，GPU 测试完成，不能保证其他设备无此问题。
 
 [翻拍候选及回放](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/consensus.html>) · [直接校正翻拍图](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/cases.html>) · [直接替换得失](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/compare.html>) · [融合得失](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/pairs.html>) · [融合评分](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/fusion.json>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/singlegrade.json>) · [原生数值对照](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/native.json>) · [校验](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/receipt.json>) · [复现源码](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/README.md>)
+
+## 第 741 轮　单图局部运动双候选
+
+Windows 原生实验工具 PortraitMoments 增加 --exposure-brackets。每次生成只用一张已对齐图像和第 665 轮模型。先生成第 740 轮的局部融合图，再根据四个预测时刻估计亮度变化。用局部轮廓能量归一化，优先调整变化最强的两个五官区域。沿相反方向搜索两幅能区分的图，按 RGB 三通道中最小的可用余量限制整数增减。两张图逐像素平均等于局部融合图，仍须分别检查与原始曝光的关系。候选顺序不能解释成真实时间先后。
+
+每对候选均需通过眼、鼻、嘴至少两处的双尺度差异检查，以及补偿平移前后的预览差异检查。另行核对四个时刻的运动轨迹、联合曝光、局部相似度、回放相关、噪声和局部细节。缺少支持时返回原来的单候选。静态轮廓相同但纹理变化的图片仍可能通过，不能把自动通过当成人眼确认。
+
+沿用 24 组调试和 86 组历史复测，每组有第 1、3、5、7 帧实拍清晰参照。先用单图冻结候选，再评分。逐帧命中允许同一张候选反复匹配，同时匹配要求不同的参照外观分配给有区别且相对更接近的候选。不同外观对只统计同一分配中一起命中的参照对。
+
+| 86 组复测 | 逐帧命中 / 344 | 同时匹配 / 344 | 零命中组 | 四帧同时命中组 | 不同外观对 / 326 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 上轮原生单张 | 209 | 133 | 24 | 8 | 0 |
+| 尽量拆成两幅 | 169 | 132 | 27 | 8 | 36 |
+| 用调试组确定的运动与回放阈值 | 183 | 128 | 27 | 8 | 13 |
+| 原生局部运动筛选，CPU 和 GPU | 212 | 149 | 23 | 11 | 20 |
+| 第 740 轮完整研究流程 | 218 | 150 | 22 | 12 | 21 |
+| 保留已有多候选，仅用新方法补足其他组 | 219 | 152 | 22 | 13 | 24 |
+
+前两种拆分策略损失了过多单帧命中。复查后增加单图筛选，中间视图的面部中频轮廓均方根至少为输入的 1.30 倍才尝试拆分。这一阈值参考了复测数据，表中结果是历史回看，尚未独立验证。原生双候选相对原生单张，在同时匹配上 15 组增加，1 组减少。组合行按已有候选数量选择整组输出，增益集中于 rb-00008-0356。这只是对两次研究记录的合并统计，未接入桌面应用。
+
+110 组中有 36 组输出两张，其余输出一张。逐一核实两端均值与上轮原生中间图 PNG 完全相同。原生 CPU、GPU 分别用时 54.06、80.63 秒，包含模型加载和读写，测试期间有并行任务。CPU 和 GPU 最大通道差为 1，逐帧命中集合全部相同。相对研究实现，数量一致、最大通道差为 2。Intel 驱动产生 CISA 内核诊断。平坦图、非法数值、形状、模型参数、目录防覆盖测试通过。再编译后核对代码段摘要和单、双候选各一例。原生工具在 110 组中仍有 33 组未命中，只有 12 组四帧同时命中。
+
+三张翻拍图使用各自去网纹后的对齐输入。两个设备依次给出 2、1、2 张。第一张两幅图近似，第二张阴影过重，第三张主要为纹理差异且五官仍不清楚。人工目视未通过。没有清晰原片，不能据此给出真实身份或原貌概率。保留对照文档，未发布为应用默认功能。
+
+[全部双候选与四帧实拍图](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/pairs.html>) · [三张翻拍图与回放](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/real.html>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/verified.json>) · [原生计时与校验](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/native.json>) · [试验筛选结果](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/fixedgrade.json>) · [筛选特征](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/features.json>) · [格式化后复查](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/post.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/README.md>)

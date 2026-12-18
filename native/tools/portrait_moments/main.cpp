@@ -554,7 +554,7 @@ void refineExposurePairs(const std::string& device, wchar_t** argv, int argc) {
                             quantiles ? &*quantiles : nullptr);
 }
 
-void contrast(const std::string& device, wchar_t** argv, int argc) {
+void contrast(const std::string& device, wchar_t** argv, int argc, bool brackets) {
     if (argc < 6 || argc % 2)
         throw std::invalid_argument("Expected portrait and output pairs after the exposure model.");
     cv::setNumThreads(1);
@@ -564,10 +564,13 @@ void contrast(const std::string& device, wchar_t** argv, int argc) {
     for (int arg = 4; arg < argc; arg += 2) {
         const auto raw = readPortrait(argv[arg]);
         const auto changes = portrait_moments::inferChanges(raw, request);
-        const auto center = portrait_moments::middleView(raw, changes);
-        const auto result = portrait_moments::fuseContrast(raw, changes, center);
-        publishPortraits(argv[arg + 1], 1, [&](const fs::path& path, std::size_t) {
-            writeImage(path, result);
+        std::vector<cv::Mat> result;
+        if (brackets)
+            result = portrait_moments::bracketViews(raw, changes);
+        else
+            result.push_back(portrait_moments::fuseContrast(raw, changes, portrait_moments::middleView(raw, changes)));
+        publishPortraits(argv[arg + 1], result.size(), [&](const fs::path& path, std::size_t index) {
+            writeImage(path, result.at(index));
         });
         std::cout << "contrast device=" << model.get_property(ov::execution_devices).front() << '\n';
     }
@@ -609,11 +612,12 @@ int wmain(int argc, wchar_t** argv) {
     try {
         const bool refine = argc > 1 && std::wstring_view(argv[1]) == L"--refine-sequence";
         const bool paired = argc > 1 && std::wstring_view(argv[1]) == L"--refine-exposure-pairs";
-        const bool adjust = argc > 1 && std::wstring_view(argv[1]) == L"--exposure-contrast";
+        const bool brackets = argc > 1 && std::wstring_view(argv[1]) == L"--exposure-brackets";
+        const bool adjust = brackets || (argc > 1 && std::wstring_view(argv[1]) == L"--exposure-contrast");
         const bool sequence = refine || paired || adjust;
         if ((adjust && argc < 6) || ((refine || paired) && argc < 7) || (refine && argc % 2 == 0) || (!sequence && argc < 5))
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
-                                        "or PortraitMoments.exe --exposure-contrast CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
+                                        "or PortraitMoments.exe --exposure-contrast|--exposure-brackets CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "
                                         "portrait.png output [portrait2.png output2 ...]\n"
@@ -626,7 +630,7 @@ int wmain(int argc, wchar_t** argv) {
             throw std::invalid_argument("Expected CPU or GPU.");
         const std::string backend = device == L"CPU" ? "CPU" : "GPU";
         if (adjust)
-            contrast(backend, argv, argc);
+            contrast(backend, argv, argc, brackets);
         else if (refine)
             refineSequence(backend, argv, argc);
         else if (paired)

@@ -1,0 +1,261 @@
+#include "exposure_contrast.h"
+
+#include <opencv2/imgproc.hpp>
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+
+namespace portrait_moments {
+namespace {
+using namespace cv;
+using Pair = std::array<Mat, 2>;
+const std::array<Rect, 4> regions{Rect(139, 209, 108, 62), Rect(265, 209, 108, 62), Rect(208, 271, 96, 76),
+                                  Rect(181, 336, 150, 74)};
+const Rect face(134, 180, 242, 219);
+
+Mat gray(const Mat &im, bool round = true) {
+    Mat y, f;
+    if (round) {
+        cvtColor(im, y, COLOR_BGR2GRAY);
+        y.convertTo(f, CV_32F);
+        return f;
+    }
+    im.convertTo(f, CV_32F);
+    cvtColor(f, y, COLOR_BGR2GRAY);
+    return y;
+}
+
+Mat smooth(const Mat &y, double s) {
+    Mat out;
+    GaussianBlur(y, out, {}, s);
+    return out;
+}
+
+Mat band(const Mat &y, double a, double b) { return smooth(y, a) - smooth(y, b); }
+
+double contrast(const Mat &x) {
+    Scalar mean, sd;
+    meanStdDev(x, mean, sd);
+    return sd[0];
+}
+
+double rms(const Mat &x) { return norm(x) / std::sqrt(static_cast<double>(x.total())); }
+
+// Velocity relative to local edge energy. Restrict the largest change to
+// the two regions with strongest relative motion, tapering their boundaries.
+Mat motion(const Changes &v, const Mat &y) {
+    Mat far, nearView;
+    resize(.5 * (v[3] - v[0]), far, y.size(), 0, 0, INTER_CUBIC);
+    resize(1.5 * (v[2] - v[1]), nearView, y.size(), 0, 0, INTER_CUBIC);
+    Mat speed = .65 * far + .35 * nearView;
+    Mat edge = band(speed, .8, 4.);
+    auto mag = [](const Mat &field) {
+        Mat out;
+        boxFilter(field.mul(field), out, -1, {35, 35});
+        cv::sqrt(out + 1., out);
+        return out;
+    };
+    Mat ratio = mag(edge) / mag(band(y, .8, 4.));
+    std::array<std::pair<double, int>, 4> order;
+    for (int i = 0; i < 4; ++i)
+        order[i] = {mean(ratio(regions[i]))[0], i};
+    std::sort(order.rbegin(), order.rend());
+    Mat mask = Mat::zeros(y.size(), CV_32F);
+    for (int j = 0; j < 2; ++j)
+        mask(regions[order[j].second] + Size(10, 10) - Point(5, 5)).setTo(1.f);
+    Mat gain = cv::min(cv::max(.5 / ratio, .7), 3.2);
+    Mat detail = .68 * speed + .65 * edge;
+    return gain.mul(detail).mul(.40 + .60 * smooth(mask, 10.));
+}
+
+// A common integer offset preserves chroma and makes the pair average
+// exactly equal to the contrast estimate, including saturated channels.
+Pair endpoints(const Mat &mid, const Mat &velocity, double t) {
+    Pair out{mid.clone(), mid.clone()};
+    for (int y = 0; y < mid.rows; ++y) {
+        auto *a = out[0].ptr<Vec3b>(y);
+        auto *b = out[1].ptr<Vec3b>(y);
+        const auto *v = velocity.ptr<float>(y);
+        for (int x = 0; x < mid.cols; ++x) {
+            const auto p = a[x];
+            int room = std::min({int(p[0]), int(p[1]), int(p[2]), 255 - p[0], 255 - p[1], 255 - p[2]});
+            int offset = std::clamp(cvRound(static_cast<float>(t) * v[x]), -room, room);
+            for (int c = 0; c < 3; ++c) {
+                a[x][c] = static_cast<uchar>(p[c] - offset);
+                b[x][c] = static_cast<uchar>(p[c] + offset);
+            }
+        }
+    }
+    return out;
+}
+
+Mat preview(const Mat &image, Point shift = {}) {
+    Mat small, y, f;
+    cvtColor(image(Rect(100, 120, 312, 312) + shift), y, COLOR_BGR2GRAY);
+    resize(y, small, {78, 78}, 0, 0, INTER_AREA);
+    small(Rect(9, 11, 60, 58)).convertTo(f, CV_32F);
+    return f;
+}
+
+double match(const Mat &ref, const Mat &area, Point &point) {
+    Mat scores;
+    matchTemplate(area, ref, scores, TM_CCOEFF_NORMED);
+    double best;
+    minMaxLoc(scores, nullptr, &best, nullptr, &point);
+    return best;
+}
+
+double distance(const Mat &a, const Mat &b, Rect r) {
+    auto similarity = [r](const Mat &x, const Mat &y) {
+        Mat patch = x(r), area = y(r + Size(4, 4) - Point(2, 2));
+        Point best;
+        if (std::min(contrast(patch), contrast(area)) < .5)
+            return 1.;
+        return match(patch, area, best);
+    };
+    return 1. - std::max(similarity(a, b), similarity(b, a));
+}
+
+bool distinct(const Pair &ends) {
+    Mat left = preview(ends[0]), right = preview(ends[1]);
+    if (rms(left - right) < 4.)
+        return false;
+    Mat a = gray(ends[0]), b = gray(ends[1]);
+    Mat f = band(a, .8, 4.), g = band(b, .8, 4.);
+    Mat h = band(a, 1.6, 7.), j = band(b, 1.6, 7.);
+    int changed = 0;
+    for (Rect r : regions)
+        if (distance(f, g, r) >= .35 && distance(h, j, r) >= .13)
+            ++changed;
+    if (changed < 2)
+        return false;
+    Mat p = band(a, 2.5, 10.), q = band(b, 2.5, 10.);
+    for (int i = 0; i < 2; ++i) {
+        Point best;
+        match(p(Rect(128, 180, 256, 227)), q(Rect(112, 164, 288, 259)), best);
+        if (rms(preview(ends[i]) - preview(ends[1 - i], best - Point(16, 16))) < 4.)
+            return false;
+        std::swap(p, q);
+    }
+    return true;
+}
+
+// Check the static blur replay separately from the moving trajectory.
+bool replay(const Mat &src, const Mat &guess) {
+    Mat mask = Mat::zeros(src.size(), CV_8U);
+    for (int y = 194; y < 419; ++y)
+        for (int x = 135; x < 378; ++x)
+            if ((x - 256.) * (x - 256.) / (122. * 122.) + (y - 306.) * (y - 306.) / (113. * 113.) < 1.)
+                mask.at<uchar>(y, x) = 255;
+    auto normalize = [&](const Mat &plane) {
+        Mat value = band(plane, 2., 12.);
+        value -= mean(value, mask);
+        value.setTo(0., mask == 0);
+        return value;
+    };
+    Mat ref = normalize(src);
+    const double length = norm(ref);
+    for (int s = 0; s <= 10; ++s) {
+        Mat t = normalize(s ? smooth(guess, s) : guess);
+        if (ref.dot(t) >= .60 * std::max(1.e-6, length * norm(t)))
+            return true;
+    }
+    return false;
+}
+
+bool supported(const Mat &raw, const Mat &mid, const Pair &ends, const Pair &inner) {
+    Mat source = gray(raw);
+    Mat coarse = band(source, 4., 16.), integrated = band(gray(mid), 4., 16.);
+    Mat structure = band(source, 2.5, 10.);
+    const double energy = contrast(band(source, .65, 2.2)(face));
+    std::array<Mat, 4> path{gray(ends[0]), gray(inner[0]), gray(inner[1]), gray(ends[1])};
+    std::array<Mat, 4> fields;
+    for (size_t i = 0; i < 4; ++i)
+        fields[i] = band(path[i], 4., 16.);
+    std::array<double, 2> agreement{}, moving{};
+    std::array<Mat, 2> details{band(path[0], 2.5, 10.), band(path[3], 2.5, 10.)};
+    double joint = 0.;
+    int stable = 0;
+    for (Rect r : regions) {
+        Point pos;
+        if (std::min(contrast(coarse(r)), contrast(integrated(r))) < .5)
+            return false;
+        double corr = match(coarse(r), integrated(r), pos);
+        if (corr < .90)
+            return false;
+        joint += corr;
+        std::array<Point2d, 4> shifts;
+        Point2d centroid;
+        for (int i = 0; i < 4; ++i) {
+            Mat search = fields[i](r + Size(16, 16) - Point(8, 8));
+            if (contrast(search) < .5)
+                return false;
+            double score = match(coarse(r), search, pos);
+            Point delta = pos - Point(8, 8);
+            shifts[i] = delta;
+            centroid += shifts[i] * .25;
+            if (i == 0 || i == 3) {
+                int e = i / 3;
+                Mat patch = details[e](r + delta);
+                if (score < .75 || std::min(contrast(structure(r)), contrast(patch)) < .5)
+                    return false;
+                double quality = match(structure(r), patch, pos);
+                if (quality < .70)
+                    return false;
+                agreement[e] += score;
+                moving[e] += quality;
+            }
+        }
+        bool ordered = norm(centroid) <= 2.;
+        for (int i = 1; i < 3; ++i)
+            if (norm(shifts[i] - shifts[0] - (shifts[3] - shifts[0]) * (i / 3.)) > 3.)
+                ordered = false;
+        if (ordered)
+            ++stable;
+    }
+    if (joint < 4 * .93 || stable < 3)
+        return false;
+    for (int e = 0; e < 2; ++e) {
+        if (agreement[e] < 4 * .90 || moving[e] < 4 * .82)
+            return false;
+        Mat y = gray(ends[e], false);
+        double detail = contrast(band(path[3 * e], .65, 2.2)(face));
+        Mat noise = y - smooth(y, .7);
+        if (detail < std::max(.85, 1.06 * energy) || detail > std::max(7.5, 1.8 * energy) ||
+            contrast(noise(face)) > .60 * detail || !replay(gray(raw, false), y))
+            return false;
+    }
+    return true;
+}
+}
+
+std::vector<cv::Mat> bracketViews(const cv::Mat &raw, const Changes &changes) {
+    auto mid = fuseContrast(raw, changes, middleView(raw, changes));
+    auto y = gray(mid, false);
+    double observed = rms(band(gray(raw, false), 2.5, 10.)(face));
+    if (observed < .5 || rms(band(y, 2.5, 10.)(face)) < 1.30 * observed)
+        return {mid};
+    const auto field = motion(changes, y);
+    double low = 0.;
+    for (double upper : {1.55, 2.5, 3.6, 5.}) {
+        auto best = endpoints(mid, field, upper);
+        if (!distinct(best)) {
+            low = upper;
+            continue;
+        }
+        for (int step = 0; step < 4; ++step) {
+            double t = .5 * (low + upper);
+            auto trial = endpoints(mid, field, t);
+            if (distinct(trial)) {
+                upper = t;
+                best = trial;
+            } else
+                low = t;
+        }
+        if (supported(raw, mid, best, endpoints(mid, field, upper / 3.)))
+            return {best[0], best[1]};
+        break;
+    }
+    return {mid};
+}
+}
