@@ -88,6 +88,11 @@ class Native(unittest.TestCase):
             points[a] = center - [span/2, 0.]
             points[b] = center + [span/2, 0.]
         points[88:96] = [256, 360]
+        points[76:88] = [[256+56*np.cos(theta), 360+18*np.sin(theta)]
+                         for theta in np.arange(12)*np.pi/6.+np.pi]
+        points[88:96] = [[256+42*np.cos(theta), 360+10*np.sin(theta)]
+                         for theta in np.arange(8)*np.pi/4.+np.pi]
+        bank['lips'] = np.stack([model.lip_polygon(points)]*len(t))
         outputs = model.generate(raw, q, points, bank, self.solver)
         self.assertEqual(len(outputs), 24)
         for result, row in outputs:

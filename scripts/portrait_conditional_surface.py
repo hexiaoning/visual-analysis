@@ -80,7 +80,23 @@ def strata(tags, oral):
     return np.select([height < 10., height > 15., gaze < 0.], [0, 3, 1], default=2)
 
 
-def _patch(anchor, points, bank, part):
+def lip_polygon(points):
+    """Store just the normalized outer and inner lip contours for training."""
+    transform = cv2.invertAffineTransform(chart(points, 2))
+    return cv2.transform(np.float32(points[76:96])[None], transform)[0]
+
+
+def _lip_masks(contours, mapping, size):
+    out = []
+    for pts in contours:
+        patch = np.zeros(size, np.float32)
+        hull = cv2.transform(np.float32(pts)[None], mapping)[0]
+        cv2.fillPoly(patch, [np.rint(hull).astype('i')], 1.)
+        out.append(cv2.GaussianBlur(patch, (0, 0), 2.2))
+    return np.stack(out)
+
+
+def _patch(anchor, points, bank, part, contours=None):
     """Render training columns in the query frame before applying the camera."""
     h, w, _, _, _ = PARTS[part]
     if bank.ndim != 3 or bank.shape[1:] != (h, w) or not np.isfinite(bank).all():
@@ -96,8 +112,18 @@ def _patch(anchor, points, bank, part):
     inv[:, 2] += inv[:, :2]@[16*x0, 16*y0]
     y, x = np.indices(anchor[roi].shape)
     a, b = (inv@np.stack([x, y, np.ones_like(x)]).reshape(3, -1)).reshape(2, *x.shape)
-    radius = np.hypot((a-(w-1)/2.)/(w*.49), (b-(h-1)/2.)/(h*.49))
-    weight = np.clip((1.-radius)/.32, 0., 1.)
+    # Keep nasal edges and the brow out of neighboring training patches.
+    # For smiles the mouth center sits below the line joining its corners.
+    u = a-(w-1)/2.
+    v = b-(h-1)/2.
+    if part == 2:
+        corner = np.asarray(points)[76]-np.array([16*x0, 16*y0])
+        bend = np.clip(inv[1]@np.r_[corner, 1.]-(h-1)/2., -13., 13.)
+        v -= bend*np.minimum(1., (u/56.)**2)
+        radius = np.hypot(u/79., v/35.)
+    else:
+        radius = np.hypot(u/39., v/20.)
+    weight = np.clip((1.-radius)/.39, 0., 1.)
     weight = np.float32(weight*weight*(3.-2.*weight))
     if weight.sum() < 80.:
         raise ValueError('Insufficient patch support')
@@ -112,22 +138,37 @@ def _patch(anchor, points, bank, part):
     images -= means
     scale = np.sqrt((images**2*weight).sum((1, 2), keepdims=True)/weight.sum())
     images *= sigma/np.maximum(.5, scale)
-    images += avg-ref
+    images += avg
+    if part == 2:
+        if contours is None or contours.shape != (len(bank), 20, 2) or not np.isfinite(contours).all():
+            raise ValueError('Missing lip outlines')
+        transform = cv2.invertAffineTransform(inv)
+        inside = _lip_masks(contours[:, :12], transform, ref.shape)
+        # For a moving lip boundary old lip pixels may now represent skin.
+        # Remove example texture there, only allowing a smooth fill under
+        # the previous lip. Elsewhere use the anchor's own skin unchanged.
+        original = _lip_masks(lip_polygon(points)[None, :12], transform, ref.shape)[0]
+        for i, layer in enumerate(images):
+            fill = cv2.GaussianBlur(layer, (0, 0), 5.)
+            layer[:] = inside[i]*layer+(1.-inside[i])*(original*fill+(1.-original)*ref)
+    images -= ref
     images *= weight
     return roi, images
 
 
-def _coefficients(observations, solver, noise):
+def _coefficients(observations, solver, noise, sharpness):
     n = len(observations)
     norm = np.mean(observations**2, axis=1)
     # Start from two different empirically sharp deviations, then condition
     # them in the common covariance of the mode. The signs are not probabilities.
-    i = int(norm.argmin())
-    subset = np.argsort(norm, kind='stable')[:max(2, n//3)]
-    j = subset[np.argmax(np.sum((observations[subset]-observations[i])**2, 1))]
-    initial = np.full((2, n), .24/n)
-    initial[0, i] += .76
-    initial[1, j] += .76
+    sharp = np.clip(sharpness/max(1.e-5, np.median(sharpness)), .6, 1.3)
+    order = np.argsort(norm/(sharp**2), kind='stable')
+    i = int(order[0])
+    subset = order[1:max(3, n//3)]
+    j = subset[np.argmax(np.sum((observations[subset]-observations[i])**2, 1)*sharp[subset])]
+    initial = np.full((2, n), .10/n)
+    initial[0, i] += .90
+    initial[1, j] += .90
     result = solver.condition(observations, initial, noise)
     return result, initial
 
@@ -148,27 +189,52 @@ def surfaces(pic, points, bank, solver, oral):
         pieces = []
         residual = np.zeros((len(ids), 32, 32), 'f')
         for part in columns:
-            roi, delta = _patch(gray, points, bank['part'+str(part)][ids], part)
+            roi, delta = _patch(gray, points, bank['part'+str(part)][ids], part,
+                                bank['lips'][ids] if oral else None)
             pieces.append((roi, delta))
             n, h, w = delta.shape
             region = tuple(slice(t.start//16, t.stop//16) for t in roi)
             residual[(slice(None),)+region] += delta.reshape(n, h//16, 16, w//16, 16).mean((2, 4))
         obs = residual[:, np.any(residual != 0., axis=0)]
-        final, seeds = _coefficients(obs, solver, 6.)
+        sharp = np.zeros(len(ids))
+        for roi, delta in pieces:
+            # High-band energy on the absolute draft, excluding unchanged pixels.
+            ref = gray[roi]
+            for idx, plane in enumerate(delta):
+                q = plane+ref
+                band = cv2.GaussianBlur(q, (0, 0), .75)-cv2.GaussianBlur(q, (0, 0), 2.)
+                sharp[idx] += np.sqrt(np.mean(band[np.abs(plane) > .1]**2)) if np.any(np.abs(plane) > .1) else 0.
+        final, seeds = _coefficients(obs, solver, 6., sharp)
         for j, weights in enumerate(final):
             edit = np.zeros_like(gray)
             for roi, delta in pieces:
                 edit[roi] += np.einsum('i,ijk->jk', weights.astype('f'), delta)
+            # Feather a small compensation for the second resampling.
+            picture = gray+edit
+            mask = cv2.GaussianBlur(np.minimum(np.abs(edit)/4., 1.), (0, 0), 1.6)
+            edit += .26*mask*(picture-cv2.GaussianBlur(picture, (0, 0), 1.45))
+            if oral and label in (2, 3):
+                # Only brighten chroma toward neutral in the visible, bright
+                # inner mouth. Projection restores the measured color sums.
+                inside = _lip_masks([bank['lips'][ids[seeds[j].argmax()], 12:]],
+                                    chart(points, 2), gray.shape)[0]
+                bright = np.clip((edit-4.)/36., 0., 1.)
+                neutral = (gray[..., None]-pic)*(inside*bright)[..., None]
+                edit = edit[..., None]+neutral
+            else:
+                edit = edit[..., None]
             variants.append((edit, dict(mode=label, draw=j, count=len(ids),
                 initial=float(np.linalg.norm(seeds[j]@obs)), final=float(np.linalg.norm(weights@obs)),
                 peak=float(np.max(np.abs(weights))))))
     return variants
 
 def apply(raw, anchor, change, gain):
-    if (change.shape != (512, 512) or not np.isfinite(change).all()
+    if (change.shape not in ((512, 512), (512, 512, 1), (512, 512, 3)) or not np.isfinite(change).all()
             or not 0 < gain <= 1.25):
         raise ValueError('Invalid luminance edit')
-    draft = np.clip(np.rint(anchor+gain*change[..., None]), 0., 255.).astype('u1')
+    if change.ndim == 2:
+        change = change[..., None]
+    draft = np.clip(np.rint(anchor+gain*change), 0., 255.).astype('u1')
     projected = joint.project_face(raw, anchor, draft)
     if not joint.CAMERA.contains(raw, projected):
         raise ArithmeticError('Changed block means')
