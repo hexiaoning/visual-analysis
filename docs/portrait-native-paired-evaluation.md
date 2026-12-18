@@ -15848,3 +15848,19 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 本机重复测量关键点检测 CPU 与 GPU 中位耗时为 0.678 和 0.377 秒，GPU.0 执行 213 个卷积，最大坐标偏差 0.0013 像素。GFPGAN 编解码均运行在 GPU.0。探索组的 R100 特征检测 CPU 与 GPU 中位耗时为 1.213 和 0.686 秒，GPU.0 执行 103 个卷积。设备测试期间有并行任务，这些数字用于当次选路。54 项测试通过。复核六个页面内嵌的 1,910 张图。已归档源码并清理可复现的中间文件。这些代码只用于研究，未更改原生交付版。
 
 [独立测试图](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/holdout.html>) · [独立盲评](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/holdreview.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/final-gallery.html>) · [探索组与原片](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/final-report.html>) · [探索组盲评](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/review.html>) · [只追加的对照](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/protected.html>) · [替换与等张数结果](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/substitution.json>) · [误差诊断](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/diagnostics.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/README.md>)
+
+## 第 708 轮　皮肤纹理、双眼视线与原片覆盖
+
+研究代码 89084b8、e6c0612。每组仅输入一张 32×32 彩色图。复用五张 GFPGAN 基础候选，在 263 张训练图中估计视线变化范围，从其中 16 张可见皮肤区域提取局部亮度频带。按照输入的低频外观选择额头、眼周、脸颊纹理，尝试两种纹路、两个视线方向及其与眼睑开合的组合，共八次。初版出现斑点，改版沿纹路方向平滑，降低发际线附近的强度，双眼对比度不足时禁用视线变化，最大位移从 6 降到 4 个标准化像素。禁用的尝试可能与基础候选重复。实际筛选保留旧结果，追加时检查细节强度、回放、亮度截断和两两外观差异，最多五张。
+
+218–229 为上轮复测，观察其中部分图后修改了算法。230–241 是另外抽取的 CelebA 照片。已按文件名排除训练和已知历史清单，无法保证不同照片属于不同人物。用 16×16 块平均并四舍五入合成单图输入，原片仅用于准备样本与事后评价。每组有一张原片及四张模糊回放相同的构造参照。沿用第 681 轮阈值，对每张完整候选取纹理与几何相对误差的较大值，对每个参照取最小值，最难参照取组内最大值。数值越小越好，1 以内才通过。局部诊断另计算三个区域的两方向、两尺度梯度均方根加 0.5 后的平均绝对对数差，以及两眼瞳孔相对各自眼中心的横向位置平均绝对误差，眼距统一为 128。单项最优可能来自不同候选。
+
+24 张图原有筛选共 55 张候选。初版共 80 张，改版 76 张。事后按原片找最接近的完整候选，平均误差依次为 12.268、11.952、11.927。改版在 4 组变好，20 组不变。最难参照的平均误差依次为 21.857、21.526、21.477，改版在 8 组变好。仅看新增 12 张，原片误差从 12.018 到 11.839，最难参照从 22.217 到 21.743。限制到和旧方法同样的张数后，全组原片误差 12.267，最难参照 21.957，收益不稳定。即使允许用参照事后从改版所有尝试中挑选，最低的一次也有 4.178 倍。24 张原片和 96 张构造图均未达标。120 个参照中，最佳完整候选有 118 次受几何误差主导，包含 22 张原片。只调皮肤纹理很难弥补五官形状偏差。盲评页已验证操作，尚无人工评分。
+
+单看局部最优，改版对比度误差从 0.1011 到 0.0918，瞳孔误差从 1.845 到 1.713。改用同一张整体最优图，前者从 0.1114 到 0.1109，后者从 2.387 到 2.231。仅 8 组允许移动视线，3 组保留该分支。225 号额头纹路更连贯，年轻面孔也可能出现额外纹路。222 号发丝遮挡被误判为双眼可见，移动视线时牵动头发，最终筛选只保留基础候选。
+
+三张现场翻拍按已有对齐输入分别生成 8、16、16 个版本，并测试四种回放处理，共 160 次。原有 1、2、4 张，自动筛选后分别 1、3、4 张。第二张新增的阴影分支回放相关 0.951、轮廓均值 0.970，但眼周有重影，目视不推荐新增版本。第三张眼镜轮廓不稳定。三图均无清晰原片，无法确认真貌。回放分数不代表外观正确概率。
+
+Win11 研究环境，基础生成设备 GPU.0。HR-noSA 的 CPU 与 GPU 耗时中位数为 0.760 和 0.540 秒，GPU 执行 213 个卷积，最大关键点偏差 0.00068 像素以内。初版附加特征测量为 0.429 和 0.428 秒，GPU 执行 103 个卷积，性能接近。62 项单元测试通过。核对 504 个配对生成位置的逐通道回放和外围像素，其中两版共享 120 张基础图。候选存在重复。保留实验记录，未更新正式应用或发布包。
+
+[原片与两版最优候选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/comparison-local.html>) · [三张现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/final-gallery.html>) · [改版实际筛选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/oriented.html>) · [初版实际筛选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/final-report.html>) · [本地盲评](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/review.html>) · [误差诊断](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/diagnostics.json>) · [候选组合穷举](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/frontier.json>) · [文件核验](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-bands-708/README.md>)
