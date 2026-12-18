@@ -16,7 +16,7 @@ def _graph(record):
     edges = np.asarray(record['edges'])
     good = np.asarray([v['eligible'] for v in record['diagnostics']])
     n = len(good)
-    if (not 1 <= n <= 29 or good.shape != (n,) or good.dtype != bool or not good.any()
+    if (not 1 <= n <= 37 or good.shape != (n,) or good.dtype != bool or not good.any()
             or edges.shape != (n, n) or edges.dtype != bool or edges.diagonal().any()
             or not np.array_equal(edges.T, edges)):
         raise ValueError('Inconsistent quality or visibility graph')
