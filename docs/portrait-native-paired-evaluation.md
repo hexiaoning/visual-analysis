@@ -16312,3 +16312,27 @@ Windows 离线实验使用一张 32 × 32 输入。399 和 405 复查旧结果�
 Windows 离线研究代码 d397b10，应用默认流程未改动。45 项关联测试通过。GFPGAN 两段在 GPU.0 上执行，14 组的 378 张无损输出独立整数缩放后逐像素等于输入。另用仓库入口重跑 421、426 和三张现场图，复核保留反馈分支的像素散列和联合重选编号。下一步需解决闭眼与睁眼选项缺失、镜框样伪影和新分支入选后损失的旧外观。
 
 [联合重选与原片](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/joint.html>) · [现场图和翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/cases-joint.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/blind.html>) · [各分支与落选原因](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/paired.html>) · [只追加的现场图](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/cases.html>) · [保留反馈分支的现场图](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/cases-required.html>) · [综合评分](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/comparison.json>) · [等量检查](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/ablation.json>) · [入口复测](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/verified.json>) · [预览核验](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-branch-feedback-723/README.md>)
+
+## 第 724 轮　补充闭眼外观，并区分眯眼与闭眼
+
+研究入口从单张 32 × 32 彩色观测生成上一轮的 27 张候选。根据两张已配准候选的眼角和眼睑，分别用亮度调整和上下眼睑皮肤采样合成闭眼，得到四种新提案。保留旧的联合重选结果，至多追加一张。要求通过原质量和两两差异检查，双眼都比原候选合拢，最终开度及左右差在设定范围内。开度为 HR-noSA 对眼睑间距的有符号估计，单位为双眼中心距离的 1/128。非常接近闭眼时可能测出小负值，416 组新图右侧为 −0.48。看过前几组图后调整了合拢方式和筛选，结果属于探索性评测。
+
+另从 512 张训练照片中选 155 张，按眼角对齐后对局部高频分量做截尾平均，测试是否可以从接近闭眼的图重建睁眼。结果出现虹膜发虚和双眼不协调。该模板仅留在对照实验，当前研究入口无需加载，暂时沿用原生成器给出的睁眼候选。
+
+从 128 张按文件名与训练、历史清单分开的新原片中，按开度取最小的 5 张、中间 3 张和最大的 2 张。未保证人物互斥。原片用于分组和事后对照。抽查时 430 组原片为闭眼，431 至 434 组仍能看到眼睛。另复测上轮漏掉闭眼的 416 组和三张现场图。
+
+| 样本与方法 | 候选数 | 开度误差 ↓ | 眼部纹理误差 ↓ | 原片整脸误差 ↓ |
+| --- | ---: | ---: | ---: | ---: |
+| 416 原筛选 | 3 | 7.04 | 0.049 | 31.68 |
+| 416 补充闭眼 | 4 | 2.10 | 0.040 | 23.08 |
+| 新 10 组原筛选 | 37 | 1.308 | 0.05254 | 16.003 |
+| 新 10 组补充闭眼 | 43 | 1.308 | 0.05254 | 16.003 |
+| 新 10 组全部尝试 | 310 | 0.818 | 0.04577 | 12.694 |
+
+各列独立取组内最佳值，对新增组取平均。416 的整脸误差 19.88 来自第一种合拢方式，实际追加的肤色调整版本为 23.08。430 新图补齐了旧图没有完全合拢的眼睛，开度误差没有改善。431 的闭眼版本丢掉了原片仍可见的瞳孔，因此保留原候选很重要。新增 10 组的真实原片指标全部持平。五种参照中只有 1 个构造参照的最佳误差下降。即使查看所有 310 张，50 个参照中仍有 0 个通过整脸误差 ≤ 1 的自动检查。未取得真人盲评分数，不能把自动误差当作外观概率。
+
+三张现场图的初选分别为 3、5、2 张。40 次回贴尝试中 21 次不满足质量要求，16 次差异不足，最终各留 1 张，版本和回贴方式与上一轮相同。第三张镜框样伪影仍在。下一步应优先检查上眼睑遮挡部分虹膜的情况，避免把只有一条缝的眯眼直接处理为完全闭眼。
+
+研究代码 10004ab。Windows 离线入口复跑 416、430 和三张现场图，入选图散列一致。GFPGAN 编解码均使用 GPU.0，关联测试 53 项通过。14 组两轮共核对每组 33 个版本的无损回放。5 个页面之外未留独立实验图或模板文件。正式应用默认方法未改动。
+
+[眼部并排对照](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/eyes.html>) · [完整原片和所有候选](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/paired.html>) · [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/live.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/blind.html>) · [分组误差](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/finalscores.json>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/finaloutcomes.json>) · [回贴测量](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/live.json>) · [入口验证](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/verified.json>) · [文件核验](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/README.md>)
