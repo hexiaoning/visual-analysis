@@ -15737,3 +15737,29 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 本机同输入测得生成模型 CPU、GPU 中位耗时 2.533、2.316 秒，选 GPU，卷积计数 72 和 23，像素差峰值 1。R100 分别为 0.351、0.386 秒，选 CPU。74 项测试通过。本轮仅供实验，未替换原生交付程序。
 
 [配对对照](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/final-report.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/review.html>) · [翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/final-gallery.html>) · [分组结果](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/final-metrics.json>) · [方向与跨轮对照](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/response.json>) · [验证](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-aperture-regression-703/README.md>)
+
+## 第 704 轮　从单图的两种解码估计五官位移并选择有差异的代表图
+
+实验代码 22bb78a、66c4aa0。第 703 轮筛掉的 18 张原片误差最小的图全部通过质量检查，部分与保留图十分接近。沿用单张 32×32 彩图、254 张训练照片的回归模型和五个原解码。对开合、侧向两对结果计算双向 Farnebäck 光流，以往返误差降低遮挡处的权重。平滑后在脸内沿两端各延伸一次，位移上限 4.8 像素。只采样各自端点图，再对整块作平滑投影。人脸以外的像素与该组基础图一致。
+
+每个版本沿用第 702 轮质量门槛和第 700 轮两两可见差异门槛。枚举最多五张的可用组合，允许基础图被更有代表性的图替代。按五官形状和带通纹理计算每个备选到最近保留图的距离，最小化五张原解码中的合格项平均距离、全体合格项平均距离、最大遗漏距离的加权和，权重依次为 0.50、0.30、0.20。主实验在读取清晰参照前固定九张候选和保留名单。另用相同选择器按每组旧版数量重算一次，重算只读候选的距离、兼容关系、资格和旧版数量。
+
+用 CelebA 158–169 号复测和 170–181 号新增照片验证。复测的 60 张原解码像素散列全部吻合。按文件排除已有训练、测试和历史清单，不能保证人物或预训练资料完全互斥。每组实拍原片与四种同观测构造参照分别计算第 681 轮两项误差的最大归一化倍数。每个参照取表现最佳的一张，五者最大值代表该组最难参照的误差。均值越小越好，1 倍以内才算通过。
+
+| 筛选 | 总张数 | 复测原片 | 新增原片 | 全部原片 | 最难参照 | R100 最高余弦均值 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 旧版 | 46 | 11.561 | 15.251 | 13.406 | 22.435 | 0.669 |
+| 只换筛选 | 52 | 11.002 | 13.618 | 12.310 | 21.141 | 0.670 |
+| 九选，逐组限制为旧版数量 | 46 | 12.351 | 14.744 | 13.548 | 22.249 | 0.665 |
+| 九选，最多五张 | 72 | 10.214 | 13.225 | 11.720 | 20.485 | 0.678 |
+| 全部九张，事后分析 | 216 | 8.847 | 12.436 | 10.642 | 19.187 | 0.702 |
+
+最多五张时原片误差改善 12 组、退步 5 组、持平 7 组。23 组保留多张，13 组保留了位移版本，其中仅 4 组的位移版本原片误差最低。12 组有同一张图同时改善基础图误差和 R100 余弦，旧版有 5 组。相同输出数量下仅 3 组改善、8 组退步，平均原片误差和余弦均退步。更多输出带来的收益不能推论为单张质量提高。
+
+216 张全部逐像素缩回输入。120 个参照中没有一个达到严格阈值，即使全部九张都参与比较，最小误差仍有 4.505 倍。若使用参照事后穷举满足质量和差异要求的最多五张，平均最难参照误差可由 20.485 降至 19.357，九张全留也只降至 19.187。18 组最难的是同时变化的五官，其次为 4 组眼睑。应优先提升多处五官联动和遮挡时的生成精度。第 174 组深阴影眼部未恢复，第 176 组有闭嘴变露齿的伪影。没有人眼评审数据。
+
+现场三图复现上轮 80 个版本，逐项记录与上轮一致。另对 20 张位移图各尝试四种带宽渲染。新增版本 27 个未过质量，17 个差异不足，36 个未过双尺度开合检查。仍保留 1、2、4 张，无法核实真实外观。
+
+本机生成网络 CPU、GPU 中位耗时 2.244、2.175 秒，实测 GPU 两段执行 72 和 23 个卷积，像素最大相差 1。R100 分别为 0.435、0.430 秒，两端实测 103 个卷积。两项均选 GPU，本次差距小。29 项测试通过，另核验盲评页 120 次操作及 24 行事后比较。未替换 Windows 原生交付程序。
+
+[配对与同张数比较](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/final-report.html>) · [随机盲评](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/review.html>) · [三张现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/final-gallery.html>) · [误差及特征](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/comparison.json>) · [最难参照分析](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/frontier.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-separation-704/README.md>)
