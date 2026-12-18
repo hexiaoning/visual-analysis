@@ -87,16 +87,48 @@ def proposals(anchor, points):
         yield sign, cv2.resize(small, (512, 512), interpolation=cv2.INTER_CUBIC), np.maximum(*regions), mouth
 
 
-def decode_parts(anchor, decode, infer):
+def bridge_edge(anchor, points):
+    """Detect a persistent high-contrast edge spanning the space between the eyes."""
+    _check(anchor)
+    centers, u, v, scale = shape.frame(points)
+    shift = centers.mean(0)-scale*(u*24.+v*24.)
+    matrix = np.float32(np.column_stack([scale*u, scale*v, shift]))
+    gray = cv2.cvtColor(anchor, cv2.COLOR_BGR2GRAY)
+    patch = cv2.warpAffine(gray, matrix, (49, 49), flags=cv2.WARP_INVERSE_MAP | cv2.INTER_LINEAR)
+    slope = cv2.Sobel(cv2.GaussianBlur(patch.astype('f'), (3, 3), .75), -1, 0, 1, scale=.125)
+    energy = np.abs(slope[5:-5, 2:-2]) >= 11.
+    # Permit a curved frame and gaps due to reflections, but no arbitrary jumps.
+    hits = np.zeros(energy.shape[0], np.int32)
+    for column in energy.T:
+        candidates = np.pad(hits, 1)
+        hits = column+np.maximum.reduce([candidates[:-2], hits, candidates[2:]])
+    return int(hits.max()) >= .68*energy.shape[1]
+
+
+def decode_parts(anchor, decode, infer, *, protect_bridge=False):
     """Re-synthesize the face before selecting regions. Avoid copying any guide pixels."""
     points = shape.locate(anchor, infer)
+    locked = protect_bridge and bridge_edge(anchor, points)
     donors = {}
     for sign, guide, eyes, mouth in proposals(anchor, points):
         pic = decode(guide)
         _check(pic)
         donors[sign] = pic.astype('f')-anchor
     for eye, lip in [(1, 1), (-1, -1), (1, -1), (-1, 1)]:
-        proposal = anchor+eyes[..., None]*donors[eye]+mouth[..., None]*donors[lip]
+        if locked:
+            if eye != lip:
+                continue
+            _, _, down, scale = shape.frame(points)
+            # Keep the entire eye band and nasal bridge unchanged, including
+            # the lens rims. Feather only inside the lower face.
+            mid = points[54]
+            y, x = np.indices((512, 512), np.float32)
+            depth = ((x-mid[0])*down[0]+(y-mid[1])*down[1])/scale
+            lower = mouth*_window(depth/18.)
+            proposal = anchor+lower[..., None]*donors[lip]
+            eye = 0
+        else:
+            proposal = anchor+eyes[..., None]*donors[eye]+mouth[..., None]*donors[lip]
         yield (eye, lip), np.uint8(np.rint(np.clip(proposal, 0., 255.)))
 
 
@@ -185,7 +217,7 @@ def screen_pool(raw, records, decode, infer):
     observed = glare.degrid(raw)
     anchor = current[0][1]
     results = list(current)
-    for (eye, lip), pic in decode_parts(anchor, decode, infer):
+    for (eye, lip), pic in decode_parts(anchor, decode, infer, protect_bridge=True):
         score, replay = glare.score(observed, pic)
         results.append((f'aperture{eye:+}{lip:+}', pic, score, replay))
     _, strength, evidence = distinct_sets([p for _, p, _, _ in results], infer)
