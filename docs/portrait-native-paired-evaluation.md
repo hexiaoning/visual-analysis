@@ -15646,3 +15646,33 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 训练特征提取的五张图中位用时为 CPU 441 毫秒、GPU 294 毫秒，各执行 51 个卷积，最大输出差 0.000118。候选编码与解码设备均为 GPU.0。Glint R100 六张测试图用时为 CPU 250 毫秒、GPU 230 毫秒，各执行 103 个卷积，余弦矩阵最大变化约 0.00000036。两项均选择 GPU。55 项测试通过。脚本模拟切换 14,580 种组合、两个档位的 200 项参照与勾选操作，验证 357 张内嵌图片可读。
 
 [交互式组合与复测](<F:/Data/Build/visual-analysis-dev/portrait-regional-grid-700/review.html>) · [现场尝试和亮度回放](<F:/Data/Build/visual-analysis-dev/portrait-regional-grid-700/gallery.html>) · [误差统计](<F:/Data/Build/visual-analysis-dev/portrait-regional-grid-700/metrics.json>) · [完整组合纹理检查](<F:/Data/Build/visual-analysis-dev/portrait-regional-grid-700/texture.json>) · [漏选分解](<F:/Data/Build/visual-analysis-dev/portrait-regional-grid-700/loss.json>) · [复现源码](<F:/Data/Build/visual-analysis-dev/portrait-regional-grid-700/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-regional-grid-700/README.md>)
+
+## 第 701 轮　从配对照片学习局部位移和亮度对比度
+
+研究代码 42859aa、336f2bb、2205968。此前的组合搜索主要改变五官形状，本轮直接学习如何调整已有候选的边缘位置和强度。用固定散列顺序从第 689 轮的训练名单取 112 张 CelebA 照片。前 96 张训练，后 16 张选择迭代步数，基础网络可能见过这 16 张。用每张原片的 16×16 整数块均值构造 32×32 BGR8 输入。对每张输入生成此前的多级细节引导图和 GFPGAN 基础候选。截取三者共用的人脸区域，训练时仅以引导图和候选的亮度作输入，清晰图只用于计算损失。
+
+网络在 8 像素间距的网格上输出四组横向位移、纵向位移和局部对比度系数。每轴最多移动 5 像素，局部亮度细节增益在 0.75 至 1.25 之间。按 32 像素区域联合衡量带通误差、明暗误差和细节强度偏差。一个分支学习总体误差，另三个分支竞争局部和整块的最佳匹配。验证集选中第 800 步。区域最优损失从 0.574 降至 0.517，选择最优分支要看参考图。此项只用于评估。
+
+复测第 122 至 133 号，另抽第 134 至 145 号，按文件名排除训练、预留测试和已记录的历史照片，不保证人物或预训练数据互斥。推理时阻止访问原片压缩包及真值表。先冻结所有候选，再读取原片。基准包括实拍原图和四个产生同一观测的构造参照，后者仅用于压力测试。沿用第 681 轮的纹理和五官几何容差，以两者中较大的倍数作为综合误差，至多 1 才算通过。沿用第 700 轮的局部几何与纹理联合差异筛选，先保留基础图，再按固定分支次序去重。
+
+### 结果和限制
+
+初版在保护脸外像素时把亮度误差带入边缘，形成可见彩色边框。修订后在整块裁切内单独求解，外圈 16 像素保持基础图不变，下一圈按半强度过渡。另用基础图估计两段亮度细节在移动后的衰减，限幅补偿后再做一次整块校正。这个修改参考了第 122 至 124 号预览以及三张现场图。修订前的四份预览已移除。以下为修订结果。
+
+|数据和范围|综合误差|最难参照误差|纹理误差|特征余弦|细节相对强度|
+|---|---:|---:|---:|---:|---:|
+|复测 12 张基础图|13.881|22.760|4.463|0.583|0.814|
+|复测 12 张中心修正|14.087|23.097|4.405|0.607|0.772|
+|复测每图五张中最佳|13.016|21.533|4.326|0.626|0.783|
+|新增 12 张基础图|15.959|24.485|4.175|0.590|0.840|
+|新增 12 张中心修正|16.293|24.142|4.043|0.584|0.801|
+|新增每图五张中最佳|14.905|22.802|3.987|0.610|0.811|
+
+每项按组平均。误差均以固定容差为单位。最难参照是五个参照分别取最近候选后再取最大误差。五张含基础图，最佳值逐指标事后选择，可能来自不同图，最后一列为集合平均。特征余弦和细节强度不能解释为正确概率。
+
+- 共 120 个结果全部通过精确回放和外圈像素检查。实拍原片及同观测构造参照合计 120 个目标，严格通过 0 个。即使单看纹理，最近的一对仍有 2.275 倍容差。去重后 24 组均仅留基础图。事后选优时，18 组能降低综合误差，其中 11 组有同一候选同时提高特征余弦。中心修正单独使用，两组的平均综合误差均变差。
+- 复测原片纹理误差的事后最优均值由上轮 729 种组合的 4.349 降至 4.326。但要求细节强度达到基础图的 95% 时，均值回升到 4.370，仅四组优于上轮。新增照片即使按原片分别选左右眼、鼻、口的最佳分支，固定位置误差也仅从 4.124 降到 3.954。仅调整既有边缘无法补出缺失的五官形状。
+- 三张现场图使用第 690 轮由单图生成的首选图做局部修正，模拟约束取自该图的块均值。另以真实翻拍输入核对亮度回放。12 个尝试均通过初筛，均未达到新增候选所需的差异，原有数量仍为 1、2、3。没有清晰原片可核验外观。现场结果不作为合成回放的独立验证。
+- 本机 CPU 训练，基础生成使用 GPU。局部网络对三张输入各测四次，CPU 和 GPU 均执行五个卷积，中位耗时 3.47 和 8.91 毫秒，最大绝对差 6.65×10⁻⁷，选 CPU。特征网络在 GPU 上执行 103 个卷积。61 项测试通过。用三张冻结基础图复核仓库新入口，15 个结果与评估记录逐像素一致。仅研究路径，未替换原生应用。
+
+[对照与原片揭示](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-report.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-gallery.html>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/training.json>) · [综合评测](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-metrics.json>) · [纹理分解](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-diagnostic.json>) · [逐图数据](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-scores.json>) · [现场测量](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-scene.json>) · [设备](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/device-fields.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-device.json>) · [核查记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/README.md>)
