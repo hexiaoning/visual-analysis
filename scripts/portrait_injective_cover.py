@@ -10,7 +10,7 @@ def _mask(bits):
 
 
 class Cover:
-    """Win64 matcher for at most 27 already rendered hypotheses."""
+    """Win64 matcher for at most 31 already rendered hypotheses."""
 
     def __init__(self, library):
         path = Path(library)
@@ -30,7 +30,7 @@ class Cover:
         edges = np.asarray(graph['edges'])
         n = len(allowed)
         d = np.ascontiguousarray(distances, dtype=np.float64)
-        if (not 1 <= n <= 27 or allowed.dtype != bool or allowed.shape != (n,)
+        if (not 1 <= n <= 31 or allowed.dtype != bool or allowed.shape != (n,)
                 or edges.dtype != bool or edges.shape != (n, n) or d.shape != (n, n)):
             raise ValueError('Invalid availability, adjacency or costs')
         masks = np.array([_mask(row) for row in edges], np.uint32)

@@ -62,10 +62,10 @@ class SolverTests(unittest.TestCase):
         self.assertEqual(result['mean'], .5)
 
     def test_largest_index_and_eligibility(self):
-        d = np.ones((27, 27))-np.eye(27)
-        g = problem(d, [0]+[1]*26)
-        self.assertEqual(self.cover.select(g, d)['ids'], list(range(1, 27)))
-        g = problem(np.zeros_like(d), [0]*26+[1])
+        d = np.ones((31, 31))-np.eye(31)
+        g = problem(d, [0]+[1]*30)
+        self.assertEqual(self.cover.select(g, d)['ids'], list(range(1, 31)))
+        g = problem(np.zeros_like(d), [0]*30+[1])
         self.assertEqual(self.cover.select(g, d)['bound'], 0.)
 
     def test_against_all_injections(self):
@@ -84,7 +84,7 @@ class SolverTests(unittest.TestCase):
                 self.assertEqual(values, (actual['bound'], actual['mean']))
 
     def test_invalid_costs_and_graphs(self):
-        for n in (0, 28):
+        for n in (0, 32):
             with self.assertRaises(ValueError):
                 self.cover.select(problem(np.zeros((n, n)), [1]*n), np.zeros((n, n)))
         costs = [[0, 1], [1, 0]]
