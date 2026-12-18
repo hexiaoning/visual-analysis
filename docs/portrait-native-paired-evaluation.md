@@ -15564,3 +15564,17 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 三张现场图使用第 690 轮无损对齐输入和既有候选，每组重新尝试 9 张形态变化和 3 次解码。严格的翻拍回放、纹理及两尺度开合检查没有选入新图，保留 1、2、3 张。翻拍模型只近似检查一致性，不能确认生成的眼镜、五官和牙齿。42 项测试通过。第 66、78、83 组从预测入口独立运行，入选编号和像素散列相符，单张输入耗时约 17.6 至 23.6 秒。Glint 六图 CPU 与 GPU.0 单图中位耗时分别为 364 和 257 毫秒。各记录 103 个卷积，余弦矩阵最大差小于 8.35 × 10⁻⁷，采用 GPU。GFPGAN 两阶段记录 GPU.0，保留 CISA 编译诊断，未逐算子核验生成模型。关键点与局部形变沿用 CPU。未接入原生应用，未打包。
 
 [24 组原片与候选](<F:/Data/Build/visual-analysis-dev/portrait-warp-boundary-697/report.html>) · [新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-warp-boundary-697/human.html>) · [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-warp-boundary-697/gallery.html>) · [分组指标](<F:/Data/Build/visual-analysis-dev/portrait-warp-boundary-697/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-warp-boundary-697/device.json>) · [预测入口复测](<F:/Data/Build/visual-analysis-dev/portrait-warp-boundary-697/rerun.json>) · [编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-warp-boundary-697/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-warp-boundary-697/README.md>)
+
+## 第 698 轮　口周和眼周的局部纹理假设
+
+研究代码 4f90a89。在 12 张新样本上查看清晰原片后挑选四项假设中的最佳项，9 组综合误差下降，平均从 13.87 倍降到 13.50 倍。12 张真实原片均未达到第 681 轮双项门槛。此前已知的 3 张难例也未达标。这里的最佳成绩需要看过答案，不能当作应用自动选图的成绩。
+
+从已有 CelebA 训练划分固定抽取 256 张清晰图，手工标出可见的口周毛发和额头、眼周纹路及对应对照。以 GFPGAN 的 W+ 组均值之差作为两个方向，保留首两层和原有条件特征。使用 73、77、88 三组试调。基础图的 HR-noSA 关键点限定局部作用范围，抑制对眼睛和嘴唇中心的直接覆盖。解码三次，组合出基础、口周、上半脸、叠加四种结果。没有训练新权重。第 90 至 101 组与历史评测按文件名隔离，未检查人物身份重合。生成进程不能读取清晰图压缩包或答案记录。
+
+15 组各 4 张候选独立复算 16×16 块均值，60 张都逐像素回到各自的 32×32 输入。随后每组对照真实原片和四张同观测构造图，按纹理误差和几何误差分别除以固定容差，取两者最大值。75 个参照中通过 0 个。另按原片定位两个区域，比较两种尺度的高频能量，12 张新图中 10 张至少一个候选更接近原片的能量，平均最小对数差从 0.269 降到 0.223。该指标与综合误差各自独立取优。它无法判断胡须形状、眼神和牙齿是否一致。第 77 组补出了部分胡须，第 88 组却会增加原片没有的胡须。仍缺乏人眼一致的证据。
+
+三张现场图只从各自的对齐输入生成局部假设。翻拍没有清晰真值，亮度回放与合成数据的整数验证分开。第 1、3 张分别有四项通过回放和细节条件，但与已有结果差异不足。第 2 张四项均未通过。新增展示数为 0。保留全部失败图的报告，未改 Windows 原生版。
+
+单独提取训练风格的五张图中位用时为 CPU 139 毫秒、GPU 149 毫秒，双方各执行 23 个卷积，最大输出差约 0.000021，批量提取用 CPU。候选生成沿用拆分推理，编解码均报告 GPU.0。45 项测试通过。
+
+[原片与假设对照](<F:/Data/Build/visual-analysis-dev/portrait-texture-latents-698/report.html>) · [三张现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-texture-latents-698/gallery.html>) · [双项误差](<F:/Data/Build/visual-analysis-dev/portrait-texture-latents-698/scores.json>) · [现场筛选](<F:/Data/Build/visual-analysis-dev/portrait-texture-latents-698/scene.json>) · [复测源码](<F:/Data/Build/visual-analysis-dev/portrait-texture-latents-698/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-texture-latents-698/README.md>)
