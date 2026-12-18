@@ -17001,3 +17001,29 @@ Windows 本机 Intel GPU 批量推理，472 张基础候选和 400 张新候选�
 仅调试组 rb-00008-0801 新增一次匹配。复测新增 19 张，与对应的 76 张参照逐一比较，75 次清晰度比在允许范围，只有 9 次边缘相关达到 0.1，零次通过全部检查。原候选在这些参照上通过 44 次。局部运动使边缘偏离了真实位置，不能仅凭视觉差异和清晰度决定输出。人工抽查还见到 rb-00009-0096 的历史裁切上沿存在反射填充，复测保留原裁切以便比较。此方案未接入交付版。
 
 [实拍输入、候选与四帧对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/review.html>) · [评分](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/report.json>) · [核对记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/receipt.json>) · [实验源码](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/README.md>)
+
+## 第 740 轮　保留轮廓的单图曝光校正
+
+复核第 739 轮 19 组复测新增候选。四个实拍时刻分别比较，嘴部带通边缘与清晰参照在原位置的平均相关从原候选 0.559 降至位移候选 −0.123。允许每个方向最多 8 像素平移时，最佳位置的位移中位数从 3.16 变为 7.18 像素。眼睛和鼻子的位移也变大。此诊断没有用于修改参照位置或放宽评分。
+
+采用 70 组与评测视频分离的 RB2V-Face 长短曝光配对图，学习四个空间频带的对数能量修正。GPU 运行第 665 轮时序网络，CPU 用岭回归拟合 19×4 个系数。推理只有单张模糊图，先用曝光中间状态恢复对比度，再比较新旧视图与原图的局部边缘方向和位置，按误差加权，保留支持较好的细节。没有额外输入清晰图或身份图库。
+
+沿用历史 110 组中的 24 组调试、86 组复测。直接替换与补偿对比度的对照参数先固定再复测。局部融合是在看到直接替换的复测损失后追加的实验。下表是同批历史数据的回看，不足以证明泛化。逐帧计数允许重复使用同一候选，同时匹配要求有区别的参照分别对应足够不同、且相对更接近各自参照的候选。平均匹配和回放相关度不能证明真实长相。
+
+| 86 组复测 | 逐帧命中 / 344 | 同时匹配 / 344 | 零命中组 | 四帧同时命中组 | 不同外观对 / 326 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 旧多候选流程 | 213 | 146 | 24 | 12 | 21 |
+| 直接替换中间图 | 213 | 147 | 21 | 11 | 21 |
+| 补偿对比度 | 204 | 140 | 24 | 10 | 21 |
+| 等权融合 | 214 | 148 | 23 | 12 | 21 |
+| 局部边缘融合 | 218 | 150 | 22 | 12 | 21 |
+| 单张中间图对照 | 199 | 127 | 27 | 7 | 0 |
+| Windows 原生单候选，CPU 与 GPU | 209 | 133 | 24 | 8 | 0 |
+
+多候选实验在 110 组中重建了 52 组单张和 14 组双张的历史输出，同时检查 4 组原来无输出的输入。旧图散列、距离和命中核对通过。候选须通过原先的曝光筛查和双向去重。直接校正可用于 57 组，局部融合仅在这些组上尝试，并再次检查不同外观和输入支持。其他组沿用已有结果。复测逐帧新增 9 个、丢失 4 个，同时匹配新增 6 个、丢失 2 个。两个从零命中变为有命中的组是 rb-00008-0269 和 rb-00009-0233。合计 110 组中仍有 33 组完全未中，只有 14 组四帧同时命中。输出数量和不同外观对覆盖没有提高。
+
+原生工具 PortraitMoments 新增单独的 --exposure-contrast 入口，使用基础中间图，不包含旧多候选流程的细节分支。单候选复测逐帧新增 16 个、丢失 6 个。完整 110 组中 CPU、GPU 分别用时 37.91 秒、50.69 秒，含加载和 PNG 读写，运行时有其他任务。相对相同算法的研究实现，最大通道误差为 1，CPU 与 GPU 的逐帧通过集合在 110 组上完全一致。测试通过平坦区域、阶跃边缘、时间反转、非有限数值、形状不符及输出防覆盖检查。工具需单独准备第 665 轮模型，桌面应用没有切换到该入口。
+
+三张翻拍图沿用各自原图的对齐裁切。单独做曝光校正仍有阴影和条纹。另行测试 GFPGAN 的三种输入条件。原有筛查在第三张误留镜框破碎的图。增加局部纹理检查，如果脸部超过 1% 的区域边缘强度大于三个版本局部中位数的两倍，则排除该图。阈值参考了这三张图，未经独立验证。筛选后每张保留一个版本。第一和第三张选择对照，第二张选择先校正细节的版本。镜框、牙齿和眼神都可能由模型推测。没有真实清晰原片，无法核验本人外观。Intel 驱动留下 CISA 内核诊断，GPU 测试完成，不能保证其他设备无此问题。
+
+[翻拍候选及回放](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/consensus.html>) · [直接校正翻拍图](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/cases.html>) · [直接替换得失](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/compare.html>) · [融合得失](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/pairs.html>) · [融合评分](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/fusion.json>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/singlegrade.json>) · [原生数值对照](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/native.json>) · [校验](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/receipt.json>) · [复现源码](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-detail-740/README.md>)
