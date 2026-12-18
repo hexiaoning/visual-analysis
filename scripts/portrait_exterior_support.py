@@ -129,8 +129,37 @@ def _control(states, target, jac, parents):
     return j, u
 
 
+def limit_strain(grid, max_change=.23):
+    """Limit the spectral norm of the displacement derivative in each cell.
+
+    A bilinear displacement has a Jacobian affine in (x, y), so its maximum
+    operator norm occurs at a corner. Horizontal and vertical derivatives
+    may come from different edges of the same cell.
+    """
+    if (grid.shape != (320, 288, 2) or not np.isfinite(grid).all() or
+            not 0 < max_change < 1.):
+        raise ValueError('Invalid sampling map or strain budget')
+    y, x = np.mgrid[112:432, 112:400]
+    identity = np.stack((x, y), axis=2)
+    displacement = grid-identity
+    dx = np.diff(displacement, axis=1)
+    dy = np.diff(displacement, axis=0)
+    worst = 0.
+    for a in (dx[:-1], dx[1:]):
+        for b in (dy[:, :-1], dy[:, 1:]):
+            # Square of the largest singular value of [a b].
+            aa = a[..., 0]**2+a[..., 1]**2
+            bb = b[..., 0]**2+b[..., 1]**2
+            ab = a[..., 0]*b[..., 0]+a[..., 1]*b[..., 1]
+            high = .5*(aa+bb+np.sqrt((aa-bb)**2+4.*ab**2))
+            worst = max(worst, float(high.max())**.5)
+    # Leave room for the float32 sampling grid conversion.
+    gain = min(1., max(0., max_change-.0002)/max(worst, 1.e-12))
+    return np.float32(identity+displacement*gain), gain, worst
+
+
 def expand(raw, images, points, previous, start, jacobian, residuals,
-           flow, infer, support, *, trials=12):
+           flow, infer, support, *, trials=12, stable=True):
     """Extend a measured path pool. start is its pre-probe length."""
     if (type(trials) is not int or not 0 <= trials <= 24 or type(start) is not int
             or not 11 <= start <= len(images) <= 64 or len(points) != len(images)
@@ -150,7 +179,11 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
     goals = population(center, residuals)
     ids, _ = select(states, goals, record, previous, n, limit=0)
     valid = [j for j, row in enumerate(record['diagnostics']) if row['eligible']]
-    parents = [j for j in valid if j < start]
+    parents = [j for j in valid if j < start and (not stable or j >= start-6)]
+    if not parents:
+        return pics, pts, dict(**record, prior=ids, ids=ids, loss=[_loss(
+            np.mean((goals[:, None]-states[ids])**2, axis=2))], start=n,
+            center=center.tolist(), steps=[], jac=original.tolist())
     history, controls, responses, steps = [], [], [], []
     jac = original
     for _ in range(trials):
@@ -167,6 +200,14 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
             u *= .80
         if area < .55 or np.linalg.norm(u) < .03:
             continue
+        strain = {}
+        if stable:
+            grid, gain, maximum = limit_strain(grid)
+            # The grid is contracted toward identity. Area here is a lower
+            # bound for the contracted map, not the measured original one.
+            strain = dict(gain=gain, original_norm=maximum, original_area=area)
+            area = .77**2
+            u = gain*u
         draft = pics[j].copy()
         draft[joint.ROI] = cv2.remap(pics[j], grid, None, cv2.INTER_CUBIC,
                                      borderMode=cv2.BORDER_REPLICATE)
@@ -190,7 +231,7 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
             jac = np.linalg.solve(x.T@x+.75*np.eye(6), x.T@y+.75*original.T).T
         steps.append(dict(parent=j, index=k, goal=target.tolist(), interval=bounds,
                           measured=measured.tolist(), area=area, control=u.tolist(),
-                          eligible=accepted))
+                          eligible=accepted, **strain))
         pics.append(q)
         pts.append(mark)
         states = np.vstack([states, measured])
@@ -201,7 +242,7 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
 
 
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
-            optics, heads, sections, solver, support, calibration):
+            optics, heads, sections, solver, support, calibration, *, stable=True):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -218,6 +259,6 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
     labels.extend('path-'+str(j+1) for j in range(len(info['steps'])))
     info['protected'] = path.retain(path.geometry(pts), info, previous, len(old)+3, solver)
     pics, _, result = expand(raw, pics, pts, info['protected']['ids'], info['size'],
-                             record['baseline']['response'], calibration, flow, infer, support)
+                             record['baseline']['response'], calibration, flow, infer, support, stable=stable)
     labels.extend('exterior-'+str(j+1) for j in range(len(result['steps'])))
     return [(labels[j], pics[j]) for j in result['ids']], result

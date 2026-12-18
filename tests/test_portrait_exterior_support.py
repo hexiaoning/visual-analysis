@@ -34,6 +34,32 @@ class Tests(unittest.TestCase):
         rec = dict(edges=~np.eye(5, dtype=bool), diagnostics=[dict(eligible=True)]*5)
         self.assertEqual(ext.select(x, x, rec, [1], 2), ([1], [0.]))
 
+    def test_strain_limit(self):
+        y, x = np.mgrid[112:432, 112:400]
+        base = np.stack((x, y), 2)
+        same, gain, norm = ext.limit_strain(base)
+        self.assertEqual((gain, norm), (1., 0.))
+        np.testing.assert_array_equal(same, base)
+        # Pure shear has unit determinant, even with a large distortion.
+        grid = base.copy()
+        grid[..., 0] += 2*y
+        mapped, gain, norm = ext.limit_strain(grid)
+        self.assertAlmostEqual(norm, 2.)
+        self.assertLess(gain, .115)
+        self.assertLessEqual(abs(np.diff(mapped-base, axis=0)).max(), .23)
+
+    def test_all_corners(self):
+        y, x = np.mgrid[112:432, 112:400]
+        base = np.stack((x, y), 2)
+        grid = base.astype(float)
+        grid[0, -1] += (2., -3.)
+        mapped, gain, norm = ext.limit_strain(grid)
+        self.assertAlmostEqual(norm, np.sqrt(26.))
+        self.assertGreater(gain, 0)
+        change = mapped-base
+        matrix = np.column_stack((change[0, -1]-change[0, -2], change[1, -1]-change[0, -1]))
+        self.assertLessEqual(np.linalg.norm(matrix, ord=2), .23)
+
     def test_malformed_path(self):
         with self.assertRaises(ValueError):
             ext.Support('exterior.dll')
