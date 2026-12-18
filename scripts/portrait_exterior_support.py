@@ -244,7 +244,7 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
             optics, heads, sections, solver, support, calibration, *, stable=True, transfer=None,
             surface=None, refine_surface=False, contour_lock=None, exchange=False, elastic=None,
-            quilt=None):
+            quilt=None, rescue=None):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -304,6 +304,13 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
         from portrait_elastic_profile import extend as vary
         pics, pts, current = vary(raw, pics, pts, result['ids'], infer, elastic, calibration)
         labels.extend('elastic-'+str(j+1) for j in range(len(current['steps'])))
+        result = dict(**current, baseline=result)
+    if rescue is not None:
+        if surface is not None or exchange:
+            raise ValueError('Gap rescue requires a fixed compatible selection')
+        from portrait_gap_rescue import extend as recover
+        pics, pts, current = recover(raw, pics, pts, result['ids'], infer, rescue)
+        labels.extend('rescue-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, baseline=result)
     if exchange in ('anchored', 'broad'):
         if surface is not None:
