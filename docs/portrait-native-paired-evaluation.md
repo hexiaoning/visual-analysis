@@ -15895,3 +15895,36 @@ Win11 研究环境，基础生成设备 GPU.0。HR-noSA 的 CPU 与 GPU 耗时�
 Win11 离线研究环境。基础解码使用 GPU.0。HR-noSA 的 CPU 和 GPU 中位数耗时分别为 0.863 和 0.532 秒，GPU 执行了 213 个卷积，最大坐标差 0.0033 像素以内。初版特征比较在并行负载下 CPU 为 0.373 秒、GPU 为 0.635 秒，采用 CPU。70 项测试通过。核对 504 个配对生成位置的逐通道回放及外围像素，其中两版共用 120 张基础图，部分限幅前后图片相同。七份报告按验证清单检查，高召回页另验 30 张内嵌图。未修改 Windows 原生应用及发布包。
 
 [原片和事后最佳图](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/comparison-local.html>) · [同一候选的眉眼调整前后](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/eyes.html>) · [实测翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/final-gallery.html>) · [高召回追加](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/expanded.html>) · [限幅版筛选](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/safe.html>) · [限幅版盲评](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/bounded-review.html>) · [初版筛选](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/final-report.html>) · [初版盲评](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/review.html>) · [误差诊断](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/diagnostics.json>) · [分部位误差下界](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/limits.json>) · [文件核验](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shape-posterior-709/README.md>)
+
+## 第 710 轮　解码前混合局部细节
+
+研究实现 c20fd76。只输入单张 32×32 彩色图。仍以五张 GFPGAN 结果为基础，尝试在解码前改变人眼、鼻、嘴三处被降采样丢失的细节。每个区域从训练图中查找 72 个近邻。扣除模糊图能预测的部分后，用非负权重混合局部亮度残差，分别引导眼睑开合、视线、鼻翼和嘴部变化。四个方向各试常规及三倍强度。每次重新解码，在固定区域内约束每个 16×16 块的均值，使回放逐通道吻合。筛选保留原有结果，按候选间的可见差异、局部纹理和回放质量决定是否追加。常规最多五张，高召回尝试取消上限。选图不读取测试原片。
+
+第 699 轮的 254 张训练样本按固定随机顺序划分。182 张构建局部库，48 张调参，24 张复查。每个部位比较 28 种设置，均选中有效样本数下限 4、残差系数 0.4。复查集上，局部最佳亮度均方根误差相对不加方向残差时，眼部从 14.107 到 13.920，鼻部从 12.567 到 12.500，嘴部从 14.389 到 14.157。此处允许各区域独立择优，只用于校准。
+
+正式实验用全部 254 张构建训练库。CelebA 的 242–253 号复测第 709 轮，254–265 号按文件名排除训练集及已登记历史样本后抽取。不能保证人物身份及通用模型的预训练样本互斥。每张原片另有四张回放完全相同的构造参照。按第 681 轮阈值计算几何与纹理误差的较大值，每份参照取整张候选的最低误差，最难参照取组内最高值，1 以内达标。该指标不能换算成人眼认可概率。
+
+| 方案 | 24 组张数 | 平均原片误差 | 平均最难参照误差 |
+| --- | ---: | ---: | ---: |
+| 基础筛选 | 44 | 12.890 | 21.267 |
+| 五张基础图 | 120 | 10.949 | 19.514 |
+| 仅常规混合 | 96 | 12.312 | 20.894 |
+| 仅强混合 | 96 | 11.711 | 20.044 |
+| 同张数替换 | 44 | 12.476 | 21.136 |
+| 自由替换 | 60 | 12.472 | 20.866 |
+| 常规及高召回 | 59 | 12.114 | 20.799 |
+| 全部尝试 | 312 | 10.027 | 18.721 |
+
+11 组共追加 15 张，但只有 4 组降低了原片误差，其中新增 12 组里只改善 1 组。原候选都保留了，因此其余组持平。若允许同张数替换，12 组改善，11 组退步。高召回与常规结果相同，限制来自入选规则和可用候选，放宽张数上限没有帮助。第 242 组的第 10 号候选脸颊有斑点，未入选。第 243 组有的版本出现了原片没有的镜框，第 246 组牙齿形状有偏差。清晰感不能代表真实外观。
+
+12 组重复测试中的五张基础图逐像素一致，误差复算一致。放开筛选后，上轮 13 张的原片和最难参照平均误差为 9.687、16.745，本轮 13 张为 10.491、19.179。两轮合并为 21 个生成位置时为 9.302、16.535。合并仅基于两次已生成图的测量记录事后计算，实际推理无法借原片选优。新方向提供少量互补信息，单独替换上轮会退步。
+
+全部 312 张尝试中，24 张原片及 96 张构造参照通过数均为零。最小联合误差为 3.28 倍。按原片计，即使允许每项几何量在所有候选的范围内独立取值，仍有 20 组过不了几何阈值。24 组里，眼睑开合、眉眼距离、鼻宽、嘴宽、嘴部开合、嘴角弧度落在候选范围外的分别有 8、5、13、11、9、14 组。仅测纹理也没有原片达标。这些是自动测量，盲评页面通过交互测试，未取得人工评分。
+
+三张现场图只使用各自的对齐输入。分别新增 8、16、16 次解码，每张测试四种回放方式。在 160 次尝试中，60 次未通过质量检查，26 次差异不足，74 次未通过双尺度开合检查。沿用第 705 轮的 1、2、4 张结果，其中第三张的一份旧结果重新解码并核对了像素散列。三张现场图没有清晰原片，无法确认实际长相。
+
+Windows 11 离线研究环境。GFPGAN 使用 GPU.0。HR-noSA 和 GlintR100 的 CPU、GPU 中位数耗时分别为 0.759、0.546 秒及 0.979、0.829 秒，均选择 GPU。确认各执行 213、103 个卷积。坐标差小于 0.0005 像素，特征相似度差小于 0.000001。设备计时受并行负载影响。75 项单元测试通过。未修改原生应用或发布包。
+
+核验 312 张候选的逐通道回放及编辑区域外像素，并独立解码四份报告中的 1,326 张内嵌图。保留报告、测量、散列及复现文档，清理临时训练库、中间图和归档后的脚本副本。
+
+[原片并排对照](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/comparison-local.html>) · [三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/final-gallery.html>) · [完整候选](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/final-report.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/review.html>) · [比较统计](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/comparison.json>) · [跨轮差异](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/diagnostics.json>) · [几何下界](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/limits.json>) · [校验结果](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-mixtures-710/README.md>)
