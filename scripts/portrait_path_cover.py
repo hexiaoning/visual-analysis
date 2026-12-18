@@ -127,8 +127,35 @@ def fill(raw, pictures, points, jacobian, budget, infer, flow, solver, *, trials
                            edges=record['edges'], diagnostics=record['diagnostics'])
 
 
+def retain(states, record, previous, budget, solver):
+    """Protect an already distinct selection, then fill any residual gaps.
+
+    For a conflicting legacy set, report the conflict and protect a largest
+    compatible subset. Never describe that fallback as lossless.
+    """
+    from portrait_compatible_cover import maximal
+
+    previous = list(previous)
+    if (not previous or len(set(previous)) != len(previous) or len(previous) > budget
+            or any(type(i) is not int or not 0 <= i < record['size'] for i in previous)):
+        raise ValueError('Invalid legacy candidate set')
+    valid = set(previous)
+    edges = np.asarray(record['edges'])
+    domain = record['domain']
+    permitted = [i in valid and row['eligible'] for i, row in enumerate(record['diagnostics'])]
+    if not any(permitted):
+        raise ValueError('No eligible prior image')
+    restricted = dict(edges=edges, diagnostics=[dict(eligible=q) for q in permitted])
+    sets = list(maximal(restricted))
+    k = max(map(len, sets))
+    choices = [solver.solve(states, record, budget, fixed=ids, targets=domain)
+               for ids in sets if len(ids) == k]
+    winner = min(choices, key=lambda r: (r['radius'], r['rms'], r['ids']))
+    return dict(**winner, lost=sorted(valid-set(winner['ids'])))
+
+
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
-            optics, heads, sections, solver):
+            optics, heads, sections, solver, *, protect=True):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -137,7 +164,12 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
     labels = [k for k, _ in old]+list(views.LABELS)
     pics = [p for _, p in old]+extra
     points = [joint.locate(q, infer) for q in pics]
-    pics, _, info = fill(raw, pics, points, record['baseline']['response'], len(old)+3,
+    original = list(range(len(old)))
+    selected = views.choose(pics[:len(old)], extra, points)
+    previous = original+[len(old)+j for j in selected['added']]
+    pics, pts, info = fill(raw, pics, points, record['baseline']['response'], len(old)+3,
                          infer, flow, solver)
     labels.extend('path-'+str(j+1) for j in range(len(info['steps'])))
-    return [(labels[j], pics[j]) for j in info['final']['ids']], info
+    info['protected'] = retain(geometry(pts), info, previous, len(old)+3, solver)
+    info['selected'] = info['protected' if protect else 'final']['ids']
+    return [(labels[j], pics[j]) for j in info['selected']], info

@@ -92,6 +92,20 @@ class TestPath(unittest.TestCase):
             self.assertEqual(out['rms'], 0.)
             self.assertEqual(len(out['ids']), 1)
 
+    def test_prior_conflicts(self):
+        x = np.repeat([[0.], [1.], [2.], [4.]], 6, axis=1)
+        rec = dict(**problem(~np.eye(4, dtype=bool)), size=3, domain=[True]*4)
+        clean = path.retain(x, rec, [0, 1], 3, self.s)
+        self.assertEqual(clean['lost'], [])
+        self.assertEqual(clean['ids'], [0, 1, 3])
+        rec['edges'][0, 1] = rec['edges'][1, 0] = False
+        conflicting = path.retain(x, rec, [0, 1, 2], 3, self.s)
+        self.assertEqual(len(conflicting['lost']), 1)
+        self.assertIn(2, conflicting['ids'])
+        self.assertIn(3, conflicting['ids'])
+        with self.assertRaises(ValueError):
+            path.retain(x, rec, [0, 3], 3, self.s)
+
     def test_invalid(self):
         x = np.zeros((2, 6))
         rec = problem(np.zeros((2, 2), bool))
