@@ -15460,3 +15460,37 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 35 项测试通过。第 42、48、51 组由预测入口重新计算，选图及像素散列均相符。Glint 特征提取六个样例的 CPU 与 GPU.0 单图中位耗时分别为 320 和 249 毫秒，均记录 103 个卷积，余弦矩阵最大差 4.33 × 10⁻⁷ 以内，采用 GPU。GFPGAN 使用 GPU.0，保留 CISA 编译诊断，未验证每个生成算子的设备。关键点复测沿用 CPU 以对齐历史测量，研究入口可传入优先 GPU 的关键点函数。未在目标独显机验证。
 
 [44 组原片与候选](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/report.html>) · [新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/human.html>) · [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/gallery.html>) · [分组指标](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/device.json>) · [预测入口复测](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/rerun.json>) · [编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/README.md>)
+
+## 第 695 轮　独立调整嘴宽和嘴角
+
+研究代码 0647b0d。新增 `scripts/portrait_lip_corners.py`。新 12 组中，选出的补充图改善了 6 组最佳特征余弦，但没有改善任何一组的最佳综合误差。第 54 组最接近原片的尝试被筛掉了。这个分支只留作实验，未接入原生应用。
+
+### 单张输入和筛选
+
+上轮新照片里，嘴宽仍是偏差较大的项目。在 512 像素基础图上，以两个嘴角为中心，各自沿眼睛连线及其垂直方向移动。每侧最多向内或向外移动 12 个标准单位，同时向上或向下最多 8 个单位，瞳距按 128 个单位计。对位移场做三次复合，限制局部面积倍率在 0.5 至 2 之间。只校正发生变化的 16 × 16 像素块，块内仍可能改变唇纹和牙齿。每组基础图和四张变体均通过独立的整数均值回放。
+
+保留基础图。回放校正前的均方根误差至多为 3 灰度级，纹理强度为基础图的 88% 至 112% 时，才考虑补充候选。重新测量后，候选两两嘴宽至少差 9 个标准单位或嘴角弧度至少差 4.5 个单位。至多补两张，优先缩小未展示形态到展示集的最大距离。这只是形状差异，未经过人眼标定。
+
+第 54 至 65 组从 CelebA 验证包按文件名散列另取，排除第 625 轮的训练和测试名单、第 662 轮索引及已有 44 张。没有排除同一人的不同照片，也未核实上游预训练名单。先根据单张模糊输入生成并选择，再读原片评分。输入是 32 × 32 面积下采样，与真实翻拍不同。
+
+### 与清晰原片比较
+
+| 输入和选择 | 张数 | 最佳综合误差倍数均值 ↓ | 最佳特征余弦均值 ↑ | 余弦至少 0.55 的组数 |
+| --- | ---: | ---: | ---: | ---: |
+| 新 12 组基础图 | 12 | 13.2243 | 0.6691 | 9 |
+| 新 12 组筛选后 | 32 | 13.2243 | 0.6754 | 9 |
+| 新 12 组全部尝试 | 60 | 12.8661 | 0.6826 | 10 |
+| 旧 44 组历史组合 | 241 | 10.5154 | 0.6734 | 41 |
+| 旧 44 组加本轮入选图 | 306 | 10.2058 | 0.6745 | 42 |
+
+综合误差取纹理和六项几何误差相对固定门槛的较大值，至多 1 倍才算通过。余弦及综合误差各取最佳候选，最优值可能来自不同图，余弦 0.55 仅用于诊断。旧 44 组复用历轮记录，前 32 组包含更早的多分支候选。两批的基线不同。旧图 3 组最佳综合误差下降，4 组最佳余弦提高，没有一张新增入选图同时超过对应历史组合的两项最优值。新旧共 56 组，逐组比较清晰原片和四张缩小后相同的构造参照，全部尝试仍为 0/280 通过。没有人工盲评结论。
+
+第 54 组原片嘴角向下，基础图却带笑。第 4 张变体加宽嘴部并下移嘴角，使误差从 29.72 降至 25.42 倍，余弦从 0.684 升至 0.737。它通过回放和纹理检查，最终选中的却是第 1 和 2 张。覆盖生成图之间的距离会漏掉更像原片的候选。即使把第 4 张算上，眼睑和皮肤也与原片有明显差别。按综合误差最佳图计算，新组的嘴角标准化偏差均值仍为 0.531。
+
+### 现场与运行核验
+
+三组翻拍图使用第 690 轮报告中无损保存的输入及原候选，另用翻拍模型评估局部变化。逐像素核对新增图的上方 250 行不变。三组分别增加 0、2、2 张嘴型实验。第二张原有 B 眼下出现弧线，第三张 C 的镜框和眼睑粘连，新增图也沿用基础图假定的眼镜。这些变化无法证明真实长相。
+
+34 项测试通过。第 54、58、64 组从预测入口复测，入选编号和像素散列相符。60 次盲评页面的交互逻辑通过模拟验证。Glint 特征提取六个样例的 CPU 和 GPU.0 单图中位耗时分别为 308 和 293 毫秒，各执行 103 个卷积，余弦矩阵最大差小于 3.58 × 10⁻⁷，采用 GPU。GFPGAN 的两个阶段均记录 GPU.0，仍有 CISA 编译诊断，未核验每个生成算子。关键点与局部形变沿用 CPU。未在目标独显机验证。
+
+[56 组原片与候选](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/report.html>) · [新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/human.html>) · [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/gallery.html>) · [分组指标](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/device.json>) · [预测入口复测](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/rerun.json>) · [编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/README.md>)
