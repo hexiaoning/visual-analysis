@@ -16362,3 +16362,47 @@ Windows 离线研究代码 d397b10，应用默认流程未改动。45 项关联�
 三张现场图经回贴筛选后仍各留一张，与 724 轮像素散列相同。第三张的疑似眼镜边框仍可能是生成伪影。单一面积采样无法描述现场所有成像条件。重跑 446 增补、443 替换及三张现场图入口，散列一致。核验 525 张草稿、4 个页面的 1,046 张预览和 60 项测试。GFPGAN 编解码在本机 GPU.0 运行，未验证目标独显。这是 Windows 离线实验，未并入正式应用。
 
 [眼部并排对照](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/eyes.html>) · [完整人像和候选](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/paired.html>) · [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/cases.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/blind.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/outcomes.json>) · [等量替换](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/exchange.json>) · [边界与误差](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/seams.json>) · [入口验证](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/verified.json>) · [核验记录](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/README.md>)
+
+## 第 726 轮　测量单图对五官联动的实际响应
+
+725 轮的 12 张真实照片中，整脸误差最低的版本均由几何项决定。仅改变睁眼程度不足以解决问题。本轮同时控制眼睑开口、眉眼距离、鼻翼宽度、嘴宽、嘴部开口和嘴角弧度。用前两轮中与本轮评测文件分开的 15 张真实照片，测量原片相对两张配准稿均值的六维偏差。保留这些偏差的组合和相对于中位数的正反向变化，得到 45 个目标。方向不代表真实频率。
+
+Windows x64 C++ 算子在眼、眉、鼻和口周建立局部速度场。经四次映射自复合后只对原草稿采样一次，核对双线性单元四角的雅可比行列式，再投影到 16×16 区块均值。生成入口只输入单张 32×32 BGR 缩图和固定的模型与校准参数。先用同一张配准稿在六个方向做正反试探，在投影后重新定位 98 点，估计这张脸的 6×6 响应矩阵。根据已有试探未覆盖的方向选出 12 个联合目标，用有界正则最小二乘反求控制量，再生成并重新测量。
+
+初版虽然没有映射翻折，仍出现虹膜和牙齿拉长。查看 450、452、453 等样本后，收紧六项幅度，要求新联合候选在反向映射中最小面积比例至少 0.55，排除测量用的 12 张试探稿。保留上轮入选结果，在满足原有质量和两两差异检查的条件下，每次挑选对目标覆盖改善最大的一张，最多增加 5 张。既有的模糊信息仍可能对应算法没有生成的外观。
+
+### 同一观测的整脸误差和独立特征检查
+
+444 至 447 做回归。450 至 457 取自 724 轮 128 张筛选表的零基索引 19 起步长 12 的 8 个位置。查看部分初版后调整了限幅，所以这 8 张算调优样本。表中为各组最小整脸误差的均值，越低越好。每张实拍照片另构造 4 张回放到相同输入的参照。整脸误差取几何与对齐纹理归一化误差中的较大值。单轴与联合分支的比较只看各自 12 张，不包含任何旧提案。
+
+|调优集策略|8 组数量|8 张原片|40 张参照|
+|---|---:|---:|---:|
+|上一轮入选|34|10.948|13.284|
+|初版入选|74|9.737|11.886|
+|限幅后入选|47|10.230|12.369|
+|仅单轴试探|96|11.261|12.508|
+|仅联合初版|96|11.917|12.957|
+|仅联合限幅|96|10.334|11.970|
+|既有 35 张加单轴|376|9.074|10.752|
+|既有 35 张加限幅联动|376|8.310|10.182|
+
+限幅后入选集对 3/8 张原片和 11/40 张参照有改善。独立使用 glintr100 的固定对齐裁剪计算余弦，8 张原片的最高余弦均未上升，均值 0.658。单独比较相同数量的 12 张联动和 12 张单轴，限幅联动在 5/8 张原片上较好、3 张较差。各自生成的候选不同，不能据此把联动当作全面替代方案。
+
+### 锁定参数后的复测
+
+提交 63cafd2 后另取索引 24、50、76、102 的四张。按文件名与本轮校准、调优及上游训练清单隔离，未验证人物身份互斥。直接调用单图入口，生成进程禁止读取清晰压缩包，候选和散列落盘后另行评分。每个指标独立取最优，可能对应不同的图。
+
+|组号|数量变化|整脸误差变化|最高特征余弦变化|
+|---|---:|---:|---:|
+|460|7 → 12|13.674 → 13.674|0.662 → 0.668|
+|461|6 → 9|9.452 → 9.452|0.718 → 0.718|
+|462|2 → 5|12.844 → 6.197|0.687 → 0.746|
+|463|3 → 7|11.363 → 11.363|0.576 → 0.576|
+
+四组平均误差从 11.833 降至 10.171，改善全部来自 462 组第 50 版，这张图同时取得最高特征余弦。整脸最优图的平均归一化纹理误差从 5.220 升至 5.264。20 张参照中 4 张改善、0 张达到预先沿用的误差 ≤ 1。第 461 组原片有眼镜，入选稿未能清楚表现镜框。这里保留旧图并增加候选，样本少，尚无人工盲评。各项分数均不能作为同一人的概率。
+
+三张现场图在初版回放后分别留 1、2、3 张，限幅后各留 1 张。第一和第三张的像素改变，第二张与上一轮相同。第三张仍有疑似镜框的伪影。现场没有原片，无法证实新版本更像本人。后续需要直接给眼镜、镜面反光和遮挡提供不同的成像假设。仅移动五官难以改变这些细节。
+
+在本机 Windows 离线环境中，GFPGAN 编解码器均使用 GPU.0，HR-noSA 记录到卷积执行。通过 68 项检查，逐图核验 15 组各 59 张和新增 4 组实际入选的 33 张回放。第 450 组和第三张现场图从单张缩图重算，入选版本及像素散列一致。校验 6 个本地页面、791 张预览。驱动仍有内核诊断，未验收目标独显。研究入口使用 Python 编排和 C++ 形变算子，未接入正式应用。
+
+[现场五列对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/field.html>) · [锁定参数后复测](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/unseen.html>) · [原片与入选结果](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/paired.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/blind.html>) · [限幅后回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/cases2.html>) · [初版回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/cases.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/outcomes2.json>) · [独立特征](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/similarity.json>) · [新样本评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/unseen.json>) · [核验记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/README.md>)
