@@ -39,6 +39,30 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             model.apply(raw, q, np.zeros((512, 511)), 1.)
 
+    def test_refinement_shortlist(self):
+        from unittest.mock import patch
+        raw = np.full((32, 32, 3), 127, 'u1')
+        pics = [np.full((512, 512, 3), 127, 'u1') for _ in range(4)]
+        p = np.full((98, 2), [256., 360.])
+        p[76], p[82] = [200, 360], [312, 360]
+        p[60:68], p[68:76] = [192, 235], [320, 235]
+        v = dict(start=1, parent=0, prior=[0], ids=[0, 1],
+                 profiles=np.arange(4*9).reshape(4, 9),
+                 diagnostics=[dict(eligible=True)]*4,
+                 steps=[dict(mouth={}), dict(mouth={}), dict(mouth={})])
+        calls = []
+        def decode(pic):
+            calls.append(pic)
+            return pic
+        edges = ~np.eye(3, dtype=bool)
+        graph = (np.zeros((3, 9)), dict(edges=edges, diagnostics=v['diagnostics'][:3]))
+        with patch.object(model.joint, 'locate', return_value=p), patch.object(model, 'measure'), \
+                patch.object(model, 'graph', return_value=graph):
+            a, _, result = model.refine(raw, pics, [p]*4, v, None, decode, lambda r, q: (q, {}))
+        self.assertEqual([t['source'] for t in result['steps']], [1, 3])
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(model.joint.CAMERA.contains(raw, q) for q in a))
+
     def test_exclusion(self):
         z = np.zeros((5, 9))
         z[:, 0] = range(5)

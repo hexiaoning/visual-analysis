@@ -243,7 +243,7 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
 
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
             optics, heads, sections, solver, support, calibration, *, stable=True, transfer=None,
-            surface=None):
+            surface=None, refine_surface=False):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -267,12 +267,18 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
         pics, pts, current = regional.extend(raw, pics, pts, result['ids'], infer, transfer)
         labels.extend('transfer-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, exterior=result)
+    if refine_surface and surface is None:
+        raise ValueError('Surface model required for refinement')
     if surface is not None:
         import portrait_conditional_surface as conditional
         bank, operator = surface
         parent = len(old)+len(extra)-1
-        pics, _, current = conditional.extend(raw, pics, pts, result['ids'], parent, infer,
+        pics, pts, current = conditional.extend(raw, pics, pts, result['ids'], parent, infer,
                                                bank, operator)
-        labels.extend('surface-'+str(j+1) for j in range(len(current['steps'])))
+        if refine_surface:
+            pics, _, current = conditional.refine(raw, pics, pts, current, infer, decode,
+                                                  fit.register)
+        name = 'refined-' if refine_surface else 'surface-'
+        labels.extend(name+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, baseline=result)
     return [(labels[j], pics[j]) for j in result['ids']], result

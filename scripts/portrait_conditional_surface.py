@@ -303,3 +303,62 @@ def extend(raw, pictures, points, previous, parent, infer, bank, solver, *, limi
     ids = choose(states, info, previous, n, limit)
     return pics, pts, dict(**info, ids=ids, prior=list(previous), start=n,
                            parent=parent, steps=accepted, profiles=states.tolist())
+
+
+def refine(raw, pictures, points, branch, infer, decode, register, *, limit=6):
+    """Re-decode the new texture modes and measure again after registration.
+
+    Keep the previous research baseline fixed. Compare the refined set with
+    the direct surface set separately, so a duplicate cannot displace an old
+    result or appear next to its own untreated counterpart.
+    """
+    n = branch['start']
+    prior = branch['prior']
+    selected = branch['ids'][len(prior):]
+    if not 0 < n <= len(pictures) or len(points) != len(pictures):
+        raise ValueError('Invalid surface collection')
+    entries = list(selected)
+    # One widest opening in addition to the visibly different shortlist.
+    options = [i for i in range(n, len(pictures)) if branch['diagnostics'][i]['eligible']
+               and 'mouth' in branch['steps'][i-n]]
+    if options:
+        widest = max(options, key=lambda i: branch['profiles'][i][4])
+        if widest not in entries:
+            entries.append(widest)
+    anchor = pictures[branch['parent']]
+    pics, pts = list(pictures[:n]), list(points[:n])
+    steps = []
+    y, x = np.mgrid[:512, :512]
+    for source in entries:
+        if not joint.CAMERA.contains(raw, pictures[source]):
+            raise ValueError('Refinement requires a matching preimage')
+        detail = decode(pictures[source])
+        registered, _ = register(raw, detail)
+        proposal = branch['steps'][source-n]
+        alpha = np.zeros((512, 512), np.float32)
+        for k in range(3):
+            if ('mouth' if k == 2 else 'eyes') not in proposal:
+                continue
+            inv = cv2.invertAffineTransform(chart(points[branch['parent']], k))
+            h, w = PARTS[k][:2]
+            u = inv[0, 0]*x+inv[0, 1]*y+inv[0, 2]-(w-1)*.5
+            v = inv[1, 0]*x+inv[1, 1]*y+inv[1, 2]-(h-1)*.5
+            weight = np.clip((1.-np.hypot(u/(w*.53), v/(h*.48)))/.35, 0., 1.)
+            alpha = np.maximum(alpha, weight)
+        draft = np.rint(anchor+alpha[..., None]*(registered.astype(float)-anchor)).astype('u1')
+        q = joint.project_face(raw, anchor, draft)
+        if not joint.CAMERA.contains(raw, q):
+            raise ArithmeticError('Refinement changed the input')
+        try:
+            mark = joint.locate(q, infer)
+            joint.frame(mark)
+            measure(q, mark)
+        except ValueError:
+            continue
+        pics.append(q)
+        pts.append(mark)
+        steps.append(dict(source=source, proposal=proposal))
+    states, info = graph(pics, pts)
+    ids = choose(states, info, prior, n, limit)
+    return pics, pts, dict(**info, ids=ids, prior=list(prior), start=n, steps=steps,
+                           profiles=states.tolist(), parent=branch['parent'])
