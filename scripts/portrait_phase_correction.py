@@ -79,7 +79,33 @@ def correct(raw, anchor, fields):
     return pictures
 
 
-def predict(raw, upsample, decode, regress):
+def compensate(raw, anchor, moved):
+    """Replace only lost local contrast at two scales without using the target."""
+    _check(anchor)
+    _check(moved)
+    if not BlockMeanCamera(16).contains(raw, moved):
+        raise ValueError("Inconsistent shifted image")
+
+    def bands(p):
+        y = cv2.cvtColor(p, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        mid = cv2.GaussianBlur(y, (0, 0), 1.15)
+        return y-mid, mid-cv2.GaussianBlur(y, (0, 0), 3.6)
+
+    def power(v):
+        return cv2.GaussianBlur(v*v, (0, 0), 9.)
+
+    boost = 0.
+    for a, m, cap in zip(bands(anchor), bands(moved), (.85, .55)):
+        factor = np.sqrt((power(a)+1.)/(power(m)+1.))
+        boost = boost+m*np.clip(factor-1., 0, cap)
+    y, x = np.indices(anchor.shape[:2], dtype=np.float32)
+    weight = np.clip(np.minimum.reduce([y-112, 431-y, x-112, 399-x])/24., 0, 1)
+    delta = np.clip(weight*boost, -22, 22)[..., None]
+    draft = np.clip(np.rint(moved+delta), 0, 255).astype(np.uint8)
+    return project_face(raw, anchor, draft)
+
+
+def predict(raw, upsample, decode, regress, *, preserve_detail=True):
     """No pairing, calibration photo, reference landmarks or subject ID at inference."""
     from portrait_detail_branches import restore
 
@@ -87,4 +113,7 @@ def predict(raw, upsample, decode, regress):
         raise ValueError("Expected one 32px BGR8 observation")
     guide = restore(raw, upsample)
     anchor = BlockMeanCamera(16).project_smooth(raw, decode(guide))
-    return correct(raw, anchor, regress(inputs(guide, anchor)))
+    rows = correct(raw, anchor, regress(inputs(guide, anchor)))
+    if preserve_detail:
+        return [anchor]+[compensate(raw, anchor, p) for p in rows[1:]]
+    return rows

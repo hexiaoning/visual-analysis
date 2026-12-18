@@ -42,6 +42,18 @@ class PhaseTest(unittest.TestCase):
         self.assertTrue(np.array_equal(anchor[:128], q[:128]))
         self.assertTrue(np.array_equal(anchor[:, :128], q[:, :128]))
 
+    def test_contrast_replay(self):
+        same = method.compensate(self.raw, self.pic, self.pic)
+        self.assertTrue(np.array_equal(same, self.pic))
+        moved = self.pic.copy()
+        moved[128:384, 128:384] = np.flip(moved[128:384, 128:384].reshape(
+            16, 16, 16, 16, 3), 1).reshape(256, 256, 3)
+        out = method.compensate(self.raw, self.pic, moved)
+        self.assertTrue(BlockMeanCamera(16).contains(self.raw, out))
+        self.assertTrue(np.array_equal(out[:128], self.pic[:128]))
+        with self.assertRaises(ValueError):
+            method.compensate(self.raw ^ 1, self.pic, moved)
+
     def test_illegal_fields(self):
         for f in (self.f[:, :9], self.f.astype(float), self.f+1.01, self.f+np.nan):
             with self.assertRaises(ValueError):
