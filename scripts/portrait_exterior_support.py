@@ -296,7 +296,13 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
         pics, pts, current = vary(raw, pics, pts, result['ids'], infer, elastic, calibration)
         labels.extend('elastic-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, baseline=result)
-    if exchange:
+    if exchange in ('anchored', 'broad'):
+        if surface is not None:
+            raise ValueError('Surface alternatives require source-aware exchange')
+        from portrait_anchored_exchange import exchange as reselect
+        selection = reselect(pts, result, calibration, broad=exchange == 'broad')
+        result = dict(result, ids=selection['ids'], exchange=selection)
+    elif exchange:
         from portrait_gallery_exchange import exchange as reselect
         if exchange is not True and exchange != 'flexible':
             raise ValueError('Unknown exchange mode')
