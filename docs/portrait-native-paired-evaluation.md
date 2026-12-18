@@ -15494,3 +15494,38 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 34 项测试通过。第 54、58、64 组从预测入口复测，入选编号和像素散列相符。60 次盲评页面的交互逻辑通过模拟验证。Glint 特征提取六个样例的 CPU 和 GPU.0 单图中位耗时分别为 308 和 293 毫秒，各执行 103 个卷积，余弦矩阵最大差小于 3.58 × 10⁻⁷，采用 GPU。GFPGAN 的两个阶段均记录 GPU.0，仍有 CISA 编译诊断，未核验每个生成算子。关键点与局部形变沿用 CPU。未在目标独显机验证。
 
 [56 组原片与候选](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/report.html>) · [新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/human.html>) · [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/gallery.html>) · [分组指标](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/device.json>) · [预测入口复测](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/rerun.json>) · [编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-lip-corners-695/README.md>)
+
+## 第 696 轮　三套解码和五官联合变化
+
+研究代码 8ed552c。新增 `scripts/portrait_joint_views.py`。在 12 张新照片中，每张生成的 12 个尝试里都有一张比基础图更接近原片的综合测量值。最多展示 5 张时只有 6 组保住了改善，3 组有同一张入选图同时改善了综合误差和特征余弦。仍无一张通过固定双项门槛。
+
+### 从一张图估计多种可能
+
+第 10 至 53 组的 44 张旧照片提供基础图和原片之间的眼睛开合、眉眼距离、鼻翼宽度、嘴宽、唇缝、嘴角弧度误差。用第 694 轮的 220 次形变拟合实际响应及正则化逆映射，保留汇总参数。将观测误差表示为中心、12 个轴端点和 64 种正负组合。它们是用于选图的形态假设，没有概率含义。
+
+每张 32 × 32 输入经常规解码、镜像后解码、旋转缩放后解码得到三种细节。依次挑选 7 个尚未覆盖的目标，包含首个校准中心。再加一对眼睛开合与嘴角反向变化的表情。12 张图分别投影到输入的像素均值约束。24 组 288 张候选均通过独立整数回放。生成只调用当前输入和本地模型，读取清晰照片前保存了形态和候选代价。最终选图脚本只读取这些记录和固定参数。
+
+筛选依据包括投影前的误差、细节强度和重新测量的几何差异。每两张图至少一项相差 0.92 个标准单位，或至少两项相差 0.50 个单位。第一版按预测形态覆盖和相反表情保留最多 5 张。第 54 组低嘴角、大眼睛版本被第一版漏掉，因此增加未选形态到已选集合的最大距离惩罚。第 54 组是开发例。最终第 10 号候选的误差从 29.72 倍降至 16.75 倍，余弦从 0.684 升到 0.723。皮肤和眼神仍有差异。
+
+### 新取的第 66 至 77 组
+
+从 CelebA 验证包按文件名散列另取，排除第 625 轮训练测试清单、第 662 轮索引及已用 56 张，未排除同人不同照片或上游模型的训练重合。全部模糊输入为人工面积缩小。误差取纹理和几何相对固定门槛的较大者，至多 1 倍才通过。每组指标各取最优，可能来自不同图。最难参照取原片和四个同观测构造图中最差的最近距离。
+
+| 选择 | 总张数 | 原片误差倍数均值 | 最难参照误差均值 | 余弦均值 | 原片误差下降 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 基础图 | 12 | 16.336 | 24.753 | 0.6540 | 0 |
+| 三套直接解码 | 36 | 13.937 | 22.652 | 0.6694 | 9 |
+| 第一版筛选 | 52 | 13.562 | 19.627 | 0.6624 | 6 |
+| 最多三张 | 36 | 14.595 | 21.519 | 0.6597 | 4 |
+| 最多五张 | 53 | 13.268 | 19.765 | 0.6670 | 6 |
+| 全部尝试 | 144 | 11.578 | 18.095 | 0.6774 | 12 |
+
+最多五张时，第 73、74、75 组有同一张候选在两个指标上超过基础图。9 组最难参照的误差降低，但均值比第一版略差。12 组里只有 3 组保留了原片误差最低的候选。另有 3 组在选代表图时丢失，6 组因旋转缩放解码的投影前误差过大被拒。第 71 组闭眼区域变形，第 73、77 组胡须变淡，第 74 组视线改变。新旧 24 组共 120 个参照均未通过固定或组内门槛。人工盲评页面验证了 60 项任务的选择、统计和导出数据结构，尚无人工评分。
+
+### 现场与设备
+
+在第 690 轮无损现场输入和已有候选上，先尝试每组 9 种形态变化，单靠关键点选出 3、4、5 张，肉眼仍有近似重复。再加每组 3 次独立解码，加入纹理和两尺度眼口开合检查。三组最终仍保留原来的 1、2、3 张，可在报告展开检查未入选图。第三组形态变体在鼻尖以上保持逐像素不变，独立解码不受这项锁定。现场回放使用近似的翻拍光照模型，没有清晰原片。
+
+38 项测试通过。从预测入口独立重跑第 54、66、70 组，编号、像素散列和回放一致。Glint 六图样例的 CPU 和 GPU.0 中位耗时为 329、216 毫秒，各记录 103 个卷积，余弦矩阵最大差小于 5.52 × 10⁻⁷。选用 GPU。GFPGAN 两阶段记录 GPU.0，有 CISA 编译诊断，未核验每一个生成算子。关键点和局部形变使用 CPU。在 Windows 研究环境离线执行，未接入正式应用或验证目标独显机。
+
+[24 组原片与候选](<F:/Data/Build/visual-analysis-dev/portrait-joint-views-696/report.html>) · [新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-joint-views-696/human.html>) · [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-views-696/gallery.html>) · [分组指标](<F:/Data/Build/visual-analysis-dev/portrait-joint-views-696/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-joint-views-696/device.json>) · [预测入口复测](<F:/Data/Build/visual-analysis-dev/portrait-joint-views-696/rerun.json>) · [编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-joint-views-696/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-joint-views-696/README.md>)
