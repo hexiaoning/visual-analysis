@@ -135,3 +135,71 @@ def condition(observed, proposals):
         results.append((face, replay, dict(index=i, before=error(model.replay(proposals[i])),
                                            after=error(replay))))
     return results, settings
+
+
+def select(report, checks, ids):
+    """Maximum distinct subset of replay-improving candidates, then lowest RMS."""
+    n = len(checks)
+    edges = np.asarray(report['edges'])
+    valid = np.asarray([v['eligible'] for v in report['diagnostics']])
+    if (not 1 <= n <= 48 or len(ids) != len(set(ids))
+            or any(type(i) is not int or not 0 <= i < n for i in ids)
+            or edges.shape != (n, n) or edges.dtype != bool or edges.diagonal().any()
+            or not np.array_equal(edges.T, edges) or valid.shape != (n,) or valid.dtype != bool):
+        raise ValueError('Invalid exposure graph')
+    rms = np.asarray([[q['before'], q['after']] for q in checks], float)
+    if not np.isfinite(rms).all() or rms.min() < 0:
+        raise ValueError('Invalid replay error')
+    pool = [i for i in ids if valid[i] and rms[i, 1] <= rms[i, 0]]
+    pool.sort(key=lambda i: (rms[i, 1], i))
+    best = (0, 0., ())
+
+    def solve(chosen, choices, cost):
+        nonlocal best
+        best = min(best, (-len(chosen), cost, chosen))
+        while choices:
+            if len(choices)+len(chosen) < -best[0]:
+                return
+            i, *choices = choices
+            solve(chosen+(i,), [j for j in choices if edges[i, j]], cost+float(rms[i, 1]))
+
+    solve((), pool, 0.)
+    return list(best[-1])
+
+
+def predict(observed, generate, infer):
+    """Generate once and independently check the corrected candidates.
+
+    The callback receives a single thumbnail. Its returned graph is not
+    reused for the corrected photographs, which can become near-duplicates.
+    """
+    from portrait_expression_sampler import graph
+    from portrait_joint_envelopes import CAMERA, locate
+
+    _check(observed)
+    thumbnail = CAMERA.forward(observed)
+    selected, record = generate(thumbnail.copy())
+    sources = list(record['ids'])
+    pictures = [p for _, p in selected]
+    if (not pictures or len(pictures) != len(sources) or len(set(sources)) != len(sources)
+            or any(not CAMERA.contains(thumbnail, p) for p in pictures)):
+        raise ValueError('Inconsistent camera proposals')
+    rows, settings = condition(observed, pictures)
+    valid, points = [], []
+    for i, (pic, _, _) in enumerate(rows):
+        try:
+            marks = locate(pic, infer)
+            graph([pic], [marks])
+        except ValueError:
+            continue
+        valid.append(i)
+        points.append(marks)
+    report = dict(diagnostics=[], edges=[])
+    chosen = []
+    if valid:
+        _, report = graph([rows[i][0] for i in valid], points)
+        chosen = select(report, [rows[i][2] for i in valid], list(range(len(valid))))
+    gallery = [(rows[valid[i]][0], rows[valid[i]][1],
+                dict(rows[valid[i]][2], source=sources[valid[i]])) for i in chosen]
+    return gallery, dict(**report, settings=settings, sources=sources, valid=valid,
+                         chosen=chosen, checks=[r[2] for r in rows])

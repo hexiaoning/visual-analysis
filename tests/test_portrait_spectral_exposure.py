@@ -64,3 +64,40 @@ class ExposureTests(unittest.TestCase):
         for proposals in ([], [self.pic.astype(float)], [self.pic[:300]], [np.zeros_like(self.pic)]):
             with self.assertRaises(ValueError):
                 fusion.estimate(self.pic, proposals)
+
+
+class AdmissionTests(unittest.TestCase):
+    def test_drop_pairs_that_coalesced(self):
+        edge = ~np.eye(6, dtype=bool)
+        for j in (1, 2):
+            edge[0, j] = edge[j, 0] = False
+        graph = dict(edges=edge, diagnostics=[dict(eligible=(i != 5)) for i in range(6)])
+        checks = [dict(before=6., after=float(i)) for i in (1, 4, 5, 6, 7, 3)]
+        self.assertEqual(fusion.select(graph, checks, list(range(6))), [1, 2, 3])
+        self.assertEqual(fusion.select(graph, checks, [0, 2]), [0])
+        self.assertEqual(fusion.select(graph, checks, [4, 5]), [])
+        with self.assertRaises(ValueError):
+            fusion.select(graph, checks, [1, 1])
+
+    def test_subset_against_exhaustive_order(self):
+        import itertools
+        rng = np.random.default_rng(114)
+        for n in range(1, 11):
+            edge = np.triu(rng.random((n, n)) > .35, 1)
+            edge |= edge.T
+            eligible = rng.random(n) > .15
+            graph = dict(edges=edge, diagnostics=[dict(eligible=e) for e in eligible])
+            errors = rng.random(n)
+            checks = [dict(before=.85, after=float(v)) for v in errors]
+            oracle = min((-size, sum(errors[i] for i in group))
+                         for size in range(n+1) for group in itertools.combinations(range(n), size)
+                         if all(eligible[i] and errors[i] <= .85 for i in group)
+                         and all(edge[i, j] for i, j in itertools.combinations(group, 2)))
+            ids = fusion.select(graph, checks, list(range(n)))
+            self.assertEqual(-len(ids), oracle[0])
+            self.assertAlmostEqual(sum(errors[i] for i in ids), oracle[1])
+
+    def test_unrelated_thumbnail(self):
+        image = np.zeros((512, 512, 3), 'u1')
+        with self.assertRaises(ValueError):
+            fusion.predict(image, lambda q: ([('x', image+1)], dict(ids=[0])), None)
