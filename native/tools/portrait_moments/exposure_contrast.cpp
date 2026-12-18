@@ -1,0 +1,223 @@
+#include "exposure_contrast.h"
+
+#include <opencv2/imgproc.hpp>
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace portrait_moments {
+namespace {
+// Log-energy correction, four spatial bands. Fitted on 70 separate RB2V-Face
+// training exposures. Rows correspond to the feature list in fuseContrast.
+constexpr float weights[19][4] = {
+    {3.552118316e-2f, 2.145893574e-1f, -7.358560804e-3f, -1.916888654e-1f},
+    {-1.927972734e-1f, -4.996012449e-1f, -2.338000387e-1f, 9.386847913e-2f},
+    {2.777642310e-1f, 2.858164907e-1f, -1.178848296e-1f, 1.087500434e-2f},
+    {2.521475554e-1f, 5.046879649e-1f, 5.615083575e-1f, 1.348367035e-1f},
+    {2.762210369e-1f, 6.015920639e-1f, 2.365406156e-1f, -1.864496320e-1f},
+    {-5.095385760e-2f, -6.884605438e-2f, 1.416639686e-1f, -6.949286908e-2f},
+    {-1.091604009e-1f, -2.151575685e-1f, -1.695247889e-1f, 1.179379877e-2f},
+    {-3.100734651e-1f, -4.564865232e-1f, -3.860137761e-1f, -1.643319577e-1f},
+    {3.194709122e-2f, 1.101540029e-2f, -4.396913201e-2f, -1.199106798e-1f},
+    {6.773964502e-3f, 4.140604287e-2f, 1.482613087e-1f, 2.676928639e-1f},
+    {8.948712051e-2f, 7.943225652e-2f, 2.166814543e-2f, -2.158895135e-2f},
+    {-3.150301799e-2f, -2.419400588e-2f, 4.774814099e-2f, 1.470364034e-1f},
+    {-2.612546273e-2f, -8.865026385e-2f, -2.111486495e-1f, -2.947947383e-1f},
+    {1.257953141e-2f, -2.287228592e-2f, -4.012534046e-4f, 8.739750087e-2f},
+    {-1.035936363e-2f, 1.113361679e-3f, -2.024844475e-2f, -7.519918680e-2f},
+    {-6.704375893e-2f, -8.994508535e-2f, 3.020877484e-3f, 7.031296194e-2f},
+    {1.206459384e-2f, 2.159841545e-2f, 2.877642214e-2f, 2.397205681e-2f},
+    {-1.473286003e-1f, -1.873199791e-1f, -4.540763423e-2f, 1.006866992e-1f},
+    {1.961529553e-1f, 3.536420763e-1f, 1.497922093e-1f, -1.346906275e-1f}
+};
+
+cv::Mat smooth(const cv::Mat& x, double sigma) {
+    cv::Mat result;
+    cv::GaussianBlur(x, result, {}, sigma);
+    return result;
+}
+
+cv::Mat pool(const cv::Mat& x, int size) {
+    cv::Mat result;
+    cv::boxFilter(x, result, -1, {size, size});
+    return result;
+}
+
+cv::Mat gray(const cv::Mat& image, bool round = false) {
+    cv::Mat tmp, result;
+    if (round) {
+        cv::cvtColor(image, tmp, cv::COLOR_BGR2GRAY);
+        tmp.convertTo(result, CV_32F);
+    } else {
+        image.convertTo(tmp, CV_32F);
+        cv::cvtColor(tmp, result, cv::COLOR_BGR2GRAY);
+    }
+    return result;
+}
+
+cv::Mat expand(const cv::Mat& x) {
+    cv::Mat result;
+    cv::resize(x, result, {512, 512}, 0, 0, cv::INTER_CUBIC);
+    return result;
+}
+
+cv::Mat addLight(const cv::Mat& raw, const cv::Mat& delta, float limit) {
+    cv::Mat out(raw.size(), raw.type());
+    for (int i = 0; i < raw.rows; ++i) {
+        const auto* input = raw.ptr<cv::Vec3b>(i);
+        auto* result = out.ptr<cv::Vec3b>(i);
+        const auto* shift = delta.ptr<float>(i);
+        for (int j = 0; j < raw.cols; ++j) {
+            const float change = std::clamp(shift[j], -limit, limit);
+            for (int c = 0; c < 3; ++c)
+                result[j][c] = cv::saturate_cast<uchar>(input[j][c] + change);
+        }
+    }
+    return out;
+}
+
+void validate(const cv::Mat& raw, const Changes& v) {
+    if (raw.type() != CV_8UC3 || raw.size() != cv::Size(512, 512))
+        throw std::invalid_argument("Expected a 512x512 BGR exposure.");
+    for (const auto& p : v)
+        if (p.type() != CV_32FC1 || p.size() != cv::Size(192, 192) || !cv::checkRange(p, true, nullptr, -1024., 1024.))
+            throw std::invalid_argument("Invalid exposure change.");
+}
+
+Changes bands(const cv::Mat& y) {
+    const auto a = smooth(y, .65), b = smooth(y, 1.35), c = smooth(y, 2.7);
+    return {y-a, a-b, b-c, c-smooth(y, 5.4)};
+}
+
+cv::Mat energy(const cv::Mat& band) {
+    cv::Mat e;
+    cv::log(pool(band.mul(band), 31)+.25, e);
+    return .5*e;
+}
+
+cv::Mat coherence(const cv::Mat& y) {
+    cv::Mat x, z, amplitude;
+    auto low = smooth(y, 1.);
+    cv::Sobel(low, x, -1, 0, 1, 3, .125);
+    cv::Sobel(low, z, -1, 1, 0, 3, .125);
+    auto a = pool(x.mul(x), 31), b = pool(z.mul(z), 31), c = pool(x.mul(z), 31);
+    cv::magnitude(a-b, 2.*c, amplitude);
+    return amplitude/(1.+a+b);
+}
+
+cv::Mat observedEdges(const cv::Mat& image) {
+    auto y = gray(image, true);
+    return smooth(y, .8)-smooth(y, 3.5);
+}
+
+cv::Mat disagreement(const cv::Mat& x, const cv::Mat& xx, const cv::Mat& candidate) {
+    auto y = observedEdges(candidate);
+    auto xy = pool(x.mul(y), 23), yy = pool(y.mul(y), 23);
+    cv::Mat gain = cv::min(2.5, cv::max(1., xy/(xx+.01)));
+    return cv::max(0., yy-2.*gain.mul(xy)+gain.mul(gain).mul(xx));
+}
+}
+
+Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request) {
+    if (raw.type() != CV_8UC3 || raw.size() != cv::Size(512, 512))
+        throw std::invalid_argument("Expected a 512x512 BGR exposure.");
+    auto input = request.get_input_tensor();
+    if (input.get_shape() != ov::Shape{1, 1, 192, 192} || input.get_element_type() != ov::element::f32)
+        throw std::invalid_argument("Invalid exposure input tensor.");
+    cv::Mat thumb;
+    cv::resize(raw, thumb, {192, 192}, 0, 0, cv::INTER_AREA);
+    cv::Mat plane = gray(thumb)/255.;
+    std::array<Changes, 4> views;
+    for (int view = 0; view < 4; ++view) {
+        cv::Mat target(192, 192, CV_32F, input.data<float>());
+        if (view & 2) cv::transpose(plane, target);
+        else plane.copyTo(target);
+        if (view & 1) cv::flip(target, target, 1);
+        request.infer();
+        auto output = request.get_output_tensor();
+        if (output.get_shape() != ov::Shape{1, 4, 192, 192} || output.get_element_type() != ov::element::f32)
+            throw std::invalid_argument("Invalid exposure output tensor.");
+        for (int i = 0; i < 4; ++i) {
+            auto& result = views[view][i];
+            cv::Mat(192, 192, CV_32F, output.data<float>()+i*192*192).copyTo(result);
+            if (view & 1) cv::flip(result, result, 1);
+            if (view & 2) cv::transpose(result, result);
+            if (!cv::checkRange(result, true, nullptr, -3., 4.))
+                throw std::runtime_error("Non-finite or out-of-range exposure prediction.");
+        }
+    }
+    // A single exposure cannot determine the arrow of time. Align all four
+    // decodes to a shared direction, fixing the first to break the symmetry.
+    double best = -1.;
+    int winner = 0;
+    for (int mask = 0; mask < 8; ++mask) {
+        double score = 0.;
+        for (int i = 0; i < 2; ++i)
+            for (int y = 52; y < 158; y += 2)
+                for (int x = 40; x < 152; x += 2) {
+                    double d = 0.;
+                    for (int j = 0; j < 4; ++j) {
+                        const auto& v = views[j];
+                        d += ((mask & (8 >> j)) ? -1. : 1.) *
+                             (v[i].at<float>(y,x)-v[3-i].at<float>(y,x));
+                    }
+                    score += d*d;
+                }
+        if (score > best) { best = score; winner = mask; }
+    }
+    Changes v;
+    for (int i = 0; i < 4; ++i) {
+        cv::Mat sum = cv::Mat::zeros(plane.size(), CV_32F);
+        for (int j = 0; j < 4; ++j)
+            sum += views[j][winner & (8 >> j) ? 3-i : i];
+        v[i] = 255.*(.25*sum-plane);
+    }
+    return v;
+}
+
+cv::Mat middleView(const cv::Mat& raw, const Changes& v) {
+    validate(raw, v);
+    cv::Mat center = .25*(v[0]+v[1]+v[2]+v[3]);
+    auto y = gray(raw);
+    return addLight(raw, expand(1.5*center+1.8*(v[2]-center))+.375*(y-smooth(y, 1.25)), 80.f);
+}
+
+cv::Mat fuseContrast(const cv::Mat& raw, const Changes& v, const cv::Mat& middle) {
+    validate(raw, v);
+    if (middle.size() != raw.size() || middle.type() != raw.type())
+        throw std::invalid_argument("Incompatible middle view.");
+    auto y = gray(raw);
+    auto mid = expand(.5*(v[1]+v[2]));
+    auto speed = energy(expand(.5*(v[3]-v[0])));
+    cv::Mat base = y+1.35*mid;
+    auto restored = bands(base), original = bands(y);
+    auto coh = coherence(base);
+    auto fine = energy(restored[1]), broad = energy(restored[2]);
+    const std::array<cv::Mat, 19> features{
+        energy(restored[0]), fine, broad, energy(restored[3]),
+        energy(original[0]), energy(original[1]), energy(original[2]), energy(original[3]),
+        energy(mid), speed, smooth(y,5.)/128.-1., coh, coh.mul(speed), fine.mul(speed),
+        broad.mul(speed), fine.mul(coh), speed.mul(speed), fine.mul(fine), cv::Mat::ones(y.size(), CV_32F)
+    };
+    cv::Mat total = 1.35*mid;
+    for (int j = 0; j < 4; ++j) {
+        cv::Mat logGain = cv::Mat::zeros(y.size(), CV_32F);
+        for (size_t k = 0; k < features.size(); ++k)
+            cv::scaleAdd(features[k], weights[k][j], logGain, logGain);
+        cv::Mat gain;
+        cv::exp(1.15*cv::min(1.25, cv::max(-1., logGain)), gain);
+        gain = cv::min(3.5, cv::max(.90, gain))-1.;
+        total += (j == 0 ? .20 : 1.)*restored[j].mul(gain);
+    }
+    const auto corrected = addLight(raw, total, 68.f);
+    const auto x = observedEdges(raw), xx = pool(x.mul(x),23);
+    const auto priorError = disagreement(x, xx, middle);
+    const auto modelError = disagreement(x, xx, corrected);
+    cv::Mat noise = .15+.04*xx;
+    auto weight = smooth((priorError+noise)/(priorError+modelError+2.*noise), 3.);
+    cv::Mat out;
+    cv::blendLinear(corrected, middle, weight, 1.-weight, out);
+    return out;
+}
+}

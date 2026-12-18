@@ -74,3 +74,19 @@ Windows x64 研究工具从一张对齐的 512×512 人像生成多个候选。�
 添加 `--quantile-detail model.xml landmarks.onnx` 可追加 12 张候选。模型接收按行排列的 `[36864,22]` 浮点原始特征，内部完成标准化并输出三档有符号残差。程序从同一输入的原配对中计算这些特征，按顺序写出双眼细节、中高分位放大后带通微移、中分位带通微移三组。每组依次保留四个时刻。中心值与缩放系数已经在 IR 中，运行时需要 `model.xml` 和同名 `.bin`。可在该选项之前添加 `--export-paired-anchors`，将原配对的四张投影底图写在常规输出与分位候选之间，用于复核模型输入。
 
 该步骤使用本地 ONNX。实测的有符号边缘模型 SHA-256 为 `14f802daf698fc323bccbeb1ea77afff0d387efa8523a6e06b841a2e08856fc8`。 [单图组合入口](../portrait_candidates/README.md#组合不同部位的曝光候选)
+
+## 单张曝光图的局部对比度校正
+
+`--exposure-contrast` 使用第 665 轮训练的灰度时序模型，在本地生成一个中间视图并校正细节。输入是单张已对齐的 512×512 BGR 图像。四个内部时刻的前后方向不确定，工具只导出一个校正后的候选。这个入口用于验证局部融合，不能单独覆盖曝光期间所有可能的外观。桌面程序没有切换到这个入口。
+
+模型文件为 `F:/Data/Build/visual-analysis-dev/portrait-scale-trajectory-665/exposure.onnx`，SHA-256 为 `b33ff3c0f6d952120a37b36a470c16969cc51af442bdaf796d635454bc43b714`。输入为 float32 的 `[1,1,192,192]`，输出为 `[1,4,192,192]`。校正系数已编进程序，无需 Python 或网络。模型需在本机单独准备。编译时增加 `-CheckContrast` 可运行不依赖模型的数值测试。
+
+```powershell
+$graph = 'F:\Data\Build\visual-analysis-dev\portrait-scale-trajectory-665\exposure.onnx'
+& .\PortraitMoments.exe --exposure-contrast CPU $graph .\portrait.png .\contrast-result
+if ($LASTEXITCODE) { throw 'Exposure contrast failed' }
+```
+
+也可指定 `GPU`。一次可提供多组输入文件和输出目录，每组独立计算。输出目录必须是新路径。设备选择与处理时延见[配对评测](../../../docs/portrait-native-paired-evaluation.md)。
+
+校正过程保留原有轮廓。程序先把四个空间变换下的预测对齐到同一时间方向，再以四个频带估计局部细节增益。增益由 70 组训练曝光图与同步参照拟合。融合时分别衡量中间视图和校正图偏离原始边缘的程度，降低局部偏差较大一侧的占比。允许边缘对比度增加。该流程没有将回放相关度转换为身份概率。

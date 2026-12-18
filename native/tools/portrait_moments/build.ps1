@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$OpenCvDirectory,
     [Parameter(Mandatory)][string]$MsvcDirectory,
     [Parameter(Mandatory)][string]$WindowsSdkDirectory,
-    [string]$WindowsSdkVersion = "10.0.26100.0"
+    [string]$WindowsSdkVersion = "10.0.26100.0",
+    [switch]$CheckContrast
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,20 +26,45 @@ $Folder = New-Item -ItemType Directory -Path $OutputDirectory -Force
 $Exe = Join-Path $Folder.FullName "PortraitMoments.exe"
 $Objects = Join-Path $Folder.FullName "obj"
 $null = New-Item -ItemType Directory -Path $Objects -Force
-$Arguments = @(
+$CompilerOptions = @(
     "/nologo", "/std:c++20", "/EHsc", "/O2", "/MT", "/W4", "/utf-8", "/DNOMINMAX",
     "/external:W0", "/external:I$OpenVinoDirectory\include", "/external:I$OpenCvDirectory\include",
     "/I$MsvcDirectory\include", "/I$Headers\ucrt", "/I$Headers\um", "/I$Headers\shared",
-    "/Fe$Exe", "/Fo$Objects\", (Join-Path $PSScriptRoot "main.cpp"),
+    "/Fo$Objects\"
+)
+$Program = @(
+    "/Fe$Exe", (Join-Path $PSScriptRoot "main.cpp"),
     (Join-Path $PSScriptRoot "exposure_quantiles.cpp"),
+    (Join-Path $PSScriptRoot "exposure_contrast.cpp"),
     (Join-Path $PSScriptRoot "..\portrait_candidates\band_motion.cpp"),
-    (Join-Path $PSScriptRoot "..\portrait_candidates\short_exposure.cpp"),
+    (Join-Path $PSScriptRoot "..\portrait_candidates\short_exposure.cpp")
+)
+$LinkOptions = @(
     "/link", "/subsystem:console", "/incremental:no", "/libpath:$MsvcDirectory\lib\x64",
     "/libpath:$Libraries\ucrt\x64", "/libpath:$Libraries\um\x64", $World[0].FullName,
     (Join-Path $OpenVinoDirectory "libs\openvino.lib"),
     (Join-Path $OpenVinoDirectory "libs\openvino_onnx_frontend.lib")
 )
+$Arguments = $CompilerOptions + $Program + $LinkOptions
 & (Join-Path $MsvcDirectory "bin\Hostx64\x64\cl.exe") @Arguments
 if ($LASTEXITCODE -ne 0) {
     throw "PortraitMoments build failed with exit code $LASTEXITCODE."
+}
+
+if ($CheckContrast) {
+    $TestExe = Join-Path $Folder.FullName "TestContrast.exe"
+    $TestArguments = $CompilerOptions + @(
+        "/Fe$TestExe", (Join-Path $PSScriptRoot "test_contrast.cpp"),
+        (Join-Path $Objects "exposure_contrast.obj")
+    ) + $LinkOptions
+    & (Join-Path $MsvcDirectory "bin\Hostx64\x64\cl.exe") @TestArguments
+    if ($LASTEXITCODE) { throw "Failed to compile exposure contrast checks." }
+    $OriginalPath = $env:Path
+    try {
+        $env:Path = "$OpenCvDirectory\x64\vc16\bin;$OpenVinoDirectory\libs;$env:Path"
+        & $TestExe
+        if ($LASTEXITCODE) { throw "Exposure contrast checks failed." }
+    } finally {
+        $env:Path = $OriginalPath
+    }
 }

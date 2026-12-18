@@ -8,6 +8,7 @@
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include "exposure_quantiles.h"
+#include "exposure_contrast.h"
 #include "../portrait_candidates/short_exposure.h"
 
 #include <algorithm>
@@ -553,6 +554,25 @@ void refineExposurePairs(const std::string& device, wchar_t** argv, int argc) {
                             quantiles ? &*quantiles : nullptr);
 }
 
+void contrast(const std::string& device, wchar_t** argv, int argc) {
+    if (argc < 6 || argc % 2)
+        throw std::invalid_argument("Expected portrait and output pairs after the exposure model.");
+    cv::setNumThreads(1);
+    ov::Core core;
+    auto model = compilePortraitGraph(core, device, argv[3], {1, 1, 192, 192}, {1, 4, 192, 192});
+    auto request = model.create_infer_request();
+    for (int arg = 4; arg < argc; arg += 2) {
+        const auto raw = readPortrait(argv[arg]);
+        const auto changes = portrait_moments::inferChanges(raw, request);
+        const auto center = portrait_moments::middleView(raw, changes);
+        const auto result = portrait_moments::fuseContrast(raw, changes, center);
+        publishPortraits(argv[arg + 1], 1, [&](const fs::path& path, std::size_t) {
+            writeImage(path, result);
+        });
+        std::cout << "contrast device=" << model.get_property(ov::execution_devices).front() << '\n';
+    }
+}
+
 void produce(const std::string& device, const fs::path& graph, const cv::Mat& portrait,
              const fs::path& output, const std::vector<float>& requested) {
     constexpr int side = 256;
@@ -589,9 +609,11 @@ int wmain(int argc, wchar_t** argv) {
     try {
         const bool refine = argc > 1 && std::wstring_view(argv[1]) == L"--refine-sequence";
         const bool paired = argc > 1 && std::wstring_view(argv[1]) == L"--refine-exposure-pairs";
-        const bool sequence = refine || paired;
-        if ((sequence && argc < 7) || (refine && argc % 2 == 0) || (!sequence && argc < 5))
+        const bool adjust = argc > 1 && std::wstring_view(argv[1]) == L"--exposure-contrast";
+        const bool sequence = refine || paired || adjust;
+        if ((adjust && argc < 6) || ((refine || paired) && argc < 7) || (refine && argc % 2 == 0) || (!sequence && argc < 5))
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
+                                        "or PortraitMoments.exe --exposure-contrast CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "
                                         "portrait.png output [portrait2.png output2 ...]\n"
@@ -603,7 +625,9 @@ int wmain(int argc, wchar_t** argv) {
         if (device != L"CPU" && device != L"GPU")
             throw std::invalid_argument("Expected CPU or GPU.");
         const std::string backend = device == L"CPU" ? "CPU" : "GPU";
-        if (refine)
+        if (adjust)
+            contrast(backend, argv, argc);
+        else if (refine)
             refineSequence(backend, argv, argc);
         else if (paired)
             refineExposurePairs(backend, argv, argc);
