@@ -104,3 +104,23 @@ class SelectionTests(unittest.TestCase):
         for a in [np.zeros((24, 240, 256)), np.zeros((2, 240, 256), 'u1')]:
             with self.assertRaises(ValueError):
                 phase.Dictionary(a)
+
+    def test_protected_output_never_replaced(self):
+        edges = ~np.eye(7, dtype=bool)
+        edges[2, 0] = edges[0, 2] = False
+        edges[3, 4] = edges[4, 3] = False
+        g = graph(edges, [True]*6+[False])
+        d = np.ones((7, 7))
+        d[2] = 0.
+        d[4] *= .3
+        chosen = chooser.retain(d, g, [1, 0], 2)['ids']
+        self.assertEqual(chosen, [1, 0, 4, 5])
+        loss = self.rng.random((7, 100))
+        self.assertTrue(np.all(loss[chosen].min(0) <= loss[[1, 0]].min(0)))
+        for invalid in ([0, 0], [0, 2], [-1], []):
+            with self.assertRaises(ValueError):
+                chooser.retain(d, g, invalid, 2)
+
+    def test_no_safe_additions(self):
+        g = graph(np.zeros((8, 8), bool), [True]*8)
+        self.assertEqual(chooser.retain(np.eye(8), g, [1], 3)['ids'], [1])

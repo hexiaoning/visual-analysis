@@ -118,11 +118,56 @@ def extend(raw, images, record, prior, infer):
                       recipes=[q for _, q in proposals])
 
 
+def retain(distances, graph, initial, first_new):
+    """Keep every old output. Admit only mutually visible additions.
+
+    For a target of any kind and any loss attached to an individual image,
+    the best achievable loss cannot increase. Search the small remaining
+    set exactly, including secondary mean-distance tie breaking.
+    """
+    d = np.asarray(distances, float)
+    edges = np.asarray(graph['edges'])
+    good = np.array([q['eligible'] for q in graph['diagnostics']])
+    n = len(good)
+    base = list(initial)
+    if (not 1 <= n <= 49 or good.shape != (n,) or good.dtype != bool or type(first_new) is not int
+            or not 1 <= first_new <= n or n-first_new > 12 or edges.shape != (n, n)
+            or edges.dtype != bool or edges.diagonal().any() or not np.array_equal(edges, edges.T)
+            or d.shape != (n, n) or not np.isfinite(d).all() or (d < 0).any()
+            or not base or any(type(i) is not int or not 0 <= i < first_new or not good[i] for i in base)
+            or any(not edges[a, b] for j, a in enumerate(base) for b in base[:j])):
+        raise ValueError('Invalid protected set, graph or costs')
+    free = [j for j in range(first_new, n) if good[j] and edges[j, base].all()]
+
+    def visit(ids, remaining):
+        yield ids
+        for i, vertex in enumerate(remaining):
+            later = [j for j in remaining[i+1:] if edges[vertex, j]]
+            yield from visit(ids+[vertex], later)
+
+    def score(ids):
+        loss = d[ids].min(0)
+        return float(loss.max()), float(loss.mean()), -len(ids), ids
+
+    best = min(visit(base, free), key=score)
+    radius, average, _, _ = score(best)
+    return dict(ids=best, radius=radius, average=average)
+
+
+def protect(images, original, pool, report):
+    if not all(np.array_equal(a, b) for a, b in zip(images, pool)) or len(images) > len(pool):
+        raise ValueError('Modified original candidate')
+    seed = previous.select_final(images, original, 'appearance')['ids']
+    d = pairwise(report['states'], [descriptors(p) for p in pool])
+    return retain(d, report, seed, len(images))
+
+
 def predict(raw, guides, upsample, decode, bank, response, model, residual, infer, prior, *,
-            mode='appearance'):
+            mode='retain'):
     images, record, labels = previous.generate(raw, guides, upsample, decode, bank, response,
                                               model, residual, infer)
     pool, report = extend(raw, images, record, prior, infer)
-    selected = choose(pool, report['states'], report, mode=mode)
+    selected = (protect(images, record, pool, report) if mode == 'retain' else
+                choose(pool, report['states'], report, mode=mode))
     labels += [f'phase-{i+1}' for i in range(len(pool)-len(images))]
     return [(labels[j], pool[j]) for j in selected['ids']]
