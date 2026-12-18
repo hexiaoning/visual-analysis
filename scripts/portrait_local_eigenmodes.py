@@ -25,7 +25,7 @@ def _normalize(a):
     return delta/std, std
 
 
-def _neighbors(bank, obs, box, count):
+def _neighbors(bank, obs, box, count, *, provenance=False):
     left, right, top, bottom = box
     query, qscale = _normalize(obs[top:bottom, left:right])
     h, w = query.shape
@@ -47,10 +47,13 @@ def _neighbors(bank, obs, box, count):
         dy, dx = SHIFTS[shift]
         pic = bank[j, :, ::-1] if flip else bank[j]
         patches.append(pic[top*4+dy:bottom*4+dy, left*4+dx:right*4+dx])
-    return np.stack(patches).astype('f'), query, qscale
+    result = np.stack(patches).astype('f'), query, qscale
+    if provenance:
+        return *result, matches, indices[matches] >= len(SHIFTS)
+    return result
 
 
-def _estimate(patches, query, scale):
+def _residuals(patches, query, scale):
     # Predict the part of the innovation correlated with the coarse evidence
     # by local ridge regression. Factor the remaining covariance in sample space.
     n = len(patches)
@@ -71,6 +74,13 @@ def _estimate(patches, query, scale):
     a, b = np.mgrid[:4*h, :4*w]
     edge = np.minimum.reduce([a, b, 4*h-1-a, 4*w-1-b])
     mask = np.sin(.5*np.pi*np.minimum(1., edge/8.))**2
+    return center, residual, kernel, mask
+
+
+def _estimate(patches, query, scale):
+    n = len(patches)
+    h, w = query.shape
+    center, residual, _, mask = _residuals(patches, query, scale)
     weighted = residual*mask.ravel()
     vectors = np.linalg.eigh(weighted@weighted.T)[1][:, -2:][:, ::-1]
     modes = vectors.T@residual/np.sqrt(n-1)
@@ -116,14 +126,19 @@ def guides(raw, original, bank):
 
 def predict(raw, bank, upsample, decode):
     """Build distinct conditioning inputs *before* invoking the nonlinear decoder."""
+    return _decode(raw, bank, upsample, decode, guides)
+
+
+def _decode(raw, bank, upsample, decode, make_guides):
     from portrait_detail_branches import restore
+
     _luma(raw)
     guide = restore(raw, upsample)
     camera = BlockMeanCamera(16)
     neutral = decode(guide).copy()
     anchor = camera.project_smooth(raw, neutral)
     yield anchor
-    for view in guides(raw, guide, bank):
+    for view in make_guides(raw, guide, bank):
         generated = decode(view)
         if generated.dtype != np.uint8 or generated.shape != neutral.shape:
             raise ValueError('Invalid decode')
