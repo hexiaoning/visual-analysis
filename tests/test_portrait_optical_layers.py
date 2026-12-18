@@ -95,3 +95,31 @@ class Native(unittest.TestCase):
             np.testing.assert_array_equal(pic[325:], img[325:])
         self.assertTrue(np.any(pics[0] != pics[1]))
         self.assertTrue(np.array_equal(pics[2], img))
+
+    def test_gain_and_fixed_area(self):
+        y, x = np.indices((512, 512))
+        base = np.repeat(np.uint8(124.+8.*np.sin(.4*x))[:, :, None], 3, 2)
+        raw = layer.CAMERA.forward(base)
+        test = base.copy()
+        test[192:272] = np.uint8(124.+80.*np.sin(.5*x[192:272]))[..., None]
+        proposal = layer.CAMERA.project_smooth(raw, test)
+        adjusted, gain = layer.balance(raw, base, proposal)
+        self.assertTrue(layer.CAMERA.contains(raw, adjusted))
+        self.assertLess(gain, 1.)
+        from portrait_texture_alignment import descriptors
+        self.assertLessEqual(descriptors(adjusted)[4].std(), 1.30*descriptors(base)[4].std())
+        if gain == 0:
+            np.testing.assert_array_equal(adjusted, base)
+        self.assertEqual(layer.balance(raw, base, base)[1], 1.)
+        with self.assertRaises(ValueError):
+            layer.balance(raw+1, base, proposal)
+
+    def test_rim_signal(self):
+        pic = np.full((512, 512, 3), 195, 'u1')
+        mask = self.draw.planes(self.eyes, layer.LENSES[0])
+        lower = next(layer.guides(pic, landmarks(), self.draw))
+        self.assertGreater(min(layer.arc_strength(lower, mask, self.eyes)), 15.)
+        self.assertLess(max(layer.arc_strength(pic, mask, self.eyes)), .01)
+        self.assertGreater(layer.glare(lower), layer.glare(pic))
+        head = dict(weights=[0.]*2000, offset=0., threshold=.3)
+        self.assertFalse(layer.screen_alternative(lower, lower, head))
