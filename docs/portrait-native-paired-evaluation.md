@@ -15821,3 +15821,30 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 本机 GFPGAN 编解码均使用 GPU.0。CodeFormer 在 Intel UHD 630 编译失败，改用 CPU，编码和解码分别记录 50 和 79 个卷积，实测每组五张平均 31.51 秒。特征评测 R100 的 CPU 与 GPU 中位耗时分别为 0.186 和 0.190 秒，GPU 实际执行 103 个卷积，选择 CPU。39 项测试通过。另检查盲评 120 项及对比页 24 组切换，共解码 949 张内嵌图。研究结果未进入 Windows 原生交付版。
 
 [配对及同张数对比](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/final-report.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/review.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/final-gallery.html>) · [筛选比较](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/comparison.json>) · [码本变化和筛选诊断](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/diagnostics.json>) · [覆盖分析](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/frontier.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/README.md>)
+
+## 第 707 轮　用配对偏差调整五官，并在相似候选之间做替换
+
+研究代码 fb80e68、a547034、a9da594。固定第 703 轮五个 GFPGAN 分支。每个样本只输入一张 32×32 的 BGR8 人像。按 16×16 色块取整均值投影，逐通道重新计算回放。保留 512 像素图像外围。沿用第 681 轮的纹理和几何误差阈值。每个候选取两种相对误差中较大的一项，再为每个参照找误差最低的完整候选。参照包括清晰原片与四张可产生同一输入的构造图，分别改变眼睑、鼻翼、嘴形和多处五官。达到阈值要求相对误差不超过 1。这里的分数仅供工程诊断，不能换算为外观正确概率。
+
+用第 703 至 705 轮编号 146–193 的 48 组配对测量做校准。根据五个分支的平均形状、基础图与均值的差异，用岭回归估计眼部开合、眉眼距、鼻宽、嘴宽、口部开合及嘴角曲率的联合偏差。设计矩阵固定，用帽子矩阵对角项计算留一残差。首个目标为校准后的中心，再优先选择能降低平均和尾部遗漏的残差样本。根据每张人脸的实际响应修正形变，最多试两次，每次都从基础图出发。输出八种新增假设。筛选时保留采样偏差、极端亮度、细节强度和两两可见差异检查。
+
+194–205 为重复测量，206–217 为首批新图。检查 197 号时发现眼部拉伸明显，增加中心纵向缩放估计限制，要求在 0.8 到 1.25 倍内。该估计使用眼睑速度场的中央线性部分，未直接测量虹膜。保留原筛选再追加与重新选择是两种独立比较。前者无法容纳与旧图相似但更准确的版本，因此后者允许替换。前 24 组参与了这个设计决定。固定代码后又独立抽取 218–229 号 12 张做留出检验。校准与测试照片按文件名和像素散列分离，无法保证人物或通用模型预训练样本完全互斥。
+
+| 方法 | 探索 24 组原片误差 | 独立 12 组张数 | 独立原片误差 | 独立最难参照均值 | 独立原片改善 / 退步 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 五张基础图中筛选 | 11.23 | 32 | 12.52 | 21.50 | 基线 |
+| 限制形变后保留并追加 | 11.23 | 47 | 12.34 | 20.93 | 1 / 0 |
+| 限制形变后同张数替换 | 10.85 | 32 | 14.36 | 22.68 | 1 / 6 |
+| 限制形变后重选最多五张 | 10.09 | 50 | 12.61 | 21.20 | 2 / 3 |
+| 基础图五张全留 | 9.77 | 60 | 11.85 | 20.16 | 5 / 0 |
+| 十三张全留 | 9.15 | 156 | 11.16 | 18.82 | 5 / 0 |
+
+各列误差以阈值为单位，越小越好。探索组的 192 次形变中，72 次因眼部纵向缩放估计超限而被排除。允许重选后有 10 组改善、3 组退步。独立组却有 2 组改善、3 组退步、7 组不变。以照片为单位做 20,000 次配对重采样，独立组相对基线的原片误差差值均值为 +0.09，百分位区间为 −0.89 至 +1.09。固定输出张数后误差差值为 +1.84，区间为 +0.16 至 +3.65。样本少，当前证据不足以支持替换原筛选。
+
+独立组的 12 张原片中，事后最佳候选有 10 张来自原始五个分支，仅 225 和 227 号来自几何调整。225 号的误差从 19.23 降至全池最低 8.45，重选输出只降到 15.86，额头和眼周纹理仍明显减少。221 号的眼周阴影、嘴部和脸部轮廓也存在偏差。可见几何分数无法替代人眼检查。36 组共 468 张候选均精确回放到输入。180 个参照在全池内也没有一张通过两项阈值。两套盲评页通过交互测试，暂无人工评分。
+
+三张翻拍继续使用第 690 轮对齐输入，第三张逐像素复现上次保留的追加图。在五份输入引导上用投影后的图估计形变，应用到相应未投影解码上，逐一测试四种屏幕回放。40 张新增图的 160 次尝试中，76 次回放或细节不足，25 次差异不足，59 次开合检查未通过。保留数量仍为 1、2、4。这里使用翻拍的回放筛选，没有清晰原片，无法验证真实外观。
+
+本机重复测量关键点检测 CPU 与 GPU 中位耗时为 0.678 和 0.377 秒，GPU.0 执行 213 个卷积，最大坐标偏差 0.0013 像素。GFPGAN 编解码均运行在 GPU.0。探索组的 R100 特征检测 CPU 与 GPU 中位耗时为 1.213 和 0.686 秒，GPU.0 执行 103 个卷积。设备测试期间有并行任务，这些数字用于当次选路。54 项测试通过。复核六个页面内嵌的 1,910 张图。已归档源码并清理可复现的中间文件。这些代码只用于研究，未更改原生交付版。
+
+[独立测试图](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/holdout.html>) · [独立盲评](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/holdreview.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/final-gallery.html>) · [探索组与原片](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/final-report.html>) · [探索组盲评](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/review.html>) · [只追加的对照](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/protected.html>) · [替换与等张数结果](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/substitution.json>) · [误差诊断](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/diagnostics.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-geometry-residuals-707/README.md>)
