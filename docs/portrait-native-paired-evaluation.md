@@ -15676,3 +15676,43 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 - 本机 CPU 训练，基础生成使用 GPU。局部网络对三张输入各测四次，CPU 和 GPU 均执行五个卷积，中位耗时 3.47 和 8.91 毫秒，最大绝对差 6.65×10⁻⁷，选 CPU。特征网络在 GPU 上执行 103 个卷积。61 项测试通过。用三张冻结基础图复核仓库新入口，15 个结果与评估记录逐像素一致。仅研究路径，未替换原生应用。
 
 [对照与原片揭示](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-report.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-gallery.html>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/training.json>) · [综合评测](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-metrics.json>) · [纹理分解](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-diagnostic.json>) · [逐图数据](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-scores.json>) · [现场测量](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-scene.json>) · [设备](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/device-fields.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-device.json>) · [核查记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-correction-701/README.md>)
+
+## 第 702 轮　用局部相近的训练照片估计丢失的细节
+
+研究代码 a5260cc、ead6f09。单张 32×32 彩色观测先经第 689 轮的细节网络，再由 GFPGAN 解码出基础图。另以第 625 轮训练名单的 960 张 CelebA 照片建立 128 像素亮度样本。对眼眉、鼻部、嘴部分开计算标准化亮度和局部对比度差异，分别匹配原朝向与镜像、横纵各三个采样位置。每张训练照片最多占一个近邻名额。每部分使用距离最近的 32 张照片。
+
+用局部岭回归估计从 32 到 128 像素时缺失的子像素亮度。对剩余误差加窗，在样本空间求协方差的前两个方向。每个方向分别取正负偏移，尺度为 3.4 和 3.8 倍，属于扩大探索范围的试验参数，不代表出现概率。把三个区域的对应方向一起加到引导图上，先投影回观测，再由神经网络生成五官。用第 701 轮的整块裁切校正，保留脸外和外圈原像素。
+
+固定基础图优先。每个新版本须同时满足采样位置平移 3 像素时相对基础图的亮度均方根差不超过 4.5、最大局部极暗或极亮像素增幅不超过 2 个百分点、相对带通纹理强度在 0.75 到 1.30 之间。再按第 700 轮相同的形状和纹理差异逐对去重。筛查是在看过复测组前两组生成预览后设计的。所有候选只用单图，不按清晰参考排序。每张生成结果冻结后才在独立进程中取对应原片评分。
+
+复测第 134 至 145 组，逐张核对基础图与第 701 轮像素散列一致。第 146 至 157 组按文件名排除已记录的历史、训练及预留测试样本，不能排除同一人物或预训练数据重合。综合误差取纹理和几何误差相对第 681 轮各自容差倍数的较大者，至多 1 为通过。每组用一张实拍原片和四张构造参照检查同一输入的多解覆盖，最难参照误差为五个参照各取最小误差后的最大值。
+
+### 结果
+
+|输入与候选范围|合计图数|原片综合误差|最难参照误差|特征余弦|误差改善组数|同图两项改善组数|
+|---|---:|---:|---:|---:|---:|---:|
+|复测 12 组基础图|12|15.959|24.485|0.590|—|—|
+|复测五张全留|60|13.245|20.349|0.615|8|3|
+|复测只去重|48|13.497|20.943|0.607|6|2|
+|复测筛查并去重|40|14.131|21.783|0.604|5|2|
+|新增 12 组基础图|12|12.918|22.075|0.588|—|—|
+|新增五张全留|60|10.756|17.713|0.639|8|4|
+|新增只去重|45|11.139|18.192|0.629|5|1|
+|新增筛查并去重|40|11.339|18.495|0.630|5|1|
+|新增高召回|41|11.076|18.393|0.634|6|2|
+
+表中逐项挑选集合内最优结果后按组平均。事后选优需要原片，表中的误差和余弦可能来自不同候选。末列要求同一候选同时降低综合误差、提高 Glint 特征余弦。余弦、相对细节强度和亮度相关度都不能当作外观正确概率。
+
+120 张结果逐像素回到对应的 32×32 输入，外圈也无改动。24 组有 22 组留下了多张，上轮的 12 组重叠样本原来全部只返回基础图，本轮其中 10 组能多留。原片和构造参照共 120 个目标，通过严格门槛 0 个。
+
+新增 12 组中，四个新分支都没有降低原片纹理误差。五个版本的平均纹理强度为原片的 0.977，基础图为 0.895。强度接近未保证纹理位置一致。分界取第 256、320 行，将每组拆成上、中、下三段交叉组合，逐个检查 3,000 个组合对五种参照的纹理误差。最小值仍是容差的 2.386 倍。新增原片上平均最佳纹理误差只从 4.469 降到 4.387。组合仅作诊断，未检查接缝，不放入展示集。第 146 组嘴部受手遮挡，有候选生成不自然的唇线。第 157 组有些假设额外增加了面部纹路。
+
+### 漏选与现场复测
+
+常规方案 8 组漏掉了综合误差最低的一张。其中 4 组和保留的基础图差异不足，2 组未过质量检查，2 组和更早入选的变化图冲突。分析后追加高召回研究入口 high_recall，对五个候选组成的图枚举包含基础图的全部合格子集，按张数优先、再按编号顺序选择。所有 1,024 种对称无自环五点图均已测试。复测 12 组和新增 11 组与常规一致。第 157 组从基础、A＋、A− 改为基础、A＋、B＋、B−，综合误差由 9.48 降到 6.33。B＋未通过另一套平移校正后的纹理差异检查，能否被人眼分辨还需盲评。高召回改动是在分析已有样本后做的，收益需在新样本复核。
+
+三张现场图由第 690 轮的无损对齐输入出发。抑制网格后分别采用均衡亮度或红色反射分量估计 32 像素观测。在各自观测上生成五张图，再按原翻拍测量结构和亮度回放。直接输出和叠加到已有首选的 27 次尝试中，仅 1 张通过初筛。改为以 3 或 6 像素尺度分离高频，替换首选局部亮度细节并匹配局部能量，24 张中有 18 张通过初筛。两次均没有通过原有翻拍差异要求的新图，保留原来 1、2、3 张。第三张生成的眼镜等细节没有清晰原片可核验。实拍翻拍的模拟回放不能当作精确相机验证。
+
+设备测试用相同的三张非基础引导图。编码和解码在 GPU 上分别执行 72 和 23 个卷积，前向中位耗时合计 2.27 秒，CPU 为 2.54 秒，像素通道最大差 1 级，使用 GPU。Glint 评测另选用较快的 CPU。68 项测试通过。盲评页随机排列参照和五张候选，已模拟 120 次选择，尚无真人评审数据。本轮未修改 Windows 应用或发布包。
+
+[五图与原片](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/final-report.html>) · [随机盲评](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/review.html>) · [现场首轮](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/final-gallery.html>) · [现场频段替换](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/transfer.html>) · [综合评测](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/final-metrics.json>) · [纹理误差](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/texture.json>) · [漏选检查](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/loss.json>) · [设备计时](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/bench.json>) · [核查](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/verified.json>) · [高召回复测](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/recall-metrics.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-bands-702/README.md>)
