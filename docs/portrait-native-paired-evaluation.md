@@ -16266,3 +16266,25 @@ CPU 与 GPU 各用 16 张图计时，七张引导的速度场积分中位耗时�
 Windows 下 190 项相关测试通过。五张输入走完整入口复跑，全部入选版本的编号与像素哈希一致，平均 14.50 秒。原生分组匹配本身在 16 组中平均约 0.58 毫秒，不含模型和距离计算。OpenVINO 报告 GFPGAN 在 GPU 执行，关键点每次记录 213 个 GPU 卷积。编译器存在 CISA 诊断，第 376 组 CPU 关键点复核最大差异为 0.000214 像素。368 张候选逐像素回放到各自的 32 像素输入，57 张通过缩图筛选。
 
 [现场图与翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/cases.html>) · [留出组盲评](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/blind.html>) · [配对原片与筛选对照](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/paired.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/outcomes.json>) · [整体特征](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/appearance.json>) · [分组核验](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/oracle.json>) · [入口复测](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/verified.json>) · [回放核查](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-opposed-sets-721/README.md>)
+
+## 第 722 轮　限制五官偏移后，轮廓能否帮助选出更像原片的候选？
+
+保持每组 23 张生成结果、质量门槛和互异规则不变。原筛选给每个不可再扩大的互异组找一对一匹配，求最小的最坏五官与纹理误差上限 B。严格版只在误差不超过 B 的边上继续优化轮廓，需要同一个配对同时满足两个条件。原生 C++ 对眼区、鼻、口、全脸分别统计 2、4、8 像素尺度的有向梯度与强度。另测放宽至 1.10 B 和仅按轮廓匹配。上限只约束已生成的合格版本，不能保证真实人像在其中。
+
+Windows 离线实验使用一张 32 × 32 输入。399 和 405 复查旧结果，406 至 421 是按文件名与训练集分开的 16 张新原片，未保证人物互斥。每张另有四种可缩回相同输入的构造参照。原片与参照只用于事后评价。每项独立取集合内最佳，可能由不同候选取得。前四行每组保留数相同。
+
+| 选择 | 总张数 | 原片误差 ↓ | 五种参照平均误差 ↓ | 每组最难参照的平均误差 ↓ | 原片整体特征余弦 ↑ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原筛选 | 54 | 12.973 | 15.284 | 21.316 | 0.65569 |
+| 严格轮廓约束 | 54 | 13.072 | 15.346 | 21.447 | 0.65634 |
+| 放宽 10% | 54 | 12.901 | 15.332 | 21.059 | 0.66469 |
+| 仅轮廓 | 54 | 13.501 | 15.756 | 21.580 | 0.66214 |
+| 全部尝试，含质量未通过的版本 | 368 | 11.138 | 13.034 | 18.476 | 0.69606 |
+
+严格版对原片误差有 1 组改善、1 组退步、14 组不变。放宽版有 2 组改善、2 组退步。去掉 420 后，放宽版原片误差反而平均增加约 0.22。去掉 412 后，放宽版余弦增量从 0.0090 降到约 0.0010。421 误差从 10.234 降到 9.681，余弦也从 0.60824 降到 0.59460。第 416 组即使查看全部尝试，最低原片误差仍达 27.951。全部 80 个参照的最低误差为 4.848，达到 ≤ 1 的有 0 个。这个门槛未经真人盲评校准，余弦也不能换算成外观吻合概率。下一步应重点检验生成阶段遗漏的眼形和嘴型。
+
+三张现场图经过翻拍处理再取单图输入，严格版初选分别为 2、3、2 张。28 次回贴尝试中 13 次未过质量检查，12 次差异不足，最终每张保留 1 张。第一、三张与上一轮像素散列不同，第二张相同。现场图缺少清晰原片，不能核实长相。
+
+研究代码 b16b74c。195 项相关测试通过，独立匹配检查在 21 组的 2,460 个极大互异组上核验四种选择，483 张生成图逐像素缩回输入。另用仓库入口重跑 399、406 和三张现场图，输出散列一致。GFPGAN 编解码均使用 GPU.0。盲评页面完成 80 题交互模拟，尚无真人评分。本轮未替换应用默认方法。
+
+[现场图与翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/cases.html>) · [留出组盲评](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/blind.html>) · [配对原片与筛选对照](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/paired.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/outcomes.json>) · [整体特征](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/appearance.json>) · [分组核验](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/oracle.json>) · [入口复测](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/verified.json>) · [回放核查](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-coherent-detail-722/README.md>)
