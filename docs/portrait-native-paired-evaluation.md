@@ -16631,3 +16631,42 @@ Windows 原生 C++ 算子按双眼方向绘制低位金属细框和大尺寸全�
 Windows 本机离线研究流程使用 C++ 和 Python 编排。两段解码均记录 GPU.0，关键点推理记录有 GPU 卷积。第 520 组完整入口单图重跑 9 张输出与分步流程像素散列一致，加载后约 141 秒。批量运行日志仍有两条 CISA 内核头错误，独立重跑错误日志为空。105 项测试通过，核验 412 张逐像素缩图一致性、5 份页面中的 421 张预览及 15 题盲评交互。未在目标独显上验收，未接入发行版。
 
 [新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/blind.html>) · [眼鼻嘴对照](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/regions.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/cases.html>) · [新增样本](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/unseen.html>) · [漏选组](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/paired.html>) · [同张数换图检验](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/exchange.json>) · [完整生成和筛选](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/recheck.json>) · [原片对照](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/unseen.json>) · [区域组合诊断](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/ideal.json>) · [纹理残差](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/regions.json>) · [连续重跑](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/verified.json>) · [核验记录](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/final-validation.json>) · [运行日志](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/README.md>)
+
+## 第 732 轮　按单张观测生成眼口纹理并重新解码
+
+第 731 轮发现，允许在原候选之间自由搭配和线性混合纹理仍有缺口。本轮给研究入口增加两种可选路径，直接生成局部纹理，或在生成后重新解码再配准。两条路径均只接收同一幅 32×32 BGR8 输入和固定的离线模型。原版输出全保留。生成时禁止访问清晰原片压缩包和测试真值清单。清晰参照仅用于评测。
+
+**训练和生成。** 使用本机 CelebA 验证压缩包中第 625 轮预划分的 960 张训练图。HR-noSA 提供 98 点，957 张通过基本几何检查，953 张通过局部检查。按眼角、嘴角建立三个局部坐标系，将亮度片段减均值、除标准差，双眼作为一个整体采样。按眼高和视线粗分四档，数量为 20、139、149、645。按唇间距和亮度差粗分四档，数量为 404、203、9、337。第三档轻微露齿只有 9 个样本，亮度分档也不能判断是否真的露齿。
+
+在同一张输入的配准底图上渲染每档最多 72 个训练片段，匹配局部亮度和对比度，计算每一列对原有像素块均值的改变量。用两组初始系数表示不同纹理方向。C++ 在保持系数和为 1 的条件下，求解观测残差平方和与系数改变量平方和的加权最小值。正则系数为 (样本数−1)×36。训练片段中的个别细节可能被带入输出。每组 8 张嘴部、8 张双眼、8 张联合版本。最后再投影到原图色块约束，实际测量每张的 98 点和局部纹理，检查质量和两两差异，最多追加 6 张。分数不能解释为真实外貌的概率。
+
+**调试。** 第 520 至 522 组沿用了上轮三张新样本。初版采用椭圆区域，鼻下出现重影。第二版缩小区域并优先选择较锐的纹理，仍有胡须误入。最终版按每个样本的嘴唇轮廓限制变化，在原嘴唇被新形状露出的地方使用平滑填补。三组张口露齿等 8 个嘴部版本中，在底图唇区外的上半区测量亮度绝对变化均值，初版分别为 3.32、5.10、3.81，第二版为 1.56、2.68、1.56，最终版为 0.21、0.70、0.67。测量仅说明对周围皮肤的扰动减小。第 530 至 532 组在未看过其清晰原片或单组分数的情况下另抽，按文件名排除所用训练和校准表、筛查表及近期测试图，未核对人物是否相同。
+
+局部纹理仍会出现眼睛重影和不自然的牙齿。为检查这项问题，查看直接版的部分对比图后，使用同一批材料探索再次解码。将直接版新增入选图及质量合格的最大开口提案输入本机 GFPGAN，配准到原图，只在变更的眼口区域回贴，再投影、复测和去重。再次解码版重新从上轮入选集合开始，不与直接版的新增图同时展示。
+
+### 清晰参照与覆盖
+
+每张实拍原片配四张能缩回同一输入的构造参照。每张参照先对各候选取几何与对齐纹理两种归一化误差中较大者，再选误差最低的整张候选。表中为三组均值，最难项是每组五种参照中误差最高的一种。余弦为与原片的最高 GlintR100 余弦，可能来自另一张图。
+
+| 组别 | 展示张数 | 原片误差 ↓ | 五种参照 ↓ | 最难项 ↓ | 余弦 ↑ |
+|---|---:|---:|---:|---:|---:|
+| 调试组旧版 | 32 | 12.755 | 14.788 | 18.695 | 0.6735 |
+| 调试组直接生成 | 40 | 10.704 | 12.856 | 17.936 | 0.6910 |
+| 调试组再次解码 | 34 | 10.580 | 12.911 | 17.747 | 0.6869 |
+| 新样本旧版 | 20 | 11.585 | 14.071 | 18.367 | 0.7258 |
+| 新样本直接生成 | 33 | 9.101 | 11.900 | 16.780 | 0.7330 |
+| 新样本再次解码 | 23 | 11.585 | 14.071 | 18.367 | 0.7258 |
+
+实拍原片的改善集中在两张露齿图。第 520 组原片开口 24.51，直接版入选的 66 号达到 23.86，最低整脸误差从 20.776 降到 14.624，再次解码为 14.250。第 531 组原片开口 18.55，直接版完整池最高约 15.03。最低整脸误差从 19.819 降到 12.367，再次解码后全部六张未通过入选检查，回到 19.819。其余四组直接版和再次解码版的入选集合均未降低实拍原片误差。30 个参照均未达到整脸误差 ≤ 1。没有真人盲评结论。
+
+按每组旧版张数在各版入选集合内均匀抽取，用组合数解析计算并逐组穷举核对。三张新样本平均原片误差为旧版 11.585、直接版 11.242、再次解码版 11.754。五种参照均值分别为 14.071、14.074、14.644。直接版的五种参照收益在同张数时消失。这个检验反映候选数量的影响，没有按原片选展示集合。
+
+沿用第 731 轮允许左右眼、鼻、口独立拟合的纹理诊断。六组完整池加入直接版纹理后，实拍原片的最小线性拟合误差依次从 2.446、3.425、3.703、3.662、4.110、2.329 降到 2.336、3.187、3.466、3.601、3.885、2.197。即使允许任意线性混合，眼周等部位还有缺失。这是描述子上的事后诊断，不能证明已生成视觉上吻合的清晰肖像。
+
+### 现场回贴和限制
+
+三张现场翻拍两版各保留 1、1、2 张。第一张和第三张的结果与上轮相同，第三张仍有眼镜和脸颊伪影。第二张直接版出现眼周重影，再次解码后减轻，眼形和露齿程度也变了。回放相关和相对纹理强度在直接版为 0.9114 和 1.039，再次解码为 0.9110 和 1.067。没有原片，不能判断哪张像真实本人。第 520 组原片未见清晰的眼镜框，两个版本都继承了底图的眼镜，说明仅改变局部纹理还不足以覆盖不同外观。
+
+本机 Windows 离线研究流程用 C++ 和 Python 编排，GFPGAN 两段均记录 GPU.0，HR-noSA 有 GPU 卷积执行记录。入口从单张缩图重跑第 520 组，直接版 10 张与分步结果逐像素散列相同，加载后约 146 秒。再次解码使用相同函数分步验证。批量基础生成日志仍有两条 CISA 内核头错误，单图重跑与再次解码的错误日志为空。114 项测试通过。核验直接版完整池 646 张，另核验早期两版的 216 和 72 张及再次解码 35 张的缩图一致性、7 份报告的 764 张预览、盲评页 15 题交互。未在目标独显上验收，未接入发行版。
+
+[再次解码与直接版对比](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/refine.html>) · [三版局部放大](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/parts.html>) · [现场图再次解码](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/ref-cases.html>) · [现场图直接版](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/cases.html>) · [直接版新样本](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/unseen.html>) · [调试样本](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/paired.html>) · [直接版盲评](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/blind.html>) · [纹理空间测量](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/parts.json>) · [新样本评分](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/unseen.json>) · [再次解码评分](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/refscore.json>) · [同张数对照](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/matched.json>) · [入口重跑](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/verified.json>) · [核验清单](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/README.md>)
