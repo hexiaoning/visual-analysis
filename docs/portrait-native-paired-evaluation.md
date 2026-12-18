@@ -16772,3 +16772,51 @@ Windows 离线研究流程由 C++ 和 Python 组成。GFPGAN 两段均记录 GPU
 筛选未表现出稳定的原片收益。保留为研究选项，未接入发行版。后续优先补充整个池中都缺失的形态与纹理，尤其眼睑、眉眼间距、鼻翼和真实牙齿边界。
 
 [全池翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/allscreen.html>) · [先做盲评](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/blind.html>) · [原片与漏选对照](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/evidence.html>) · [新样本全组](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/unseen.html>) · [开发样本全组](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/paired.html>) · [翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/cases.html>) · [原片诊断](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/oracle.json>) · [固定张数](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/selection.json>) · [允许少选](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/flex.json>) · [新样本明细](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/unseen.json>) · [入口重跑](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/verified.json>) · [核验清单](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-whole-gallery-734/README.md>)
+
+## 第 735 轮　让单图候选覆盖更多眼鼻口形状
+
+前几轮有些原片的嘴宽、鼻宽或眼睑开度落在全部合格候选的范围外。仅调整筛选顺序无法弥补这种缺失。本轮在第 731 轮组合池上追加两类受约束的五官形变。研究入口为 portrait_exterior_support.predict 的可选参数 elastic，默认关闭。没有改发布版。
+
+**生成与约束**
+
+1. 生成只读一张 32×32 的 BGR8 输入及固定模型和训练统计。沿用 GFPGAN、HR-noSA 与分区组合。用双眼间距为 128 的坐标系度量眼睑开度、眉眼间距、鼻宽、嘴宽、唇间距和嘴角弧度。用 98 点构造六个相对位移和四个中心的双向约束。用正弦基解带正则项的弯曲能量最小化问题。中心是软约束，测量值可能漂移。
+2. 每项取正、负两个方向。按原有形状和其余五项偏差选起点。C++ 计算双线性网格上各单元四角的位移导数最大奇异值，将它限制在 0.42 以内，最大位移 11 像素。逆映射采用不动点迭代，单精度坐标的回代残差不得超过 0.0001 像素。此约束防止网格折叠，不能保证眼神和嘴角自然。
+3. 直接投影版校正块均值，明暗补偿版先让中间亮度区域承担更多校正，再做同样的投影。两版都按 16×16 块取平均并四舍五入，要求 32×32 三通道逐值吻合。重新测量每次变形的实际响应，在当前输入上拟合六维线性关系，向第 730 轮标定样本中尚未充分覆盖的联合变化追加最多八次尝试。两版各自保留原有入选图，分别最多追加六张，沿用质量和两两差异检查。
+4. 第 542、553、552 组用来查此前已知的缺口。另从 CelebA 压缩包抽取第 560 至 563 组，种子 735，按文件名排除训练、标定、筛查及近期评测样本，未核实身份互斥。生成时用 Python 审计钩子阻止访问真值清单和原片压缩包，禁用 Python 套接字解析和连接。入选固定后才读原片评分。三组翻拍没有真值，回放只检验模拟成像一致性。
+
+**对照方式**
+
+误差取第 681 轮固定容差归一化的六项几何均方根误差和对齐局部纹理误差中较大的一项，必须由同一张候选同时满足。另测每一原片和四张能缩回同一输入的构造参照。按单项范围统计只能诊断生成缺口，不能累计为整脸命中。为分离数量影响，另计算从各版入选图中均匀无放回抽取旧版张数后的预期最小误差。将 N 张图的误差从小到大排列，第 i 张成为抽取 m 张中第一张的概率为 C(N−i,m−1)/C(N,m)，从 1 开始编号。这是评估用概率，与身份概率无关。
+
+**测量结果**
+
+三组开发样本原先有六项单项缺口，两版扩展后的完整合格池都消除了这些缺口。明暗补偿版筛选后仍有三项缺口，都在第 542 组。四组新样本的完整池也从三项降至零，但整脸吻合仍很差。下表每组误差均从同一张候选取值，表中给出四组均值，越低越好。等量列只比较入选图。
+
+| 选择范围 | 平均张数 | 原片误差 | 等量原片误差 | 五种参照平均误差 |
+| --- | ---: | ---: | ---: | ---: |
+| 原入选 | 9.75 | 11.151 | 11.151 | 12.914 |
+| 直接投影入选 | 14.50 | 11.151 | 11.898 | 12.637 |
+| 明暗补偿入选 | 15.00 | 11.151 | 12.051 | 12.653 |
+| 原完整合格池 | 47.75 | 8.374 | — | 10.988 |
+| 直接投影完整合格池 | 67.50 | 8.312 | — | 10.612 |
+| 明暗补偿完整合格池 | 67.50 | 8.374 | — | 10.645 |
+
+七张有原片的图片，三种方法入选图中误差最小的都还是旧图。新样本共 20 次参照对比，三种方法的入选结果以及全部合格池中均无一次达到固定阈值 1。特征余弦在新样本上的平均最佳值分别为 0.640、0.645、0.641。没有人工盲评结果，以上指标不能推断人眼同貌。
+
+第 560、561 组旧池原有第 39、23 张（从 0 编号）未选入，误差分别为 8.049、7.049，入选最优仅 13.554、12.653。第 562 组直接投影版有一张新图将完整池误差从 12.265 降至 12.018，同样未入选。四组即使从完整池用原片挑选，最佳图的几何误差仍高于纹理误差。单项增幅大不能说明同一张图上各项同时接近原片。
+
+两种方案各生成 200 张，各 199 张通过原质量检查，分别追加 48、49 张。明暗补偿版的 120 次单项形变中，110 次实测方向符合计划。按眼睑、眉眼、鼻宽、嘴宽、唇间距、嘴角顺序，沿目标方向的变化中位数为 2.24、3.44、8.01、12.42、2.21、6.79。实际变化与网格限幅后的目标位移之比，中位数分别约为 57%、51%、53%、65%、54%、57%。逆映射最大残差不到 0.000028 像素。
+
+**翻拍与复核**
+
+只取明暗补偿版入选图再回贴，三张翻拍各留 1、1、3 张，首张回放相关分别为 0.9952、0.9123、0.9832。肉眼查看时，第一组变化很小，第二组主要改变睁眼程度，第三组出现原图中无法确认的镜框和高光。部分开发图有眼部重影和嘴角变形。回放相关与纹理强度均不能当作真实长相的置信度。
+
+让明暗补偿版全部合格候选先回贴、再按回放和差异选图，三组最终数量仍为 1、1、3 张，编号依次为 3，56，以及 5、57、64。它们与先入选再回贴的版本会有区别。没有清晰原片可作真实性验证。
+
+**验证与结论**
+
+Windows 本机 Intel GPU 批量推理，472 张基础候选和 400 张新候选全部通过逐像素缩图检查。批量生成进程退出码为 0，但 Intel CISA 编译器报告两条内核头部错误。第 542 组从研究入口独立重跑，生成阶段耗时 92.67 秒，入选编号、10 张像素散列和形变记录完全一致，独立运行的错误日志为空。尚未验证其他显卡。143 项测试通过，离线盲评页面完成 20 题交互和导出测试。六份文档内共 852 张预览通过解码检查。原片、翻拍、模型和实验输出未上传到代码仓库。
+
+候选覆盖的单项范围扩大，未改善最终入选组对真实原片的最低误差。保留为研究选项。没有证据表明它能覆盖所有与一张模糊输入相容的真实外观，也未将它设为应用默认算法。
+
+[全池翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/allscreen.html>) · [先做盲评](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/blind.html>) · [原片与漏选对照](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/evidence.html>) · [新样本全组](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/unseen.html>) · [开发样本全组](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/paired.html>) · [翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/cases.html>) · [原片诊断](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/diagnose.json>) · [直接投影](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/plain.json>) · [明暗补偿](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/elastic.json>) · [新样本明细](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/unseen.json>) · [入口重跑](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/verified.json>) · [核验清单](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/final-validation.json>) · [GPU 批量日志](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/kernel.errors.txt>) · [测试记录](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/suite.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/README.md>)
