@@ -13,7 +13,7 @@ class CollisionTests(unittest.TestCase):
         rng = np.random.default_rng(29)
         source = rng.integers(0, 256, (512, 512, 3), dtype=np.uint8)
         original = source.copy()
-        for n in (16, 32, 64):
+        for n in (16, 32, 64, 128):
             camera = audit.BlockMeanCamera(512//n)
             raw = camera.forward(source)
             result = audit.references(source, raw, landmarks())

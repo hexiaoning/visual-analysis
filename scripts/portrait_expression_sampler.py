@@ -121,11 +121,11 @@ def variants(raw, pics, points, goals, eligible):
         yield render(raw, pics, points, ids, move), dict(ids=ids, move=move)
 
 
-def graph(pics, points):
+def graph(pics, points, *, cell=16):
     states = np.stack([gaze.measure(p, q) for p, q in zip(pics, points)])
     from portrait_texture_alignment import descriptors
     sig = [(s[:6], descriptors(p)[4].reshape(4, -1)) for p, s in zip(pics, states)]
-    quality = local._quality(pics, sig)
+    quality = local._quality(pics, sig, cell=cell)
     edges = np.zeros((len(pics), len(pics)), bool)
     for i, j in combinations(range(len(pics)), 2):
         d = abs(states[i]-states[j])*S

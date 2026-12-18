@@ -12,8 +12,8 @@ from portrait_shape_atlas import SCALES
 def references(source, observation, points):
     """One real portrait plus four localized changes, projected to its block means."""
     if (not isinstance(observation, np.ndarray) or observation.dtype != np.uint8
-            or observation.shape not in ((16, 16, 3), (32, 32, 3), (64, 64, 3))):
-        raise ValueError("Expected a square 16px, 32px or 64px BGR8 observation")
+            or observation.shape not in ((16, 16, 3), (32, 32, 3), (64, 64, 3), (128, 128, 3))):
+        raise ValueError("Expected a square 16px, 32px, 64px or 128px BGR8 observation")
     camera = BlockMeanCamera(512 // len(observation))
     if source.shape != (512, 512, 3) or source.dtype != np.uint8 or not camera.contains(observation, source):
         raise ValueError("Source does not produce this observation")

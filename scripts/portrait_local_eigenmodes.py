@@ -147,7 +147,7 @@ def _decode(raw, bank, upsample, decode, make_guides):
         yield project_face(raw, anchor, draft)
 
 
-def assess(anchor, candidate):
+def assess(anchor, candidate, *, cell=16):
     """Check sensitivity to sampling phase and extra clipping in each region.
 
     Values are image statistics relative to the neutral decode, not probabilities.
@@ -155,14 +155,17 @@ def assess(anchor, candidate):
     for pic in (anchor, candidate):
         if not isinstance(pic, np.ndarray) or pic.dtype != np.uint8 or pic.shape != (512, 512, 3):
             raise ValueError('Bad decode')
-    obs = BlockMeanCamera(16).forward(anchor)
-    if not BlockMeanCamera(16).contains(obs, candidate):
+    if type(cell) is not int or cell not in (4, 8, 16):
+        raise ValueError('Invalid sensor cell')
+    obs = BlockMeanCamera(cell).forward(anchor)
+    if not BlockMeanCamera(cell).contains(obs, candidate):
         raise ValueError('Different observations')
     first, other = [cv2.cvtColor(p, cv2.COLOR_BGR2GRAY).astype('f') for p in (anchor, candidate)]
     stress = []
-    for dy, dx in ((0, 3), (3, 0), (0, -3), (-3, 0)):
+    shift = max(1, round(3*cell/16))
+    for dy, dx in ((0, shift), (shift, 0), (0, -shift), (-shift, 0)):
         p = (other-first)[128+dy:416+dy, 128+dx:384+dx]
-        stress.append(np.mean(p.reshape(18, 16, 16, 16).mean((1, 3))**2))
+        stress.append(np.mean(p.reshape(288//cell, cell, 256//cell, cell).mean((1, 3))**2))
     extra = []
     for l, r, t, b in REGIONS:
         ref, q = [pic[16*t:16*b, 16*l:16*r] for pic in (first, other)]
@@ -185,8 +188,8 @@ def shortlist(pics, infer):
     return keep, rows
 
 
-def _quality(pics, signatures):
-    metrics = [assess(pics[0], p) for p in pics]
+def _quality(pics, signatures, *, cell=16):
+    metrics = [assess(pics[0], p, cell=cell) for p in pics]
     rows = []
     for i, ((stress, clip), sig) in enumerate(zip(metrics, signatures)):
         strength = float(sig[1].std()/max(1.e-6, signatures[0][1].std()))

@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$MsvcDirectory,
     [Parameter(Mandatory)][string]$WindowsSdkDirectory,
-    [string]$WindowsSdkVersion = '10.0.26100.0'
+    [string]$WindowsSdkVersion = '10.0.26100.0',
+    [ValidateSet('select','fit')][string]$Target = 'select'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,15 +14,21 @@ $lib = Join-Path $WindowsSdkDirectory "Lib\$WindowsSdkVersion"
 $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
 Push-Location -LiteralPath $OutputDirectory
 try {
+    $sources = if ($Target -eq 'fit') {
+        Join-Path $PSScriptRoot 'cell_fit.cpp'
+    } else {
+        Join-Path $PSScriptRoot 'representative_set.cpp'
+        Join-Path $PSScriptRoot 'selection_bridge.cpp'
+    }
     $arguments = @(
         '/nologo', '/std:c++20', '/permissive-', '/EHsc', '/O2', '/MT', '/LD', '/fp:precise', '/W4', '/utf-8',
-        "/I$MsvcDirectory\include", "/I$inc\ucrt", "/I$inc\um", "/I$inc\shared",
-        (Join-Path $PSScriptRoot 'representative_set.cpp'), (Join-Path $PSScriptRoot 'selection_bridge.cpp'),
-        '/Fe:select.dll', '/link', '/incremental:no', "/libpath:$MsvcDirectory\lib\x64",
+        "/I$MsvcDirectory\include", "/I$inc\ucrt", "/I$inc\um", "/I$inc\shared"
+    ) + @($sources) + @(
+        "/Fe:$Target.dll", '/link', '/incremental:no', "/libpath:$MsvcDirectory\lib\x64",
         "/libpath:$lib\ucrt\x64", "/libpath:$lib\um\x64"
     )
     & $compiler @arguments
-    if ($LASTEXITCODE) { throw 'Representative selection build failed' }
+    if ($LASTEXITCODE) { throw "Portrait $Target build failed" }
 } finally {
     Pop-Location
 }
