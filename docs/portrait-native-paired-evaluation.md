@@ -16406,3 +16406,38 @@ Windows x64 C++ 算子在眼、眉、鼻和口周建立局部速度场。经四�
 在本机 Windows 离线环境中，GFPGAN 编解码器均使用 GPU.0，HR-noSA 记录到卷积执行。通过 68 项检查，逐图核验 15 组各 59 张和新增 4 组实际入选的 33 张回放。第 450 组和第三张现场图从单张缩图重算，入选版本及像素散列一致。校验 6 个本地页面、791 张预览。驱动仍有内核诊断，未验收目标独显。研究入口使用 Python 编排和 C++ 形变算子，未接入正式应用。
 
 [现场五列对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/field.html>) · [锁定参数后复测](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/unseen.html>) · [原片与入选结果](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/paired.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/blind.html>) · [限幅后回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/cases2.html>) · [初版回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/cases.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/outcomes2.json>) · [独立特征](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/similarity.json>) · [新样本评分](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/unseen.json>) · [核验记录](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-joint-envelopes-726/README.md>)
+
+## 第 727 轮　区分细镜框、深镜框与眼部反光
+
+上轮 461 组的清晰原片有细眼镜，整脸误差最小的生成版本没有清楚表现镜框。第三张现场图的亮斑附近则出现边框样线条。本轮从同一张缩图出发，在保留原结果的基础上另试光学假设。眼镜和亮斑关系到遮挡，单用眼裂和眉毛位置变化无法覆盖这些情况。
+
+在已有 CelebA 训练清单的前 240 张照片中目检标出 14 张带镜框，剔除 6 张，保留 220 张对照。镜像不变的描述量比较两侧眼眶的局部亮度及方向梯度，分别在 32 和 512 像素训练带正则项的线性判别器。每张图和两次平移保持在同一折。修正左右翻转时对角线通道互换的问题后，按照片分组的五折交叉验证中，低分辨率排序 AUC 0.944，高分辨率 0.997。用验证集负例分数的第 96 百分位设阈值，分别检出 10/14 和 14/14 张，各有 9/220 张误检。标签为小样本目测，阈值在同一批数据上确定。原片上的检测能力不能直接外推到生成图。
+
+Windows 原生 C++ 算子按双眼方向绘制低位金属细框和大尺寸全框的轮廓、透光与高光图层。另用双眼反射对齐和局部亮度差产生弱反光引导。三项引导分别经过 GFPGAN 重新解码。保留光学区域外的原候选像素，投影时逐色校正区块均值。候选重新按 16×16 区块均值和相同取整规则采样，须与 32×32 输入逐像素相等。这个约束针对指定面积采样模型，无法证明真实相机拍到的一定是该候选。
+
+最初的细框提案在 461 组纹理比为 1.46，超过原有的 1.30 上限。现按眼周细节强度减弱过强的高频并重新投影。仍超限时回退原稿并由差异检查淘汰。离线入口在低分辨率判别值处于 0 到 0.85 时才尝试增补。两眼都要有足够的局部差异，且下镜框的弧线对比度或反光强度需有对应变化。最多增补一张，优先考虑能减少强反光的版本。对照实验会额外生成所有被提前跳过的版本以核对拒绝原因。
+
+### 开发集结果
+
+从 724 轮筛选表中按肉眼检查挑出 6 张有眼镜和 4 张未观察到镜框的照片。以下均为开发数据。自动按 32 像素低分辨率得分和先前候选上的眼周证据判断是否尝试增补。独立对照实验也试了原应用的中文图文编码器，8 句提示在低分辨率输入上没有可靠区分两类。该模型未参与候选筛选。
+
+10 组从 75 张增加到 78 张，增补 461、473、474，每组一张。461 的低位细框提案经过限幅，纹理比降至 1.23。原片的镜框更细。新图对原片的特征余弦为 0.703，未超过旧候选中最高的 0.718。只有 474 的真实整脸误差从 9.738 降至 8.767。十组均值 12.435 → 12.338，最佳特征余弦均值维持 0.702，眼周带通亮度平均绝对误差最小值均值仍为 6.575。每个指标独立挑最优，可能来自不同图片。所有 50 张同观测参照里 3 张改善，0 张通过整脸误差 ≤ 1。镜框造型仍较固定，添加外观解释也可能给已经很接近原片的旧结果带来干扰。
+
+三张现场图用原有 512 像素翻拍输入做二次回放，之前保留的图按散列复核。前两张不增加版本。第三张新增的弱反光版本通过回放和双侧眼周差异检查，相关度为 0.983，眼周亮部峰值从 62.4 降到 46.5，镜框判别分数从 0.186 降至 0.100。原稿的鼻梁线条在新版本中明显减弱，亮斑没有完全消失。现场没有清晰原片，无法断定有无镜框。
+
+### 固定参数后新增四张复测
+
+从压缩包中排除上游 960 个训练文件、726 轮校准照片与 724 轮筛选表，固定种子 727 乱序取前 140 张。66 张处于低分辨率不确定区间。按清晰图的镜框判别分数取两端各两张，故这是定向测试，没有验证人物互斥，不能估算自然场景检出率。清晰图只用于分组和最终评测，生成进程仅得到 32×32 观测图、预训练组件和固定参数。四张中两张原片带镜框，其余两张无明显镜框。
+
+|编号|入选数|整脸最小误差|最高特征余弦|目视情况|
+|---|---:|---:|---:|---|
+|480|6 → 7|10.640|0.7575|原有版本更接近细框，新版本镜框偏粗|
+|481|6 → 7|5.079|0.719 → 0.737|补出下镜框，但镜片形状和眼周细节仍有偏差|
+|482|2|12.098|0.649|没有增补|
+|483|8|12.386|0.621|没有增补|
+
+22 张变为 24 张，四组最高余弦均值从 0.6865 提升到 0.6911，仅来自 481 组。其新增版本整脸误差 11.745，旧版本最小值为 5.079。四组最小整脸误差均未下降，眼周亮度带通误差也没有下降。包括每组真实原片和四张同一观测的受控变体，20 张参照均未达到整脸误差 ≤ 1。两个自动指标对同一版本可能给出不同的排序，还缺少人眼盲评，不能声称覆盖了所有可能外观。后续优先检查不同眼镜形状和镜片遮挡下眼部细节的保持，尤其是已经生成正确细框的情况。
+
+第 461 组和第三张现场图重跑单图入口与实验路径的入选散列一致。GFPGAN 编解码器均记录为 GPU.0。固定参数后的 4 张在本机同时运行其他任务时分别耗时约 46、50、208、219 秒，后两次出现严重内存压力。未单独验证目标独显速度。全部 76 项测试通过，核对 170 张初版及修订图、24 张独立测试输出和 4 个页面的 240 张预览。实验代码保留 Windows C++ 图层算子和研究用 Python 编排，未接入正式应用。
+
+[三张现场图与模拟回放](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/cases.html>) · [清晰原片对照](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/paired.html>) · [固定参数后复测](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/unseen.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/blind.html>) · [校准记录](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/heads.json>) · [现场数值](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/scene.json>) · [复测数值](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/unseen.json>) · [核验结果](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-optical-layers-727/README.md>)
