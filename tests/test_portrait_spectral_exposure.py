@@ -142,3 +142,17 @@ class AdmissionTests(unittest.TestCase):
         np.testing.assert_array_equal(calls[0], CAMERA.forward(observed))
         self.assertEqual(len(info['checks']), 2)
         self.assertLessEqual(len(gallery), 1)
+
+    def test_correction_bandwidth_only_affects_update(self):
+        import numpy as np
+        wide = fusion.Exposure(16, 90, .65)
+        narrow = fusion.Exposure(16, 90, .65, band_limited=True)
+        np.testing.assert_array_equal(wide.h, narrow.h)
+        self.assertEqual(wide.gain[0, 0], narrow.gain[0, 0])
+        self.assertTrue((abs(narrow.gain) <= abs(wide.gain)).all())
+        self.assertLess(abs(narrow.gain[0, 80, 0]), .03*abs(wide.gain[0, 80, 0]))
+        y = wide.replay(self.pic)
+        a = next(narrow.fuse(y, [self.pic]))
+        self.assertLess(np.mean(abs(a.astype(float)-self.pic)), .5)
+        with self.assertRaises(ValueError):
+            fusion.Exposure(16, 90, .65, band_limited=1)

@@ -91,7 +91,9 @@ def _image(z):
 
 class Exposure:
     """A fixed, common observation operator for comparing hypotheses."""
-    def __init__(self, length, degrees, sigma):
+    def __init__(self, length, degrees, sigma, *, band_limited=False):
+        if type(band_limited) is not bool:
+            raise ValueError('Invalid correction mode')
         values = np.asarray([length, degrees, sigma], float)
         if (values.shape != (3,) or not np.isfinite(values).all()
                 or not 0 <= length <= 32 or not 0 <= degrees < 180 or not .25 <= sigma <= 6):
@@ -106,6 +108,12 @@ class Exposure:
         # penalty on leaving the proposal. Limit gain near motion zeros.
         regularizer = .012+.85*(x*x+y*y)
         self.gain = (h/(h*h+regularizer)).clip(-2.4, 2.4)[:, :, None]
+        if band_limited:
+            # A straight-line exposure is only approximate. Marginalize
+            # isotropic Gaussian uncertainty in the offset of the residual.
+            # Dampen the correction, never blur the proposed face itself.
+            spread = max(1.2, sigma, .225*length)
+            self.gain *= np.exp(-2*(np.pi*spread)**2*(x*x+y*y))[:, :, None]
 
     def replay(self, face):
         _check(face)
@@ -120,10 +128,11 @@ class Exposure:
             yield _image(x+self.gain*(data-self.h*x))
 
 
-def condition(observed, proposals):
+def condition(observed, proposals, *, band_limited=False):
     """Keep candidate IDs so an inconsistent replay can be inspected."""
     settings = estimate(observed, proposals)
-    model = Exposure(settings['length'], settings['degrees'], settings['sigma'])
+    model = Exposure(settings['length'], settings['degrees'], settings['sigma'],
+                     band_limited=band_limited)
     results = []
     roi = np.s_[144:416, 112:400]
     for i, face in enumerate(model.fuse(observed, proposals)):
@@ -178,7 +187,7 @@ def _exposure_graph(pics, points):
     return _measured_graph(pics, points, check, cell=16)
 
 
-def predict(observed, generate, infer):
+def predict(observed, generate, infer, *, band_limited=True):
     """Generate once and independently check the corrected candidates.
 
     The callback receives a single thumbnail. Its returned graph is not
@@ -194,7 +203,7 @@ def predict(observed, generate, infer):
     if (not pictures or len(pictures) != len(sources) or len(set(sources)) != len(sources)
             or any(not CAMERA.contains(thumbnail, p) for p in pictures)):
         raise ValueError('Inconsistent camera proposals')
-    rows, settings = condition(observed, pictures)
+    rows, settings = condition(observed, pictures, band_limited=band_limited)
     valid, points = [], []
     for i, (pic, _, _) in enumerate(rows):
         try:
@@ -211,5 +220,5 @@ def predict(observed, generate, infer):
         chosen = select(report, [rows[i][2] for i in valid], list(range(len(valid))))
     gallery = [(rows[valid[i]][0], rows[valid[i]][1],
                 dict(rows[valid[i]][2], source=sources[valid[i]])) for i in chosen]
-    return gallery, dict(**report, settings=settings, sources=sources, valid=valid,
+    return gallery, dict(**report, settings=settings, band_limited=band_limited, sources=sources, valid=valid,
                          chosen=chosen, checks=[r[2] for r in rows])
