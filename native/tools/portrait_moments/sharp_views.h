@@ -1,0 +1,32 @@
+#pragma once
+#include <array>
+#include <vector>
+#include <opencv2/core.hpp>
+#include <openvino/openvino.hpp>
+
+namespace portrait_moments {
+cv::Mat screenInput(const cv::Mat &image);
+
+struct SharpView {
+    cv::Mat image;
+    double replay = 0., detail = 0., support = 0.;
+    int hypothesis = 0;
+};
+class SharpGenerator {
+  public:
+    SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
+    std::vector<cv::Mat> generate(const cv::Mat &raw, const std::vector<cv::Mat> &exposure);
+
+  private:
+    ov::InferRequest encoder, decoder;
+    using Features = std::vector<ov::Tensor>;
+    Features encode(const cv::Mat &guide);
+    cv::Mat decode(const Features &features);
+};
+
+std::vector<SharpView> exposureDetail(const cv::Mat &raw, const std::vector<cv::Mat> &views,
+                                     const std::vector<cv::Mat> &drafts);
+bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine);
+std::vector<SharpView> selectSharp(const cv::Mat &raw, const std::vector<cv::Mat> &drafts,
+                                   ov::InferRequest &landmarks);
+}

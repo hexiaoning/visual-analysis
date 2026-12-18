@@ -1,4 +1,5 @@
 #include "exposure_contrast.h"
+#include "sharp_views.h"
 
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
@@ -227,6 +228,15 @@ bool supported(const Mat &raw, const Mat &mid, const Pair &ends, const Pair &inn
     }
     return true;
 }
+}
+
+bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine) {
+    if (!distinct({a, b}))
+        return false;
+    auto x = band(gray(a), .8, 4.), y = band(gray(b), .8, 4.);
+    for (size_t i = 0; i < regions.size(); ++i)
+        fine[i] = distance(x, y, regions[i]);
+    return true;
 }
 
 std::vector<cv::Mat> bracketViews(const cv::Mat &raw, const Changes &changes) {

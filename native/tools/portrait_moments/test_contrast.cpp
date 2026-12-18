@@ -1,4 +1,5 @@
 #include "exposure_contrast.h"
+#include "sharp_views.h"
 
 #include <algorithm>
 #include <iostream>
@@ -31,6 +32,21 @@ int main() {
         for (auto& field : offsets)
             field = cv::Mat::zeros(192, 192, CV_32F);
         cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(41, 90, 170));
+        expectInvalid([&] { screenInput(flat.col(1)); });
+        require(cv::norm(screenInput(flat), flat, cv::NORM_INF) == 0.);
+        auto striped = flat.clone();
+        for (int x = 0; x < striped.cols; ++x)
+            striped.col(x).setTo(cv::Scalar::all(x % 4 < 2 ? 65 : 175));
+        require(cv::norm(screenInput(striped), cv::Mat(striped.size(), striped.type(), cv::Scalar::all(120)), cv::NORM_INF) < 10.);
+        expectInvalid([&] { exposureDetail(flat, {flat, flat}, {flat}); });
+        require(exposureDetail(flat, {flat}, {flat}).empty());
+        ov::InferRequest unused;
+        expectInvalid([&] { selectSharp(flat, {}, unused); });
+        expectInvalid([&] { selectSharp(flat, {flat, flat}, unused); });
+        expectInvalid([&] { selectSharp(flat, {flat.col(1)}, unused); });
+        require(selectSharp(flat, {flat}, unused).empty());
+        std::array<double, 4> distances{};
+        require(!changedRegions(flat, flat, distances));
         const auto single = bracketViews(flat, offsets);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         const auto unchanged = middleView(flat, offsets);

@@ -17052,3 +17052,33 @@ Windows 原生实验工具 PortraitMoments 增加 --exposure-brackets。每次�
 三张翻拍图使用各自去网纹后的对齐输入。两个设备依次给出 2、1、2 张。第一张两幅图近似，第二张阴影过重，第三张主要为纹理差异且五官仍不清楚。人工目视未通过。没有清晰原片，不能据此给出真实身份或原貌概率。保留对照文档，未发布为应用默认功能。
 
 [全部双候选与四帧实拍图](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/pairs.html>) · [三张翻拍图与回放](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/real.html>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/verified.json>) · [原生计时与校验](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/native.json>) · [试验筛选结果](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/fixedgrade.json>) · [筛选特征](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/features.json>) · [格式化后复查](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/post.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-support-brackets-741/README.md>)
+
+## 第 742 轮　用局部运动和照明变化生成清晰候选
+
+在第 741 轮原生工具的 36 组双候选中，沿用两种频带和预览差异判定，再用 HR-noSA 的 98 点从四种裁切上分别量眼高、眉眼间距、鼻宽、嘴宽、开口、嘴角和两个方向的视线位置。取两组测量区间的最小间隔，只有 3 组在至少一项特征上超过设定阈值。原来第一、三张翻拍图各有两张曝光输出，均没有检出稳定差异。这不代表其余 33 组在人眼看来一定相同。
+
+新增原生 --sharp-screen 和 --sharp-views。输入只有一张 512×512 对齐图。翻拍模式先用重叠分块频谱抑制周期网纹，保留低分辨率观测。利用第 741 轮估计的局部运动构造正反方向的生成输入。偏红暗图缺乏运动证据时，改用同一照片的照明响应。把 GFPGAN 1.4 在样式和七组空间调制量处拆开，直接解码基础及方向输入，并以两方向编码差调整内部特征后再次解码。保留最后两层空间条件。最多试五种解释。
+
+分别检查双眼、鼻子和嘴的异常纹理。每个区域中，若局部能量超过同位置中位数两倍的像素占比超过 1%，则不选该版本。对异常高频做局部抑制后再检查两种融合结果。按交错小块拟合和检验模糊回放，四个区域还要达到轮廓相关下限。双候选须通过原有双向去重，并有至少两类稳定的几何变化。若未找到合格组合，优先保留合格的基础图。所有版本都未通过时拒绝输出。
+
+在三张翻拍图上，第一张没有足够不同的两种外观。第二张使用同一张暗图的不同照明估计，保留眼睛较窄、稍露齿和眼睛较开、嘴部闭合两个候选。第三张若只看整脸，平滑后的重影版本也可能通过。改在抑制前分区检查，发现其中一个版本的嘴部有约 18% 的区域纹理能量超过该处中位数两倍。最终只留基础图。阈值选择参考过三张图，眼睛、牙齿、眼镜等都是推测，不能根据回放相关给出身份概率。
+
+复现第 741 轮 36 组双候选和三个现场案例的曝光结果，逐个 PNG 核对。按既有散列顺序每四组取一组，共 9 组 RB2V-Face。每组 4 个实拍时刻、合计 38 对可区分外观。9 组来自既有评测资料，有选择偏差。生成时不读取清晰参照，另一个评分进程在冻结结果后才读参照。
+
+| 9 组历史复查 | 逐帧命中 / 36 | 同时匹配 / 36 | 零命中组 | 四帧同时命中组 | 不同外观对 / 38 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 上轮原生曝光双候选 | 20 | 15 | 3 | 1 | 5 |
+| 按两端方向借用生成细节 | 18 | 15 | 3 | 1 | 5 |
+| 以内部特征变化补偿清晰度 | 18 | 15 | 4 | 2 | 7 |
+| 整脸生成 --sharp-views | 0 | 0 | 9 | 0 | 0 |
+| 局部亮度修正减半，研究脚本 | 21 | 17 | 3 | 2 | 7 |
+| 原生局部修正，固定位置检查 | 18 | 13 | 3 | 1 | 1 |
+| 原生局部修正，按曝光位移检查 | 21 | 17 | 3 | 2 | 7 |
+
+逐帧命中允许逐个参照挑选。同时匹配还要求有差异的实拍外观分配到可区分的候选，统计使用既有自动评分规则。整脸生成返回了 8 张图，另有 1 组被拒绝。尽管有清晰细节，36 个清晰参照无一通过。为此增加实验模式 --exposure-detail，只向已有曝光预测传递局部方向一致的高频信息，再把亮度修正量减半。若存在两张曝光预测，检查每个区域时只根据未修正的预测估计正负 8 像素内的位移。传递前后区域轮廓相关至少 0.98，传递后与原图每区至少 0.75，均值至少 0.90。模糊回放仍在原坐标计算。
+
+三张翻拍图的 GPU 复查依次保留 1、2、1 张。按输出顺序，灰度模糊回放相关为 0.997、0.957、0.922、0.994，带通亮度标准差为 3.84、4.70、4.33、3.43。两项分数都不能判断是否与真实原片等同。CPU、Intel UHD 630 的曝光、关键点、编码、解码四段设备日志已核对。连同加载和一张应拒绝的平坦图，CPU 59.36 秒，GPU 102.50 秒。入选分支相同，最大单通道差值 2/255，CPU 重复运行四张图片哈希相同。驱动产生了 CISA 诊断，尚未在目标独显上复查。局部传递最终版仅实测 CPU。本轮只改研究工具，未修改桌面默认路径。
+
+按曝光位移检查后 9 组各保留两个候选。相对上一轮同时匹配增加 2 帧，仍有 3 组没有命中任何参照，且细节提升有限。以上均为开发集复查。人眼一致性和独立测试集的覆盖率尚待验证。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/cases.html>) · [九组实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/paired.html>) · [局部迁移与清晰参照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/matched.html>) · [局部迁移评分](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/matchedgrade.json>) · [固定位置对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/detail.html>) · [实拍参照评分](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/compare.json>) · [细节迁移消融](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/graded.json>) · [四次裁切诊断](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/anatomy.json>) · [翻拍 CPU](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/siteCPU.json>) · [翻拍 GPU](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/siteGPU.json>) · [两设备差异](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/visual.json>) · [异常路径](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/errors.json>) · [减半修正消融](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/finegrade.json>) · [重复运行](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/repeatCPU.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-sharp-motion-742/README.md>)

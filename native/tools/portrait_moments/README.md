@@ -103,3 +103,43 @@ if ($LASTEXITCODE) { throw 'Exposure bracket experiment failed' }
 程序比较面部中频轮廓能量。中间图相对输入提升不到 30% 或输入轮廓过弱时，沿用单图。否则根据四个预测时刻估计亮度变化，优先处理相对运动最强的两个区域。用同一整数偏移做加减，在所有通道保留足够余量，保证两图均值逐像素等于中间图。这个约束没有保证它们的平均值等于原始输入。
 
 两张图须通过两种尺度的局部差异、平移补偿后的预览差异、曝光轨迹和回放检查。检查失败时仅输出中间图。翻拍屏幕的网纹、眼镜反光、重复边缘仍可能被当成五官变化。该入口用于已对齐长曝光图的实验，未接入桌面应用。阈值选择和逐组对比见[配对评测](../../../docs/portrait-native-paired-evaluation.md)。
+
+## 清晰人像候选实验
+
+`--sharp-screen` 处理单张屏幕翻拍人脸，`--sharp-views` 处理单张普通曝光图或已经去过网纹的输入。两者均须使用已对齐的 512×512 图。程序不读取人像图库，不需要 Python 或网络。此处为命令行研究工具，不含桌面应用的人脸检测和对齐步骤。
+
+```powershell
+$models = 'D:\Data\Build\visual-analysis-dev'
+$motion = 'F:\Data\Build\visual-analysis-dev\portrait-scale-trajectory-665\exposure.onnx'
+$generator = Join-Path $models 'models\gfpgan-v1.4-fp32.onnx'
+$geometry = Join-Path $models 'restoration\hr-nosa-wflw-geometry.onnx'
+& .\PortraitMoments.exe --sharp-screen GPU $motion $generator $geometry .\aligned.png .\result
+if ($LASTEXITCODE -eq 2) { Write-Warning 'At least one photo had no supported view.' }
+elseif ($LASTEXITCODE) { throw 'Generation failed.' }
+```
+
+模型 SHA-256 见下表。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| exposure.onnx | b33ff3c0f6d952120a37b36a470c16969cc51af442bdaf796d635454bc43b714 |
+| gfpgan-v1.4-fp32.onnx | a05c0040e64b383861810701f183b7455718313fb3a7465446cdc67b1fa7807d |
+| hr-nosa-wflw-geometry.onnx | 7c155d39f979ff29d8af4801f8bfe24e94c3b4c154628f5d9aa9a53346efda66 |
+
+也可指定 CPU。一个命令可追加多对输入文件与新输出目录。设备由命令显式选择。程序分别报告曝光、关键点、编码器与解码器使用的设备。若某张照片没有结果，退出码为 2，不为该图创建输出目录，其他图照常处理。参数、设备、图像、模型或写入错误返回 1，已完成的目录不会回滚。
+
+按命令行顺序从 0 编号，日志中的 sample 对应输入序号。每个 sample 的输出行依次对应 candidate-1.png、candidate-2.png。branch 0 是基础视图，1 和 2 是直接生成，3 和 4 是内部特征沿两个方向变化的结果。replay 是分区留出后的灰度模糊回放相关，detail 是带通亮度的标准差，support 是眼、鼻、嘴四区的平均轮廓相关。它们不能解释为原貌概率。生成细节可能虚构。
+
+筛选先检查每张图各个五官区域的异常纹理，再检查曝光、回放和细节。双候选还须在平移补偿后有可见差异，并在四种裁切中稳定改变至少两类五官特征。条件偏保守，可能漏掉真实变化。调试范围和局限见[配对评测](../../../docs/portrait-native-paired-evaluation.md)。
+
+### 在原有曝光图上补充高频细节
+
+普通运动模糊可以单独试用以下实验命令。输入仍为 512×512 对齐 BGR 图像。此模式只加载曝光模型和生成器。
+
+```powershell
+& .\PortraitMoments.exe --exposure-detail CPU $motion $generator .\aligned.png .\exposure-detail
+```
+
+该入口把每张清晰提案对齐到对应曝光图，依照局部轮廓方向的一致程度传递高频亮度，局部修正量减半。原有的宽尺度轮廓和色彩保留得更多，提升幅度较小。沿用曝光差异、预览、回放和清晰度筛查。有两张曝光图时，用各自未补细节的预测在正负 8 像素内确定四个区域的位移。要求补充前后对应轮廓相关至少 0.98，补充后与观测每区至少 0.75，平均至少 0.90。模糊回放不使用位移补偿。在两张曝光图之间只检查视觉差异，不做关键点变化确认，两张仍可能看起来相近。
+
+小样本实拍复查显示，--sharp-views 虽然生成了细节，但九组都没通过清晰参照验证。--sharp-screen 的三个现场案例没有清晰原片。三种命令均处于实验阶段，不能用来确认身份。
