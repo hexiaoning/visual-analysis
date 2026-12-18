@@ -71,7 +71,7 @@ class _Limit(Exception):
     pass
 
 
-def _cover(costs, cutoff, allowed, edges, budget, prefer, work):
+def _cover(costs, cutoff, allowed, edges, budget, prefer, work, exact=True):
     """Exact finite-witness decision. Branch on the most constrained row."""
     needs = {mask(row) & allowed for row in costs <= cutoff}
     if 0 in needs:
@@ -87,9 +87,11 @@ def _cover(costs, cutoff, allowed, edges, budget, prefer, work):
         work[0] -= 1
         if work[0] < 0:
             raise _Limit
+        if not open_rows and not exact:
+            return ()
         if not remaining:
             return None if open_rows else ()
-        if pool.bit_count() < remaining:
+        if exact and pool.bit_count() < remaining:
             return None
         # Also find a clique completion when every coverage row is met.
         pick = pool
@@ -141,8 +143,8 @@ def certify(x, texture, allowed, ids, bound):
     return (None, cuts) if cuts else (cert, [])
 
 
-def solve(geometry6, texture, graph, previous, *, nodes=50000, rounds=72):
-    """Minimize a uniform bound without changing the display count."""
+def solve(geometry6, texture, graph, previous, *, nodes=50000, rounds=72, exact=True):
+    """Minimize a uniform bound at the original display count or below it."""
     x = np.asarray(geometry6, float)
     t = np.asarray(texture, float)
     e = np.asarray(graph['edges'])
@@ -157,7 +159,8 @@ def solve(geometry6, texture, graph, previous, *, nodes=50000, rounds=72):
             or keep.shape != (len(x),) or keep.dtype != bool or not old
             or any(type(i) is not int or not 0 <= i < len(x) or not keep[i] for i in old)
             or len(set(old)) != len(old) or any(not e[i,j] for i in old for j in old if i != j)
-            or type(nodes) is not int or nodes < 1 or type(rounds) is not int or rounds < 1):
+            or type(nodes) is not int or nodes < 1 or type(rounds) is not int or rounds < 1
+            or type(exact) is not bool):
         raise ValueError("Invalid gallery, quality flags or display graph")
     t = np.maximum(t, t.T)
     allowed = mask(keep)
@@ -191,13 +194,30 @@ def solve(geometry6, texture, graph, previous, *, nodes=50000, rounds=72):
             break
         trial = (lower+upper)*.5
         try:
-            choice = _cover(costs, trial, allowed, edges, len(old), set(old), work)
+            choice = _cover(costs, trial, allowed, edges, len(old), set(old), work, exact)
         except _Limit:
             state = 'nodes'
             break
         if choice is None:
             lower = trial
             continue
+        if not exact:
+            # Any compatible addition preserves the proof. Prefer the largest
+            # aggregate improvement over the eligible pool, not over the cuts.
+            pool = allowed
+            for j in choice:
+                pool &= edges[j]
+            direct = costs[:allowed.bit_count()]
+            gap = direct[:, choice].min(1)
+            while pool and len(choice) < len(old):
+                def gain(j):
+                    return (np.maximum(0., gap-direct[:, j]).sum(), j in old, -j)
+                k = max(_bits(pool), key=gain)
+                if gain(k)[0] <= 1.e-12:
+                    break
+                choice += (k,)
+                pool &= edges[k]
+                gap = np.minimum(gap, direct[:, k])
         cert, cuts = certify(x, t, allowed, choice, trial)
         if cert is not None:
             best = [i for i in old if i in choice]+[i for i in choice if i not in old]
@@ -212,5 +232,14 @@ def solve(geometry6, texture, graph, previous, *, nodes=50000, rounds=72):
                 nodes=nodes-work[0], certificate=proof)
 
 
-def exchange(pictures, points, graph):
-    return solve(*features(pictures, points), graph, graph['ids'])
+def exchange(pictures, points, graph, *, exact=True):
+    edges = np.array(graph['edges'])
+    # Alternative repairs of the same decode are mutually exclusive even
+    # when they pass the ordinary pairwise distinctness test.
+    sources = {}
+    for k, step in enumerate(graph.get('steps', ()), graph.get('start', 0)):
+        if 'decoded' in step and 'direct' in step and step.get('kind') in ('lips', 'contour'):
+            for i in sources.setdefault(step['direct'], []):
+                edges[i, k] = edges[k, i] = False
+            sources[step['direct']].append(k)
+    return solve(*features(pictures, points), dict(graph, edges=edges), graph['ids'], exact=exact)

@@ -293,6 +293,8 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
         result = dict(**current, baseline=result)
     if exchange:
         from portrait_gallery_exchange import exchange as reselect
-        selection = reselect(pics, pts, result)
+        if exchange is not True and exchange != 'flexible':
+            raise ValueError('Unknown exchange mode')
+        selection = reselect(pics, pts, result, exact=exchange is True)
         result = dict(result, ids=selection['ids'], exchange=selection)
     return [(labels[j], pics[j]) for j in result['ids']], result

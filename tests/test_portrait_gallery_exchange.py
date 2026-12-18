@@ -16,6 +16,34 @@ def line(x):
 
 
 class GalleryTests(unittest.TestCase):
+    def test_center_conflicts_with_both_endpoints(self):
+        # Only the two leftmost points can be displayed together.
+        e = np.zeros((4, 4), bool)
+        e[0, 2] = e[2, 0] = True
+        x = line([-1, 2, -.8, 3])
+        t = np.zeros((4, 4))
+        fixed = gallery.solve(x, t, graph(e), [0, 2])
+        flex = gallery.solve(x, t, graph(e), [0, 2], exact=False)
+        self.assertEqual(fixed['ids'], [0, 2])
+        self.assertEqual(flex['ids'], [1])
+        self.assertLess(flex['bound'], fixed['bound'])
+
+    def test_variable_cover_against_all_sizes(self):
+        rng = np.random.default_rng(972)
+        for _ in range(40):
+            e = rng.random((8, 8)) < .65
+            e &= e.T.copy()
+            np.fill_diagonal(e, False)
+            cost = rng.random((6, 8))
+            feasible = [j for n in range(1, 5) for j in combinations(range(8), n)
+                        if all(e[a, b] for a, b in combinations(j, 2))
+                        and cost[:, j].min(1).max() <= .55]
+            ids = gallery._cover(cost, .55, 255, list(map(gallery.mask, e)), 4,
+                                 set(), [2000], exact=False)
+            self.assertEqual(bool(feasible), bool(ids))
+            if ids:
+                self.assertIn(tuple(sorted(ids)), feasible)
+
     def test_continuous_reference(self):
         for a, b in ((-1, 1), (2, 5), (-3, 1), (2, 2), (-9, 2), (0, 0)):
             d = line([a, b])
