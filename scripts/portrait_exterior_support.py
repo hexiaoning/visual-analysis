@@ -242,7 +242,8 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
 
 
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
-            optics, heads, sections, solver, support, calibration, *, stable=True, transfer=None):
+            optics, heads, sections, solver, support, calibration, *, stable=True, transfer=None,
+            surface=None):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -263,7 +264,15 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
     labels.extend('exterior-'+str(j+1) for j in range(len(result['steps'])))
     if transfer is not None:
         import portrait_region_transfer as regional
-        pics, _, current = regional.extend(raw, pics, pts, result['ids'], infer, transfer)
+        pics, pts, current = regional.extend(raw, pics, pts, result['ids'], infer, transfer)
         labels.extend('transfer-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, exterior=result)
+    if surface is not None:
+        import portrait_conditional_surface as conditional
+        bank, operator = surface
+        parent = len(old)+len(extra)-1
+        pics, _, current = conditional.extend(raw, pics, pts, result['ids'], parent, infer,
+                                               bank, operator)
+        labels.extend('surface-'+str(j+1) for j in range(len(current['steps'])))
+        result = dict(**current, baseline=result)
     return [(labels[j], pics[j]) for j in result['ids']], result
