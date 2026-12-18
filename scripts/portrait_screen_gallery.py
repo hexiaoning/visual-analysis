@@ -24,7 +24,7 @@ def largest(count, relation):
     return best
 
 
-def choose(observed, anchor, proposals, graph, infer, minimum):
+def choose(observed, anchor, proposals, graph, infer, minimum, *, shadow=False):
     """Observed and anchor are two representations of the same screen capture."""
     n = len(proposals)
     e = np.asarray(graph['edges'])
@@ -33,12 +33,13 @@ def choose(observed, anchor, proposals, graph, infer, minimum):
             or e.diagonal().any() or not np.array_equal(e, e.T)
             or eligible.shape != (n,) or eligible.dtype != bool or not np.isfinite(minimum)):
         raise ValueError('Invalid display constraints')
+    options = dict(shadow=True) if shadow else {}
     candidates, report = [], []
     for j, q in enumerate(proposals):
         if not eligible[j]:
             continue
         best = None
-        for mode, image, replay, score, strength, ok, _ in rolloff.screen(observed, anchor, q):
+        for mode, image, replay, score, strength, ok, _ in rolloff.screen(observed, anchor, q, **options):
             rank = score['mean']*score['correlation']
             passed = bool(ok and score['mean'] >= minimum and np.isfinite(rank))
             report.append(dict(source=j, mode=mode, score=score, strength=strength, passed=passed))

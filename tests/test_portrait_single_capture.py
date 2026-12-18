@@ -38,7 +38,8 @@ class SingleCapture(unittest.TestCase):
             image = raw.repeat(16, 0).repeat(16, 1)
             return [('a', image), ('b', image)], self.r
 
-        def choose(obs, anchor, proposals, graph, infer, minimum):
+        def choose(obs, anchor, proposals, graph, infer, minimum, *, shadow):
+            self.assertFalse(shadow)
             self.assertEqual(graph['edges'].tolist(), [[False, True], [True, False]])
             self.assertAlmostEqual(minimum, .865)
             return [(anchor, obs, dict(source=1))], {}
@@ -50,3 +51,20 @@ class SingleCapture(unittest.TestCase):
         self.assertEqual(log['sources'], [2, 0])
         self.assertEqual(log['anchor'], 0)
         self.assertEqual(output[0][2]['source'], 0)
+
+    def test_red_capture_uses_shadow_reference_and_replay(self):
+        self.q[:] = (0, 0, 150)
+
+        def generate(raw):
+            image = raw.repeat(16, 0).repeat(16, 1)
+            return [('a', image), ('b', image)], self.r
+
+        with patch.object(single.glare, 'shadow_render', return_value=self.q) as render, \
+                patch.object(single.glare, 'score', return_value=(dict(mean=.92, correlation=.95), None)), \
+                patch.object(single.glare, 'plausible', return_value=True), \
+                patch.object(single, 'choose', return_value=([], {})) as choose:
+            gallery, log = single.predict(self.q, generate, None)
+        self.assertEqual(log['guide'], 'matte')
+        self.assertEqual(render.call_count, 2)
+        self.assertIs(choose.call_args.kwargs['shadow'], True)
+        self.assertEqual(gallery, [])

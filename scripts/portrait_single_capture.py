@@ -40,10 +40,11 @@ def predict(capture, generate, infer):
             raise ValueError('Unrelated thumbnail')
     # Estimate the reference for local contrast from this capture's own
     # decodes. Only the later replay/diversity checks may admit outputs.
+    render = glare.shadow_render if tag == 'matte' else glare.decorate
     pool = []
     direct = []
     for i, pic in enumerate(proposals):
-        rendered = glare.decorate(observed, pic)
+        rendered = render(observed, pic)
         score, _ = glare.score(observed, rendered)
         rank = score['mean']*score['correlation']
         if not np.isfinite(rank):
@@ -53,7 +54,8 @@ def predict(capture, generate, infer):
     _, _, neg, anchor = max(pool, key=lambda a: a[:3])
     index = -neg
     compact = dict(edges=edges[np.ix_(ids, ids)], diagnostics=[dict(eligible=True) for _ in ids])
-    gallery, notes = choose(observed, anchor, proposals, compact, infer, direct[index]['mean']-.035)
+    gallery, notes = choose(observed, anchor, proposals, compact, infer, direct[index]['mean']-.035,
+                            shadow=tag == 'matte')
     # Source indices in choose are local to the compact proposal list.
     notes.update(sources=ids, anchor=ids[index], direct=direct, guide=tag)
     output = [(face, replay, dict(meta, source=ids[meta['source']])) for face, replay, meta in gallery]
