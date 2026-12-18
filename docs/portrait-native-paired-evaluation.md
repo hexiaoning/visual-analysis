@@ -16984,3 +16984,20 @@ Windows 本机 Intel GPU 批量推理，472 张基础候选和 400 张新候选�
 - 对 13 组输入及其中 10 组的保边分支，共核对 1,325 次固定缩图回放，另核对双摄校正图和模拟曝光。十份图文文档中共校验 1,010 张预览。核验后删除训练图块、候选数组、缩图、汇总过的逐组记录、编译产物和已归档脚本，合计 235 项、1,280,006,901 字节。
 
 [翻拍与模拟回放](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/cases.html>) · [双摄实拍与拖影对照](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/band.html>) · [全频校正](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/dual.html>) · [保边版对照](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/compare.html>) · [保边版翻拍](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/variants.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/blind.html>) · [原片与各版最低误差图](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/evidence.html>) · [补缺前后](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/detail.html>) · [开发样本](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/paired.html>) · [新增样本](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/unseen.html>) · [误差与界限](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/diagnose.json>) · [核验记录](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/receipt.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-gap-rescue-738/README.md>)
+
+## 第 739 轮　单张实拍曝光图的局部运动候选
+
+沿用第 678 轮 RB2V-Face 的 110 组实拍输入。每组只用一张模糊图，生成进程禁网并限制读取清晰帧。四张短曝光参照用于事后评测。原有的 24 组调试、86 组复测划分保持不变。历史上已使用过这些数据，不能视为新盲测。自动评分只比较有限的已拍摄外观，无法证明覆盖所有可能原像。
+
+对四种变换下的四时刻预测，先选整脸时间方向，再按局部时序变化能量为八种方向组合加权。直接取两端在调试集上逐帧通过 29/96，整脸方向对照 28/96，低于原方案的 46/96。保留原来的单张候选，要求双向差异和曝光回放同时通过时，52 组都没有通过的新增候选。
+
+改为用局部亮度梯度和两个时间尺度的变化拟合二维位移，沿位移重采样共同底图。调试五组速度和亮度残差组合后，固定速度系数 4、位移上限 7 像素、亮度残差系数 0.3。先检查与原始中间时刻的差异和回放，再与实际保留图复查双向差异。新增 24 张，包含 15 组需要重新生成并核对旧版细节处理的对照。核对保留图的逐像素散列、参考帧差异对、两尺度距离和原有命中。未改变的组沿用既有评分。
+
+| 样本 | 候选总数 | 逐帧通过 | 同时匹配 | 同时匹配的外观对 | 四帧全中 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 调试 24 组 | 33 → 38 | 46 → 47 / 96 | 29 → 30 / 96 | 3 → 4 / 105 | 2 → 3 |
+| 复测 86 组 | 127 → 146 | 213 → 213 / 344 | 146 → 146 / 344 | 21 → 21 / 326 | 12 → 12 |
+
+仅调试组 rb-00008-0801 新增一次匹配。复测新增 19 张，与对应的 76 张参照逐一比较，75 次清晰度比在允许范围，只有 9 次边缘相关达到 0.1，零次通过全部检查。原候选在这些参照上通过 44 次。局部运动使边缘偏离了真实位置，不能仅凭视觉差异和清晰度决定输出。人工抽查还见到 rb-00009-0096 的历史裁切上沿存在反射填充，复测保留原裁切以便比较。此方案未接入交付版。
+
+[实拍输入、候选与四帧对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/review.html>) · [评分](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/report.json>) · [核对记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/receipt.json>) · [实验源码](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-orbit-739/README.md>)
