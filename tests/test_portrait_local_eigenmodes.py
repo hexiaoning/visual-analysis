@@ -63,3 +63,30 @@ class LocalEigenmodesTest(unittest.TestCase):
         self.assertGreater(clip, .02)
         with self.assertRaises(ValueError):
             bands.assess(base, base ^ 1)
+
+    def test_high_recall_exhaustive_graphs(self):
+        from itertools import combinations
+        pairs = list(combinations(range(5), 2))
+        for mask in range(1 << len(pairs)):
+            edges = np.zeros((5, 5), bool)
+            for bit, (a, b) in enumerate(pairs):
+                edges[a, b] = edges[b, a] = bool(mask & (1 << bit))
+            permitted = [True]*5
+            got = bands.largest_compatible(permitted, edges)
+            feasible = []
+            for group in range(1, 32, 2):
+                members = [i for i in range(5) if group & (1 << i)]
+                if all(edges[i, j] for i, j in combinations(members, 2)):
+                    feasible.append(members)
+            self.assertIn(got, feasible)
+            self.assertEqual(len(got), max(map(len, feasible)))
+
+    def test_quality_exclusions_and_anchor(self):
+        edges = ~np.eye(5, dtype=bool)
+        ok = [True, False, False, True, True]
+        self.assertEqual(bands.largest_compatible(ok, edges), [0, 3, 4])
+        with self.assertRaises(ValueError):
+            bands.largest_compatible([False]*5, edges)
+        edges[0, 1] = False
+        with self.assertRaises(ValueError):
+            bands.largest_compatible(ok, edges)

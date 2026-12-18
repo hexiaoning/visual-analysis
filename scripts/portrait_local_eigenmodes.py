@@ -161,14 +161,54 @@ def shortlist(pics, infer):
 
     if len(pics) != len(LABELS):
         raise ValueError('Expected the neutral and four alternatives')
-    metrics = [assess(pics[0], p) for p in pics]
     signatures = [profile(p, infer) for p in pics]
-    rows = []
+    rows = _quality(pics, signatures)
     keep = []
+    for i, row in enumerate(rows):
+        if row['eligible'] and all(distinct(signatures[i], signatures[j]) for j in keep):
+            keep.append(i)
+    return keep, rows
+
+
+def _quality(pics, signatures):
+    metrics = [assess(pics[0], p) for p in pics]
+    rows = []
     for i, ((stress, clip), sig) in enumerate(zip(metrics, signatures)):
         strength = float(sig[1].std()/max(1.e-6, signatures[0][1].std()))
         plausible = i == 0 or (stress <= 4.5 and clip <= .02 and .75 <= strength <= 1.30)
-        if plausible and all(distinct(sig, signatures[j]) for j in keep):
-            keep.append(i)
         rows.append(dict(stress=stress, clipping=clip, strength=strength, eligible=plausible))
-    return keep, rows
+    return rows
+
+
+def largest_compatible(eligible, compatible):
+    """Find a largest mutually distinct set containing the unchanged base."""
+    from itertools import combinations
+
+    size = len(LABELS)
+    ok = np.asarray(eligible)
+    edges = np.asarray(compatible)
+    if (ok.shape != (size,) or ok.dtype != bool or not ok[0]
+            or edges.shape != (size, size) or edges.dtype != bool
+            or not np.array_equal(edges, edges.T) or np.any(edges.diagonal())):
+        raise ValueError('Expected a symmetric graph and eligible anchor')
+    pool = [i for i in range(1, size) if ok[i] and edges[0, i]]
+    for n in range(len(pool), 0, -1):
+        for others in combinations(pool, n):
+            if all(edges[i, j] for i, j in combinations(others, 2)):
+                return [0, *others]
+    return [0]
+
+
+def high_recall(pics, infer):
+    """Keep all quality and distinctness requirements, ignore traversal order."""
+    from itertools import combinations
+    from portrait_regional_grid import distinct, profile
+
+    if len(pics) != len(LABELS):
+        raise ValueError('Expected the neutral and four alternatives')
+    signatures = [profile(p, infer) for p in pics]
+    edges = np.zeros((len(pics), len(pics)), dtype=bool)
+    for i, j in combinations(range(len(pics)), 2):
+        edges[i, j] = edges[j, i] = distinct(signatures[i], signatures[j])
+    rows = _quality(pics, signatures)
+    return largest_compatible([r['eligible'] for r in rows], edges), rows
