@@ -16583,3 +16583,51 @@ Windows 原生 C++ 算子按双眼方向绘制低位金属细框和大尺寸全�
 本机离线研究流程使用 C++ 和 Python 编排。两段 GFPGAN 均报告 GPU.0，关键点网络有 GPU 卷积执行记录。CISA 日志仍有两条内核头错误，原因未定位。第 510 组从单张缩图重跑的 8 张限幅入选图像素散列与分步推理一致，模型加载后约 68 秒。99 项测试通过。两版分别检查了 429 张图的逐像素缩图一致性，其中 273 张共用。检查了九个页面的 957 张预览以及两份各 20 题的盲评交互和导出。未在目标独显上验收，未接入发行版。
 
 [三组漏选对照](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/selection-review.html>) · [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-cases.html>) · [四张新样本](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-unseen.html>) · [六张历史样本](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-paired.html>) · [限幅盲评](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-blind.html>) · [未限幅对照](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/unseen.html>) · [校准记录](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/calibration.json>) · [范围变化](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/growth.json>) · [复测数值](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-unseen.json>) · [等量对照](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/stable-equal-budget.json>) · [完整核验](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/final-validation.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exterior-residuals-730/README.md>)
+
+## 第 731 轮　从同一模糊输入的不同候选中组合眼、鼻和嘴
+
+第 730 轮第 500、510、513 组存在遗漏。先在保留张数不变的条件下穷举通过原有质量和两两差异检查的子集。三组分别有 1,757、6、79 种组合，其中分别有 805、0、14 种能降低原片误差。第 510 组换排序也无法改善。清晰原片只在统计时使用。
+
+本轮增加单图推理选项。沿用限幅版完整池，对每张候选测 98 点、眼口开合、鼻翼宽度和四区纹理。C++ 穷举同一输入内的三段来源，预测与旧入选集合的差异，限制鼻梁、上唇附近的接缝位移。用原有集合离各张落选图的距离来安排生成次序，每组最多 24 次。依眼线和鼻唇位置平滑衔接，对每个 16×16 色块重新约束均值。再测关键点、质量和两两可见差异。全程保留旧版入选结果。优先补足原来遗漏的整脸变化，尚有空位时再选与最近入选图距离最远的组合，最多增补 6 张。各部位单独出现过，也可能组合成不自然的整脸。
+
+生成与重新筛选阶段禁止读取原片压缩包及真值清单。新抽 520 至 522 号按文件名排除已列出的训练拆分、校准表、筛查池和近期测试样本，未核对人物是否相同。每组仅用一张 32×32 彩色输入。三张翻拍使用同一套既有裁切和去网纹处理，最终还要回贴并复核回放、纹理和开合变化。研究入口为 portrait_exterior_support.predict 的 transfer 参数，不传则沿用旧流程。
+
+### 筛选后的变化
+
+9 组共尝试 107 张组合，79 张比旧入选结果更靠近本次要补的落选图。107 张均通过程序质量检查，27 张与全部旧入选图有足够差异。最终从 74 张增加到 88 张，增补中有 10 张更靠近各自的目标。程序所判的差异在人眼看来有时很小，例如第 520 组的 5 和 41。质量检查也无法排除眼镜变形、牙齿和视线错误。
+
+每组用真实原片和另外四张可缩回相同输入的构造参照。对每个参照取整张候选的几何、对齐纹理两种归一化误差中较大的值，再取候选里的最小值。表中为组间平均，最难项指每组五种参照中误差最高的一种。余弦为该组相对原片的最高 GlintR100 余弦，和误差最小的图可能不同。
+
+| 样本和候选 | 张数 | 原片误差 ↓ | 五种参照 ↓ | 最难项 ↓ | 余弦 ↑ |
+|---|---:|---:|---:|---:|---:|
+| 三组漏选样本，旧入选 | 24 | 10.218 | 11.394 | 14.615 | 0.6498 |
+| 三组漏选样本，新入选 | 26 | 10.218 | 11.394 | 14.615 | 0.6498 |
+| 三组新样本，旧入选 | 28 | 13.093 | 15.073 | 19.198 | 0.6728 |
+| 三组新样本，新入选 | 32 | 12.755 | 14.788 | 18.695 | 0.6735 |
+| 三组新样本，旧完整池 | 105 | 10.689 | 12.878 | 16.957 | 0.7047 |
+| 三组新样本，新完整池 | 145 | 10.689 | 12.753 | 16.957 | 0.7047 |
+
+入选集合的原片收益只来自第 520 组，21.788 降至 20.776。第 521 和 522 组仍为 5.837 和 11.652。六组完整池的最低原片误差均未改变。允许输出更多张有利于最低值，不能据此推断同张数时更好。六组共 30 个参照在完整池中均未达到误差 ≤ 1，且尚无人眼评审。
+
+### 现有五官能组合到什么程度
+
+诊断时才允许读取原片。先允许从组合前完整池分别选眼眉、鼻翼和嘴部，直接拼接六项测量与对应纹理描述，四区共享一个平移量。穷举三段编号的笛卡尔积，不要求拼接真实、可见或能回放。最后一列另作测试，使用组合后的全池，左右眼分开，四个区域分别允许任意实数权重，在每一个平移位置独立解最小二乘，同一区的正反向对齐共用权重。各区域残差平方加和开方，再取九个平移量中的最小值。仅限该描述子线性模型，不能约束非线性生成器。
+
+| 原片 | 理想三段最小整脸误差 ↓ | 单独最小几何误差 ↓ | 单独最小纹理误差 ↓ | 四区线性拟合最小纹理误差 ↓ |
+|---|---:|---:|---:|---:|
+| 500 | 3.989 | 2.122 | 3.779 | 2.831 |
+| 510 | 5.265 | 5.265 | 3.064 | 2.475 |
+| 513 | 4.816 | 1.029 | 4.802 | 3.644 |
+| 520 | 16.861 | 16.861 | 3.136 | 2.446 |
+| 521 | 4.773 | 3.293 | 4.773 | 3.425 |
+| 522 | 4.893 | 4.748 | 4.391 | 3.703 |
+
+第 520 组即使六个测量各自取最优，嘴部开口一项对整脸误差的贡献仍有 10.74。原片笑容明显露齿，新入选图只露出窄缝。第 513、521、522 组线性拟合后残差以眼周为主。后续需要直接生成目前没有的眼睑、眼周纹理和张嘴露齿变化，并在单张输入约束下验证。
+
+### 现场图和运行检查
+
+三张翻拍分别保留 1、1、2 张，四张输出散列与第 730 轮相同。回放相关 0.9952、0.9104、0.9832、0.9835，相对纹理强度 0.940、1.031、0.886、1.038。第三张眼镜和脸颊仍有伪影。现场图无清晰参照，不能得到人像正确概率。
+
+Windows 本机离线研究流程使用 C++ 和 Python 编排。两段解码均记录 GPU.0，关键点推理记录有 GPU 卷积。第 520 组完整入口单图重跑 9 张输出与分步流程像素散列一致，加载后约 141 秒。批量运行日志仍有两条 CISA 内核头错误，独立重跑错误日志为空。105 项测试通过，核验 412 张逐像素缩图一致性、5 份页面中的 421 张预览及 15 题盲评交互。未在目标独显上验收，未接入发行版。
+
+[新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/blind.html>) · [眼鼻嘴对照](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/regions.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/cases.html>) · [新增样本](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/unseen.html>) · [漏选组](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/paired.html>) · [同张数换图检验](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/exchange.json>) · [完整生成和筛选](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/recheck.json>) · [原片对照](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/unseen.json>) · [区域组合诊断](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/ideal.json>) · [纹理残差](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/regions.json>) · [连续重跑](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/verified.json>) · [核验记录](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/final-validation.json>) · [运行日志](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-distinct-transfer-731/README.md>)
