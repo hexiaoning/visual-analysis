@@ -15426,3 +15426,37 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 31 项单元测试通过。6 个输入上 Glint R100 特征提取 CPU 与 GPU.0 中位耗时 227 和 248 毫秒，各记录 103 个卷积，余弦矩阵最大差约 4.77 × 10⁻⁷，本轮使用 CPU。HR-noSA 双尺度测量 CPU 与 GPU.0 中位耗时 985 和 534 毫秒，GPU 记录 213 个卷积，开度最大差 0.000052 像素。研究接口可传入默认优先 GPU 的 opening.runner，配对基准沿用 CPU 以复核历史测量。GFPGAN 解码使用 GPU.0，工作目录出现 CISA 编译诊断，未核实全部生成算子的执行设备。
 
 [原有与补充候选](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/portfolio.html>) · [现场照片与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/gallery.html>) · [高召回筛选](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/recall.html>) · [保守筛选](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/report.html>) · [五种参照盲评](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/human.html>) · [测量汇总](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/device.json>) · [关键点设备](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/landmark.json>) · [编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-aperture-guides-693/README.md>)
+
+## 第 694 轮　按实测误差联合调整眉眼、鼻翼和嘴型
+
+研究代码 12e6449。新增 `scripts/portrait_brow_coverage.py`，并在 `scripts/portrait_aperture_guides.py` 增加翻拍图的鼻梁遮挡检查。另取的 12 张照片中，8 组最佳综合误差下降，4 组最佳特征余弦上升，第 48 和 51 组有同一张新候选两项都改善。严格双项门槛仍为 0/12，未替换原生应用。
+
+### 从一张图生成候选
+
+上轮 32 组里，按综合误差选择最佳候选后，有 31 组由几何项决定误差，10 组最大的标准化形状误差来自眉眼距离。本轮根据基础解码图相对清晰原片的六项形状偏差，拟合带正则化的线性回归和残差协方差。以预测校正量为中心，沿两个主要变化方向组合，共生成五张图。形变限制在面部局部，避开上眼睑移动眉毛，并检查形变的雅可比行列式。每张图重新满足 32 × 32 面积观测，44 组共 264 张均通过独立整数回放核验。
+
+只用当前模糊图和本地模型进行预测。旧 32 组按编号分四折，每张的校正参数只从另三折拟合，但算法设计已经看过旧样本。第 42 至 53 组从 CelebA 验证压缩包按文件名散列另取，排除旧清单及第 625 轮训练与测试文件。未排除同一人的其他照片，未验证所有上游模型的训练名单。新组使用旧 32 组拟合的固定参数。所有输入均为人工面积下采样，不能据此断言对真实监控模糊有同样效果。
+
+### 单列 12 张新图的结果
+
+筛选时检查回放代价和细节强度，比较六项形状差异，最多选四张来缩小未展示样本与展示样本之间的最大形状差距。单列基础图供比较，不重复计入。这个差异检查未经过人眼校准，部分候选仍然很像。
+
+| 输入与选择 | 张数 | 最佳双项误差倍数均值 | 最佳余弦均值 | 余弦至少 0.55 的组数 |
+| --- | ---: | ---: | ---: | ---: |
+| 新 12 组基础图 | 12 | 15.70 | 0.6423 | 9/12 |
+| 新 12 组基础图和入选变体 | 32 | 14.01 | 0.6465 | 10/12 |
+| 新 12 组全部变体含基础图 | 72 | 12.59 | 0.6560 | 10/12 |
+| 旧 32 组第 693 轮历史合并集 | 148 | 10.24 | 0.6812 | 31/32 |
+| 旧 32 组合并本轮入选变体 | 209 | 9.21 | 0.6834 | 31/32 |
+
+误差按第 681 轮固定门槛归一化，取几何与纹理较差的倍数，至多 1 倍才通过。Glint R100 余弦和误差分别取最优，两个最优值可能出自不同候选。余弦 0.55 仅作诊断。候选数增加也会提高取最佳值的机会。旧组合并采用存档测量，未重新执行上轮所有分支。第 48 组的第 5 张变体将误差从 16.39 降至 7.66 倍，余弦从 0.544 升至 0.565，仍不能确认人眼看来相同。
+
+以每组综合误差最小的单张图计算，新 12 组标准化眉眼距离误差均值从 0.395 降至 0.319，嘴宽误差只从 0.731 降到 0.699。对各自的原片和四个构造参照，12 组中 8 组最难参照的误差降低。44 组共 220 个参照，固定与组内门槛仍为零命中。新 12 组 60 次盲评的选择和统计逻辑已模拟验证，尚无人工评分。
+
+### 现场与运行核对
+
+现场复测用第 690 轮无损报告中的三张输入和原有候选。鼻梁附近存在跨越两眼中间区域的连续强边缘时，只让新生成的嘴部参与合成。前两张未触发，逐像素复现上轮结果。第三张触发，两个新尝试在鼻尖以上与基础图逐像素相同，均未入选。最终保留 1、2、3 张，排除了上一轮新增的镜框穿眼图。第三张原有 C 的眼睑粘连仍在，无法由当前材料核验实际长相。该规则只针对新增分支，未证明能识别所有遮挡。
+
+35 项测试通过。第 42、48、51 组由预测入口重新计算，选图及像素散列均相符。Glint 特征提取六个样例的 CPU 与 GPU.0 单图中位耗时分别为 320 和 249 毫秒，均记录 103 个卷积，余弦矩阵最大差 4.33 × 10⁻⁷ 以内，采用 GPU。GFPGAN 使用 GPU.0，保留 CISA 编译诊断，未验证每个生成算子的设备。关键点复测沿用 CPU 以对齐历史测量，研究入口可传入优先 GPU 的关键点函数。未在目标独显机验证。
+
+[44 组原片与候选](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/report.html>) · [新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/human.html>) · [现场图和回放](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/gallery.html>) · [分组指标](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/metrics.json>) · [特征设备](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/device.json>) · [预测入口复测](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/rerun.json>) · [编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-brow-coverage-694/README.md>)
