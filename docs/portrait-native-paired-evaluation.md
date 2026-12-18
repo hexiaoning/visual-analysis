@@ -15987,3 +15987,34 @@ Windows 11 离线实验。GFPGAN 使用 GPU.0。HR-noSA 的 CPU 和 GPU 中位�
 Windows 11 离线研究脚本，未发布。HR-noSA 在 9 张图重复两次的中位耗时为 CPU 0.659 秒、GPU.0 0.432 秒，最大点位差 0.0088 像素以内，记录到 213 个执行的卷积节点。配对生成使用 GPU，独立评分与现场点位复查使用 CPU。保留运行中产生的编译诊断记录。97 项测试通过，266、278 两组复测的 16 张联合候选散列相同。盲评页覆盖前两版纹理的 120 个任务，三种方法对照页验证了 936 次选择及切换。
 
 [现场初筛与回放](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/final-gallery.html>) · [现场联合调整](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/livejoint.html>) · [配对对照](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/compare.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/review.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/summary.json>) · [两种纹理测量](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/scores.json>) · [联合版测量](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/scorejoint.json>) · [复测校验](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/README.md>)
+
+## 第 713 轮　从颜色和轮廓预测五官变化，按完整候选重新选图
+
+24 组中，保留同样的 116 张时，重新选图把平均原片误差从 12.308 降至 10.523，13 组改善，9 组退步，2 组不变。即使允许从全部 312 张中事后挑选，24 张原片和 96 张同输入构造参照里，也没有一张达到第 681 轮的双重外观阈值。没有收到人工盲评记录，无法确认对真实长相的覆盖。当前为 Windows 11 离线算法实验，未集成原生版。
+
+### 实验
+
+- 只给一张 32 × 32 的彩色模糊图。每个像素为清晰图 16 × 16 块的逐通道均值取整。CelebA 512 验证样本 278–289 与第 712 轮重复，290–301 按文件名排除已有训练、测试及历史登记后抽取。未证明不同文件的人物或预训练集互斥。五张 GFPGAN 起点、照片散列和独立评分均核对了重复组。
+- 使用 254 张训练图，将眼部、鼻部和嘴部的局部亮度、明暗变化、红绿及蓝绿差映射到六项几何量，对水平镜像取相似度均值。另用 84 对历史记录标定预测与五张基础图均值的偏差。七折交叉验证的平均几何误差为 0.5313 → 0.5251。鼻宽和嘴角误差下降，眼睑开合、眉眼距、嘴宽和嘴部开合上升。鼻宽的原始预测偏差最大，校准后的权重也最高，为 0.207。
+- 按整个部位重组残差，保持嘴宽、开合和嘴角的相关性。渲染前限制眼睑与眉毛共同位移，用 288 次历史形变标定响应，每次成图测量实际变化，交替处理平均误差和较大误差。八张尝试和五张起点都严格回放。只在通过质量检查且两两有明显差异的集合中重选。每个假设到候选集的距离均取单张整脸的六维距离，按平均、四阶均值和最大值加权。扩展模式允许优化张数。
+- 每个输入有五个参照，包括原片和四张回放相同的构造图。每张候选的几何、纹理误差各除以固定阈值，再取更大值。事后对每个参照取整张候选的最小误差，≤ 1 通过。最难误差是每组五个参照中最高的最小误差，跨组取平均。程序评分没有校准为人眼认可概率。
+
+| 方法 | 总张数 | 原片 | 最难 | 新增 12 组原片 | 新增 12 组最难 |
+|---|---:|---:|---:|---:|---:|
+| 基础筛选 | 53 | 12.554 | 21.552 | 12.800 | 21.343 |
+| 与基础同张数重选 | 53 | 11.529 | 21.163 | 11.548 | 20.772 |
+| 五张基础图全部保留 | 120 | 11.320 | 20.433 | 10.978 | 19.720 |
+| 只追加 | 116 | 12.308 | 20.139 | 12.699 | 20.469 |
+| 同张数重选 | 116 | 10.523 | 19.535 | 10.599 | 19.627 |
+| 扩展重选 | 146 | 10.360 | 19.201 | 10.599 | 19.270 |
+| 含淘汰项 | 312 | 8.738 | 17.708 | 8.042 | 17.370 |
+
+重复的 12 组中，与第 712 轮联合调整的全部尝试相比，原片误差由 9.658 降到 9.434，最难误差由 16.386 升至 18.045，覆盖困难参照的能力有退步。全部 120 个参照里最低的联合误差仍有 4.935。
+
+重选后取各组联合误差最低的原片候选，左眼、右眼、鼻部、嘴部的局部纹理误差均值依次为 0.0560、0.0580、0.0223、0.0498。全部尝试中，四处局部最低纹理误差在每一组都分属不同候选。分区误差仅作诊断，不用来代替整脸评价。查看 283、290、294、300 号，发现 290 号的视线、300 号的牙齿和唇形有明显偏差，几何六项不能充分反映这些差异。
+
+三张现场图沿用第 690 轮从各自单图得到的对齐输入。五种输入分支各试八个新方向，分别做四种翻拍回放，共 160 次新尝试。56 次未通过回放或细节质量检查，28 次未达到可见差异要求，76 次未通过双尺度开合检查。只有前轮已有的两张额外候选复现通过，总数仍为 1、3、4 张。现场分支采用回放和双尺度开合检查，未用配对实验的几何重选。没有清晰原片可核对。
+
+GFPGAN 编解码记录为 GPU.0，关键点采用第 712 轮设备对照选择的 GPU 路径，按组检查执行的卷积节点。独立评估和现场几何使用 CPU。批量重选从 CPU 缓存按基础图输入散列查五个起点的坐标，另八张采用生成时的 GPU 实测坐标。278、290 号另用全 GPU 关键点路径复测，16 张新图散列、两组重选与扩展顺序相同。已保留设备编译诊断。108 项单元测试、120 个盲评页面任务的交互检查及 312 个配对成图的逐像素回放与外部区域核验通过。
+
+[三张现场图与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-contour-evidence-713/final-gallery.html>) · [原片和候选](<F:/Data/Build/visual-analysis-dev/portrait-contour-evidence-713/compare.html>) · [人工盲评](<F:/Data/Build/visual-analysis-dev/portrait-contour-evidence-713/review.html>) · [分组统计](<F:/Data/Build/visual-analysis-dev/portrait-contour-evidence-713/summary.json>) · [局部纹理](<F:/Data/Build/visual-analysis-dev/portrait-contour-evidence-713/regions.json>) · [完整评分](<F:/Data/Build/visual-analysis-dev/portrait-contour-evidence-713/scores.json>) · [复测核验](<F:/Data/Build/visual-analysis-dev/portrait-contour-evidence-713/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-contour-evidence-713/README.md>)
