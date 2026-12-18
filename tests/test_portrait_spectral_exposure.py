@@ -67,6 +67,10 @@ class ExposureTests(unittest.TestCase):
 
 
 class AdmissionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pic = np.random.default_rng(321).integers(48, 209, (512, 512, 3), dtype='u1')
+
     def test_drop_pairs_that_coalesced(self):
         edge = ~np.eye(6, dtype=bool)
         for j in (1, 2):
@@ -101,3 +105,40 @@ class AdmissionTests(unittest.TestCase):
         image = np.zeros((512, 512, 3), 'u1')
         with self.assertRaises(ValueError):
             fusion.predict(image, lambda q: ([('x', image+1)], dict(ids=[0])), None)
+
+    def test_remeasurement_uses_the_correct_camera(self):
+        from unittest.mock import patch
+        import portrait_expression_sampler as sampler
+
+        a = self.pic
+        b = a+np.uint8(1)
+        c = a+np.uint8(12)
+        with patch.object(sampler.gaze, 'measure', return_value=np.zeros(9)):
+            with self.assertRaises(ValueError):
+                sampler.graph([a, b], [None, None])
+            _, data = fusion._exposure_graph([a, b, c], [None]*3)
+        self.assertTrue(data['diagnostics'][1]['eligible'])
+        self.assertFalse(data['diagnostics'][2]['eligible'])
+        self.assertFalse(data['edges'][0][1])
+
+    def test_replay_selection_after_fusion(self):
+        from unittest.mock import patch
+        import portrait_expression_sampler as sampler
+        from portrait_joint_envelopes import CAMERA
+
+        observed = self.pic
+        other = observed.copy()
+        other[:, ::2], other[:, 1::2] = observed[:, 1::2], observed[:, ::2]
+        calls = []
+
+        def generate(q):
+            calls.append(q)
+            return [('a', observed), ('b', other)], dict(ids=[2, 7])
+
+        with patch.object(sampler.gaze, 'measure', return_value=np.zeros(9)), \
+                patch('portrait_joint_envelopes.locate', return_value=None):
+            gallery, info = fusion.predict(observed, generate, None)
+        self.assertEqual(len(calls), 1)
+        np.testing.assert_array_equal(calls[0], CAMERA.forward(observed))
+        self.assertEqual(len(info['checks']), 2)
+        self.assertLessEqual(len(gallery), 1)

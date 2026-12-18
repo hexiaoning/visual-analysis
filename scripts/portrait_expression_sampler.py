@@ -122,10 +122,14 @@ def variants(raw, pics, points, goals, eligible):
 
 
 def graph(pics, points, *, cell=16):
+    return _measured_graph(pics, points, local._quality, cell=cell)
+
+
+def _measured_graph(pics, points, quality_check, *, cell):
     states = np.stack([gaze.measure(p, q) for p, q in zip(pics, points)])
     from portrait_texture_alignment import descriptors
     sig = [(s[:6], descriptors(p)[4].reshape(4, -1)) for p, s in zip(pics, states)]
-    quality = local._quality(pics, sig, cell=cell)
+    quality = quality_check(pics, sig, cell=cell)
     edges = np.zeros((len(pics), len(pics)), bool)
     for i, j in combinations(range(len(pics)), 2):
         d = abs(states[i]-states[j])*S

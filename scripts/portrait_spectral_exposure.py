@@ -167,13 +167,23 @@ def select(report, checks, ids):
     return list(best[-1])
 
 
+def _exposure_graph(pics, points):
+    """After fusion the shared constraint is re-exposure, not block means."""
+    from portrait_expression_sampler import _measured_graph
+    from portrait_local_eigenmodes import _appearance_statistics, _quality_with
+
+    def check(images, signatures, *, cell):
+        return _quality_with(images, signatures, _appearance_statistics, cell=cell)
+
+    return _measured_graph(pics, points, check, cell=16)
+
+
 def predict(observed, generate, infer):
     """Generate once and independently check the corrected candidates.
 
     The callback receives a single thumbnail. Its returned graph is not
     reused for the corrected photographs, which can become near-duplicates.
     """
-    from portrait_expression_sampler import graph
     from portrait_joint_envelopes import CAMERA, locate
 
     _check(observed)
@@ -189,7 +199,7 @@ def predict(observed, generate, infer):
     for i, (pic, _, _) in enumerate(rows):
         try:
             marks = locate(pic, infer)
-            graph([pic], [marks])
+            _exposure_graph([pic], [marks])
         except ValueError:
             continue
         valid.append(i)
@@ -197,7 +207,7 @@ def predict(observed, generate, infer):
     report = dict(diagnostics=[], edges=[])
     chosen = []
     if valid:
-        _, report = graph([rows[i][0] for i in valid], points)
+        _, report = _exposure_graph([rows[i][0] for i in valid], points)
         chosen = select(report, [rows[i][2] for i in valid], list(range(len(valid))))
     gallery = [(rows[valid[i]][0], rows[valid[i]][1],
                 dict(rows[valid[i]][2], source=sources[valid[i]])) for i in chosen]

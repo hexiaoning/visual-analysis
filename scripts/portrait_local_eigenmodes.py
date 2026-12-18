@@ -160,6 +160,11 @@ def assess(anchor, candidate, *, cell=16):
     obs = BlockMeanCamera(cell).forward(anchor)
     if not BlockMeanCamera(cell).contains(obs, candidate):
         raise ValueError('Different observations')
+    return _appearance_statistics(anchor, candidate, cell=cell)
+
+
+def _appearance_statistics(anchor, candidate, *, cell):
+    """Shared image diagnostics after the caller checks its own camera model."""
     first, other = [cv2.cvtColor(p, cv2.COLOR_BGR2GRAY).astype('f') for p in (anchor, candidate)]
     stress = []
     shift = max(1, round(3*cell/16))
@@ -189,7 +194,11 @@ def shortlist(pics, infer):
 
 
 def _quality(pics, signatures, *, cell=16):
-    metrics = [assess(pics[0], p, cell=cell) for p in pics]
+    return _quality_with(pics, signatures, assess, cell=cell)
+
+
+def _quality_with(pics, signatures, evaluate, *, cell):
+    metrics = [evaluate(pics[0], p, cell=cell) for p in pics]
     rows = []
     for i, ((stress, clip), sig) in enumerate(zip(metrics, signatures)):
         strength = float(sig[1].std()/max(1.e-6, signatures[0][1].std()))
