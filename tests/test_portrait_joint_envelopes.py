@@ -28,6 +28,13 @@ class Coverage(unittest.TestCase):
             with self.assertRaises(ValueError):
                 joint.calibrate(bad)
 
+    def test_safe_controls(self):
+        jac = np.eye(6)
+        u = joint.bounded(jac, [10., -10.]*3)
+        np.testing.assert_array_equal(abs(u), joint.LIMITS)
+        self.assertGreater(u[2], 0.)
+        self.assertLess(u[3], 0.)
+
     def test_directions(self):
         goals = np.eye(6)
         np.testing.assert_equal(joint.directions(goals, goals[:5], 1), goals[5:])

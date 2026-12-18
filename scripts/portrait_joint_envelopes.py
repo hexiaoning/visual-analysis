@@ -83,7 +83,17 @@ def solve(jac, delta):
     return x
 
 
-def augment(raw, base, points, infer, flow, targets):
+# Large slopes can stretch irises and teeth even when geometric orientation is preserved.
+LIMITS = np.array([.29, .57, .53, .63, .38, .52])
+
+
+def bounded(jac, delta):
+    # Solve in units of the available motion. A post-hoc component clamp
+    # would ignore compensating changes in the other five coordinates.
+    return LIMITS*solve(jac*LIMITS, delta)
+
+
+def augment(raw, base, points, infer, flow, targets, *, probes=None):
     p = np.asarray(points, float)
     if not CAMERA.contains(raw, base) or raw.shape != (32, 32, 3):
         raise ValueError('Inconsistent portrait observation')
@@ -91,14 +101,15 @@ def augment(raw, base, points, infer, flow, targets):
     drafts, marks, details, responses = [], [], [], []
 
     def probe(u, tag):
+        minimum = .55 if tag == 'joint' else .23
         # The sensor projection and detector can both suppress motions.
         # Measure after both operations, always resampling the same source.
         for _ in range(5):
             grid, area = flow.grid(p, u)
-            if area >= .23:
+            if area >= minimum:
                 break
             u = u*.75
-        if area < .23:
+        if area < minimum:
             raise ArithmeticError('Excessive local compression')
         w = base.copy()
         w[ROI] = cv2.remap(base, grid, None, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
@@ -113,15 +124,25 @@ def augment(raw, base, points, infer, flow, targets):
         details.append(dict(tag=tag, control=u.tolist(), min_det=area, response=diff.tolist()))
         return u, diff
 
+    if probes is None:
+        for v in .78*np.eye(6):
+            probe(v, 'probe')
+            probe(-v, 'probe')
+    else:
+        # Allow the ablation harness to reuse exact renders of the same probes.
+        drafts, marks, details = [list(rows) for rows in probes]
+        if not len(drafts) == len(marks) == len(details) == 12:
+            raise ValueError('Incomplete probe set')
+        responses = [measurements(np.asarray(q))/SCALES-anchor for q in marks]
     cols = []
-    for i, v in enumerate(.78*np.eye(6)):
-        a, top = probe(v, 'probe')
-        b, bottom = probe(-v, 'probe')
-        cols.append((top-bottom)/(a[i]-b[i]))
+    for i in range(6):
+        j = i*2
+        a, b = [np.asarray(row['control']) for row in details[j:j+2]]
+        cols.append((responses[j]-responses[j+1])/(a[i]-b[i]))
     jac = np.stack(cols, 1)
     goals = directions(targets, [np.zeros(6), *responses], 12)
     for goal in goals:
-        probe(solve(jac, goal), 'joint')
+        probe(bounded(jac, goal), 'joint')
     return drafts, marks, dict(trials=details, response=jac.tolist(), goals=goals.tolist())
 
 
@@ -162,7 +183,7 @@ def select(goals, measured, eligible, edges, prior, start, limit=5):
     return ids, trace
 
 
-def expand(raw, pics, record, infer, flow, residuals):
+def expand(raw, pics, record, infer, flow, residuals, *, probes=None):
     from portrait_expression_sampler import graph
     pts = np.asarray(record['points'], np.float32)
     if (len(pics) != 35 or pts.shape != (35, 98, 2)
@@ -173,12 +194,12 @@ def expand(raw, pics, record, infer, flow, residuals):
     targets = calibrate(residuals)+center
     parent = 3
     new, marks, report = augment(raw, pics[parent], pts[parent], infer, flow,
-                                 targets-measurements(pts[parent])/SCALES)
+                                 targets-measurements(pts[parent])/SCALES, probes=probes)
     out = list(pics)+new
     points = list(pts)+marks
     states, rec = graph(out, points)
     ids, trace = select(targets, states[:, :6], [r['eligible'] for r in rec['diagnostics']],
-                        rec['edges'], prior, len(pics))
+                        rec['edges'], prior, len(pics)+12)
     return out, dict(**report, **rec, ids=ids, trace=trace, prior=prior,
                      points=np.asarray(points).tolist(), targets=targets.tolist())
 
