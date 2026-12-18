@@ -16820,3 +16820,65 @@ Windows 本机 Intel GPU 批量推理，472 张基础候选和 400 张新候选�
 候选覆盖的单项范围扩大，未改善最终入选组对真实原片的最低误差。保留为研究选项。没有证据表明它能覆盖所有与一张模糊输入相容的真实外观，也未将它设为应用默认算法。
 
 [全池翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/allscreen.html>) · [先做盲评](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/blind.html>) · [原片与漏选对照](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/evidence.html>) · [新样本全组](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/unseen.html>) · [开发样本全组](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/paired.html>) · [翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/cases.html>) · [原片诊断](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/diagnose.json>) · [直接投影](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/plain.json>) · [明暗补偿](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/elastic.json>) · [新样本明细](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/unseen.json>) · [入口重跑](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/verified.json>) · [核验清单](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/final-validation.json>) · [GPU 批量日志](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/kernel.errors.txt>) · [测试记录](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/suite.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-elastic-profile-735/README.md>)
+
+## 第 736 轮　保持候选张数，允许一次替换两张脸
+
+上一轮扩大了眼鼻口单项范围，却没有让七组入选图里最接近原片的那张更接近。第 552、560、561 组有较好的图因与原组冲突而未入选。本轮退回第 731 轮组合池，不启用后续可选的表情、表面和弹性形变。比较三种筛选方式，每组只用一张 32×32 的 BGR8 输入，三种方法共用已生成的整脸和质量、两两差异检查。保持入选张数。用于研究的 portrait_exterior_support.predict 增加 exchange='anchored' 和 exchange='broad' 两种可选模式，默认行为不变。
+
+### 如何重排
+
+- 以全部合格候选的六项几何中位数为中心。读入第 730 轮标定的 27 组整脸残差，按双眼间距及各项尺度标准化，将向量长度限制到 2.75。对减去残差中位数的向量，两两做和与差并除以 √2，再加回中位数。另保留原有向量、镜像和一半幅度的向量。眼睑和唇间距限制为非负。共 1,593 个加权目标，含重复项，未校准为概率。
+- 对任一目标，计算入选图中的最小六维均方根距离，减去完整合格池中的最小距离。最小化该差值平方的加权均值。每次尝试更换一张或两张，允许两张单独都换不进来的脸同时入选。每轮取改进最多的可行交换，最多 12 轮。这是局部搜索。
+- 保守重排要求最初每张入选图在新组内都有一张距离不超过 0.25 的代表。宽松重排的上限为 0.30，另加入原组到新组的平均最近距离平方，权重为 0.05。代表可重复。由三角不等式，对任意参照脸，重排后最近几何距离的增加不超过实测最大代表距离。约束始终相对于最初的一组，不能通过连续换图绕过。这个上界仅适用于几何。另用九种偏移下纹理描述子差的最大值和中心差，按对称距离计算整脸误差增加的保守上界，记录在诊断文件。
+- 固定评价方法沿用第 681 轮。整脸误差取几何和局部纹理两项归一化值中较大者，越低越好，1 是实验阈值。原片、眼睑、鼻翼、嘴形及联合变化共五种参照均能精确缩回同一输入。构造的四种变化只用于压力测试。
+
+### 调参与留出
+
+按样本名去重，复核第 730、731、732、734、735 轮共 26 组存档的全部候选五官距离。用这些记录比较整组搜索、单张和双张交换、多种权重及半径。原筛选的平均原片误差为 10.584。保守重排改动 17 组，5 组改善、21 组持平，平均 10.406。宽松重排改动 18 组，5 组改善、1 组变差，平均 10.372。以上是调参结果。
+
+另以种子 736 抽取 CelebA 的第 570 至 573 组，按文件名排除训练、标定、筛查及近期评测文件。未验证不同文件属于不同人。第 552、560、561 组为开发样本。另复测三张没有清晰原片的翻拍。生成、重排及入口复跑用 Python 审计钩子阻止打开真值清单和清晰压缩包，拦截 Python 域名解析和套接字连接。入选固定后才对照原片。
+
+### 实测
+
+| 输入 | 原筛选 | 保守重排 | 宽松重排 | 查看真值后从全部合格图中挑选 |
+| --- | ---: | ---: | ---: | ---: |
+| 552 | 14.020 | 13.005 | 13.005 | 9.150 |
+| 560 | 13.554 | 13.554 | 13.554 | 8.049 |
+| 561 | 12.653 | 12.318 | 10.056 | 7.049 |
+| 570 | 10.254 | 10.254 | 10.254 | 6.200 |
+| 571 | 7.903 | 7.903 | 7.903 | 6.253 |
+| 572 | 20.613 | 20.613 | 20.613 | 18.400 |
+| 573 | 7.418 | 7.418 | 7.418 | 4.928 |
+
+表中为各组对清晰原片的最小整脸误差。第 552 和 561 组换入了更接近的图，仍没选中原池最优版本。第 560 组的最佳误差没变。四组留出样本中，两组发生交换，两组未发生交换。原片最佳图都没变，平均原片误差仍为 11.547，平均最佳特征余弦从 0.679 升到 0.681。五种参照平均误差从 13.168 升到 13.206。20 次参照对比均未达到阈值 1，连完整合格池也无一次命中。未收集人工评审，不把分数换算为真实长相的概率。
+
+### 生成阶段缺了什么
+
+以下两项只在推理锁定后用原片做诊断。范围包含被质量检查淘汰的候选，刻意让假想的选择器占优势。
+
+1. 将原片的六维几何向量设为原点。允许任意非负、和为 1 的整脸权重。若单位向量在每张候选上的投影都至少为 b，则任何加权平均的长度都至少为 b。交替求可行权重和分离方向，记录两者。第 570 至 573 组的距离下界分别为 2.412、2.339、17.795、3.059，已按几何容差归一化。第 572 组缺口尤其大。
+2. 对左右眼、鼻、口分别放宽平移配准。每个带通纹理系数独立取全部候选同位置的最小到最大值之间的任意数，双向残差也允许分别匹配。对每一个平移，把参照值投到区间内得到最小可能残差。各区取各自最好的平移再汇总。这比按区域挑选或混合现成描述子更宽松。四组归一化纹理误差下界仍为 1.341、1.834、2.748、1.016。若连同一区域内的每个位置都分别选平移，第 572 组的下界仍有 1.717。
+
+上述结果针对现成几何向量和限定平移的带通描述子。新形变、重新渲染或在像素上非线性合成后重测可以超出这些集合。由此得到的开发方向是生成原候选中缺失的联合五官结构和局部相位，继续扩大同一组里的筛选范围难以补上缺口。
+
+### 翻拍只取一张已对齐的照片
+
+原回贴实验从第 690 轮现场页读入同一张翻拍图的历史解码图，作为局部对比度基准。新研究入口 portrait_single_capture.predict 仅接收已对齐的 512×512 翻拍裁切、固定的生成器和关键点推理函数。三组裁切从第 690 轮文档中每组第一张无损原始输入解码并按哈希核对，仅这一张图传入算法。没有从整张监控截图重新检测和裁切。去除屏幕网纹后生成平衡亮度或暗红场景的引导图，映射为 32×32，再从同一输入的入选图里按回放挑选对比度基准。用回放、局部细节和眼口差异复核最终展示的结果。历史图仅用于旧流程对照。
+
+第一版单图入口对三组分别输出 1、0、1 张。第二组偏暗偏红，所有回贴版本最高回放相关约为 0.891，低于 0.90，局部结构平均值也低于 0.85。该组从输入完整重跑后同样没有结果。用这组现场图检查并修正暗红分支，基准和直接回贴都使用同一张翻拍的中频明暗信息，抑制暗部额外高光。没有放宽阈值。
+
+| 现场图 | 最终数量 | 回放相关 | 局部结构均值 | 相对纹理强度 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1 | 0.972 | 0.891 | 1.000 |
+| 2 | 1 | 0.968 | 0.974 | 1.000 |
+| 3 | 1 | 0.983 | 0.933 | 0.980 |
+
+前两张直接回贴版本正好是各组的纹理基准，强度 1 由定义产生。现场图没有清晰原片。第二组眼下仍有横向阴影，唇形与原图可能有出入。第三组镜框和高光无法从模糊图确认。以上数值只描述回放与纹理，不能说明眼睛、牙齿等细节真实。
+
+### 核验与限制
+
+- 本机 Windows 离线研究流程，GFPGAN 编解码使用 Intel GPU.0，核验输出卷积执行记录。第 552 组从入口复跑，6 张入选图像素散列及换图过程一致。第二组翻拍用已对齐的单张输入从头跑到回放，补偿后耗时 95.83 秒，候选与回放像素散列、评分和版本编号均与分阶段运行一致。三组现场图分阶段验证，只有第二组额外做了独立整条链路复跑。Intel CISA 仍记录两条内核头错误，运行进程退出码为 0。没有验证目标独显。
+- 10 组共 459 份生成结果都能精确缩回对应的 32×32 引导图。回贴后的展示图单独检验模拟回放。重排前后都选出 94 份结果，10 组两种重排合计耗时约 0.375 秒，不含模型推理。157 项测试通过。8 份页面的 536 张预览均核对并解码。可再生成的候选数组、缩图、编译产物和临时脚本共移除 126 项、366,410,401 字节。
+- 新增入口和选择器只用于研究，未替换 Windows 发布程序。没有证明能让人眼在候选里找到每一种可能的原貌。
+
+[三张翻拍图与回放](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/shadow.html>) · [单图复跑记录](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/rerun.json>) · [补偿前单图回放](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/single.html>) · [逐张换图对照](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/swaps.html>) · [最低误差与原片](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/evidence.html>) · [历史回贴方式](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/cases.html>) · [独立盲评](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/blind.html>) · [新样本全组](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/unseen.html>) · [开发样本全组](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/paired.html>) · [历史调参](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/history.json>) · [重排明细](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/selection.json>) · [新样本评分](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/unseen.json>) · [误差下界](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/diagnose.json>) · [入口复跑](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/verified.json>) · [核验清单](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/final-validation.json>) · [补偿前复跑](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/fresh.json>) · [测试记录](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/suite-fix.txt>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/kernel.errors.txt>) · [单图核验](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/shadow-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/README.md>)
