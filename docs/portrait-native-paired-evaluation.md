@@ -16882,3 +16882,48 @@ Windows 本机 Intel GPU 批量推理，472 张基础候选和 400 张新候选�
 - 新增入口和选择器只用于研究，未替换 Windows 发布程序。没有证明能让人眼在候选里找到每一种可能的原貌。
 
 [三张翻拍图与回放](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/shadow.html>) · [单图复跑记录](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/rerun.json>) · [补偿前单图回放](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/single.html>) · [逐张换图对照](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/swaps.html>) · [最低误差与原片](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/evidence.html>) · [历史回贴方式](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/cases.html>) · [独立盲评](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/blind.html>) · [新样本全组](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/unseen.html>) · [开发样本全组](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/paired.html>) · [历史调参](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/history.json>) · [重排明细](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/selection.json>) · [新样本评分](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/unseen.json>) · [误差下界](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/diagnose.json>) · [入口复跑](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/verified.json>) · [核验清单](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/final-validation.json>) · [补偿前复跑](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/fresh.json>) · [测试记录](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/suite-fix.txt>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/kernel.errors.txt>) · [单图核验](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/shadow-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-balanced-regret-736/README.md>)
+
+## 第 737 轮　联合形变与局部梯度合成
+
+本轮检验一个问题。如果现有候选都缺少某种眼睑、唇线和面部轮廓的组合，能否从模糊输入中找到相容的清晰纹理来补足？在 Windows 的离线研究入口 portrait_exterior_support.predict 增加可选参数 quilt，未更改交付版默认流程。输入只有一张 32×32 的 BGR8 图。研究用的清晰配对图只在训练或事后评分时读取。三张翻拍各用一张已对齐输入，另做翻拍模拟回放。
+
+### 生成方法
+
+1. 沿用第 731 轮候选池，保留原有入选图。以合格脸的六项几何中位数为中心，使用 27 组标定残差、放大残差和 12 个有方向的变化目标。在单项变化时保留部分关联变化。按可达性、变化量和现有覆盖缺口分配 16 次尝试。用第 735 轮的受限形变作引导。
+2. 从 960 张配对训练图中取出清晰图块和对应的低分辨率观测。对每张输入的 19×17 个位置分别比较 4×4 灰度上下文。每个位置允许九种邻近偏移，每张训练图只保留最合适的偏移，选出 32 张不同训练图。结合引导图中 8×8 的轮廓结构和固定随机种子选取 32×32 的细节。利用加权重叠和带约束的泊松方程合成梯度变化。局部纹理可能来自别人。
+3. 比较三种处理。仅形变作为对照，初版直接加入梯度变化，保边版抑制低频变化并抵消一部分削弱原有轮廓的变化，限制平滑区域的纹理能量。三版使用相同的起始候选和位移。每次都投影回逐块均值，重新测量关键点、质量和两两差异，在已有组上最多增加六张。
+4. 开发组 572、571、573 已在前轮看过。另用种子 737 抽取 580 至 583 四组，按文件名与列出的训练、标定及近期评测文件隔离，未验证人物互斥。整脸误差 E 取归一化几何与纹理误差的较大者，越低越好，1 是既定实验门槛。每组使用真实原片及四张与它有相同缩图的构造参照。选择最低误差图需要参照，只用于事后评价。盲评页上的人工选择独立于自动评分。
+
+### 成对评测
+
+十组共 468 张基础候选。三种方法的各 160 次尝试逐项核对起始编号、位移及尝试编号。通过单图质量检查的数量分别是仅形变 158、初版 90、保边版 158。经组内差异筛选，新增分别为 52、26、48 张。第 580 组初版无一张新增图通过质量检查，保边后为 16 张。第 572 组保边后眼眶轮廓比初版清楚，瞳孔仍有不自然的变化。
+
+| 组 | 原入选 E | 仅形变入选 E | 保边入选 E | 仅形变完整合格池 E | 保边完整合格池 E |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 572 | 20.613 | 20.613 | 20.613 | 14.541 | 15.199 |
+| 571 | 7.903 | 7.903 | 7.903 | 6.253 | 6.253 |
+| 573 | 7.418 | 7.418 | 7.418 | 4.928 | 4.928 |
+| 580 | 8.077 | 8.077 | 8.077 | 6.199 | 6.199 |
+| 581 | 10.840 | 10.840 | 5.743 | 5.097 | 5.743 |
+| 582 | 17.890 | 17.890 | 11.087 | 9.990 | 11.087 |
+| 583 | 15.834 | 15.834 | 15.834 | 15.834 | 15.834 |
+
+- 新增四组的真实原片平均最小 E 从 13.160 降至 10.185，入选总数从 34 增至 54。仅形变入选 57 张，平均最小 E 仍为 13.160。五种参照的平均最小 E 分别为 14.182、12.348、13.995。七组 35 个参照中三种入选结果各有 0 个达到预设门槛。没有人工盲评通过率。
+- 完整合格池中，新增四组仅形变、保边版的平均最小 E 分别为 9.280 和 9.716。仅形变本来就有更接近的候选，筛选没有保住它们。现有结果不能说明移入其他人像的纹理有独立收益。与原片的最高特征余弦在四组上取平均，原入选 0.6966，保边版 0.6967，仅形变 0.7030。余弦和 E 的最优图可以不同。
+- 肉眼复核第 581 组，保边版最低 E 图的一只眼睛变窄、眼周涂抹。第 582 组的眼睛更接近睁开状态，鼻尖和唇部仍有差异。只看整脸误差会漏掉局部失真。保留研究入口，暂不作为默认算法。
+
+### 仍然缺少的变化
+
+对基础池和三种扩展池分别做两项事后检验，包含未通过质量检查的尝试。第一项把任意候选的六维几何特征做凸组合，用可行权重和分离超平面夹住到原片的最近距离。四组新增图中，保边版下界依次为 1.122、2.380、3.992、8.495。第二项允许四个纹理区域分别选择偏移，每个系数在候选取值范围内独立变化，得到更乐观的纹理下界，分别为 2.325、1.808、2.259、0.606。仅靠重新挑选这些已有候选，四组都无法达到既定几何门槛。结论限于固定特征空间，未涵盖重新渲染后非线性变化的图像，也不能推出人眼判断。
+
+### 单张翻拍
+
+用同一张翻拍的观测核对生成缓存，再调用第 736 轮单张翻拍入口重算对比度和回放。第 1 张保留 #46，回放相关 0.9727。第 2 张保留 #36，相关 0.9682，眼睛仍有不自然的暗线。第 3 张保留 #55、#54、#57，分别为 0.9830、0.9830、0.9829。不同图里的眼镜和眼睑有差异，第一张候选的眼镜轮廓尤其不明确。三张翻拍都没有清晰原片可核对。回放相关无法证明生成的细节真实存在。
+
+### 核验与清理
+
+初版 165 项测试、保边版 167 项测试通过。对第 572 组从缩图独立调用完整生成入口，模型加载后耗时 133.7 秒，入选的 12 张图与分步结果的像素散列及编号一致。记录显示生成网络使用 GPU.0，关键点网络有卷积执行记录。Intel CISA 日志仍有两条内核输入布局错误。仅确认本机复跑一致，未验证目标显卡和交付环境。盲评页的 20 个任务经过程序校验，尚无独立评审者打分。
+
+逐张核对 948 张缩图回放。六个本地图文页面共校验 767 张嵌入预览。移除本次生成的缩图、训练图块库、候选数组、已汇总记录、编译文件及归档过的脚本，共 172 个文件、891,553,966 字节。保留配方、测量记录、图文对照与清理清单。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/cases.html>) · [相同形变的纹理对照](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/detail.html>) · [清晰原片与各版最佳图](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/evidence.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/blind.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/paired.html>) · [新增组](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/unseen.html>) · [逐项诊断](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/diagnose.json>) · [校验](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-gradient-quilt-737/README.md>)
