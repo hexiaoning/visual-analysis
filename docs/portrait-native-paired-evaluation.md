@@ -16336,3 +16336,29 @@ Windows 离线研究代码 d397b10，应用默认流程未改动。45 项关联�
 研究代码 10004ab。Windows 离线入口复跑 416、430 和三张现场图，入选图散列一致。GFPGAN 编解码均使用 GPU.0，关联测试 53 项通过。14 组两轮共核对每组 33 个版本的无损回放。5 个页面之外未留独立实验图或模板文件。正式应用默认方法未改动。
 
 [眼部并排对照](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/eyes.html>) · [完整原片和所有候选](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/paired.html>) · [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/live.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/blind.html>) · [分组误差](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/finalscores.json>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/finaloutcomes.json>) · [回贴测量](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/live.json>) · [入口验证](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/verified.json>) · [文件核验](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-eyelid-support-724/README.md>)
+
+## 第 725 轮　保留可见眼部像素的半闭眼候选
+
+上一轮加入了闭眼分支，但完全闭眼容易丢失原有的虹膜信息。这次在两张已配准的 GFPGAN 草稿上分别尝试两种半闭眼形态。Win64 C++ 算子以眼角连线为基准，保留 2 像素余量，将其余开口缩小 38% 或 62%，上眼睑承担位移的 72% 或 38%。用相邻皮肤补足遮挡区，锁定仍可见区域的草稿像素。草稿本身可能猜错瞳孔位置。
+
+初版逐块回调颜色出现了方块边缘。改为先在相邻区域间插值校正，再按颜色范围分配整数余量。每个 16×16 区块的 BGR 各通道总和与草稿严格一致。对 15 组各 4 张提案，眼周裁剪区内相对草稿的颜色变化在网格边界的均方根跳变均值由 5.39 降至 3.80，60 张全部下降。复核 33,577 个锁定像素。433 仍能看见生硬的虹膜边缘。
+
+沿用 724 轮的 31 张草稿并增加 4 张。双眼开口各需减少至少 1.25、剩余至少 2.5、左右改变量相差至多 4，单位为双眼间距的 1/128。再做质量、差异检查，保留此前入选结果，最多增补两张。另测固定数量的替换策略，保留闭眼版本，在合格组合中降低各草稿到最近入选版本的最大距离和平均距离。该对照为事后探索。
+
+从上一轮 CelebA 筛选表取按眼睛开口排序的第 6 到 13 项，440 至 447 共 8 张，按文件隔离，未验证身份互斥。另用旧样本 431 至 434 和三张现场图做回归。生成只读单张 32×32 观测。每组在独立评测中使用真实照片和 4 张同观测的受控变体，合计 40 张参考。
+
+各列分别在每组取误差最小的候选再求平均，最小值可能来自不同候选。整脸沿用形状与纹理的最大归一化误差，眼部纹理允许局部对齐，瞳孔相对眼中心的偏差和开口偏差均按双眼间距归一至 128。各项越低越好。
+
+|策略|8 组候选总数|真实整脸|40 张整脸|真实眼部纹理|相对瞳孔位置|双眼开口|
+|---|---:|---:|---:|---:|---:|---:|
+|上一轮入选|28|12.990|14.777|0.04413|1.015|0.796|
+|允许增补|29|12.990|14.615|0.04380|0.971|0.796|
+|等量替换|28|13.256|14.915|0.04400|0.975|0.917|
+|原全部草稿|248|10.216|11.866|0.03820|0.682|0.339|
+|加上全部半闭眼|280|10.216|11.842|0.03820|0.585|0.324|
+
+仅 446 组增补了第 35 张。该组眼部纹理由 0.0510 改善至 0.0484，相对瞳孔偏差从 0.772 降到 0.426。只有两个受控变体的整脸误差降低，8 张真实照片均未改善。等量替换改变了 443、444 和 446，444 的整脸误差从 13.187 升至 15.322。即使全部 280 张参与计算，40 张参考仍没有一张达到整脸误差 ≤ 1。局部改进不足以证明整脸相似，也没有人眼盲评或身份概率。
+
+三张现场图经回贴筛选后仍各留一张，与 724 轮像素散列相同。第三张的疑似眼镜边框仍可能是生成伪影。单一面积采样无法描述现场所有成像条件。重跑 446 增补、443 替换及三张现场图入口，散列一致。核验 525 张草稿、4 个页面的 1,046 张预览和 60 项测试。GFPGAN 编解码在本机 GPU.0 运行，未验证目标独显。这是 Windows 离线实验，未并入正式应用。
+
+[眼部并排对照](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/eyes.html>) · [完整人像和候选](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/paired.html>) · [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/cases.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/blind.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/outcomes.json>) · [等量替换](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/exchange.json>) · [边界与误差](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/seams.json>) · [入口验证](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/verified.json>) · [核验记录](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-partial-aperture-725/README.md>)
