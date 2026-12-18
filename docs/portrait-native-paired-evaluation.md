@@ -16670,3 +16670,46 @@ Windows 本机离线研究流程使用 C++ 和 Python 编排。两段解码均�
 本机 Windows 离线研究流程用 C++ 和 Python 编排，GFPGAN 两段均记录 GPU.0，HR-noSA 有 GPU 卷积执行记录。入口从单张缩图重跑第 520 组，直接版 10 张与分步结果逐像素散列相同，加载后约 146 秒。再次解码使用相同函数分步验证。批量基础生成日志仍有两条 CISA 内核头错误，单图重跑与再次解码的错误日志为空。114 项测试通过。核验直接版完整池 646 张，另核验早期两版的 216 和 72 张及再次解码 35 张的缩图一致性、7 份报告的 764 张预览、盲评页 15 题交互。未在目标独显上验收，未接入发行版。
 
 [再次解码与直接版对比](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/refine.html>) · [三版局部放大](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/parts.html>) · [现场图再次解码](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/ref-cases.html>) · [现场图直接版](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/cases.html>) · [直接版新样本](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/unseen.html>) · [调试样本](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/paired.html>) · [直接版盲评](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/blind.html>) · [纹理空间测量](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/parts.json>) · [新样本评分](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/unseen.json>) · [再次解码评分](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/refscore.json>) · [同张数对照](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/matched.json>) · [入口重跑](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/verified.json>) · [核验清单](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-surface-732/README.md>)
+
+## 第 733 轮　重新解码后怎样保留不同的表情
+
+第 732 轮中，第 531 组直接生成的眼睛有重影，重新解码又丢掉了更接近原片的露齿表情。本轮对同一张输入分别保留直接生成和再次解码的内部结果。每次只给研究入口一张对齐的 32×32 BGR8 缩图，固定所有模型和训练资料。生成时拦截 Python 对参考压缩包和真值清单的读取。测试原片只用于构造输入和事后评分。现场输入沿用历史存档中的对齐图，现场回放另外对照翻拍图。
+
+**方法**
+
+- 复用 HR-noSA、GFPGAN 和按文件名划分的 960 张 CelebA 训练图。957 张通过基本几何检查，953 张用于眼口纹理建模。对 24 个直接提案做质量筛选和去重，从中至多取 7 个再次解码。直接版和重解码版沿用第 732 轮算法。
+- 根据同一提案在两条路径上实际测出的 98 点，分别对双眼各 8 点、嘴部 20 点求局部平滑位移。C++ 在目标格点上求反向采样坐标，位移不超过 6 像素，合成位移场的梯度范数不超过 0.27。眼、口先合成位移再统一采样，限制对邻近皮肤的影响。
+- 对嘴部还尝试另一种修正。保留直接生成的唇形，在局部高频边缘方向吻合时混合解码后的细节。每张修正图重新投影到输入约束，重新定位五官并测量质量。旧入选集合保持不变，同一来源最多追加一个版本，所有新增最多 6 张且须逐对通过差异检查。枚举这些选择，以直接版入选图为目标，最小化九维外观量的加权平方距离，取平均最近距离的 60% 和最差最近距离的 40%。分数相同时优先保留更少的图。直接版也可能含有伪影，追近它不保证追近原片。
+
+**评测**
+
+第 531、520、532 组为开发对照。第 540 至 542 组从同一压缩包用固定种子 733 另抽，按文件名排除了本地训练、标定、筛查及近期对照图，未验证人物身份互斥。每组用一张清晰原片和四张同缩图的人为变体，后者分别修改眼睑、鼻翼、嘴部或联合变化。每个参照选择整脸误差最小的一张，误差为按固定容差归一化的几何与局部纹理误差的较大者，越低越好。用原片事后评估的最小误差和最高 Glint 余弦可以来自不同候选，不能解释为置信概率。表中最差项取每组五个参照中的最大误差再跨组平均。
+
+| 分组和入选集 | 张数合计 | 原片误差 | 五参照平均 | 每组最差 | 原片最高余弦均值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 开发组原有结果 | 25 | 15.699 | 18.501 | 21.786 | 0.6765 |
+| 开发组直接生成 | 36 | 11.164 | 14.398 | 19.439 | 0.6888 |
+| 开发组再次解码 | 26 | 13.524 | 16.624 | 20.837 | 0.6828 |
+| 开发组加轮廓约束 | 30 | 11.174 | 14.569 | 19.386 | 0.6948 |
+| 新样本原有结果 | 29 | 12.907 | 13.753 | 17.686 | 0.7232 |
+| 新样本直接生成 | 39 | 12.473 | 13.666 | 17.686 | 0.7392 |
+| 新样本再次解码 | 33 | 12.907 | 13.753 | 17.686 | 0.7274 |
+| 新样本加轮廓约束 | 38 | 12.907 | 13.753 | 17.686 | 0.7285 |
+
+**表情保留和原片相似度**
+
+九组的 28 个含嘴部变化的提案中，以直接版开口为目标，解码后的平均绝对偏差为 3.70。轮廓配准后为 2.44，保留唇形后为 0.58，分别有 26 和 27 个提案更接近目标。单位为双眼中心相距 128 时的像素。仅看有原片的 18 个嘴部提案，相对再次解码，轮廓配准和保留唇形分别只有 3 和 2 个降低了原片误差。保留生成的表情也会保留错误细节。
+
+第 531 组重解码的最低误差 19.819，修正后入选的 63 号图把它降到 12.769，仍高于直接版的 12.367。局部放大可见部分眼睛重影减轻，嘴部仍有纹理断裂。其余五组的入选集合都未降低原片误差。30 个参照均未达到误差 ≤ 1，包括未筛选完整池。没有获得真人盲评结果。
+
+**同张数和筛选影响**
+
+每组按原有结果张数从入选集内均匀抽取，按组合数计算最低误差期望，另穷举子集核对。新样本的原片误差均值为原有 12.907、直接版 12.941、解码版 13.041、修正版 13.368。新样本未见稳定收益。第 540 和 542 组未筛选时分别能到 5.308 和 15.858，入选后为 8.671 和 17.319。两个较优候选都出自原有候选池，质量合格，但 540 组 30 号与已选 1、2、3 号不满足差异要求，542 组 39 号与已选 0 至 3 号有同样冲突。只在固定旧结果后追加候选，无法选择这两张。该诊断用了原片，仅能解释失败，推理时不能据此挑选。
+
+**现场、运行与限制**
+
+三张翻拍依次保留 1、1、2 张，四张的像素散列均与第 732 轮再次解码版一致。回放相关依次为 0.9952、0.9110、0.9832、0.9835。没有真实原片可供验证。第三组原有的眼镜和脸颊伪影仍在。此轮保留为可选研究路径，未改动正式应用的默认算法。
+
+Windows 离线研究流程由 C++ 和 Python 组成。GFPGAN 两段均记录 GPU.0，HR-noSA 有 GPU 卷积记录。批量日志有两条 CISA 内核头错误，独立单图重跑错误日志为空。第 531 组独立入口在加载后运行约 115 秒，11 张结果逐像素散列和步骤记录均与分步运行一致。未在目标独显上验收。内存紧张时改为先完成生成再加载评分模型。121 项自动测试通过。核验了 748 张候选的逐像素缩图一致性，包含 216 张直接生成、35 张再次解码和 63 张轮廓修正。再次解码入选 92 张，修正后共 104 张。5 个页面共 345 张内嵌预览均能解码，15 题盲评交互测试通过。
+
+[新样本盲评](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/blind.html>) · [新样本原片对照](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/unseen.html>) · [表情细节对比](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/expressions.html>) · [现场翻拍回放](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/cases.html>) · [开发样本](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/paired.html>) · [逐图测量](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/bench.json>) · [轮廓与开口变化](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/recovery.json>) · [现场测量](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/scene.json>) · [单图重跑](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/verified.json>) · [核验清单](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-expression-lock-733/README.md>)
