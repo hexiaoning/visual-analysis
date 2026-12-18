@@ -16206,3 +16206,24 @@ CPU 与 GPU 各用 16 张图计时，七张引导的速度场积分中位耗时�
 三张现场图采用已归档的对齐翻拍输入，各用一种主视图生成 18、11、14 张，再做直接、窄频、宽频和分区回放。172 次尝试里，73 次不满足回放或细节要求，23 次差异不足，76 次未通过双尺度眼口开合检查。没有新增合格候选，保留之前的 1、3、4 张。没有现场清晰原片，不能将这些数量当作召回。GPU 编译器留下 CISA 报错日志，12 组配对和 3 组现场推理均完成，两路执行记录分别有 213 和 7 个卷积。前两组共 28 张图的 CPU 关键点复核最大坐标差为 0.0087 像素，未做全量跨设备验证。
 
 [12 组并排比较](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/short.html>) · [全部尝试与盲评](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/gallery.html>) · [三张现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/final-gallery.html>) · [分组汇总](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/outcomes.json>) · [逐图入选](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/sets.json>) · [独立穷举](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/oracle.json>) · [回放与图文核查](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-representative-sets-719/README.md>)
+
+## 第 720 轮　保留单张输入的细节，按采样尺寸复测
+
+上轮 32 像素候选即使按原片选取也无法通过纹理和几何联合检查。本轮先检验生成前能用到多少真实输入细节。对 CelebA 的 12 张新原片分别构造 32、64、128 像素的方形均值缩图。每次只给生成器一张缩图，不能跨分辨率参考。另留出 8 个文件，在确定优先级后只跑 128 像素。两批按文件与训练集隔离，未做身份隔离。生成不使用原片，测量阶段才读取清晰图。仍用第 719 轮的联合误差，先对每个参照取入选组中的最小误差，然后跨输入取平均。越小越好，≤ 1 才通过自动检查。另用每张原片的四个等缩图变化作压力测试。
+
+原生 C++ 模块在精确投影之前对解码草图做局部配准。按真实采样区域积分亮度和位移导数，联合估计平滑光照项，限制网格相邻顶点的移动差。使用第三方模型的离线推理结果作草图。128 像素下优先在结构引导图上只补与输入相符的高频亮度变化，要求通过质量检查且纹理强度至少达到直接生成的 86%。32 像素下另试八组互补的眼睑、鼻翼和嘴部变化，按块内一阶亮度响应削弱与观测冲突的位移，再投影回原输入。多结果必须通过质量及两两差异检查。修正了旧检查器只验证 16 × 16 块均值的问题，防止把量化分辨率不同的结果误判为回放失败。代码 80a618e、a202b04，研究入口为 portrait_lid_modes.predict，尚未集成到交付版。
+
+| 输入及样本 | 直接生成单张 | 两张直接生成中事后取最优 | 两张配准中事后取最优 | 两张融合中事后取最优 | 自动入选组 | 入选总张数 |
+|---|---:|---:|---:|---:|---:|---:|
+| 32 像素，12 组 | 12.60 | 11.52 | 11.57 | 11.84 | 12.63 | 24 |
+| 64 像素，12 组 | 6.31 | 5.83 | 5.96 | 5.65 | 6.31 | 12 |
+| 128 像素，12 组 | 2.43 | 2.36 | 2.46 | 1.74 | 1.77 | 12 |
+| 128 像素，另 8 组 | 2.58 | 2.48 | 2.48 | 2.01 | 2.03 | 8 |
+
+- 128 像素留出组的单张自动结果 8/8 优于两张直接生成事后择优，五参照平均误差从 3.25 降到 2.94。结构引导图单独用已有 2.05，融合的额外改善很小。第 389 组引导图 2.05、融合图 2.80，仍有退步。留出组前后均为 0/40 通过，12 张调试原片的三档也均为 0/60 通过。尚未进行人眼盲评，不可用自动分数推算正确概率。
+- 32 像素仅第 375 组有局部变化入选且比原入选组更近。第 376 组在未通过展示筛选的版本中有误差 3.65 的图，实际保留的配准版为 9.33。尚需解决质量门槛与真实外观不一致的问题。各批样本不同，不能与第 719 轮直接排出优劣。
+- 12 张调试原片的两种解码共 72 个版本在精确投影前的回放均方根误差全部下降。三档均值分别从 4.03、4.39、5.54 降至 3.71、3.88、4.40，外观误差没有同步下降。额外以结构引导图固定对齐，用本地 glintr100 比较整体特征。直接生成与首个融合版的平均余弦分别为 0.597/0.612、0.891/0.902、0.970/0.977。此项不参与生成或筛选，也未用于现场图。
+- 三张现场翻拍沿用之前存档的对齐人脸，去屏纹并调整亮度后分别降采样，32、64、128 三档各自入选张数依次是第一张 1/1/1，第二张 2/2/2，第三张 2/2/1。第二张牙齿及第三张镜框存在不一致。无现场原片，回放仅对应处理后的缩图，不能证明满足真实拍摄过程。
+- Windows 下相关 183 项测试通过。三档各抽一个样本重新走完整研究入口，入选编号和像素散列一致。53 次单图生成的 491 张候选均逐像素回放通过。OpenVINO 报告 GFPGAN 编解码使用 GPU，关键点模型记录了 GPU 卷积执行。编译器有 CISA 诊断，结果已留档，未做全量跨设备验证。
+
+[三张现场图](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/cases.html>) · [12 组配对对照](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/paired.html>) · [8 组留出对照](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/holdout.html>) · [实际入选及评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/expanded.json>) · [留出评分](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/heldscore.json>) · [完整入口复跑](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/verified.json>) · [核查结果](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-sensor-fit-720/README.md>)
