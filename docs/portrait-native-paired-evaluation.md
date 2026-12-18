@@ -15960,3 +15960,30 @@ Windows 11 离线研究环境。GFPGAN 使用 GPU.0。HR-noSA 和 GlintR100 的 
 Windows 11 离线实验。GFPGAN 使用 GPU.0。HR-noSA 的 CPU 和 GPU 中位数分别为 0.668 和 0.493 秒，最大坐标差 0.000565 像素以内。GPU 执行 213 个卷积，配对生成使用 GPU，独立评分使用 CPU。83 项单元测试通过。已检查盲评页的 120 组交互和两个组合页的控件，尚无人工评分。本轮未修改原生应用或打包。
 
 [现场结果及回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/final-gallery.html>) · [切换现场组合](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/live.html>) · [配对交互对照](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/browse.html>) · [原片并排对比](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/comparison.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/review.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/summary.json>) · [全库与实测误差](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/scores.json>) · [线性混合诊断](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/span.json>) · [验证清单](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-joint-catalog-711/README.md>)
+
+## 第 712 轮　从模糊邻域预测全分辨率纹理，再调整五官
+
+24 组里，修改梯度衔接后每组的方格痕迹都减少了。联合调整五官后，自动保留的候选中有 6 组比旧集合更接近清晰原片。三种方法的所有尝试合在一起，120 个参照中仍有 0 个达到第 681 轮的外观阈值。没有收集到人工盲评，无法证明人眼看起来相同。现场三图没有高清原片，旧候选仍有眼周线条、镜框变化和局部变形，暂不接入原生应用。
+
+采用 CelebA 512 验证图。266–277 复用第 711 轮输入与五个 GFPGAN 起点并核对散列，278–289 按文件名排除已有分组和历史样本。未验证人物身份或预训练集隔离。每个单图输入将 512 × 512 彩色图按 16 × 16 像素块取整平均得到 32 × 32。每张对应一张原片和四张能得到相同输入的构造参照。生成与筛选只看模糊图及预先训练的数据。清晰图只用于事后评估。各参照分别取最好的候选，几何和纹理误差各除以对应阈值后取大值，≤ 1 通过。“最难”取每组五个参照中最大的最小误差，然后跨组平均。
+
+### 方法及边界
+
+- 从第 625 轮训练划分取 640 张灰度裁切图，其中 576 张建库，32 张调参，32 张检查。每张按步长 16 取 255 个重叠区域，用低分辨率邻域检索 32 张不同训练图，拟合中心块去均值的细节。岭参数 0.32，抽样区域均方根误差相对双三次插值在调参集从 13.186 降到 12.490，检查集从 13.812 降到 13.179。条件残差协方差作用于五张起点的共同纹理、开合和横向差异及随机场，产生八张尝试。
+- 查看前三组后发现眼周有方格，改为在边界插值梯度并用带约束的泊松方程重建。块边界和相邻位置的平均绝对梯度比由 1.430 降至 1.073，原片为 0.996。局部纹理强度由原片的 76.0% 升至 80.1%，但纹理误差由 3.961 上升至 4.202，消除方格并未找回所有细节。
+- 看过前五组后，从五张修正纹理起点联合调整眉、眼和嘴。复建第 709 轮的响应模型并核对散列，用实际回放后的五官变化指导下一次生成。筛选保留原候选，新增项需通过质量和双向差异检查，默认最多五张。扩展模式仅取消数量上限。
+
+| 方法 | 24 组保留张数 | 原片误差 | 最难误差 | 新增 12 组原片误差 |
+|---|---:|---:|---:|---:|
+| 原筛选 | 50 | 11.951 | 20.700 | 12.308 |
+| 初版纹理 | 75 | 11.147 | 19.824 | 11.141 |
+| 修正梯度 | 53 | 11.951 | 20.700 | 12.308 |
+| 联合调整 | 104 | 11.203 | 18.988 | 11.029 |
+| 联合调整扩展 | 116 | 11.153 | 18.604 | 10.929 |
+| 联合调整含淘汰项 | 312 | 9.919 | 16.884 | 9.658 |
+
+三条路径共享五个起点，共 29 张尝试。若借助清晰参照在所有尝试中挑选，原片误差 9.187，最难误差 15.977，最佳单项也有 3.291。仅改选图规则仍无法达标。全部 696 项在裁切区外与共同起点逐像素一致，按设定相机模型回放时也与各自输入逐像素一致。现场图改用翻拍模型评估，160 次纹理渲染和 40 次联合尝试均未通过全部条件。仅保留前轮的 1、3、4 张。回放吻合分不代表真实长相概率。
+
+Windows 11 离线研究脚本，未发布。HR-noSA 在 9 张图重复两次的中位耗时为 CPU 0.659 秒、GPU.0 0.432 秒，最大点位差 0.0088 像素以内，记录到 213 个执行的卷积节点。配对生成使用 GPU，独立评分与现场点位复查使用 CPU。保留运行中产生的编译诊断记录。97 项测试通过，266、278 两组复测的 16 张联合候选散列相同。盲评页覆盖前两版纹理的 120 个任务，三种方法对照页验证了 936 次选择及切换。
+
+[现场初筛与回放](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/final-gallery.html>) · [现场联合调整](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/livejoint.html>) · [配对对照](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/compare.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/review.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/summary.json>) · [两种纹理测量](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/scores.json>) · [联合版测量](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/scorejoint.json>) · [复测校验](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-texture-transport-712/README.md>)
