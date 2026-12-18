@@ -15794,3 +15794,30 @@ OpenVINO FP32 在三个输入上每档各重复三次，测量从输入到 128 �
 本机 CPU 和 GPU 的生成中位耗时分别为 3.645 和 2.207 秒，GPU 两段分别执行 72 和 23 个卷积，像素峰值差 1。R100 分别为 0.629 和 0.428 秒，执行 103 个卷积。均选 GPU。37 项测试通过，另检查盲评 120 项和事后对照 24 行。未替换原生交付版。
 
 [配对及同张数对比](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/final-report.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/review.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/final-gallery.html>) · [筛选比较](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/comparison.json>) · [眼口诊断](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/diagnostics.json>) · [覆盖分析](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/frontier.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-joint-exposure-705/README.md>)
+
+## 第 706 轮　同一张模糊图用 GFPGAN 和 CodeFormer 分别生成五张候选
+
+代码 4d6ab8f、33e8ff6。复测 182–193 号，按文件名排除已登记的训练和测试图片后，另取 CelebA 的 194–205 号。无法保证同一个人的其他照片未参与训练。把 512×512 的图按 16×16 分块取整均值，得到唯一的 32×32 彩色输入。测试原片仅用于构造输入和评分。每个样本先固定候选与筛选，再读取清晰参照。复测组的前五张须逐像素复现第 705 轮 GFPGAN 的五张基础候选，基线在这五张内筛选。上轮的其他八张不计入基线。
+
+新增五张从同一幅细节引导图生成。CodeFormer 先按每个位置的最大预测权重选码，再保留权重达到局部最大值十二分之一的码。扣除各位置的加权均值，取人脸区域码向量协方差的前两个主轴，沿正负方向各偏移一次。在不确定的位置降低四层特征融合的保真系数。把面部投影回原始色块均值，同时保持 GFPGAN 基础图的外围。这个限制方便核验回放，也限制了头发和脸部轮廓的变化。
+
+主方案保留基线的入选顺序，再从 CodeFormer 候选中加入通过质量及所有两两差异检查的版本，每组最多五张。另做两种比较，在十张中重新选择与基线同张数的候选，以及让两种模型各自保留全部五张。每组使用实拍原片及四张可缩回相同输入的构造参照，分别改变眼睑、鼻翼、嘴部和多处五官。沿用第 681 轮的纹理和几何阈值。每张候选两项误差分别除以阈值，取较大值，每张参照再取最近候选。组内取最差参照，误差越小越好，至多 1 倍算通过。
+
+| 方案 | 总张数 | 复测原片 | 新增原片 | 全体原片 | 最难参照均值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GFPGAN 基线筛选 | 51 | 17.30 | 10.98 | 14.14 | 22.50 |
+| 联合筛选，同张数 | 51 | 17.10 | 11.01 | 14.06 | 22.46 |
+| 保留基线再追加 | 66 | 15.61 | 10.81 | 13.21 | 21.70 |
+| GFPGAN 全部 | 120 | 15.01 | 9.26 | 12.14 | 20.75 |
+| CodeFormer 全部 | 120 | 16.71 | 11.05 | 13.88 | 22.82 |
+| 全部十张 | 240 | 13.81 | 8.82 | 11.31 | 19.51 |
+
+主方案在 12 组中追加了 15 张。6 组原片误差降低，其中新增组只有 2 组改善。同张数重新筛选时 4 组改善、3 组退步。各自保留五张时 CodeFormer 在 7 组胜出，GFPGAN 在 17 组胜出。CodeFormer 四个变化方向平均各改变 39–41 个位置，在 20 组比只用最大权重选码更接近原片，但 96 次变化中仅 10 次与自身基础版通过明显差异检查。
+
+独立复核 240 张候选均能精确回放。允许用原片事后从十张里取最近者，24 组仍全部由几何误差限制，最小值 5.52 倍。主筛选仅留下其中 8 组的最近者。即使跳过全部筛选，120 项参照也无一达标。严格阈值只用于模型诊断，尚无人眼盲评记录。增加解码分支仍未证明能覆盖任意可能的原始外观。
+
+现场三图复用第 690 轮的对齐输入和已有候选，第三张额外复现上轮入选图并核对像素散列。五种输入处理各取五种解码，逐一测试四种回放，共 100 次。41 次因回放或细节不足淘汰，30 次差异不足，29 次未过双尺度开合检查。最终仍为 1、2、4 张。三张图没有清晰参照，无法给出真实命中率。
+
+本机 GFPGAN 编解码均使用 GPU.0。CodeFormer 在 Intel UHD 630 编译失败，改用 CPU，编码和解码分别记录 50 和 79 个卷积，实测每组五张平均 31.51 秒。特征评测 R100 的 CPU 与 GPU 中位耗时分别为 0.186 和 0.190 秒，GPU 实际执行 103 个卷积，选择 CPU。39 项测试通过。另检查盲评 120 项及对比页 24 组切换，共解码 949 张内嵌图。研究结果未进入 Windows 原生交付版。
+
+[配对及同张数对比](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/final-report.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/review.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/final-gallery.html>) · [筛选比较](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/comparison.json>) · [码本变化和筛选诊断](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/diagnostics.json>) · [覆盖分析](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/frontier.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/final-validation.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-codebook-directions-706/README.md>)
