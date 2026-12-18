@@ -243,7 +243,7 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
 
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
             optics, heads, sections, solver, support, calibration, *, stable=True, transfer=None,
-            surface=None, refine_surface=False, contour_lock=None):
+            surface=None, refine_surface=False, contour_lock=None, exchange=False):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -283,12 +283,16 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
             labels.extend('refined-'+str(j+1) for j in range(len(clean['steps'])))
             if contour_lock is not None:
                 import portrait_contour_lock as lock
-                pics, _, current = lock.extend(raw, pics, pts, current, clean_pics, clean_pts,
+                pics, pts, current = lock.extend(raw, pics, pts, current, clean_pics, clean_pts,
                                                clean, infer, contour_lock)
                 labels.extend('contour-'+str(j+1) for j in range(len(current['steps'])))
             else:
-                pics, current = clean_pics, clean
+                pics, pts, current = clean_pics, clean_pts, clean
         else:
             labels.extend('surface-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, baseline=result)
+    if exchange:
+        from portrait_gallery_exchange import exchange as reselect
+        selection = reselect(pics, pts, result)
+        result = dict(result, ids=selection['ids'], exchange=selection)
     return [(labels[j], pics[j]) for j in result['ids']], result
