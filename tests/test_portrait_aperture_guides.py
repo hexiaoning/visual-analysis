@@ -77,3 +77,19 @@ class TestApertureGuides(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(guide.alternatives(np.zeros((32, 32, 3), np.uint8),
                                     np.ones((512, 512, 3), np.uint8), None, None))
+
+    def test_preserve_panel_even_if_middle_is_excluded(self):
+        anchor = np.full((512, 512, 3), 128, np.uint8)
+        raw = guide.BlockMeanCamera(16).forward(anchor)
+        second = anchor.copy()
+        second[::2] -= 20
+        second[1::2] += 20
+        original = [(0, anchor, 2.), (2, second, 3.)]
+        with patch.object(guide.shape, 'locate', return_value=landmarks()), \
+                patch.object(guide, 'distinct_sets', return_value=([], [1.]*5, {(1, 2): 'eyes'})):
+            main, extra = guide.expand(raw, original, lambda x: x, None)
+        self.assertIs(main[0][1], anchor)
+        self.assertIs(main[1][1], second)
+        self.assertEqual([tag for tag, _, _ in extra], [(1, 1), (-1, -1)])
+        with self.assertRaises(ValueError):
+            guide.expand(raw, original[1:], None, None)

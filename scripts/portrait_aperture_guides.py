@@ -207,3 +207,32 @@ def screen_predict(raw, velocity, detail, decode, infer):
     records = haar.screen_predict(raw, velocity, detail, decode, infer)
     results, ids = screen_pool(raw, records, decode, infer)
     return [results[i] for i in ids]
+
+
+def expand(raw, existing, decode, infer):
+    """Preserve the original set. Return a separate panel of aperture alternatives.
+
+    Each panel has its own diversity check. Do not flatten the two panels or
+    present a second copy of the primary as a different look.
+    """
+    camera = BlockMeanCamera(16)
+    existing = list(existing)
+    if (not isinstance(raw, np.ndarray) or raw.shape != (32, 32, 3)
+            or raw.dtype != np.uint8 or not existing or existing[0][0] != 0
+            or not all(camera.contains(raw, p) for _, p, _ in existing)):
+        raise ValueError('A retained primary and compatible views are required')
+    anchor = existing[0][1]
+    rows = [((0, 0), anchor, 0.)]
+    rows.extend(alternatives(raw, anchor, decode, infer))
+    _, strengths, evidence = distinct_sets([p for _, p, _ in rows], infer)
+    keep = choose(strengths, [cost for _, _, cost in rows], evidence, recall=True)
+    return existing, [rows[i] for i in keep if i != 0]
+
+
+def portfolio(raw, velocity, detail, decode, infer):
+    """Single-input high-recall route with an unchanged primary panel."""
+    import portrait_haar_flow as haar
+
+    if not isinstance(raw, np.ndarray) or raw.shape != (32, 32, 3) or raw.dtype != np.uint8:
+        raise ValueError('Expected one aligned 32px area observation')
+    return expand(raw, haar.predict(raw, velocity, detail, decode), decode, infer)
