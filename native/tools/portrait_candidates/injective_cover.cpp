@@ -12,7 +12,7 @@
 
 namespace {
 using Mask = std::uint32_t;
-constexpr unsigned capacity = 24;
+constexpr unsigned capacity = 27;
 constexpr Mask bit(unsigned i) { return Mask{1} << i; }
 
 unsigned pop(Mask& set) {
