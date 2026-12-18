@@ -243,7 +243,7 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
 
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
             optics, heads, sections, solver, support, calibration, *, stable=True, transfer=None,
-            surface=None, refine_surface=False, contour_lock=None, exchange=False):
+            surface=None, refine_surface=False, contour_lock=None, exchange=False, elastic=None):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -290,6 +290,11 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
                 pics, pts, current = clean_pics, clean_pts, clean
         else:
             labels.extend('surface-'+str(j+1) for j in range(len(current['steps'])))
+        result = dict(**current, baseline=result)
+    if elastic is not None:
+        from portrait_elastic_profile import extend as vary
+        pics, pts, current = vary(raw, pics, pts, result['ids'], infer, elastic, calibration)
+        labels.extend('elastic-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, baseline=result)
     if exchange:
         from portrait_gallery_exchange import exchange as reselect
