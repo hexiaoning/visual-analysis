@@ -243,7 +243,7 @@ def expand(raw, images, points, previous, start, jacobian, residuals,
 
 def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
             optics, heads, sections, solver, support, calibration, *, stable=True, transfer=None,
-            surface=None, refine_surface=False):
+            surface=None, refine_surface=False, contour_lock=None):
     import portrait_optical_layers as optical
     import portrait_section_views as views
     old, record = optical.predict(raw, upsample, decode, fit, infer, cover, aperture,
@@ -267,6 +267,8 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
         pics, pts, current = regional.extend(raw, pics, pts, result['ids'], infer, transfer)
         labels.extend('transfer-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, exterior=result)
+    if contour_lock is not None and not refine_surface:
+        raise ValueError('Contour locking requires surface refinement')
     if refine_surface and surface is None:
         raise ValueError('Surface model required for refinement')
     if surface is not None:
@@ -276,9 +278,17 @@ def predict(raw, upsample, decode, fit, infer, cover, aperture, flow, residuals,
         pics, pts, current = conditional.extend(raw, pics, pts, result['ids'], parent, infer,
                                                bank, operator)
         if refine_surface:
-            pics, _, current = conditional.refine(raw, pics, pts, current, infer, decode,
-                                                  fit.register)
-        name = 'refined-' if refine_surface else 'surface-'
-        labels.extend(name+str(j+1) for j in range(len(current['steps'])))
+            clean_pics, clean_pts, clean = conditional.refine(raw, pics, pts, current, infer,
+                                                               decode, fit.register)
+            labels.extend('refined-'+str(j+1) for j in range(len(clean['steps'])))
+            if contour_lock is not None:
+                import portrait_contour_lock as lock
+                pics, _, current = lock.extend(raw, pics, pts, current, clean_pics, clean_pts,
+                                               clean, infer, contour_lock)
+                labels.extend('contour-'+str(j+1) for j in range(len(current['steps'])))
+            else:
+                pics, current = clean_pics, clean
+        else:
+            labels.extend('surface-'+str(j+1) for j in range(len(current['steps'])))
         result = dict(**current, baseline=result)
     return [(labels[j], pics[j]) for j in result['ids']], result
