@@ -16475,3 +16475,58 @@ Windows 原生 C++ 算子按双眼方向绘制低位金属细框和大尺寸全�
 本机 Windows 离线研究流程使用 C++ 坐标变换与 Python 编排，未接入正式应用。GFPGAN 编解码均报告 GPU.0，关键点网络有卷积执行记录。运行目录中有两条 CISA 内核头错误，原因未确定。第 490 组单图重跑的七个输出散列均与分步结果一致，不能据此确认所有内核或目标独显运行无误。并行存在其他任务时，新分支计时约 16 至 255 秒，未包含最终筛选和模型启动。82 项测试通过，独立复核了 249 张缩图回放、402 张页面预览。
 
 [现场图与回放](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/cases.html>) · [八组复测](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/unseen.html>) · [独立盲评](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/blind.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/paired.html>) · [生成记录](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/views.json>) · [复测明细](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/unseen.json>) · [现场测量](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/scene.json>) · [核验结果](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/final-validation.json>) · [等量组合与漏选](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/diagnostics.json>) · [替换试验](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/exchange-score.json>) · [运行日志](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-aspect-views-728/README.md>)
+
+## 第 729 轮　检查候选之间的五官变化
+
+上轮第 492 组换图后更接近原片，第 497 组却丢失了低误差版本。这次检查候选之间尚未覆盖的五官组合。每张人脸用眼睑开合、眉眼间距、鼻翼宽度、嘴宽、嘴部开合和嘴角弧度表示，沿用六项标准化尺度。取每两张合格候选之间的整条线段，寻找离入选集最远的点。此处距离为六项标准化差值的均方根，不含纹理。
+
+对线段上的任一位置，至各候选的平方距离有相同的二次项。C++ 求各候选成为最近点的区间，在区间端点求最大误差，并对区间上的平方误差积分。按画质、两两差异和数量上限搜索可行集合，先最小化最坏距离，再比较积分误差。用最差点作为新的生成目标，从原候选出发，利用单张输入上测得的局部响应调整五官，投影回同一张缩图后重测。最多五次尝试。目标线段始终固定，新增版本只参与筛选。这个计算只能证明所测六维线段的覆盖情况，没有涵盖所有真实外观。
+
+### 历史候选复测
+
+使用存档中的原始关键点和兼容关系，不重新解码 JPEG。每组数量上限与历史入选数一致。旧池取 726 的初选版本和 12 张联合变化，或 728 的上一代入选版本和 10 张分区生成图。仅复测无保护的重新选择，不生成新图。
+
+| 样本 | 总张数 | 平均最坏几何距离 | 原片最小外观误差均值 | 五种参照最差误差均值 |
+|---|---:|---:|---:|---:|
+| 726 的 12 组 | 74 → 71 | 0.600 → 0.579 | 10.981 → 10.363 | 17.687 → 17.842 |
+| 728 的 8 组 | 61 → 50 | 0.560 → 0.532 | 12.624 → 13.137 | 17.950 → 19.822 |
+
+无保护时第 492 组原片误差改善 2.920，第 497 组恶化 4.037。几何距离缩小不保证更像真实原片。研究入口因此默认保留已有的合格、两两有差异的旧版本，再用剩余名额补图。如果旧版本自身存在冲突，保留其中数量最多的一组，并列出被排除的旧编号。
+
+### 单图生成和复测
+
+在两组历史难例、三组翻拍和四组另抽的 CelebA 样本上，从每组各自唯一的 32 × 32 输入重新生成。未让生成、筛选程序访问清晰图。四组抽样按文件名排除已列出的训练拆分、筛查池及上一轮图，未按人物隔离。第 492、497 组的 31 张初始结果与上轮像素散列相同。九组共 140 张起始候选和 44 张试探图。允许替换时，平均最差几何距离由 0.5642 降到 0.5394，加入试探图后降到 0.4951。保留旧图后为 0.5370。旧选集有 53 张，保留方案在第 500、503、现场图一各补一张。现场图三的旧编号 1 和 4 存在冲突，排除 4。共保留 55 张。
+
+| 新抽四组 | 版本数 | 原片最小外观误差均值 ↓ | 五种参照平均误差 ↓ | 原片最高特征余弦均值 ↑ |
+|---|---:|---:|---:|---:|
+| 上轮 | 22 | 11.555 | 14.079 | 0.6594 |
+| 无保护，允许试探，上限与上轮实际入选数相同 | 21 | 11.555 | 14.311 | 0.6552 |
+| 无保护，允许试探，最多补三张 | 24 | 11.555 | 14.182 | 0.6552 |
+| 保留旧图，允许试探 | 24 | 11.555 | 14.079 | 0.6594 |
+| 起始全池，不筛选 | 61 | 10.985 | 13.647 | 0.6755 |
+| 补图后全池，不筛选 | 80 | 10.985 | 13.643 | 0.6755 |
+
+原片误差取六项几何与局部纹理归一化误差的较大值。特征余弦是另一种辅助测量，最高余弦和最低误差可能对应不同的图。四组新原片均未改善，增补的两张偏向眯眼或闭眼。第 497 组通过保留旧图避免了误差从 5.286 上升至 9.323，同时第 492 组也失去了替换带来的收益。两组原片平均误差仍为 8.437。没有证据表明靠插值可以找回真实原貌。
+
+### 检查可达范围
+
+在全部推理和筛选结束后，取每组所有候选的六项测量。根据存档的各候选到参照的几何距离，通过平方距离相减求出参照坐标。检查差向量矩阵满秩、距离回算误差小于 1e−8。求参照到所有候选测量的凸包的距离，也就是放宽到允许任意非负权重且权重和为一时的最小可能误差。任何一组权重给出上界，从参照指向该点的单位向量上所有顶点投影的最小值给出下界。上下界差均小于 0.0001，见 hull.json。另从原始压缩包重新读取并生成全部 30 个参照，直接测量与距离反推结果的最大绝对差为 1.45 × 10⁻¹³，逐个核对了分离平面下界。该分析仅使用已封存的打分，未将参照坐标回传给算法。
+
+| 组 | 原片几何误差下界，门槛为 1 | 超出候选边界的例子，单位为双眼中心间距的 1/128 |
+|---|---:|---|
+| 492 | 6.365 | 嘴角弧度量小 2.46 |
+| 497 | 4.321 | 眉眼间距小 0.29 |
+| 500 | 8.795 | 鼻翼宽度小 2.45 |
+| 501 | 10.183 | 眼睑开合小 1.73，眉眼间距小 1.70 |
+| 502 | 4.803 | 眉眼间距小 0.94 |
+| 503 | 17.639 | 鼻翼宽度小 3.69，嘴部开合小 4.84，嘴角弧度量大 3.08 |
+
+表内的大小均指候选范围最近一侧相对原片的差值，距离单位以双眼关键点中心间距计算。六组各一张原片和四张受控变化，30 个参照的几何误差下界均超过 1。即使纹理完全正确，只在这些六维测量之间插值也达不到现行阈值。这个限制不适用于像素或潜变量上的非线性生成，不能用来判定人眼是否认为长相一致。后续应优先从独立的清晰与模糊配对数据估计超出候选范围的联合残差，验证新生成结果是否实测跨过边界，同时检查纹理。
+
+### 现场图与限制
+
+翻拍人脸先按上一轮方法去网格和处理曝光，再输入单张缩图，回贴采用四种方式。三组依次保留 1、1、2 张。模拟回放相关系数分别为 0.9952、0.9104、0.9832 和 0.9835，相对纹理强度为 0.940、1.031、0.886 和 1.038。最终四张均来自初始池，第一组新增的试探版本在回贴后落选。第三组仍有镜片和面颊伪影。现场照片没有原片，这些数值不能解释为身份概率。
+
+本机 Windows 离线实验使用 C++ 求解和 Python 研究编排，未接入发行版。GFPGAN 两段均报告 GPU.0，关键点网络有卷积执行记录。内核日志仍出现两条 CISA 头错误，本次未确定原因。第 500 组单图入口重跑的六张输出散列与分步流程一致，加载模型后的重跑用时约 228 秒。未验收目标独显。88 项测试通过，核对 184 张输入回放及四个页面的 226 张预览。沿每条目标线段另取 257 点，对照有保护和无保护两种方案的最大距离与积分结果。20 题盲评交互及导出已测试，尚无人眼评审。
+
+[三张翻拍图和模拟回放](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/cases.html>) · [四张新样本与原片](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/unseen.html>) · [两张历史难例](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/paired.html>) · [盲评](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/blind.html>) · [历史复测](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/retro-score.json>) · [连续距离和补图记录](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/paths.json>) · [保留结果](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/retained.json>) · [新增样本测量](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/unseen.json>) · [现场图测量](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/scene.json>) · [核验](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/final-validation.json>) · [可达范围与诊断源码](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/hull.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/kernel.errors.txt>) · [原片直接复核](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/direct-check.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-continuous-paths-729/README.md>)
