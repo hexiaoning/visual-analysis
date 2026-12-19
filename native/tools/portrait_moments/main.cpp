@@ -615,7 +615,7 @@ int sharpViews(int argc, wchar_t** argv) {
             cv::addWeighted(views.front(), .5, views.back(), .5, 0., guideImage);
         } else
             guideImage = raw;
-        auto drafts = generator.generate(guideImage, views);
+        auto drafts = generator.generate(guideImage, views, projected);
         std::vector<portrait_moments::SharpView> selected;
         if (projected)
             selected = portrait_moments::projectedViews(raw, views, drafts, shape);

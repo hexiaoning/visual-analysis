@@ -123,6 +123,9 @@ int main() {
         const cv::Mat bright = pattern + cv::Scalar::all(42);
         auto projected = projectedViews(pattern, {pattern, pattern}, std::vector<cv::Mat>(5, bright), unused);
         require(projected.size() == 1 && cv::norm(projected[0].image, pattern, cv::NORM_INF) <= 1.);
+        auto direct = projectedViews(pattern, {pattern, pattern}, {bright, bright}, unused);
+        require(direct.size() == 1 && direct.front().hypothesis == projected.front().hypothesis &&
+                cv::norm(direct.front().image, projected.front().image, cv::NORM_INF) == 0.);
         expectInvalid([&] { clippedEye(flat.row(0)); });
         require(!clippedEye(cv::Mat::zeros(512, 512, CV_8UC3)));
         for (int x : {165, 291}) {

@@ -16,7 +16,8 @@ struct SharpView {
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
-    std::vector<cv::Mat> generate(const cv::Mat &raw, const std::vector<cv::Mat> &exposure);
+    std::vector<cv::Mat> generate(const cv::Mat &raw, const std::vector<cv::Mat> &exposure,
+                                  bool endpointsOnly = false);
 
   private:
     ov::InferRequest encoder, decoder;

@@ -177,10 +177,15 @@ Mat SharpGenerator::decode(const Features &features) {
     return result;
 }
 
-std::vector<Mat> SharpGenerator::generate(const Mat &raw, const std::vector<Mat> &exposure) {
+std::vector<Mat> SharpGenerator::generate(const Mat &raw, const std::vector<Mat> &exposure,
+                                          bool endpointsOnly) {
     if (raw.size() != Size(512, 512) || raw.type() != CV_8UC3 || exposure.empty() || exposure.size() > 2)
         throw std::invalid_argument("Expected one aligned crop and one or two internal views.");
     auto guides = conditions(raw, exposure);
+    // The projection needs only the two direct endpoints. Keep the full
+    // illumination family when a single red exposure produces three guides.
+    if (endpointsOnly && exposure.size() == 2)
+        return {decode(encode(guides[1])), decode(encode(guides[2]))};
     auto center = encode(guides[0]);
     std::vector<Mat> pics{decode(center)};
     if (guides.size() == 1)

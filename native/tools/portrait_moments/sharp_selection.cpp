@@ -341,13 +341,13 @@ std::vector<SharpView> projectedViews(const Mat& raw, const std::vector<Mat>& vi
         return selectSharp(raw, drafts, landmarks);
     }
     if (raw.size() != Size(side, side) || raw.type() != CV_8UC3 ||
-        !((views.size() == 1 && drafts.size() == 1) || (views.size() == 2 && drafts.size() == 5)))
+        !((views.size() == 1 && drafts.size() == 1) || (views.size() == 2 && (drafts.size() == 2 || drafts.size() == 5))))
         throw std::invalid_argument("Invalid projection group.");
     std::vector<SharpView> good;
     for (size_t i = 0; i < views.size(); ++i) {
         const int branch = views.size() == 1 ? 0 : int(i + 1);
         const auto& p = views[i];
-        const auto& draft = drafts[branch];
+        const auto& draft = drafts[drafts.size() == 2 ? i : branch];
         if (p.type() != raw.type() || p.size() != raw.size() ||
             draft.type() != raw.type() || draft.size() != raw.size())
             throw std::invalid_argument("Invalid projection input.");
