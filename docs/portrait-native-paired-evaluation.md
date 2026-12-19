@@ -17192,3 +17192,41 @@ Windows 原生实验工具 PortraitMoments 增加 --exposure-brackets。每次�
 **与实拍原片核对**　对 rb-00009-0691、rb-00009-0605、rb-00008-0213 三张长曝光图逐张运行 --sharp-cover，每张仅留一张，分支依次为 10、5、10。三组共 12 个实拍时刻，原生生成图对照全部未通过自动判据。额外把生成的高频细节放回输入的原色和明暗后，第二组单张可分别通过时刻 3 和 5，联合只能记 1 个，另外两组仍未命中。这一步只做诊断。原始曝光基线在第二组能分别通过时刻 1、3 和 5。这三个已见样本不能用来估计总体命中率。不能证明新命令比现有流程更接近原人，也没有覆盖所有可能的清晰外观。仅保留为原生研究工具，桌面默认行为不变。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/verified.html>) · [五官复核](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/report.json>) · [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/live.html>) · [实拍评分](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/match.json>) · [轮廓压缩](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/edge.html>) · [沿边降噪](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/tangent.html>) · [全量统计](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/stats.json>) · [分组筛选](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/route.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/README.md>)
+
+## 第 747 轮　单张长曝光的弱边缘与局部运动
+
+**问题**　已有 110 张 RB2V-Face 长曝光图，每张有第 1、3、5、7 时刻的实拍参照。原生 --exposure-brackets 重新运行，146 个输出与旧记录逐文件相同。每个时刻取综合余量最高的候选，440 个时刻中有 262 个通过。剩余 178 个里，88 个仅因特征相似度不足，61 个涉及边缘偏差，19 个只因清晰度不足，9 个只因结构变化过大，另 1 个同时欠清晰且结构偏差大。特征相似度只在其余条件通过后计算。这些是自动判据，不能证明人眼会把候选和原片看作同一外观。
+
+**数据隔离**　70 组训练照片来自 6 个不同于评测集的拍摄序列。每组以 1 张长曝光为输入，4 张短曝光提供训练目标。所有评测候选仅使用该组的单张长曝光和已固定的模型。生成进程禁止访问实拍清晰目录，评分进程单独核验清晰参照。下列试验使用已反复分析过的历史数据，包括根据其失败类型追加的实验，不能代替新数据盲测。
+
+**两种预测**　第一种将亮度与色差信号分成四个尺度，每组抽 8,192 个脸部位置，分别拟合短曝光的局部能量和带通响应。修正量同时施加到同组候选。第二种用训练图的稠密光流估计曝光运动，扣除整体平移，前 12 个主成分覆盖训练脸区约 89.15% 的残余运动能量。在单张测试图上，分别从 7 个初值拟合这 12 项和水平、竖直平移。对称取样积分，用重投影误差与系数惩罚拟合。另尝试放大局部形变，同时限制整体偏移，复核曝光顺序、清晰度、局部支持与平移补偿后的差异。未把运动模式中的训练图像作为候选。
+
+**按输入决定是否修正**　单独预测能量的联合匹配从 182 降至 164；同时预测方向和能量，降至 171。全量替换会使原本可分的候选变近。对拍摄序列轮换留出，在其余序列上试 35 种规则和保持原样的选择。只考虑没有降低独立匹配总数的规则，按联合匹配增量扣除额外丢失的时刻数排序。三次都选中同一条件。对每张估计图测量亮度在 σ=0.65 与 2.2 高斯差分后的脸区标准差。只在每张都保留原强度的至少 87.5%、原有双候选经过平移补偿后仍可区分时整组替换。这个比例是细节保留门槛。不能把它当成置信度。规则范围是在看过历史错误后选的。试验阶段有 40 组采用了修正，联合匹配增加 4 组、减少 2 组。然后固定规则，另对第 1 和 7 段的 10 组旧开发照片复测。它们未用于本轮训练、选规则或调整参数，但参与过早期模型开发。
+
+**未采用的分支**　单独加强弱边缘让 21 张单候选图的细节强度中位数从 1.28 升至 1.48，联合匹配从 182 降至 180。此改动已撤回。运动拟合的 5 张增补，以及扩大局部形变后能和已有结果并存的 13 张增补，没有增加联合匹配。加入后可区分的组从 36 增至 42，但新增的 32 对在 HR-noSA 四种裁剪下没有一对通过两类五官差异门槛。直接用运动对替代可替换的单候选，联合匹配降到 80。上述运动候选仅在报告中展示。
+
+**Windows 原生复核**　--exposure-calibrated 在 C++ 内置 4 组系数，复用现有曝光网络，不增加模型文件。以相同的 110 组和另外 10 组逐张复测，是否替换与研究原型完全相同。120 组中任一通道相差最多 1 级。对文件散列发生变化的输出重新计算匹配，未变化者复用原记录。独立匹配允许多个时刻共用同一候选，联合匹配要求明显不同的实拍外观有各自不同且更接近相应时刻的候选。
+
+| 已见样本 | 独立匹配 | 联合匹配 | 四个时刻全中 | 整组未中 |
+|---|---:|---:|---:|---:|
+| 110 组原曝光估计 | 262/440 | 182/440 | 12 | 33 |
+| 110 组选择性修正 | 270/440 | 184/440 | 14 | 34 |
+| 10 组开发图原曝光估计 | 23/40 | 15/40 | 2 | 3 |
+| 10 组开发图选择性修正 | 30/40 | 22/40 | 3 | 2 |
+
+rb-00001-0046 的四张参照在外观差异检查中没有分开。一张候选就从没有匹配变为匹配四个时刻，平均色值只改动约 0.43 级。此例说明跨过阈值可以显著改变计数。rb-00009-0859 则失去了唯一命中的时刻。无法据此保证真实外观覆盖，更不能证明图像已经足够清晰。
+
+**性能**　包含三张用户翻拍、四张实拍的同一批 7 个对齐输入，原生曝光估计 CPU 10.92 秒，Intel UHD 630 GPU.0 20.10 秒，包含冷启动与文件读写。每个输入的设备日志和输出张数都已核对，8 位色值相差最多 1 级。曝光网络走 OpenVINO，修正走 CPU。测试目录出现 CISA 内核报错，未验证 RTX 平台。后台另有运算，不能据此推断其他设备速度。此处不包括 GFPGAN 生成时间。
+
+**最终生成图复查**　上表评估的是曝光估计，不能直接推断 GFPGAN 清晰人像的表现。新命令 --sharp-screen-calibrated 独立执行两路生成。原有条件使用两个曝光端点之差，两张图共同的修正会相消。第二路改用修正后端点的均值作为引导，单候选时使用它自身。保留原始去网纹输入做第一路引导和两路共同的比对基准。筛选使用现有的伪影、回放、双尺度差异和关键点检查。两条新命令仅在 Windows 原生研究工具中开放，未更改桌面版默认行为。
+
+三张翻拍无清晰原片，CPU 合计 167.8 秒。结果依次为分支 0、8 和 2、0。按文件散列与第 746 轮多路实验比较，第一张及第二张的候选 B 相同，第二张的候选 A 和第三张不同。第三张与原 --sharp-screen 输出逐文件一致。第二张在四种裁剪中有眼睛和嘴部开合两类差异，不能确认牙齿、皱纹或发型真实。第三张的镜框、头发仍有不自然的细节。分数相对于去网纹后的输入，不是身份概率。
+
+| 翻拍 | 细节强度 | 轮廓支持 | 模糊回放相关 |
+|---|---:|---:|---:|
+| 第 1 张 | 3.84 | 0.994 | 0.997 |
+| 第 2 张 A | 4.70 | 0.940 | 0.958 |
+| 第 2 张 B | 4.33 | 0.876 | 0.922 |
+| 第 3 张 | 3.43 | 0.964 | 0.994 |
+
+[三张现场图的清晰候选和回放](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/../portrait-inner-shutter-747-preview/verified.html>) · [候选五官复核](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/../portrait-inner-shutter-747-preview/report.json>) · [十组原生结果](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/control.html>) · [110 组原生复测](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/regression.json>) · [十组评分](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/control.json>) · [三张翻拍与曝光回放](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/exposure.html>) · [研究阶段变化的六组](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/focus.html>) · [其他试验](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/paired.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/results.json>) · [失败分析](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/failure.json>) · [交叉选择](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/folds.json>) · [五官复核](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/geometry.json>) · [原生偏差](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/differences.json>) · [设备差异](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/parity.json>) · [GPU 诊断](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/README.md>)

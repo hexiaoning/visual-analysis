@@ -34,6 +34,31 @@ int main() {
             field = cv::Mat::zeros(192, 192, CV_32F);
         cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(41, 90, 170));
 
+        expectInvalid([&] { calibrateExposure(flat, {}); });
+        expectInvalid([&] { calibrateExposure(flat, {flat, flat, flat}); });
+        expectInvalid([&] { calibrateExposure(flat, {flat.col(0)}); });
+        expectInvalid([&] { calibrateExposure(offsets[0], {flat}); });
+        require(cv::norm(calibrateExposure(flat, {flat})[0], flat, cv::NORM_INF) == 0.);
+        // Coarse stripes keep their contrast, fine ones lose too much
+        // energy in the fitted response and must fall back without changes.
+        auto stripes = flat.clone();
+        for (double frequency : {.3, .7}) {
+            for (int x = 0; x < stripes.cols; ++x)
+                stripes.col(x).setTo(cv::Scalar::all(110. + 10. * std::sin(frequency * x)));
+            auto result = calibrateExposure(stripes, {stripes});
+            const auto difference = cv::norm(stripes, result.at(0), cv::NORM_INF);
+            require(frequency < .5 ? difference > 0. : difference == 0.);
+        }
+        auto textured = flat.clone();
+        cv::RNG generator(747);
+        generator.fill(textured, cv::RNG::UNIFORM, 40, 210);
+        auto backupInput = textured.clone();
+        auto response = calibrateExposure(textured, {textured});
+        require(response.size() == 1 && cv::norm(response[0], textured, cv::NORM_INF) <= 28.);
+        require(cv::norm(backupInput, textured, cv::NORM_INF) == 0.);
+        auto same = calibrateExposure(textured, {textured, textured});
+        require(same.size() == 2 && cv::norm(same[0], textured, cv::NORM_INF) == 0.);
+
         expectInvalid([&] { refineProfiles(flat, flat.col(0), 1.f); });
         expectInvalid([&] { refineProfiles(flat, flat, std::numeric_limits<float>::quiet_NaN()); });
         expectInvalid([&] { refineProfiles(flat, flat, 2.f); });

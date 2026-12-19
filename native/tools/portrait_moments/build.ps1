@@ -37,6 +37,7 @@ $Program = @(
     (Join-Path $PSScriptRoot "exposure_quantiles.cpp"),
     (Join-Path $PSScriptRoot "exposure_contrast.cpp"),
     (Join-Path $PSScriptRoot "exposure_brackets.cpp"),
+    (Join-Path $PSScriptRoot "exposure_response.cpp"),
     (Join-Path $PSScriptRoot "sharp_generator.cpp"),
     (Join-Path $PSScriptRoot "sharp_selection.cpp"),
     (Join-Path $PSScriptRoot "screen_input.cpp"),
@@ -59,6 +60,7 @@ if ($CheckContrast) {
     $TestExe = Join-Path $Folder.FullName "TestContrast.exe"
     $TestArguments = $CompilerOptions + @(
         "/Fe$TestExe", (Join-Path $PSScriptRoot "test_contrast.cpp"),
+        (Join-Path $Objects "exposure_response.obj"),
         (Join-Path $Objects "exposure_contrast.obj"), (Join-Path $Objects "exposure_brackets.obj"),
         (Join-Path $Objects "sharp_generator.obj"), (Join-Path $Objects "sharp_selection.obj"), (Join-Path $Objects "screen_input.obj")
     ) + $LinkOptions
