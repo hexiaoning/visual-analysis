@@ -140,6 +140,14 @@ def closure(raw, parent, points):
             or not BlockMeanCamera(16).contains(raw, parent)
             or np.shape(points) != (98, 2) or not np.isfinite(points).all()):
         raise ValueError('Inconsistent camera or eyelid data')
+    return project_face(raw, parent, closed_draft(parent, points))
+
+
+def closed_draft(parent, points):
+    """Construct a blink hypothesis before applying the observation model."""
+    _gray(parent)
+    if np.shape(points) != (98, 2) or not np.isfinite(points).all():
+        raise ValueError('Expected 98 finite WFLW points')
     out = parent.astype('f')
     for i in (60, 68):
         eye = np.float32(points[i:i+8])
@@ -174,7 +182,7 @@ def closure(raw, parent, points):
         roi = out[y0:y0+152, x0:x0+152]
         w = (mask*np.clip((34.-abs(d))/9., 0., 1.))[..., None]
         roi += w*(closed-roi)
-    return project_face(raw, parent, np.clip(np.rint(out), 0, 255).astype('u1'))
+    return np.clip(np.rint(out), 0, 255).astype('u1')
 
 
 def eye_gaps(points):

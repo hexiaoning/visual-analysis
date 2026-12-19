@@ -17137,3 +17137,27 @@ Windows 原生实验工具 PortraitMoments 增加 --exposure-brackets。每次�
 在 Windows 本机 CPU 上复跑原生 --sharp-screen，三张现场图分别返回 1、2、1 张，四个文件与第 742 轮哈希完全一致。另用实验引导运行 --sharp-views。两路结果都在最初去网纹的输入上复查回放、轮廓和细节。优先保留通过外观差异及至少两类五官变化检查的原生组合，未找到组合时在回放和平均轮廓离最优参考均不超过 0.02 的候选中综合比较细节、回放和轮廓。对比页第 1、3 张采用实验引导，第 2 张保留原生两张，眼形和嘴部开合有变化。三张均缺少清晰原片，无从判断生成细节的真实性。合并选择仅用于本次研究，没有接入桌面版。
 
 [三张现场图与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/final.html>) · [旧版失真诊断](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/cases.html>) · [先导集](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/check-pilot.html>) · [追加组](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/check-more.html>) · [后测组](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/check-held.html>) · [实拍统计](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/summary.json>) · [候选选择](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/final.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-camera-motion-744/README.md>)
+
+## 第 745 轮　运动轴、眼睑状态和实拍图的色调
+
+针对第 744 轮仍完全漏失的 33 组，检查哪些短曝光外观在生成阶段缺失，哪些受成组筛选限制。训练和测试使用已在本机的 [HyperCUT 公开 RB2V-Face](https://github.com/VinAIResearch/HyperCUT) 数据。测试输入限一张模糊照片。标定阶段和评分阶段分别读取训练序列与评测序列。沿用已有的人脸对齐坐标，110 组都经过往轮实验，不能作为全新盲测。
+
+从 98 组训练、10 组开发照片的四次短曝光估计光流。用双倍角表示运动轴，方向正反等价。另预测运动幅度和中心漂移。训练还加入从训练图合成的直线移动。开发集固定幅度预测损失 0.7539，选第 1400 步，损失 0.5615。CPU 导出前后最大差约 9.54×10⁻⁷。14 个相同输入在 CPU 和 Intel UHD 630 的三种变换合并预测中，中位时间 101 和 84 毫秒，最大差约 3.58×10⁻⁶。核显运行时产生 CISA 诊断，未单独定位原因。计时含并行作业，不能外推为整条链路加速。
+
+初版按估计的移动路径做两轮反投影。实拍训练组中，预测位移为 1–2 像素的区域沿轴运动幅度中位数为 2.53 像素，预测中位数 1.34。校正版采用 1.85 倍位移，上限 8 像素，沿运动方向补充局部细节，并改用三次插值。两个版本都从单图输出，不读取实拍参照。原生程序重新生成基线的 146 张图，文件哈希均与第 741 轮一致。
+
+| 选择方式 | 候选数 | 分别匹配 / 440 | 共同约束 / 440 | 四帧同时通过 / 110 | 完全漏失 / 110 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原生曝光 | 146 | 262 | 182 | 12 | 33 |
+| 原有结果加初版合格候选 | 148 | 263 | 183 | 12 | 32 |
+| 原有结果加校正版合格候选 | 151 | 262 | 182 | 12 | 33 |
+| 原来只有一张且校正双图合格时换成双图，其他组按新增处理 | 180 | 228 | 179 | 12 | 36 |
+| 诊断用，原有结果并入全部校正端点 | 366 | 281 | 197 | 17 | 32 |
+
+校正后 220 个端点有 214 个通过单图及路径检查，有 43 对同时通过外观差异检查。与原候选也须有区别时，只有 3 组可以新增，共增加 5 张，未增加共同覆盖。最后一行保留未通过筛选和可能重复的端点，仅用于估计选择损失。其匹配仍要求可区分的参照分给不同外观。另按三个拍摄编号各留出一组，用另外两个编号学习一个门槛，13 张单候选输入改用双端点。合计单独匹配 249 帧、共同约束下 182 帧，没有改善。
+
+初版新增的唯一自动命中来自 rb-00009-0691 第 3 帧。人工查看时，实拍眼睛闭合，候选眼部仍糊，不能认定同样外观。对这一组和 rb-00009-0605 的两套引导图各运行原生 --sharp-views。新增研究入口 portrait_shutter_blink.propose 使用 HR-noSA 和邻近皮肤构造闭眼草案，检查两种裁切的眼裂高度、双侧眼睑局部反差、过黑面积、模糊回放和外观差异。8 张闭眼草案无一与父图充分不同，因此不作为新增候选。carry_detail 把生成亮度细节迁回引导图，保留引导图色彩与大范围明暗。两组的 4 张原生生成图均未单独命中实拍，恢复原色后 4 张各自动匹配第 3 帧。合并时只有 0691 的初版恢复原色候选增加共同覆盖。鼻形、眼睑细节仍有误差。两组根据前序结果选出，不作为对 110 组的独立验证。
+
+三张现场图使用去网纹输入，分别用校正后的运动方向补细节再运行原生生成器。对照仍用 --sharp-screen，四张输出与第 742 轮一致。两路合并沿用第 744 轮标准，最终 1、2、1 张。首图的细节强度从上轮 5.61 降至 3.94，第三张从 3.36 升至 3.46。没有清晰原片，回放、细节、几何和自动匹配均不能证明原貌一致。本次改动只用于研究，未改变原生应用、默认路径或离线发布包。
+
+[三张现场图和模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/final.html>) · [新增候选与实拍](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/added.html>) · [闭眼诊断](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/blink.html>) · [恢复原色与实拍](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/carry.html>) · [初版分析](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/draft.html>) · [校正分析](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/phase.html>) · [实拍统计](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/summary.json>) · [分组选择](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/route.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/README.md>)
