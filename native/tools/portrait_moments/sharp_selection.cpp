@@ -288,6 +288,25 @@ struct Signature {
         }
         return true;
     }
+    // A single expression can be sufficient when the change survives
+    // all crops in BOTH the exposure estimates and the rendered faces.
+    bool corroborated(const Signature& other, const Signature& guide, const Signature& second,
+                      const std::array<double, 4>& fine, const std::array<double, 4>& observed) const {
+        constexpr std::array<double, 8> limits{3.5, 5., 6., 8., 6., 6., 4., 3.5};
+        for (size_t k = 0; k < limits.size(); ++k) {
+            const size_t region = k == 2 ? 2 : (k >= 3 && k <= 5 ? 3 : 0);
+            if (fine[region] < .15 || observed[region] < .15 ||
+                (region == 0 && (fine[1] < .15 || observed[1] < .15)))
+                continue;
+            auto agrees = [&](double rendered, double measured) {
+                return rendered >= limits[k] && measured >= limits[k];
+            };
+            if (agrees(low[k] - other.high[k], guide.low[k] - second.high[k]) ||
+                agrees(other.low[k] - high[k], second.low[k] - guide.high[k]))
+                return true;
+        }
+        return false;
+    }
     bool separated(const Signature &b, const std::array<double, 4> &fine) const {
         auto gap = [&](int k) { return std::max(low[k] - b.high[k], b.low[k] - high[k]); };
         int families = 0;
@@ -307,7 +326,7 @@ struct Signature {
 namespace {
 // Retain the exposure's chroma and low frequencies. Only add the part of
 // the aligned generator texture not explained by the observed fine lines.
-Mat projectTexture(const Mat& view, const Mat& draft) {
+Mat projectTexture(const Mat& view, const Mat& draft, bool supported) {
     auto pool = [](const Mat& x) {
         Mat avg;
         boxFilter(x, avg, -1, {21, 21});
@@ -327,12 +346,62 @@ Mat projectTexture(const Mat& view, const Mat& draft) {
     Mat scale = bounded(root((mm + 4.) / (nn + 4.)), .5, 1.5);
     Mat delta = (scale.mul(n) - m).mul(trust);
     Mat change = (.55 + .45 * trust).mul(fine) + .29 * delta;
+    if (supported) {
+        // Without a second time sample, rely on the observed fine lines
+        // when their local polarity agrees with the generated high band.
+        Mat coherence = bounded(pool(v.mul(u)) / root((uu + .25).mul(pool(v.mul(v)) + .25)), 0., 1.);
+        Mat gain = bounded(slope - 1., 0., .45);
+        Mat boost = gain.mul(trust).mul(coherence).mul(u);
+        change = (.30 + .65 * coherence).mul((.55 + .45 * trust).mul(fine)) + .08 * delta + boost;
+    }
     return bytes(floats(view) + rgb(bounded(change, -34., 34.)));
 }
 }
 
+// Remove translations separately in each patch. Use only the guides to
+// estimate shifts. The final portraits must preserve the signed change.
+bool corroboratedAppearance(const Mat& a, const Mat& b, const Mat& x, const Mat& y) {
+    for (const auto* p : {&a, &b, &x, &y})
+        if (p->type() != CV_8UC3 || p->size() != Size(side, side))
+            throw std::invalid_argument("Invalid appearance comparison.");
+    const auto base = [](const Mat& p) {
+        Mat z = light(p);
+        return std::array<Mat, 2>{band(z, 1.6, 7.), band(z, 3., 12.)};
+    };
+    const auto u = base(a), v = base(b);
+    const Mat s = band(light(x), 1.6, 7.), t = band(light(y), 1.6, 7.);
+    auto residual = [](const Mat& p, const Mat& q) -> Mat {
+        const double m = .5 + contrast(p), n = .5 + contrast(q);
+        return std::min(m, n) * ((p - mean(p)[0]) / m - (q - mean(q)[0]) / n);
+    };
+    auto check = [&](const auto& ref, const auto& other, const Mat& left, const Mat& right,
+                     Rect r, Point& shift) {
+        Mat scores;
+        matchTemplate(other[1](r + Size(24, 24) - Point(12, 12)), ref[1](r), scores, TM_CCOEFF_NORMED);
+        minMaxLoc(scores, nullptr, nullptr, nullptr, &shift);
+        shift -= Point(12, 12);
+        const Rect sample = r + shift;
+        const Mat p = ref[0](r), q = other[0](sample), l = left(r), h = right(sample);
+        const Mat before = residual(p, q), after = residual(l, h);
+        if (contrast(before) < 3. || contrast(after) < 3. || correlation(before, after) < .90)
+            return 0.;
+        return 1. - std::max(correlation(p, q), correlation(l, h));
+    };
+    std::array<double, 4> change{};
+    for (size_t i = 0; i < regions.size(); ++i) {
+        Point f, g;
+        const double forward = check(u, v, s, t, regions[i], f);
+        const double backward = check(v, u, t, s, regions[i], g);
+        if (std::abs(f.x + g.x) + std::abs(f.y + g.y) <= 1)
+            change[i] = std::min(forward, backward);
+    }
+    const double eyes = std::max(change[0], change[1]), lower = std::max(change[2], change[3]);
+    return std::min(eyes, lower) >= .10 && std::max(eyes, lower) >= .18;
+}
+
 std::vector<SharpView> projectedViews(const Mat& raw, const std::vector<Mat>& views,
-                                      const std::vector<Mat>& drafts, ov::InferRequest& landmarks) {
+                                      const std::vector<Mat>& drafts, ov::InferRequest& landmarks,
+                                      bool evidence) {
     // One exposure can still yield five illumination hypotheses under
     // a strong red cast. Projecting onto its dark eyes would erase detail.
     if (views.size() == 1 && drafts.size() == 5) {
@@ -351,7 +420,7 @@ std::vector<SharpView> projectedViews(const Mat& raw, const std::vector<Mat>& vi
         if (p.type() != raw.type() || p.size() != raw.size() ||
             draft.type() != raw.type() || draft.size() != raw.size())
             throw std::invalid_argument("Invalid projection input.");
-        SharpView v{projectTexture(p, draft), 0., 0., 0., branch};
+        SharpView v{projectTexture(p, draft, evidence && views.size() == 1), 0., 0., 0., branch};
         if (!clippedEye(v.image) && assess(raw, v, p))
             good.push_back(v);
     }
@@ -365,12 +434,92 @@ std::vector<SharpView> projectedViews(const Mat& raw, const std::vector<Mat>& vi
             std::swap(good[0], good[1]);
         std::array<double, 4> fine;
         Signature a, b;
-        if (!changedRegions(good[0].image, good[1].image, fine) ||
-            !a.measure(good[0].image, landmarks) || !b.measure(good[1].image, landmarks) ||
-            !a.separated(b, fine))
+        bool apart = false;
+        if (changedRegions(good[0].image, good[1].image, fine) &&
+            a.measure(good[0].image, landmarks) && b.measure(good[1].image, landmarks)) {
+            apart = a.separated(b, fine);
+            if (evidence && !apart) {
+                const auto& x = views[good[0].hypothesis - 1];
+                const auto& y = views[good[1].hypothesis - 1];
+                Signature u, v;
+                std::array<double, 4> observed{};
+                if (changedRegions(x, y, observed)) {
+                    apart = corroboratedAppearance(x, y, good[0].image, good[1].image) ||
+                            (u.measure(x, landmarks) && v.measure(y, landmarks) &&
+                             a.corroborated(b, u, v, fine, observed));
+                }
+            }
+        }
+        if (!apart)
             good.resize(1);
     }
     return good;
+}
+
+// Fit color to the observation without warping the generated eye and lip
+// contours back onto a blurred double edge. Average overlapping local fits.
+Mat colorPortrait(const Mat& guide, const Mat& draft) {
+    if (guide.type() != CV_8UC3 || guide.size() != Size(side, side) ||
+        draft.type() != guide.type() || draft.size() != guide.size())
+        throw std::invalid_argument("Expected two aligned BGR portraits.");
+    Mat x = light(guide), z = light(draft);
+    Mat m = smooth(x, 2.), n = smooth(z, 2.);
+    constexpr double radius = 9., prior = 144.;
+    Mat a = smooth(m, radius), b = smooth(n, radius);
+    Mat xx = cv::max(0., smooth(m.mul(m), radius) - a.mul(a));
+    Mat zz = cv::max(0., smooth(n.mul(n), radius) - b.mul(b));
+    Mat xz = smooth(m.mul(n), radius) - a.mul(b);
+    // In a flat patch, regularize toward the local contrast ratio.
+    Mat local = bounded(root((xx + 64.) / (zz + 64.)), .45, 1.55);
+    Mat gain = bounded((xz + prior * local) / (zz + prior), .38, 1.55);
+    Mat y = smooth(a - b.mul(gain), radius * .6) + smooth(gain, radius * .6).mul(z);
+    Mat color = smooth(floats(guide) - rgb(x), 5.);
+    return bytes(rgb(y) + color);
+}
+
+std::vector<SharpView> colorViews(const Mat& raw, const std::vector<Mat>& guides,
+                                  const std::vector<Mat>& drafts, ov::InferRequest& landmarks) {
+    if (raw.type() != CV_8UC3 || raw.size() != Size(side, side) || guides.empty() ||
+        guides.size() != drafts.size() || guides.size() > 4)
+        throw std::invalid_argument("Invalid color portrait group.");
+    std::vector<SharpView> good;
+    std::vector<double> quality;
+    for (size_t i = 0; i < guides.size(); ++i) {
+        SharpView view{colorPortrait(guides[i], drafts[i]), 0., 0., 0., int(i)};
+        if (clippedEye(view.image) || !assess(raw, view))
+            continue;
+        quality.push_back(view.replay * view.support * std::min(view.detail, 3.));
+        good.push_back(view);
+    }
+    if (good.size() < 2)
+        return good;
+    std::vector<Signature> shapes(good.size());
+    std::vector<unsigned> rows(good.size());
+    std::vector<bool> valid(good.size());
+    for (size_t i = 0; i < good.size(); ++i) {
+        valid[i] = shapes[i].measure(good[i].image, landmarks);
+        if (!valid[i])
+            continue;
+        for (size_t j = 0; j < i; ++j) {
+            std::array<double, 4> fine;
+            if (!valid[j] || !changedRegions(good[i].image, good[j].image, fine))
+                continue;
+            const auto& a = guides[good[i].hypothesis];
+            const auto& b = guides[good[j].hypothesis];
+            std::array<double, 4> observed{};
+            Signature u, v;
+            if (shapes[i].separated(shapes[j], fine) ||
+                (changedRegions(a, b, observed) && u.measure(a, landmarks) && v.measure(b, landmarks) &&
+                 shapes[i].corroborated(shapes[j], u, v, fine, observed))) {
+                rows[i] |= 1u << j;
+                rows[j] |= 1u << i;
+            }
+        }
+    }
+    std::vector<SharpView> result;
+    for (int i : compatibleSet(rows, quality))
+        result.push_back(good[i]);
+    return result;
 }
 
 // Transfer only motion-conditioned high bands. Reproject the proposed texture

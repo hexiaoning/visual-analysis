@@ -17240,3 +17240,21 @@ rb-00001-0046 的四张参照在外观差异检查中没有分开。一张候选
 仅加入 55% 亮度改变量的试验在筛选前开发组单独 28/40、联合 21/40，补充组单独 3/12、联合 3/12。减少细节有利于部分自动指标，无法证明已经生成高清原貌。开发组最终输出仍低于上轮未经生成和筛选的曝光估计 30/40、22/40。翻拍三例各留一张，第二张走强偏色下的亮度修正，第一张眼部不自然，第三张有重影。未取得清晰原片或人眼等价证据。保留研究命令，不改桌面默认功能。
 
 [三张翻拍及回放](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/cases.html>) · [实拍原片对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/ranked.html>) · [只按回放与轮廓排序](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/report.html>) · [分项结果](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/grade.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/README.md>)
+
+## 第 749 轮　检查真实外观差异，分别测试边缘支持和清晰预览
+
+在第 748 轮的 13 组上，补入 33 组能从单张模糊图推算出两个曝光状态的实拍数据。每张 RB2V-Face 输入配第 1、3、5、7 帧。扩展组按输入能否产生两张估计挑选，取自此前实验，调试时查看过样本，不能当作独立泛化成绩。清晰原片只用于评分和分析。原生工具运行时只输入一张图，不查身份图库，不使用相邻帧。
+
+对 46 组共 276 对清晰实拍做去重检查。原有区域纹理与平移补偿判为可区分的有 190 对，其中 13 对通过至少一项稳定关键点差异，按原来两类五官同时变化的要求没有一对通过。以上为自动测量。新实拍命令保留原有路径，并复核单项变化是否在曝光估计和成图中方向一致，或双向局部对齐后仍在眼部及鼻口保有一致的差异。单曝光则按原图和生成图的局部高频相关调节强度。
+
+| 自动评分 | 单独匹配 | 联合匹配 | 全部四帧同时命中 | 零匹配 |
+|---|---:|---:|---:|---:|
+| 上轮投影 | 71/184 | 52/184 | 1/46 | 14/46 |
+| 本轮边缘支持 | 89/184 | 63/184 | 3/46 | 13/46 |
+| 本轮清晰预览 | 7/184 | 7/184 | 0/46 | 39/46 |
+
+单独匹配允许同一候选命中多张参照，联合匹配要求不同外观能分别对应。开发 13 组的联合匹配从 16/52 提升至 21/52，另 33 组从 36/132 提升至 42/132。7 组保留两张，其中 5 组增加覆盖。rb-00009-0560 两张分别命中第 1、3 帧和第 5、7 帧。目视这组，候选仍偏软，眼睑和鼻孔的细节与实拍有差异，即使自动通过也不能当作外观完全相同。自动判定的 190 对不同外观中仅有 9 对能同时对应。图像指标不等于人眼确认，仍有 13 组零匹配，尚未实现全面覆盖。
+
+清晰预览按局部亮度拟合保留生成轮廓，视觉上较锐利，但匹配损失显著，不能用于判断真实五官。三张无原片翻拍用单独的翻拍预览命令复测，各保留一张。第三张仍有反光和面颊伪影。仅修改研究工具，未替换桌面默认路径。清晰预览的同一实拍在 CPU 与 Intel GPU 上均选第 0 分支，回放约 0.98546，含加载单次用时约 27 秒和 110 秒，受并行实验及内存压力影响。未实测目标独显。
+
+[三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/cases.html>) · [46 组清晰原片及候选对照](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/paired.html>) · [逐组成绩](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/summary.json>) · [真实对照去重](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/truepairs.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/CPU.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/GPU.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/README.md>)

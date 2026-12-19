@@ -123,6 +123,34 @@ int main() {
         const cv::Mat bright = pattern + cv::Scalar::all(42);
         auto projected = projectedViews(pattern, {pattern, pattern}, std::vector<cv::Mat>(5, bright), unused);
         require(projected.size() == 1 && cv::norm(projected[0].image, pattern, cv::NORM_INF) <= 1.);
+        expectInvalid([&] { colorViews(pattern, {pattern}, {}, unused); });
+        expectInvalid([&] { colorPortrait(pattern.row(1), bright); });
+        require(colorViews(flat, {flat}, {flat}, unused).empty());
+        expectInvalid([&] { corroboratedAppearance(flat, flat, flat, flat.row(0)); });
+        require(!corroboratedAppearance(pattern, bright, pattern, bright));
+        cv::Mat noise(pattern.size(), pattern.type());
+        cv::RNG rng(97);
+        rng.fill(noise, cv::RNG::UNIFORM, 30, 220);
+        auto shifted = noise.clone();
+        noise(cv::Rect(0, 0, 504, 506)).copyTo(shifted(cv::Rect(8, 6, 504, 506)));
+        require(!corroboratedAppearance(noise, shifted, noise, shifted));
+        auto alternate = pattern.clone();
+        auto change = [&](cv::Rect r) {
+            for (int i = r.y; i < r.br().y; ++i)
+                for (int j = r.x; j < r.br().x; ++j)
+                    alternate.at<cv::Vec3b>(i, j) += cv::Vec3b::all((i / 4 % 2) * 42);
+        };
+        change({139, 209, 108, 62});
+        require(!corroboratedAppearance(pattern, alternate, pattern, alternate));
+        change({181, 336, 150, 74});
+        require(corroboratedAppearance(pattern, alternate, pattern, alternate));
+        require(!corroboratedAppearance(pattern, alternate, alternate, pattern));
+        require(!corroboratedAppearance(pattern, alternate, pattern, pattern));
+        const auto supported = projectedViews(pattern, {pattern}, {bright}, unused, true);
+        require(supported.size() == 1 && cv::norm(supported.front().image, pattern, cv::NORM_INF) <= 1.);
+        const auto tinted = colorPortrait(pattern, bright);
+        require(cv::norm(tinted, pattern, cv::NORM_INF) <= 2.);
+        require(cv::norm(colorPortrait(flat, flat), flat, cv::NORM_INF) == 0.);
         auto direct = projectedViews(pattern, {pattern, pattern}, {bright, bright}, unused);
         require(direct.size() == 1 && direct.front().hypothesis == projected.front().hypothesis &&
                 cv::norm(direct.front().image, projected.front().image, cv::NORM_INF) == 0.);

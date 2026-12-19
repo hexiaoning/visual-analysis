@@ -7,6 +7,7 @@
 namespace portrait_moments {
 cv::Mat screenInput(const cv::Mat &image);
 bool clippedEye(const cv::Mat &image);
+bool corroboratedAppearance(const cv::Mat& a, const cv::Mat& b, const cv::Mat& x, const cv::Mat& y);
 
 struct SharpView {
     cv::Mat image;
@@ -26,8 +27,12 @@ class SharpGenerator {
     cv::Mat decode(const Features &features);
 };
 
+cv::Mat colorPortrait(const cv::Mat& guide, const cv::Mat& draft);
+std::vector<SharpView> colorViews(const cv::Mat& raw, const std::vector<cv::Mat>& guides,
+                                  const std::vector<cv::Mat>& drafts, ov::InferRequest& landmarks);
 std::vector<SharpView> projectedViews(const cv::Mat& raw, const std::vector<cv::Mat>& views,
-                                      const std::vector<cv::Mat>& drafts, ov::InferRequest& landmarks);
+                                      const std::vector<cv::Mat>& drafts, ov::InferRequest& landmarks,
+                                      bool evidence = false);
 std::vector<SharpView> exposureDetail(const cv::Mat &raw, const std::vector<cv::Mat> &views,
                                      const std::vector<cv::Mat> &drafts);
 bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine);
