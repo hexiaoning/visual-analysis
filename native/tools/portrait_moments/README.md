@@ -203,3 +203,17 @@ elseif ($LASTEXITCODE) { throw 'Generation failed.' }
 - `--sharp-screen-color` 先去网纹，正常彩色分支另外尝试直接使用去纹输入及其平滑版本引导生成，两者均回到去纹输入评分。出现强烈偏红的单曝光多光照分支时沿用原有亮度校正，可能输出接近灰度的候选。
 
 `detail` 是局部细节强度，`support` 是轮廓支持，`replay` 是模糊回放相关。预览不得当作原始证据，数值也不能用作身份概率。以上命令未成为桌面默认行为。
+
+## 局部运动估计与双候选位置修正
+
+```powershell
+.\PortraitMoments.exe --exposure-axes aligned.png
+.\PortraitMoments.exe --exposure-transport CPU exposure.onnx aligned.png output
+```
+
+两条命令都只读单张对齐的 512×512 人像，可按已有命令的方式追加独立输入。位置修正也接受 GPU，曝光网络使用所选 OpenVINO 设备，局部运动估计与重采样在 CPU 上进行。
+
+- `--exposure-axes` 每行先输出从 0 开始的输入序号，然后依次给出画面左眼、右眼、鼻、嘴的 3 个数。依次为运动轴角度（弧度，图像坐标向右为 0，向下为正，正反相差 π 等价）、估计移动长度（对齐图像素）和方向响应强度。平坦区域可返回全零。弱运动下方向不可靠，响应强度不能当作置信度。
+- `--exposure-transport` 在 `--exposure-calibrated` 的一对候选上，按邻近区域平滑合成位移场，再根据原图梯度和两图明暗变化选取同一个时间方向。沿位移场对称移动约 5.6%，用双三次插值重采样。单候选直接保留，移动后不再能区分的双候选回退到原来两张。该模式用于比较曝光估计，输出仍需后续清晰度、输入一致性及五官差异复核。不能把时间方向用作真实顺序的证据。
+
+拟合系数、数据范围和回归结果见[第 751 轮](../../../docs/portrait-native-paired-evaluation.md)。该实验模式尚未接入桌面应用。

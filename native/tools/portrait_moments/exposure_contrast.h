@@ -8,6 +8,16 @@
 namespace portrait_moments {
 using Changes = std::array<cv::Mat, 4>;
 
+// Image-left eye, image-right eye, nose, mouth. Direction is modulo pi.
+// Strength measures directional response and is not a probability.
+struct MotionAxis {
+    double radians{};
+    double extentPixels{};
+    double strength{};
+};
+std::array<MotionAxis, 4> motionAxes(const cv::Mat& raw);
+std::vector<cv::Mat> transportExposure(const cv::Mat& raw, const std::vector<cv::Mat>& views);
+
 // Each map is a signed change in brightness relative to the single observation.
 Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request);
 std::vector<cv::Mat> bracketViews(const cv::Mat& raw, const Changes& changes);

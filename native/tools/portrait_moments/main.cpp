@@ -688,8 +688,11 @@ void contrast(const std::string& device, wchar_t** argv, int argc, bool brackets
         std::vector<cv::Mat> result;
         if (brackets) {
             result = portrait_moments::bracketViews(raw, changes);
-            if (std::wstring_view(argv[1]) == L"--exposure-calibrated")
+            const bool transport = std::wstring_view(argv[1]) == L"--exposure-transport";
+            if (transport || std::wstring_view(argv[1]) == L"--exposure-calibrated")
                 result = portrait_moments::calibrateExposure(raw, result);
+            if (transport)
+                result = portrait_moments::transportExposure(raw, result);
         } else
             result.push_back(portrait_moments::fuseContrast(raw, changes, portrait_moments::middleView(raw, changes)));
         publishPortraits(argv[arg + 1], result.size(), [&](const fs::path& path, std::size_t index) {
@@ -733,6 +736,20 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 
 int wmain(int argc, wchar_t** argv) {
     try {
+        if (argc > 1 && std::wstring_view(argv[1]) == L"--exposure-axes") {
+            if (argc < 3)
+                throw std::invalid_argument("Expected at least one aligned portrait.");
+            cv::setNumThreads(1);
+            std::cout.precision(12);
+            for (int i = 2; i < argc; ++i) {
+                const auto axes = portrait_moments::motionAxes(readPortrait(argv[i]));
+                std::cout << i - 2;
+                for (const auto& a : axes)
+                    std::cout << ' ' << a.radians << ' ' << a.extentPixels << ' ' << a.strength;
+                std::cout << '\n';
+            }
+            return 0;
+        }
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--exposure-detail" ||
                          std::wstring_view(argv[1]) == L"--sharp-views" ||
                          std::wstring_view(argv[1]) == L"--sharp-cover" ||
@@ -748,6 +765,7 @@ int wmain(int argc, wchar_t** argv) {
         const bool refine = argc > 1 && std::wstring_view(argv[1]) == L"--refine-sequence";
         const bool paired = argc > 1 && std::wstring_view(argv[1]) == L"--refine-exposure-pairs";
         const bool brackets = argc > 1 && (std::wstring_view(argv[1]) == L"--exposure-brackets" ||
+                                           std::wstring_view(argv[1]) == L"--exposure-transport" ||
                                            std::wstring_view(argv[1]) == L"--exposure-calibrated");
         const bool adjust = brackets || (argc > 1 && std::wstring_view(argv[1]) == L"--exposure-contrast");
         const bool sequence = refine || paired || adjust;
@@ -755,7 +773,7 @@ int wmain(int argc, wchar_t** argv) {
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
                                         "or PortraitMoments.exe --exposure-detail CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
                                     "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected|--sharp-color|--sharp-screen-color|--sharp-evidence CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx aligned.png output\n"
-                                        "or PortraitMoments.exe --exposure-contrast|--exposure-brackets|--exposure-calibrated CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
+                                        "or PortraitMoments.exe --exposure-contrast|--exposure-brackets|--exposure-calibrated|--exposure-transport CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "
                                         "portrait.png output [portrait2.png output2 ...]\n"

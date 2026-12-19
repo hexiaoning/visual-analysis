@@ -34,6 +34,25 @@ int main() {
             field = cv::Mat::zeros(192, 192, CV_32F);
         cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(41, 90, 170));
 
+        expectInvalid([&] { motionAxes(flat.col(0)); });
+        expectInvalid([&] { motionAxes(offsets[0]); });
+        for (const auto& axis : motionAxes(flat))
+            require(axis.strength == 0. && axis.extentPixels == 0.);
+        auto axisStripes = flat.clone();
+        for (int x = 0; x < axisStripes.cols; ++x)
+            axisStripes.col(x).setTo(cv::Scalar::all(128. + 65. * std::cos(.25 * x)));
+        const auto vertical = motionAxes(axisStripes);
+        const auto horizontal = motionAxes(axisStripes.t());
+        for (size_t i = 0; i < vertical.size(); ++i) {
+            require(vertical[i].strength > .01 && horizontal[i].strength > .01);
+            require(std::abs(std::cos(vertical[i].radians - horizontal[i].radians)) < .01);
+            require(std::isfinite(vertical[i].extentPixels) && vertical[i].extentPixels >= 0.);
+        }
+        expectInvalid([&] { transportExposure(flat, {}); });
+        expectInvalid([&] { transportExposure(flat, {flat, flat, flat}); });
+        expectInvalid([&] { transportExposure(flat, {offsets[0]}); });
+        require(transportExposure(axisStripes, {flat}).front().data == flat.data);
+        require(transportExposure(axisStripes, {flat, flat}).back().data == flat.data);
         expectInvalid([&] { calibrateExposure(flat, {}); });
         expectInvalid([&] { calibrateExposure(flat, {flat, flat, flat}); });
         expectInvalid([&] { calibrateExposure(flat, {flat.col(0)}); });
