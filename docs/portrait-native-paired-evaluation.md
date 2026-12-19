@@ -17258,3 +17258,27 @@ rb-00001-0046 的四张参照在外观差异检查中没有分开。一张候选
 清晰预览按局部亮度拟合保留生成轮廓，视觉上较锐利，但匹配损失显著，不能用于判断真实五官。三张无原片翻拍用单独的翻拍预览命令复测，各保留一张。第三张仍有反光和面颊伪影。仅修改研究工具，未替换桌面默认路径。清晰预览的同一实拍在 CPU 与 Intel GPU 上均选第 0 分支，回放约 0.98546，含加载单次用时约 27 秒和 110 秒，受并行实验及内存压力影响。未实测目标独显。
 
 [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/cases.html>) · [46 组清晰原片及候选对照](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/paired.html>) · [逐组成绩](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/summary.json>) · [真实对照去重](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/truepairs.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/CPU.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/GPU.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-evidence-texture-749/README.md>)
+
+## 第 750 轮　用曝光中间时刻检验运动人像的外观覆盖
+
+从 46 组 RB2V-Face 实拍的单张长曝光输入中，估计第 1、3、5、7 时刻的外观。每组生成阶段只能读取该组的一张长曝光。清晰帧供独立评分。拟合另用 70 组、280 张清晰目标，拍摄序列与本轮 46 组没有重合。早期模型开发已使用过部分样本。这是历史回归试验，不能当成首次盲测。
+
+用 Windows 原生曝光模型的四路输出，分离共同外观、首尾与中间的相对变化、二阶变化。在四个空间频段上分别回归共同修正、对称时刻之间的差和局部对比度。训练时允许整段时间反转。预测时用同一对时刻的共同增益，避免亮度差制造多样性。候选去重沿用双向平移补偿检查，中间优先规则在检查前 28 组结果后增加。从中间两张先取脸区轮廓与其余三张总偏差较小的一张，再按可区分性尝试补充。只在评测工具上运行，未改动交付应用。
+
+| 方法 | 逐帧匹配 / 184 | 联合匹配 / 184 | 联合覆盖整组 / 46 | 无一帧命中 / 46 | 同时区分外观对 / 190 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 747 轮曝光校准 | 110 | 80 | 7 | 14 | 25 |
+| 第 749 轮边缘支持 | 89 | 63 | 3 | 13 | 9 |
+| 首尾优先 | 26 | 23 | 2 | 35 | 0 |
+| 加强首尾 | 28 | 24 | 2 | 34 | 0 |
+| 中间优先 | 77 | 46 | 2 | 22 | 0 |
+| 四张全部保留，仅供诊断 | 87 | 51 | 3 | 21 | 0 |
+| 只有限度修正共同细节 | 110 | 80 | 7 | 14 | 25 |
+
+逐帧统计允许复用候选。联合匹配对不同外观要求不同候选，且各自更接近对应实拍。外观对的分母为实拍之间通过差异检查的 190 对。以上均为自动指标。第 747 轮 46 组的 84 个候选与此次原生程序输出逐文件一致。第 749 轮沿用同组的历史评分和预览。两版的双候选筛选强度不同，不能只凭第 747 轮的总分断定其每对候选都有人眼可见的五官差异。
+
+上轮漏掉的 13 组中，中间优先找回 rb-00001-0046 全部四帧和 rb-00009-0691 的第 3、5 帧。前一组用曝光校准就能达到相同覆盖。中间优先在其余照片上造成退步，相对第 749 轮新增 26 个逐帧命中、损失 38 个。它在 46 组中都只留下了一张图。即使允许四张近似图全部参与评分，也没有同时区分出任何一对不同实拍外观。以曝光校准作为起点，六个新提案均逐组执行去重，46 组都没有可直接追加的候选。
+
+最后尝试用两个中间时刻的均值修正曝光校准的四个频段，先按局部均方根限幅，再把相同修正加到各候选。38 组采用修正，8 组因原有差异减弱而保留旧图。结果只多命中 rb-00001-0517 第 1 帧，同时丢失 rb-00009-0575 第 3 帧。没有净收益，保留现行算法。下一步需要在眼睑、嘴形等独立运动上生成可验证的不同结构。仅改变整张人脸的曝光时刻仍不足以覆盖外观变化。
+
+[46 组输入、候选和实拍](<F:/Data/Build/visual-analysis-dev/portrait-trajectory-deconvolution-750/paired.html>) · [对照统计](<F:/Data/Build/visual-analysis-dev/portrait-trajectory-deconvolution-750/comparison.json>) · [限幅结果](<F:/Data/Build/visual-analysis-dev/portrait-trajectory-deconvolution-750/limited.json>) · [清理核验](<F:/Data/Build/visual-analysis-dev/portrait-trajectory-deconvolution-750/receipt.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-trajectory-deconvolution-750/README.md>)
