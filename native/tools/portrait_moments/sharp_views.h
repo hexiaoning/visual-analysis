@@ -25,6 +25,8 @@ class SharpGenerator {
     cv::Mat decode(const Features &features);
 };
 
+std::vector<SharpView> projectedViews(const cv::Mat& raw, const std::vector<cv::Mat>& views,
+                                      const std::vector<cv::Mat>& drafts, ov::InferRequest& landmarks);
 std::vector<SharpView> exposureDetail(const cv::Mat &raw, const std::vector<cv::Mat> &views,
                                      const std::vector<cv::Mat> &drafts);
 bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine);

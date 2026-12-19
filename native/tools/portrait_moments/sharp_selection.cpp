@@ -304,6 +304,75 @@ struct Signature {
 };
 }
 
+namespace {
+// Retain the exposure's chroma and low frequencies. Only add the part of
+// the aligned generator texture not explained by the observed fine lines.
+Mat projectTexture(const Mat& view, const Mat& draft) {
+    auto pool = [](const Mat& x) {
+        Mat avg;
+        boxFilter(x, avg, -1, {21, 21});
+        return avg;
+    };
+    Mat x = light(view), z = light(align(view, floats(draft)));
+    Mat a = smooth(x, 1.9), b = smooth(z, 1.9);
+    Mat m = a - smooth(x, 8.), n = b - smooth(z, 8.);
+    Mat u = x - a, v = z - b;
+    Mat mm = pool(m.mul(m)), nn = pool(n.mul(n)), uu = pool(u.mul(u));
+    Mat trust = bounded(pool(m.mul(n)) / root((mm + 1.).mul(nn + 1.)), 0., 1.);
+    Mat slope = bounded(pool(v.mul(u)) / (uu + .50), 0., 1.5);
+    Mat residual = v - slope.mul(u);
+    // Limit the local residual energy using only the exposure estimate.
+    Mat room = root(.25 + .30 * uu + .013 * mm);
+    Mat fine = residual.mul(cv::min(1., room / root(.25 + pool(residual.mul(residual)))));
+    Mat scale = bounded(root((mm + 4.) / (nn + 4.)), .5, 1.5);
+    Mat delta = (scale.mul(n) - m).mul(trust);
+    Mat change = (.55 + .45 * trust).mul(fine) + .29 * delta;
+    return bytes(floats(view) + rgb(bounded(change, -34., 34.)));
+}
+}
+
+std::vector<SharpView> projectedViews(const Mat& raw, const std::vector<Mat>& views,
+                                      const std::vector<Mat>& drafts, ov::InferRequest& landmarks) {
+    // One exposure can still yield five illumination hypotheses under
+    // a strong red cast. Projecting onto its dark eyes would erase detail.
+    if (views.size() == 1 && drafts.size() == 5) {
+        if (views.front().type() != raw.type() || views.front().size() != raw.size())
+            throw std::invalid_argument("Invalid illumination guide.");
+        return selectSharp(raw, drafts, landmarks);
+    }
+    if (raw.size() != Size(side, side) || raw.type() != CV_8UC3 ||
+        !((views.size() == 1 && drafts.size() == 1) || (views.size() == 2 && drafts.size() == 5)))
+        throw std::invalid_argument("Invalid projection group.");
+    std::vector<SharpView> good;
+    for (size_t i = 0; i < views.size(); ++i) {
+        const int branch = views.size() == 1 ? 0 : int(i + 1);
+        const auto& p = views[i];
+        const auto& draft = drafts[branch];
+        if (p.type() != raw.type() || p.size() != raw.size() ||
+            draft.type() != raw.type() || draft.size() != raw.size())
+            throw std::invalid_argument("Invalid projection input.");
+        SharpView v{projectTexture(p, draft), 0., 0., 0., branch};
+        if (!clippedEye(v.image) && assess(raw, v, p))
+            good.push_back(v);
+    }
+    if (good.size() == 2) {
+        // Replay alone rewards staying blurred. Among accepted views,
+        // prefer supported detail, saturating the reward on sharp faces.
+        auto merit = [](const SharpView& v) {
+            return v.replay * v.support * std::min(v.detail, 3.);
+        };
+        if (merit(good[1]) > merit(good[0]))
+            std::swap(good[0], good[1]);
+        std::array<double, 4> fine;
+        Signature a, b;
+        if (!changedRegions(good[0].image, good[1].image, fine) ||
+            !a.measure(good[0].image, landmarks) || !b.measure(good[1].image, landmarks) ||
+            !a.separated(b, fine))
+            good.resize(1);
+    }
+    return good;
+}
+
 // Transfer only motion-conditioned high bands. Reproject the proposed texture
 // relative to the corresponding exposure, not the opposite end or the average.
 std::vector<SharpView> exposureDetail(const Mat &raw, const std::vector<Mat> &views,

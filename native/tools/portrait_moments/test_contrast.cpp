@@ -106,6 +106,23 @@ int main() {
         expectInvalid([&] { selectSharp(flat, {flat, flat}, unused); });
         expectInvalid([&] { selectSharp(flat, {flat.col(1)}, unused); });
         require(selectSharp(flat, {flat}, unused).empty());
+        expectInvalid([&] { projectedViews(flat, {}, {}, unused); });
+        expectInvalid([&] { projectedViews(flat, {flat, flat}, {flat}, unused); });
+        expectInvalid([&] { projectedViews(flat, {flat}, {flat.row(0)}, unused); });
+        require(projectedViews(flat, {flat}, {flat}, unused).empty());
+        require(projectedViews(flat, {flat}, std::vector<cv::Mat>(5, flat), unused).empty());
+        // A brightness offset in the generator must not tint the whole
+        // portrait. Two identical endpoints must collapse without landmarks.
+        cv::Mat pattern(512, 512, CV_8UC3);
+        for (int y = 0; y < pattern.rows; ++y) {
+            for (int x = 0; x < pattern.cols; ++x) {
+                const int v = 96 + (x / 16 % 2) * 16 + (y / 23 % 2) * 12;
+                pattern.at<cv::Vec3b>(y, x) = cv::Vec3b(uchar(v), uchar(v + 6), uchar(v + 10));
+            }
+        }
+        const cv::Mat bright = pattern + cv::Scalar::all(42);
+        auto projected = projectedViews(pattern, {pattern, pattern}, std::vector<cv::Mat>(5, bright), unused);
+        require(projected.size() == 1 && cv::norm(projected[0].image, pattern, cv::NORM_INF) <= 1.);
         expectInvalid([&] { clippedEye(flat.row(0)); });
         require(!clippedEye(cv::Mat::zeros(512, 512, CV_8UC3)));
         for (int x : {165, 291}) {

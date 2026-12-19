@@ -578,12 +578,13 @@ ov::InferRequest landmarkRequest(ov::Core& core, const std::string& device, cons
 int sharpViews(int argc, wchar_t** argv) {
     const std::wstring_view mode(argv[1]);
     const bool detail = mode == L"--exposure-detail";
+    const bool projected = mode == L"--sharp-projected" || mode == L"--sharp-screen-projected";
     const bool calibrated = mode == L"--sharp-screen-calibrated";
     const bool cover = calibrated || mode == L"--sharp-cover" || mode == L"--sharp-screen-cover";
     const int first = detail ? 5 : 6;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --exposure-detail CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
-                                    "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx "
+                                    "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx "
                                     "aligned.png output [aligned2.png output2 ...]");
     std::wstring_view name(argv[2]);
     if (name != L"CPU" && name != L"GPU")
@@ -604,12 +605,21 @@ int sharpViews(int argc, wchar_t** argv) {
     int status = 0;
     for (int i = first; i < argc; i += 2) {
         auto raw = readPortrait(argv[i]);
-        if (calibrated || mode == L"--sharp-screen" || mode == L"--sharp-screen-cover")
+        if (calibrated || mode == L"--sharp-screen-projected" || mode == L"--sharp-screen" || mode == L"--sharp-screen-cover")
             raw = portrait_moments::screenInput(raw);
         auto views = portrait_moments::bracketViews(raw, portrait_moments::inferChanges(raw, motion));
-        auto drafts = generator.generate(raw, views);
+        cv::Mat guideImage;
+        if (projected) {
+            views = portrait_moments::calibrateExposure(raw, views);
+            // The exposure correction can move the midpoint itself.
+            cv::addWeighted(views.front(), .5, views.back(), .5, 0., guideImage);
+        } else
+            guideImage = raw;
+        auto drafts = generator.generate(guideImage, views);
         std::vector<portrait_moments::SharpView> selected;
-        if (cover) {
+        if (projected)
+            selected = portrait_moments::projectedViews(raw, views, drafts, shape);
+        else if (cover) {
             std::vector<std::vector<cv::Mat>> families;
             families.push_back(std::move(drafts));
             if (calibrated) {
@@ -712,6 +722,8 @@ int wmain(int argc, wchar_t** argv) {
                          std::wstring_view(argv[1]) == L"--sharp-views" ||
                          std::wstring_view(argv[1]) == L"--sharp-cover" ||
                          std::wstring_view(argv[1]) == L"--sharp-screen-cover" ||
+                         std::wstring_view(argv[1]) == L"--sharp-projected" ||
+                         std::wstring_view(argv[1]) == L"--sharp-screen-projected" ||
                          std::wstring_view(argv[1]) == L"--sharp-screen-calibrated" ||
                          std::wstring_view(argv[1]) == L"--sharp-screen"))
             return sharpViews(argc, argv);
@@ -724,7 +736,7 @@ int wmain(int argc, wchar_t** argv) {
         if ((adjust && argc < 6) || ((refine || paired) && argc < 7) || (refine && argc % 2 == 0) || (!sequence && argc < 5))
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
                                         "or PortraitMoments.exe --exposure-detail CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
-                                    "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx aligned.png output\n"
+                                    "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx aligned.png output\n"
                                         "or PortraitMoments.exe --exposure-contrast|--exposure-brackets|--exposure-calibrated CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "

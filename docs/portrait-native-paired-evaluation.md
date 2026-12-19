@@ -17230,3 +17230,13 @@ rb-00001-0046 的四张参照在外观差异检查中没有分开。一张候选
 | 第 3 张 | 3.43 | 0.964 | 0.994 |
 
 [三张现场图的清晰候选和回放](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/../portrait-inner-shutter-747-preview/verified.html>) · [候选五官复核](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/../portrait-inner-shutter-747-preview/report.json>) · [十组原生结果](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/control.html>) · [110 组原生复测](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/regression.json>) · [十组评分](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/control.json>) · [三张翻拍与曝光回放](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/exposure.html>) · [研究阶段变化的六组](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/focus.html>) · [其他试验](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/paired.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/results.json>) · [失败分析](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/failure.json>) · [交叉选择](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/folds.json>) · [五官复核](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/geometry.json>) · [原生偏差](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/differences.json>) · [设备差异](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/parity.json>) · [GPU 诊断](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-inner-shutter-747/README.md>)
+
+## 第 748 轮　直接核对生成后交付的候选
+
+在 Windows 上用相同的 GFPGAN 草稿比较旧版色调重建与新增的 `--sharp-projected`。旧版保留两组引导，新增路径只需要曝光修正引导的一组。实拍对照不去网纹，翻拍版 `--sharp-screen-projected` 先去网纹。生成仅接收一张图，清晰帧在评分时单独读取。使用 RB2V-Face 已参与开发的 10 组及补充 3 组，每组对照 4 帧。单独匹配可复用候选，联合匹配还检查不同外观能否同时被覆盖。
+
+旧版最终候选在两组的自动匹配合计 0/52，检查两组生成草稿也没有通过。把草稿与曝光图对齐，移除重复的纹理并限制新细节能量后，只按回放与轮廓排序时得到 16/52，联合 11/52。补充组的两个曝光端点都通过检测，最终排序却丢掉了 5 个匹配。改为同时奖励有限的细节强度后，开发组单独 17/40、联合 12/40，补充组单独 5/12、联合 4/12。13 组各留下 1 张，4 组无匹配，只有 1 组联合覆盖全部四帧。调整时已查看两组数据，不能视为独立验收。
+
+仅加入 55% 亮度改变量的试验在筛选前开发组单独 28/40、联合 21/40，补充组单独 3/12、联合 3/12。减少细节有利于部分自动指标，无法证明已经生成高清原貌。开发组最终输出仍低于上轮未经生成和筛选的曝光估计 30/40、22/40。翻拍三例各留一张，第二张走强偏色下的亮度修正，第一张眼部不自然，第三张有重影。未取得清晰原片或人眼等价证据。保留研究命令，不改桌面默认功能。
+
+[三张翻拍及回放](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/cases.html>) · [实拍原片对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/ranked.html>) · [只按回放与轮廓排序](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/report.html>) · [分项结果](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/grade.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-sharp-reprojection-748/README.md>)
