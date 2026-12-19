@@ -3,6 +3,8 @@
 #include <opencv2/video/tracking.hpp>
 #include <opencv2/dnn.hpp>
 #include <algorithm>
+#include <bit>
+#include <tuple>
 #include <cmath>
 #include <limits>
 
@@ -364,8 +366,9 @@ bool clippedEye(const Mat &image) {
     return false;
 }
 
-std::vector<SharpView> selectSharp(const Mat &raw, const std::vector<Mat> &drafts,
-                                   ov::InferRequest &landmarks) {
+namespace {
+void collectSharp(const Mat& raw, const std::vector<Mat>& drafts, ov::InferRequest& landmarks, int offset,
+                  std::vector<SharpView>& good, std::vector<Signature>& shapes) {
     if (raw.type() != CV_8UC3 || raw.size() != Size(side, side) || (drafts.size() != 1 && drafts.size() != 5))
         throw std::invalid_argument("Unexpected sharp-view set.");
     for (const auto &p : drafts)
@@ -392,8 +395,6 @@ std::vector<SharpView> selectSharp(const Mat &raw, const std::vector<Mat> &draft
     auto before = energies(originals, 21), check = energies(controls, 21), after = energies(finished, 21);
     auto a = medianField(before), b = medianField(check), c = medianField(after);
     Rect portrait(95, 116, 323, 326);
-    std::vector<SharpView> good;
-    std::vector<Signature> shapes;
     for (size_t i = 0; i < drafts.size(); ++i) {
         // A duplicate lip or broken frame can occupy much less than 1% of the
         // whole portrait. Inspect each region before attenuating the texture.
@@ -403,13 +404,102 @@ std::vector<SharpView> selectSharp(const Mat &raw, const std::vector<Mat> &draft
         if (artifact || excessive(check[i], b, portrait) || excessive(after[i], c, portrait) ||
             clippedEye(finished[i]))
             continue;
-        SharpView view{finished[i], 0., 0., 0., int(i)};
+        SharpView view{finished[i], 0., 0., 0., offset + int(i)};
         Signature shape;
         if (assess(raw, view) && shape.measure(view.image, landmarks)) {
             good.push_back(view);
             shapes.push_back(shape);
         }
     }
+}
+}
+
+// Each bit in row i marks a view compatible with i. Exhaustive search is
+// bounded by three guides times at most five generator branches each.
+std::vector<int> compatibleSet(const std::vector<unsigned>& rows, const std::vector<double>& quality,
+                               unsigned preferredSingles) {
+    if (rows.size() > 15 || rows.size() != quality.size())
+        throw std::invalid_argument("Invalid candidate graph.");
+    const unsigned end = 1u << rows.size();
+    if (preferredSingles >= end)
+        throw std::invalid_argument("Unknown single candidate.");
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (!std::isfinite(quality[i]) || rows[i] >= end || (rows[i] & (1u << i)))
+            throw std::invalid_argument("Invalid candidate graph row.");
+        for (size_t j = 0; j < i; ++j)
+            if (((rows[i] >> j) & 1u) != ((rows[j] >> i) & 1u))
+                throw std::invalid_argument("Asymmetric candidate relation.");
+    }
+    unsigned winner = 0;
+    std::tuple<int, bool, double, double> best{};
+    for (unsigned mask = 1; mask < end; ++mask) {
+        const int count = std::popcount(mask);
+        if (count < std::get<0>(best))
+            continue;
+        double weakest = std::numeric_limits<double>::infinity(), total = 0.;
+        unsigned left = mask;
+        bool valid = true;
+        while (left) {
+            const int i = std::countr_zero(left);
+            left &= left - 1;
+            if (left & ~rows[i]) {
+                valid = false;
+                break;
+            }
+            weakest = std::min(weakest, quality[i]);
+            total += quality[i];
+        }
+        auto score = std::make_tuple(count, count == 1 && (mask & preferredSingles), weakest, total);
+        if (valid && score > best) {
+            best = score;
+            winner = mask;
+        }
+    }
+    std::vector<int> chosen;
+    for (; winner; winner &= winner - 1)
+        chosen.push_back(std::countr_zero(winner));
+    std::stable_sort(chosen.begin(), chosen.end(), [&](int a, int b) { return quality[a] > quality[b]; });
+    return chosen;
+}
+
+std::vector<SharpView> sharpCover(const Mat& raw, const std::vector<std::vector<Mat>>& families,
+                                  ov::InferRequest& landmarks) {
+    if (families.empty() || families.size() > 3)
+        throw std::invalid_argument("Expected one to three guide sets.");
+    std::vector<SharpView> good;
+    std::vector<Signature> shapes;
+    for (size_t k = 0; k < families.size(); ++k)
+        collectSharp(raw, families[k], landmarks, int(5*k), good, shapes);
+    std::vector<unsigned> rows(good.size());
+    unsigned central = 0, direct = 0;
+    std::vector<double> quality;
+    for (size_t i = 0; i < good.size(); ++i) {
+        // A latent excursion can change glasses or hair despite excellent
+        // blur replay. Reserve it for diversity if a direct view survived.
+        if (good[i].hypothesis % 5 == 0)
+            central |= 1u << i;
+        if (good[i].hypothesis % 5 <= 2)
+            direct |= 1u << i;
+        quality.push_back(good[i].support * good[i].replay);
+        for (size_t j = 0; j < i; ++j) {
+            std::array<double, 4> fine;
+            if (changedRegions(good[i].image, good[j].image, fine) && shapes[i].separated(shapes[j], fine)) {
+                rows[i] |= 1u << j;
+                rows[j] |= 1u << i;
+            }
+        }
+    }
+    std::vector<SharpView> result;
+    for (int i : compatibleSet(rows, quality, central ? central : direct))
+        result.push_back(good[i]);
+    return result;
+}
+
+std::vector<SharpView> selectSharp(const Mat &raw, const std::vector<Mat> &drafts,
+                                   ov::InferRequest &landmarks) {
+    std::vector<SharpView> good;
+    std::vector<Signature> shapes;
+    collectSharp(raw, drafts, landmarks, 0, good, shapes);
     if (good.empty())
         return {};
     auto rank = [&](size_t i) { return good[i].support * good[i].replay; };

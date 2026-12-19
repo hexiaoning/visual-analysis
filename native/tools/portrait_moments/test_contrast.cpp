@@ -2,6 +2,7 @@
 #include "sharp_views.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -32,6 +33,25 @@ int main() {
         for (auto& field : offsets)
             field = cv::Mat::zeros(192, 192, CV_32F);
         cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(41, 90, 170));
+
+        expectInvalid([&] { refineProfiles(flat, flat.col(0), 1.f); });
+        expectInvalid([&] { refineProfiles(flat, flat, std::numeric_limits<float>::quiet_NaN()); });
+        expectInvalid([&] { refineProfiles(flat, flat, 2.f); });
+        require(cv::norm(refineProfiles(flat, flat, 1.f), flat, cv::NORM_INF) == 0.);
+        auto ramp = flat.clone();
+        for (int col = 0; col < 512; ++col)
+            ramp.col(col).setTo(cv::Scalar::all(128.+65.*std::tanh((col-256.)/4.)));
+        const auto originalRamp = ramp.clone();
+        auto steep = refineProfiles(ramp, ramp, 1.f);
+        require(cv::norm(ramp, originalRamp, cv::NORM_INF) == 0.);
+        require(cv::norm(refineProfiles(flat, ramp, 0.f), ramp, cv::NORM_INF) == 0.);
+        auto level = [](const cv::Mat& pic, int x) { return int(pic.at<cv::Vec3b>(250, x)[1]); };
+        require(level(steep, 254) < level(ramp, 254) && level(steep, 258) > level(ramp, 258));
+        require(level(steep, 256) == level(ramp, 256));
+        require(cv::norm(steep, ramp, cv::NORM_INF) <= 33.);
+        auto transposed = refineProfiles(ramp.t(), ramp.t(), 1.f);
+        require(cv::norm(steep, transposed.t(), cv::NORM_INF) <= 1.);
+
         expectInvalid([&] { screenInput(flat.col(1)); });
         require(cv::norm(screenInput(flat), flat, cv::NORM_INF) == 0.);
         auto striped = flat.clone();
@@ -41,6 +61,22 @@ int main() {
         expectInvalid([&] { exposureDetail(flat, {flat, flat}, {flat}); });
         require(exposureDetail(flat, {flat}, {flat}).empty());
         ov::InferRequest unused;
+        require(compatibleSet({}, {}).empty());
+        require(compatibleSet({0, 0}, {.4, .8}) == std::vector<int>{1});
+        require(compatibleSet({0, 0}, {.4, .8}, 1) == std::vector<int>{0});
+        require(compatibleSet({0, 4, 2}, {.9, .8, .7}, 1) == std::vector<int>({1, 2}));
+        expectInvalid([&] { compatibleSet({0}, {.5}, 2); });
+        // The single best image can conflict with a larger compatible set.
+        require(compatibleSet({2, 13, 10, 6}, {.99, .9, .8, .7}) == std::vector<int>({1, 2, 3}));
+        require(compatibleSet({6, 1, 1}, {.9, .4, .8}) == std::vector<int>({0, 2}));
+        require(compatibleSet({2, 1, 8, 4}, {.7, .8, .7, .9}) == std::vector<int>({3, 2}));
+        expectInvalid([&] { compatibleSet({2, 0}, {.5, .5}); });
+        expectInvalid([&] { compatibleSet({1}, {.1}); });
+        expectInvalid([&] { compatibleSet({0}, {std::numeric_limits<double>::quiet_NaN()}); });
+        expectInvalid([&] { compatibleSet(std::vector<unsigned>(16), std::vector<double>(16)); });
+        expectInvalid([&] { sharpCover(flat, {}, unused); });
+        expectInvalid([&] { sharpCover(flat, {{flat}, {flat.row(0)}}, unused); });
+        require(sharpCover(flat, {{flat}, {flat}}, unused).empty());
         expectInvalid([&] { selectSharp(flat, {}, unused); });
         expectInvalid([&] { selectSharp(flat, {flat, flat}, unused); });
         expectInvalid([&] { selectSharp(flat, {flat.col(1)}, unused); });

@@ -17161,3 +17161,34 @@ Windows 原生实验工具 PortraitMoments 增加 --exposure-brackets。每次�
 三张现场图使用去网纹输入，分别用校正后的运动方向补细节再运行原生生成器。对照仍用 --sharp-screen，四张输出与第 742 轮一致。两路合并沿用第 744 轮标准，最终 1、2、1 张。首图的细节强度从上轮 5.61 降至 3.94，第三张从 3.36 升至 3.46。没有清晰原片，回放、细节、几何和自动匹配均不能证明原貌一致。本次改动只用于研究，未改变原生应用、默认路径或离线发布包。
 
 [三张现场图和模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/final.html>) · [新增候选与实拍](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/added.html>) · [闭眼诊断](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/blink.html>) · [恢复原色与实拍](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/carry.html>) · [初版分析](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/draft.html>) · [校正分析](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/phase.html>) · [实拍统计](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/summary.json>) · [分组选择](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/route.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-director-flow-745/README.md>)
+
+## 第 746 轮　用同一张模糊输入筛选不同轮廓引导的候选
+
+**目的**　把用于生成的图和用于验收的图分开。沿单调边缘的法线取样，尝试缩短亮暗过渡。保留未调整的输入，另用两档调整图分别推断曝光变化，经过 GFPGAN 产生最多 15 张提案。所有提案回到共同输入做模糊回放与轮廓检查。翻拍模式的共同输入为去网纹后的对齐图。平移补偿后仍能区分、且 HR-noSA 在四次裁剪扰动下支持至少两类五官变化，才允许两张同时出现。遍历所有合格组合，优先保留张数多的组，再比较最低分和总分。没有合格组合时只在单张合格者中优先选中心、其次直接曝光分支，允许拒绝整张图。
+
+**先测直接后处理**　重跑已有的 110 组 RB2V-Face 单图长曝光，原生曝光基线的 146 张输出与之前记录逐文件一致。生成阶段只取一张长曝光图，另行读取每组 1、3、5、7 时刻的清晰图作评测。这里的独立匹配允许同一候选分别通过多个参照，联合匹配还要保留参照之间的外观差异。已反复调试过的组只能用于回归分析。下表不代表多路生成命令的全量成绩。
+
+| 对原生曝光图的处理 | 独立匹配 /440 | 联合匹配 /440 | 四张全中组 /110 | 无匹配组 /110 | 可区分候选对 |
+|---|---:|---:|---:|---:|---:|
+| 原样 | 262 | 182 | 12 | 33 | 36 |
+| 轮廓压缩 1.0 | 94 | 73 | 0 | 65 | 35 |
+| 轮廓压缩 1.8 | 0 | 0 | 0 | 110 | 36 |
+| 沿边降噪 A | 249 | 157 | 8 | 38 | 9 |
+| 沿边降噪 B | 231 | 148 | 7 | 39 | 6 |
+
+轮廓压缩使细节强度中位数从 1.70 增至 2.63 和 3.48，但实拍匹配大幅下降。沿边降噪导致两张看起来相近时回退到原始候选，联合匹配也只有 170 和 163。按拍摄序列轮换留出，在另两段上选择输入特征规则，三次都保留原流程。两种后处理均未设为默认。
+
+**原生实验入口**　新增 --sharp-cover 和 --sharp-screen-cover。Windows 原生测试通过，原 --sharp-screen 三张输出与第 745 轮逐文件相同。首版只比较轮廓支持度与回放相关性乘积，第三张选到镜框断裂的隐空间分支。改为只有一个结果时优先中心图后，前两张所有输出散列未变，第三张从 14 换为 10，镜框和头发仍有失真。三张翻拍没有清晰参照，无法确认补出的眼睛、牙齿或眼镜。修订版 CPU 总计 140.8 秒，独立复核确认第二张有眼睛和嘴部开合两类差异。
+
+| 翻拍 | 分支 | 细节强度 | 轮廓支持 | 模糊回放相关 |
+|---|---:|---:|---:|---:|
+| 第一张 | 0 | 3.84 | 0.994 | 0.997 |
+| 第二张 A | 13 | 4.70 | 0.940 | 0.958 |
+| 第二张 B | 2 | 4.33 | 0.876 | 0.922 |
+| 第三张 | 10 | 3.09 | 0.980 | 0.997 |
+
+细节强度是亮度带通测量，包含噪声。轮廓和回放均相对于去网纹图，三个指标都不能换算为身份概率。初版第一张单独运行，CPU 38.47 秒，Intel UHD 630 GPU.0 93.86 秒。日志确认曝光、编码、解码与关键点四项均选择对应设备。两端均选 0，8 位色值平均绝对差 0.0010、最大 2。核显产生 CISA 内核错误日志，不能据此确认 GPU 稳定性或 RTX 性能。
+
+**与实拍原片核对**　对 rb-00009-0691、rb-00009-0605、rb-00008-0213 三张长曝光图逐张运行 --sharp-cover，每张仅留一张，分支依次为 10、5、10。三组共 12 个实拍时刻，原生生成图对照全部未通过自动判据。额外把生成的高频细节放回输入的原色和明暗后，第二组单张可分别通过时刻 3 和 5，联合只能记 1 个，另外两组仍未命中。这一步只做诊断。原始曝光基线在第二组能分别通过时刻 1、3 和 5。这三个已见样本不能用来估计总体命中率。不能证明新命令比现有流程更接近原人，也没有覆盖所有可能的清晰外观。仅保留为原生研究工具，桌面默认行为不变。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/verified.html>) · [五官复核](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/report.json>) · [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/live.html>) · [实拍评分](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/match.json>) · [轮廓压缩](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/edge.html>) · [沿边降噪](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/tangent.html>) · [全量统计](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/stats.json>) · [分组筛选](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/route.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/kernel.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-edges-746/README.md>)

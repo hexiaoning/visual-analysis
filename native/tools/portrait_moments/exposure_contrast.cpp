@@ -117,6 +117,63 @@ cv::Mat disagreement(const cv::Mat& x, const cv::Mat& xx, const cv::Mat& candida
     cv::Mat gain = cv::min(2.5, cv::max(1., xy/(xx+.01)));
     return cv::max(0., yy-2.*gain.mul(xy)+gain.mul(gain).mul(xx));
 }
+
+// Estimate the asymmetry of the brightness profile normal to a contour.
+// A rising ramp is sampled further out on its bright side and further in
+// on its dark side. Do not transport samples across a local maximum.
+cv::Mat profileChange(const cv::Mat& y, double scale) {
+    const auto g = smooth(y, .54*scale);
+    cv::Mat dx, dy, power, u, v;
+    cv::Sobel(g, dx, -1, 1, 0, 3, .125);
+    cv::Sobel(g, dy, -1, 0, 1, 3, .125);
+    cv::magnitude(dx, dy, power);
+    cv::divide(scale*dx, power+.05, u);
+    cv::divide(scale*dy, power+.05, v);
+    auto sample = [&](const cv::Mat& source, const cv::Mat& step) {
+        cv::Mat map(y.size(), CV_32FC2), result;
+        for (int row = 0; row < y.rows; ++row) {
+            auto* target = map.ptr<cv::Vec2f>(row);
+            const auto* a = u.ptr<float>(row);
+            const auto* b = v.ptr<float>(row);
+            const auto* weight = step.ptr<float>(row);
+            for (int col = 0; col < y.cols; ++col)
+                target[col] = cv::Vec2f(col + weight[col]*a[col], row + weight[col]*b[col]);
+        }
+        cv::remap(source, result, map, cv::noArray(), cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+        return result;
+    };
+    const auto unit = cv::Mat::ones(y.size(), CV_32F);
+    const auto high = sample(g, unit), low = sample(g, -unit);
+    cv::Mat lower = g-low, upper = high-g, span = cv::abs(high-low);
+    cv::Mat monotone = cv::min(1., cv::max(0., cv::min(lower, upper)/(.5+.15*span)));
+    cv::Mat amount = cv::min(.78, cv::max(-.78, 1.65*(lower-upper)/(span+1.)));
+    return sample(y, amount.mul(monotone))-y;
+}
+
+cv::Mat localRms(const cv::Mat& x) {
+    cv::Mat result;
+    cv::sqrt(pool(x.mul(x), 21)+.5, result);
+    return result;
+}
+
+}
+
+cv::Mat refineProfiles(const cv::Mat& raw, const cv::Mat& view, float amount) {
+    if (raw.size() != cv::Size(512,512) || raw.type() != CV_8UC3 ||
+        raw.size() != view.size() || raw.type() != view.type() ||
+        !std::isfinite(amount) || amount < 0.f || amount > 1.8f)
+        throw std::invalid_argument("Invalid edge profile input.");
+    if (amount == 0.f)
+        return view.clone();
+    auto y = gray(view), observed = gray(raw);
+    cv::Mat fine = smooth(y,.75)-smooth(y,2.2), wide = smooth(y,1.6)-smooth(y,5.6);
+    cv::Mat weight = cv::min(1., cv::max(.22, 1.4-localRms(fine)/localRms(wide)));
+    cv::Mat delta = weight.mul(.95*profileChange(y,2.1)+.75*profileChange(y,4.6));
+    delta -= .85*smooth(delta,3.);
+    // Only boost detail where the long exposure supports the same contrast.
+    cv::Mat a = smooth(y,.65)-smooth(y,3.), b = smooth(observed,1.)-smooth(observed,4.);
+    cv::Mat support = cv::min(1., cv::max(0., pool(a.mul(b),21)/localRms(a).mul(localRms(b))));
+    return addLight(view, amount*(delta+.40*a.mul(support)), 33.f);
 }
 
 Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request) {

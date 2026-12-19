@@ -13,4 +13,5 @@ Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request);
 std::vector<cv::Mat> bracketViews(const cv::Mat& raw, const Changes& changes);
 cv::Mat middleView(const cv::Mat& raw, const Changes& changes);
 cv::Mat fuseContrast(const cv::Mat& raw, const Changes& changes, const cv::Mat& middle);
+cv::Mat refineProfiles(const cv::Mat& raw, const cv::Mat& view, float amount);
 }

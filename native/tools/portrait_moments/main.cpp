@@ -576,11 +576,13 @@ ov::InferRequest landmarkRequest(ov::Core& core, const std::string& device, cons
 }
 
 int sharpViews(int argc, wchar_t** argv) {
-    const bool detail = std::wstring_view(argv[1]) == L"--exposure-detail";
+    const std::wstring_view mode(argv[1]);
+    const bool detail = mode == L"--exposure-detail";
+    const bool cover = mode == L"--sharp-cover" || mode == L"--sharp-screen-cover";
     const int first = detail ? 5 : 6;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --exposure-detail CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
-                                    "or --sharp-views|--sharp-screen CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx "
+                                    "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx "
                                     "aligned.png output [aligned2.png output2 ...]");
     std::wstring_view name(argv[2]);
     if (name != L"CPU" && name != L"GPU")
@@ -601,13 +603,25 @@ int sharpViews(int argc, wchar_t** argv) {
     int status = 0;
     for (int i = first; i < argc; i += 2) {
         auto raw = readPortrait(argv[i]);
-        if (std::wstring_view(argv[1]) == L"--sharp-screen")
+        if (mode == L"--sharp-screen" || mode == L"--sharp-screen-cover")
             raw = portrait_moments::screenInput(raw);
         auto views = portrait_moments::bracketViews(raw, portrait_moments::inferChanges(raw, motion));
         auto drafts = generator.generate(raw, views);
-        auto selected = detail
-                            ? portrait_moments::exposureDetail(raw, views, drafts)
-                            : portrait_moments::selectSharp(raw, drafts, shape);
+        std::vector<portrait_moments::SharpView> selected;
+        if (cover) {
+            std::vector<std::vector<cv::Mat>> families;
+            families.push_back(std::move(drafts));
+            for (float amount : {1.f, 1.8f}) {
+                auto guide = portrait_moments::refineProfiles(raw, raw, amount);
+                auto proposals = portrait_moments::bracketViews(guide, portrait_moments::inferChanges(guide, motion));
+                families.push_back(generator.generate(guide, proposals));
+            }
+            // Assess every proposal against the same observation, never its enhanced guide.
+            selected = portrait_moments::sharpCover(raw, families, shape);
+        } else if (detail)
+            selected = portrait_moments::exposureDetail(raw, views, drafts);
+        else
+            selected = portrait_moments::selectSharp(raw, drafts, shape);
         const int sample = (i - first) / 2;
         if (selected.empty()) {
             std::cout << "sample=" << sample << " rejected\n";
@@ -684,6 +698,8 @@ int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--exposure-detail" ||
                          std::wstring_view(argv[1]) == L"--sharp-views" ||
+                         std::wstring_view(argv[1]) == L"--sharp-cover" ||
+                         std::wstring_view(argv[1]) == L"--sharp-screen-cover" ||
                          std::wstring_view(argv[1]) == L"--sharp-screen"))
             return sharpViews(argc, argv);
         const bool refine = argc > 1 && std::wstring_view(argv[1]) == L"--refine-sequence";
@@ -694,7 +710,7 @@ int wmain(int argc, wchar_t** argv) {
         if ((adjust && argc < 6) || ((refine || paired) && argc < 7) || (refine && argc % 2 == 0) || (!sequence && argc < 5))
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
                                         "or PortraitMoments.exe --exposure-detail CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
-                                    "or --sharp-views|--sharp-screen CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx aligned.png output\n"
+                                    "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx aligned.png output\n"
                                         "or PortraitMoments.exe --exposure-contrast|--exposure-brackets CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "
