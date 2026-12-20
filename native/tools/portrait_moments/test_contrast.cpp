@@ -120,6 +120,9 @@ int main() {
             std::array<double, 4> changes{};
             require(!changedRegions(pattern, opposed, changes));
             require(changedRegions(pattern, independent, changes));
+            require(!differentShutterViews(pattern, opposed));
+            require(differentShutterViews(pattern, independent));
+            require(differentShutterViews(independent, pattern));
             auto forward = localAppearanceResiduals(pattern, independent);
             const auto reverse = localAppearanceResiduals(independent, pattern);
             for (size_t i = 0; i < forward.size(); ++i)
@@ -280,6 +283,8 @@ int main() {
         std::array<double, 4> distances{};
         require(!changedRegions(flat, flat, distances));
         const auto single = bracketViews(flat, offsets);
+        const auto staticViews = curvedExposure(flat, offsets);
+        require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         const auto unchanged = middleView(flat, offsets);
         require(cv::norm(unchanged, flat, cv::NORM_INF) == 0.);
@@ -306,6 +311,7 @@ int main() {
         offsets[1].at<float>(77, 77) = std::numeric_limits<float>::quiet_NaN();
         expectInvalid([&] { middleView(step, offsets); });
         expectInvalid([&] { bracketViews(step, offsets); });
+        expectInvalid([&] { curvedExposure(step, offsets); });
         offsets[1] = cv::Mat::zeros(192, 191, CV_32F);
         expectInvalid([&] { fuseContrast(step, offsets, center); });
         std::cout << "Exposure contrast checks passed.\n";

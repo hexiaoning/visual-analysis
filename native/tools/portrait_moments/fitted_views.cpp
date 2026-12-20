@@ -338,6 +338,51 @@ std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat
     return views;
 }
 
+std::vector<SharpView> SharpGenerator::shutter(const Mat& raw, const std::vector<Mat>& guides) {
+    requireFace(raw);
+    if (guides.empty() || guides.size() > 4)
+        throw std::invalid_argument("Expected one to four shutter guides.");
+    for (const auto& guide : guides)
+        requireFace(guide);
+    // Estimate credible detail once from the observation. A sharp draft
+    // must not supply the target energy for its own validation.
+    auto levels = predictLevels(luma(cast(raw, CV_32F)));
+    std::vector<SharpView> pool;
+    for (size_t i = 0; i <= guides.size(); ++i) {
+        Mat anchor;
+        if (i)
+            addWeighted(guides[i-1], .78, raw, .22, 0., anchor);
+        else
+            anchor = raw;
+        Mat input = prepare(anchor, false);
+        if (i % 2)
+            flip(input, input, 1);
+        Mat draft = decode(encode(input));
+        if (i % 2)
+            flip(draft, draft, 1);
+        SharpView view{project(anchor, draft, &levels)};
+        view.hypothesis = static_cast<int>(i);
+        if (assess(raw, view))
+            pool.push_back(std::move(view));
+    }
+    std::vector<unsigned> edges(pool.size());
+    std::vector<double> quality;
+    for (size_t i = 0; i < pool.size(); ++i) {
+        const auto& a = pool[i];
+        quality.push_back(a.replay + a.support + .10 * std::log1p(std::min(4., a.detail)));
+        for (size_t j = 0; j < i; ++j) {
+            if (differentShutterViews(a.image, pool[j].image)) {
+                edges[i] |= 1u << j;
+                edges[j] |= 1u << i;
+            }
+        }
+    }
+    std::vector<SharpView> chosen;
+    for (int i : compatibleSet(edges, quality))
+        chosen.push_back(pool[i]);
+    return chosen;
+}
+
 std::vector<SharpView> SharpGenerator::fitted(const cv::Mat& raw, const cv::Mat& endpoint, bool calibrated) {
     requireFace(raw);
     requireFace(endpoint);

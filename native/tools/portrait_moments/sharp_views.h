@@ -21,6 +21,7 @@ std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
+    std::vector<SharpView> shutter(const cv::Mat& raw, const std::vector<cv::Mat>& guides);
     std::vector<SharpView> fitted(const cv::Mat& raw, const cv::Mat& endpoint, bool calibrated = false);
     std::vector<cv::Mat> generate(const cv::Mat &raw, const std::vector<cv::Mat> &exposure,
                                   bool endpointsOnly = false);
@@ -41,6 +42,7 @@ std::vector<SharpView> projectedViews(const cv::Mat& raw, const std::vector<cv::
 std::vector<SharpView> exposureDetail(const cv::Mat &raw, const std::vector<cv::Mat> &views,
                                      const std::vector<cv::Mat> &drafts);
 std::array<double, 4> localAppearanceResiduals(const cv::Mat& a, const cv::Mat& b);
+bool differentShutterViews(const cv::Mat& a, const cv::Mat& b);
 bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine);
 std::vector<int> compatibleSet(const std::vector<unsigned>& rows, const std::vector<double>& quality,
                                unsigned preferredSingles = 0);

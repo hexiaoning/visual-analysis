@@ -279,6 +279,15 @@ static bool differentAfterAlignment(const Mat& a, const Mat& b) {
     return std::count_if(residuals.begin(), residuals.end(), [](double v) { return v >= .04; }) >= 2;
 }
 
+// Tiny texture changes from separate decodes can survive the exposure
+// test. Require stronger local evidence before showing two rendered faces.
+bool differentShutterViews(const cv::Mat& a, const cv::Mat& b) {
+    if (!distinct({a, b}))
+        return false;
+    const auto residuals = localAppearanceResiduals(a, b);
+    return std::count_if(residuals.begin(), residuals.end(), [](double v) { return v >= .10; }) >= 2;
+}
+
 bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine) {
     if (!distinct({a, b}) || !differentAfterAlignment(a, b))
         return false;
@@ -286,6 +295,98 @@ bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &f
     for (size_t i = 0; i < regions.size(); ++i)
         fine[i] = distance(x, y, regions[i]);
     return true;
+}
+
+
+// Separate the time-even component from first-order motion. Reversing the
+// shutter order changes the sign of velocity, but not this residual.
+static Mat curvature(const Changes& v, const Mat& y) {
+    auto expand = [&](const Mat& plane) {
+        Mat large;
+        resize(plane, large, y.size(), 0., 0., INTER_CUBIC);
+        return large;
+    };
+    auto pool = [](const Mat& plane) {
+        Mat avg;
+        boxFilter(plane, avg, -1, {39, 39});
+        return avg;
+    };
+    const Mat bend = expand(.25 * ((v[0] + v[3]) - (v[1] + v[2])));
+    const Mat velocity = expand(.5 * (v[3] - v[0]));
+    const Mat speed = band(velocity, .8, 4.);
+    const Mat fine = band(bend, .8, 4.);
+    const Mat observed = band(y, .8, 4.);
+    // Regress out motion and simple gain together. Otherwise a faded
+    // eyelid with a single dark pixel can look like a different expression.
+    const Mat xx = pool(speed.mul(speed)) + .05;
+    const Mat xy = pool(observed.mul(speed));
+    const Mat yy = pool(observed.mul(observed)) + .05;
+    const Mat xb = pool(fine.mul(speed));
+    const Mat yb = pool(fine.mul(observed));
+    const Mat det = xx.mul(yy) - xy.mul(xy);
+    const Mat drift = (yy.mul(xb) - xy.mul(yb)) / det;
+    const Mat gainChange = (xx.mul(yb) - xy.mul(xb)) / det;
+    const Mat residual = fine - smooth(drift, 3.).mul(speed) - smooth(gainChange, 3.).mul(observed);
+    const Mat structure = residual - smooth(residual, 3.);
+    Mat ratio;
+    cv::sqrt((yy + .25) / (pool(residual.mul(residual)) + .04), ratio);
+    const Mat gain = cv::min(.55 * ratio, 6.);
+    Mat mask = Mat::zeros(y.size(), CV_32F);
+    for (const auto& r : regions)
+        mask(r + Size(20,20) - Point(10,10)).setTo(1.f);
+    return gain.mul(smooth(mask, 13.)).mul(.67 * (residual - smooth(residual, 18.)) + .62 * structure);
+}
+
+// Compare to the common calibrated view, before varying any expression.
+// A tolerance on each component keeps a strong mouth from hiding lost eyes.
+static bool preservesFeatures(const Mat& reference, const Mat& candidate) {
+    const Mat view = gray(candidate, false);
+    const auto mid = band(reference, 1.6, 7.);
+    const auto form = band(view, 1.6, 7.);
+    const auto texture = band(view, .65, 2.2);
+    const auto base = band(reference, .65, 2.2);
+    for (Rect r : regions) {
+        if (contrast(form(r)) < .78 * contrast(mid(r)) ||
+            contrast(texture(r)) < .80 * contrast(base(r)) ||
+            contrast(texture(r)) > 1.65 * std::max(.5, contrast(base(r))))
+            return false;
+    }
+    return true;
+}
+
+std::vector<Mat> curvedExposure(const Mat& raw, const Changes& changes) {
+    auto views = transportExposure(raw, calibrateExposure(raw, bracketViews(raw, changes)));
+    const auto mid = calibrateExposure(raw, {fuseContrast(raw, changes, middleView(raw, changes))}).front();
+    const auto y = gray(mid, false);
+    const double observed = rms(band(gray(raw, false), 2.5, 10.)(face));
+    if (observed < .5 || rms(band(y, 2.5, 10.)(face)) < 1.30 * observed)
+        return views;
+    const Mat field = curvature(changes, y);
+    if (rms(field(face)) < .5)
+        return views;
+    // The auxiliary pair must jointly replay the exposure and each output
+    // must differ from every already accepted view. Keep the first valid
+    // amplitude rather than increasing contrast until a score is maximal.
+    for (double scale : {1., 1.45, 2., 2.75, 3.75}) {
+        auto pair = endpoints(mid, field, scale);
+        if (!distinct(pair) || !differentAfterAlignment(pair[0], pair[1]))
+            continue;
+        if (!supported(raw, mid, pair, endpoints(mid, field, scale / 3.)))
+            break;
+        const auto previous = views.size();
+        for (const auto& candidate : pair) {
+            if (!preservesFeatures(y, candidate))
+                continue;
+            const bool unique = std::all_of(views.begin(), views.end(), [&](const Mat& old) {
+                return distinct({old, candidate}) && differentAfterAlignment(old, candidate);
+            });
+            if (unique)
+                views.push_back(candidate);
+        }
+        if (views.size() != previous)
+            break;
+    }
+    return views;
 }
 
 std::vector<cv::Mat> bracketViews(const cv::Mat &raw, const Changes &changes) {

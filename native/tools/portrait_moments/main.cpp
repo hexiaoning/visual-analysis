@@ -577,7 +577,8 @@ ov::InferRequest landmarkRequest(ov::Core& core, const std::string& device, cons
 
 int sharpViews(int argc, wchar_t** argv) {
     const std::wstring_view mode(argv[1]);
-    const bool levelViews = mode == L"--level-views";
+    const bool shutter = mode == L"--shutter-views";
+    const bool levelViews = shutter || mode == L"--level-views";
     const bool fitted = levelViews || mode == L"--fitted-views";
     const bool detail = mode == L"--exposure-detail";
     const bool screenColor = mode == L"--sharp-screen-color";
@@ -588,7 +589,7 @@ int sharpViews(int argc, wchar_t** argv) {
     const bool cover = calibrated || mode == L"--sharp-cover" || mode == L"--sharp-screen-cover";
     const int first = (detail || fitted) ? 5 : 6;
     if (argc < first + 2 || (argc - first) % 2)
-        throw std::invalid_argument("Use --exposure-detail|--fitted-views|--level-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
+        throw std::invalid_argument("Use --exposure-detail|--fitted-views|--level-views|--shutter-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
                                     "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected|--sharp-color|--sharp-screen-color|--sharp-evidence CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx "
                                     "aligned.png output [aligned2.png output2 ...]");
     std::wstring_view name(argv[2]);
@@ -612,7 +613,9 @@ int sharpViews(int argc, wchar_t** argv) {
         auto raw = readPortrait(argv[i]);
         if (screenColor || calibrated || mode == L"--sharp-screen-projected" || mode == L"--sharp-screen" || mode == L"--sharp-screen-cover")
             raw = portrait_moments::screenInput(raw);
-        auto views = portrait_moments::bracketViews(raw, portrait_moments::inferChanges(raw, motion));
+        const auto changes = portrait_moments::inferChanges(raw, motion);
+        auto views = shutter ? portrait_moments::curvedExposure(raw, changes)
+                             : portrait_moments::bracketViews(raw, changes);
         cv::Mat guideImage;
         if (projected) {
             views = portrait_moments::calibrateExposure(raw, views);
@@ -624,7 +627,9 @@ int sharpViews(int argc, wchar_t** argv) {
         if (!fitted)
             drafts = generator.generate(guideImage, views, projected);
         std::vector<portrait_moments::SharpView> selected;
-        if (fitted) {
+        if (shutter) {
+            selected = generator.shutter(raw, views);
+        } else if (fitted) {
             views = portrait_moments::calibrateExposure(raw, views);
             views = portrait_moments::transportExposure(raw, views);
             if (views.empty())
@@ -696,7 +701,9 @@ void contrast(const std::string& device, wchar_t** argv, int argc, bool brackets
         const auto raw = readPortrait(argv[arg]);
         const auto changes = portrait_moments::inferChanges(raw, request);
         std::vector<cv::Mat> result;
-        if (brackets) {
+        if (std::wstring_view(argv[1]) == L"--exposure-curved") {
+            result = portrait_moments::curvedExposure(raw, changes);
+        } else if (brackets) {
             result = portrait_moments::bracketViews(raw, changes);
             const bool transport = std::wstring_view(argv[1]) == L"--exposure-transport";
             if (transport || std::wstring_view(argv[1]) == L"--exposure-calibrated")
@@ -776,6 +783,7 @@ int wmain(int argc, wchar_t** argv) {
             return 0;
         }
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--exposure-detail" || std::wstring_view(argv[1]) == L"--fitted-views" ||
+                         std::wstring_view(argv[1]) == L"--shutter-views" ||
                          std::wstring_view(argv[1]) == L"--level-views" ||
                          std::wstring_view(argv[1]) == L"--sharp-views" ||
                          std::wstring_view(argv[1]) == L"--sharp-cover" ||
@@ -791,15 +799,16 @@ int wmain(int argc, wchar_t** argv) {
         const bool refine = argc > 1 && std::wstring_view(argv[1]) == L"--refine-sequence";
         const bool paired = argc > 1 && std::wstring_view(argv[1]) == L"--refine-exposure-pairs";
         const bool brackets = argc > 1 && (std::wstring_view(argv[1]) == L"--exposure-brackets" ||
+                                           std::wstring_view(argv[1]) == L"--exposure-curved" ||
                                            std::wstring_view(argv[1]) == L"--exposure-transport" ||
                                            std::wstring_view(argv[1]) == L"--exposure-calibrated");
         const bool adjust = brackets || (argc > 1 && std::wstring_view(argv[1]) == L"--exposure-contrast");
         const bool sequence = refine || paired || adjust;
         if ((adjust && argc < 6) || ((refine || paired) && argc < 7) || (refine && argc % 2 == 0) || (!sequence && argc < 5))
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
-                                        "or PortraitMoments.exe --exposure-detail|--fitted-views|--level-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
+                                        "or PortraitMoments.exe --exposure-detail|--fitted-views|--level-views|--shutter-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
                                     "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected|--sharp-color|--sharp-screen-color|--sharp-evidence CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx aligned.png output\n"
-                                        "or PortraitMoments.exe --exposure-contrast|--exposure-brackets|--exposure-calibrated|--exposure-transport CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
+                                        "or PortraitMoments.exe --exposure-contrast|--exposure-brackets|--exposure-calibrated|--exposure-transport|--exposure-curved CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "
                                         "portrait.png output [portrait2.png output2 ...]\n"

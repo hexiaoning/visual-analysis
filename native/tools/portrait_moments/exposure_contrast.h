@@ -20,6 +20,7 @@ std::vector<cv::Mat> transportExposure(const cv::Mat& raw, const std::vector<cv:
 
 // Each map is a signed change in brightness relative to the single observation.
 Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request);
+std::vector<cv::Mat> curvedExposure(const cv::Mat& raw, const Changes& changes);
 std::vector<cv::Mat> bracketViews(const cv::Mat& raw, const Changes& changes);
 std::vector<cv::Mat> calibrateExposure(const cv::Mat& raw, const std::vector<cv::Mat>& views);
 cv::Mat middleView(const cv::Mat& raw, const Changes& changes);
