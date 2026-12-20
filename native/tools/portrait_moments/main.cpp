@@ -835,7 +835,8 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool recall = std::wstring_view(argv[1]) == L"--phase-recall";
     const bool cover = std::wstring_view(argv[1]) == L"--phase-cover";
     const bool auditClean = std::wstring_view(argv[1]) == L"--phase-clean-audit";
-    const bool clean = auditClean || std::wstring_view(argv[1]) == L"--phase-clean";
+    const bool guarded = std::wstring_view(argv[1]) == L"--phase-guarded";
+    const bool clean = guarded || auditClean || std::wstring_view(argv[1]) == L"--phase-clean";
     const bool auditModes = auditClean || std::wstring_view(argv[1]) == L"--phase-modes-audit";
     const bool modes = clean || auditModes || std::wstring_view(argv[1]) == L"--phase-modes";
     const bool pair = modes || axes || recall || cover || std::wstring_view(argv[1]) == L"--phase-pair";
@@ -851,7 +852,7 @@ int phaseMode(int argc, wchar_t** argv) {
     const int first = clean ? 8 : (refineAxes || modes) ? 7 : (portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
-                                    "--phase-clean|--phase-clean-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
+                                    "--phase-clean|--phase-clean-audit|--phase-guarded CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
                                     "--phase-modes|--phase-modes-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx image output or "
                                     "--phase-axes-net CPU|GPU exposure.onnx phase.onnx alternate.onnx oriented.onnx image output or "
                                     "--phase-pair|--phase-cover|--phase-recall|--phase-axes CPU|GPU exposure.onnx phase.onnx alternate.onnx image output or "
@@ -899,7 +900,17 @@ int phaseMode(int argc, wchar_t** argv) {
         if (axes) views = portrait_moments::extendMotionAxes(raw, std::move(views), refineAxes ? &third : nullptr);
         if (clean) {
             std::array<std::array<float,4>,12> scores{};
+            const auto previous = views;
             portrait_moments::preferCleanModes(raw, views, bank, judge, scores);
+            // Every swap overlaps only its own original. Restoring that
+            // original therefore preserves the remaining pairwise checks.
+            if (guarded) {
+                for (size_t slot = 0; slot < views.size(); ++slot) {
+                    const auto& old = previous[slot];
+                    if (old.hypothesis % 8 >= 4 || views[slot].replay < old.replay)
+                        views[slot] = old;
+                }
+            }
             if (auditClean) {
                 for (size_t n = 0; n < scores.size(); ++n) {
                     std::cout << "patch=" << n;
@@ -1017,6 +1028,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-guarded" ||
                          std::wstring_view(argv[1]) == L"--phase-clean" || std::wstring_view(argv[1]) == L"--phase-clean-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-modes" || std::wstring_view(argv[1]) == L"--phase-modes-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-cover" ||
