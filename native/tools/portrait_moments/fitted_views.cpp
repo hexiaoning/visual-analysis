@@ -970,6 +970,60 @@ void appendAlignedView(const Mat& raw, const Mat& draft, int id, std::vector<Sha
     }
 }
 
+namespace {
+// Estimate a narrow-lid interpretation using dark arcs in the observation.
+// Search includes both slopes so a tilted face does not get horizontal lids.
+Mat narrowGuide(const Mat& raw, const Mat& estimate) {
+    Mat guide = cast(logCondition(raw),CV_32F);
+    const Mat y = luma(cast(estimate,CV_32F));
+    const Mat trace = smooth(y,2.1)-smooth(y,8.);
+    const Mat base = smooth(guide,7.);
+    for (int eye : {190,322}) {
+        double best = -1.e30;
+        int cx=eye, cy=240, tilt=0;
+        for (int x=eye-16;x<=eye+16;x+=4)
+            for (int j=221;j<=257;j+=2)
+                for (int t=-9;t<=9;t+=3) {
+                    double score = 0.;
+                    for (int dx=-24;dx<=24;dx+=2) {
+                        double z=dx/26.;
+                        int pos=j+cvRound(t*z-4*z*z);
+                        score-=std::clamp(trace.at<float>(pos,x+dx),-14.f,14.f);
+                    }
+                    score=score/25.-.004*((x-eye)*(x-eye)+(j-239)*(j-239))-.008*t*t;
+                    if (score>best) { best=score; cx=x; cy=j; tilt=t; }
+                }
+        if (best<.35) continue;
+        for (int j=cy-35;j<=cy+35;++j)
+            for (int x=cx-44;x<=cx+44;++x) {
+                const double z=(x-cx)/29., distance=j-cy-tilt*z+4*z*z;
+                const float alpha=easing((1.4-std::abs(z))/.72)*easing((25.-std::abs(distance))/14.);
+                const float depth=static_cast<float>(std::min(74.,39.+3.*best)*std::exp(-distance*distance/10.));
+                auto& pixel = guide.at<Vec3f>(j,x);
+                pixel += alpha*(.80f*(base.at<Vec3f>(j,x)-pixel)-Vec3f::all(depth));
+            }
+    }
+    return cast(guide,CV_8U);
+}
+} // namespace
+
+std::vector<SharpView> SharpGenerator::lids(const Mat& raw, ov::InferRequest& motion) {
+    auto views = reframed(raw,motion);
+    if (views.size()==4) return views;
+    const Mat estimate = lineEstimate(raw);
+    const auto tone=mean(raw(toneRegion));
+    // Direct contrast transfer can amplify screen patterns and clipping.
+    if (!tinted(raw) && tone[0]*.114+tone[1]*.587+tone[2]*.299<=145.) {
+        SharpView line = lineView(raw,estimate);
+        if (!line.image.empty() && std::all_of(views.begin(),views.end(),[&](const SharpView& v) {
+            return differentShutterViews(v.image,line.image);
+        })) views.push_back(line);
+    }
+    if (views.size()<4)
+        appendAlignedView(raw,decode(encode(narrowGuide(raw,estimate))),142,views);
+    return views;
+}
+
 std::vector<SharpView> SharpGenerator::reflectance(const Mat& raw) {
     requireFace(raw);
     return selectReflectance(raw, {decode(encode(logCondition(raw))), decode(encode(diffuseCondition(raw)))});

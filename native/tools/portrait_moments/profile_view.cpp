@@ -1,4 +1,5 @@
 #include "profile_filters.h"
+#include "line_coefficients.h"
 #include "structure_bank.h"
 
 #include <opencv2/imgproc.hpp>
@@ -125,6 +126,100 @@ Mat restoreContrast(const Mat& base, const Mat& mask, double target) {
     return add(base, mask, gain*e.mul(limit(strength(e)/.95, .15, 1.)), 16.);
 }
 } // namespace
+
+namespace {
+// Sample the strongest of four directions. A dark eyelid or lip boundary
+// has two lighter neighbours, unlike the edge of a cast shadow.
+void describeLine(const Mat& a, int x, int y, int u, int v, float strength, float band, float* out) {
+    float best = -1.f;
+    for (const Point& p : {Point(u,0), Point(0,u), Point(v,v), Point(v,-v)}) {
+        // Match the training stencil. Smooth along axis-aligned offsets
+        // for cardinal samples and across the diagonal for oblique ones.
+        auto sample = [&](int step) {
+            int i = y + step*p.y, j = x + step*p.x;
+            return .5f*a.at<float>(i,j) +
+                   .25f*(a.at<float>(i+p.y,j-p.x)+a.at<float>(i-p.y,j+p.x));
+        };
+        float mid = sample(0), left = sample(-1), right = sample(1);
+        float ridge = mid-.5f*(left+right);
+        float both = std::max(mid-std::max(left,right), 0.f)+std::min(mid-std::min(left,right), 0.f);
+        float score = std::abs(ridge)+.65f*std::abs(both);
+        if (score <= best) continue;
+        best = score;
+        float wide = mid-.5f*(sample(-2)+sample(2));
+        float w = std::abs(both)/(std::abs(ridge)+.1f*strength);
+        float limited = std::min(std::abs(wide)*.4f,std::abs(ridge));
+        float sign = wide > 0 ? 1.f : wide < 0 ? -1.f : 0.f;
+        float f[]{band, ridge, both, wide, a.at<float>(y,x)-mid, w*band, w*wide,
+                  std::copysign(limited,ridge), sign*std::abs(both), std::max(ridge,0.f), std::min(both,0.f)};
+        std::copy_n(f, 11, out);
+    }
+}
+
+Mat lineField(const Mat& x) {
+    Mat a = smooth(x,.85), b = smooth(x,2.4), c = smooth(x,5.4);
+    Mat fine = a-b, mid = b-c, low = c-smooth(x,11.);
+    Mat r = strength(fine,21,.16), s = strength(mid,33,.48), t = strength(low,47,1.);
+    Mat response = Mat::zeros(x.size(), CV_32FC3);
+    for (int i=100; i<460; ++i) {
+        for (int j=48; j<464; ++j) {
+            const float h = r.at<float>(i,j), m = s.at<float>(i,j), l = t.at<float>(i,j);
+            float desc[33];
+            describeLine(a,j,i,2,2,h,fine.at<float>(i,j),desc);
+            describeLine(b,j,i,5,4,m,mid.at<float>(i,j),desc+11);
+            describeLine(c,j,i,11,8,l,low.at<float>(i,j),desc+22);
+            const float fineRatio = std::clamp(h/(.5f*h+.36f*m+.14f*l),.15f,1.8f);
+            const float midRatio = std::clamp(m/l,.15f,1.8f);
+            Vec3f value(0,0,0);
+            for (int k=0;k<33;++k)
+                for (int q=0;q<3;++q)
+                    value[q] += desc[k]*(lineCoefficients[k][q]+fineRatio*lineCoefficients[k+33][q]+
+                                         midRatio*lineCoefficients[k+66][q]);
+            response.at<Vec3f>(i,j) = value;
+        }
+    }
+    return response;
+}
+} // namespace
+
+Mat lineEstimate(const Mat& raw) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
+        throw std::invalid_argument("Expected a 512px BGR portrait.");
+    const Mat x = gray(raw);
+    Mat f[3];
+    split(lineField(x),f);
+    const Mat a = smooth(f[0],.54)-smooth(f[0],2.8);
+    const Mat b = smooth(f[1],1.)-smooth(f[1],7.);
+    const Mat trough = smooth(f[2],.67)-smooth(f[2],3.5);
+    const Mat residual = a+.84*(2.*trough-a);
+    const Mat image = x+limit(1.5*residual+b+.21*(smooth(x,2.4)-smooth(x,6.)),-36.,36.);
+    const Mat ridge = smooth(image,1.)-smooth(image,4.2);
+    const Mat fine = smooth(image,.65)-smooth(image,2.2);
+    const Mat support = strength(ridge,27,.36);
+    const Mat theta = ridge/support;
+    const Mat dark = ridge/(1.+.48*theta.mul(theta));
+    const Mat boost = limit(.89*support/strength(fine,27,.36)-.25,0.,2.35);
+    Mat mask(x.size(),CV_32F);
+    for (int i=0;i<512;++i)
+        for (int j=0;j<512;++j) {
+            float w = std::clamp((1.29f-std::hypot((j-256)/157.f,(i-296)/145.f))/.30f,0.f,1.f);
+            mask.at<float>(i,j) = w*w*(3.f-2.f*w);
+        }
+    return add(raw,mask,image-x+boost.mul(fine)+.93*dark,48.);
+}
+
+SharpView lineView(const Mat& raw, const Mat& estimate) {
+    if (estimate.type()!=CV_8UC3 || estimate.size()!=Size(512,512))
+        throw std::invalid_argument("Expected an aligned line estimate.");
+    const auto x = gray(estimate);
+    const double initial = detail(x);
+    // Restore contrast only on existing strokes. Do not lift an empty
+    // patch to the visibility threshold by adding arbitrary texture.
+    SharpView v{initial < 1.68 ? restoreContrast(estimate,window(),1.75) : estimate};
+    v.hypothesis=141;
+    if (!assessStructure(raw,v) || v.detail<1.60) return {};
+    return v;
+}
 
 std::vector<SharpView> profileViews(const Mat& raw, const std::vector<SharpView>& original) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512, 512) || original.size()>4)

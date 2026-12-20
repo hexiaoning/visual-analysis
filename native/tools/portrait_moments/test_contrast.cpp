@@ -56,6 +56,13 @@ static void checkReflectance() {
         sample.col(i).setTo(cv::Scalar::all(y));
     }
     const auto before = sample.clone();
+    expectInvalid([&] { lineEstimate(flat.row(1)); });
+    expectInvalid([&] { lineView(flat, cv::Mat()); });
+    require(lineView(flat, lineEstimate(flat)).image.empty());
+    const auto line = lineEstimate(sample);
+    require(line.size()==sample.size() && line.type()==sample.type());
+    require(cv::norm(line, lineEstimate(sample), cv::NORM_INF)==0.);
+    require(cv::norm(line.row(0), sample.row(0), cv::NORM_INF)==0.);
     const auto result = selectReflectance(sample, {sample,sample});
     require(result.size() == 1 && result.front().hypothesis == 61);
     require(cv::norm(sample, before, cv::NORM_INF) == 0.);

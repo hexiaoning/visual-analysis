@@ -593,12 +593,13 @@ int reflectanceViews(int argc, wchar_t** argv) {
     const bool recall = std::wstring_view(argv[1]) == L"--combined-recall";
     const bool profile = std::wstring_view(argv[1]) == L"--profile-views";
     const bool reframed = std::wstring_view(argv[1]) == L"--reframed-views";
-    const bool combine = reframed || profile || recall || std::wstring_view(argv[1]) == L"--combined-views";
+    const bool lids = std::wstring_view(argv[1]) == L"--lid-views";
+    const bool combine = lids || reframed || profile || recall || std::wstring_view(argv[1]) == L"--combined-views";
     const bool trajectory = combine || std::wstring_view(argv[1]) == L"--trajectory-views";
     const bool components = trajectory || std::wstring_view(argv[1]) == L"--component-views";
     const int first = components ? 5 : 4;
     if (argc < first+2 || (argc-first) % 2 != 0)
-        throw std::invalid_argument(components ? "Use --component-views, --trajectory-views, --combined-views, --profile-views, --reframed-views or --combined-recall CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
+        throw std::invalid_argument(components ? "Use --component-views, --trajectory-views, --combined-views, --profile-views, --reframed-views, --lid-views or --combined-recall CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
                                     "Use --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
     const std::wstring_view target(argv[2]);
     if (target != L"CPU" && target != L"GPU")
@@ -616,7 +617,8 @@ int reflectanceViews(int argc, wchar_t** argv) {
     for (int i = first; i < argc; i += 2) {
         if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
         const auto input = readPortrait(argv[i]);
-        const auto views = reframed ? generator.reframed(input, motion) :
+        const auto views = lids ? generator.lids(input,motion) :
+                           reframed ? generator.reframed(input, motion) :
                            profile ? portrait_moments::profileViews(input, generator.trajectory(input, motion, true)) :
                            recall ? generator.combinedRecall(input,motion) :
                            trajectory ? generator.trajectory(input,motion,combine) :
@@ -891,6 +893,7 @@ int wmain(int argc, wchar_t** argv) {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--reflectance-views" ||
                          std::wstring_view(argv[1]) == L"--directional-views" ||
                          std::wstring_view(argv[1]) == L"--directional-score" ||
+                         std::wstring_view(argv[1]) == L"--lid-views" ||
                          std::wstring_view(argv[1]) == L"--reframed-views" ||
                          std::wstring_view(argv[1]) == L"--profile-views" ||
                          std::wstring_view(argv[1]) == L"--combined-recall" ||
@@ -898,6 +901,21 @@ int wmain(int argc, wchar_t** argv) {
                          std::wstring_view(argv[1]) == L"--trajectory-views" ||
                          std::wstring_view(argv[1]) == L"--component-views"))
             return reflectanceViews(argc, argv);
+        if (argc > 1 && std::wstring_view(argv[1]) == L"--line-estimate") {
+            if (argc < 4 || argc%2!=0)
+                throw std::invalid_argument("Use --line-estimate aligned.png new-output [aligned2.png new-output2 ...]");
+            cv::setNumThreads(1);
+            for (int i=2;i<argc;i+=2) {
+                if (fs::exists(argv[i+1])) throw std::invalid_argument("Use a new output directory.");
+                auto raw=readPortrait(argv[i]);
+                auto estimate=portrait_moments::lineEstimate(raw);
+                auto v=portrait_moments::lineView(raw,estimate);
+                publishPortraits(argv[i+1],v.image.empty()?1:2,[&](const fs::path& path,std::size_t n) {
+                    writeImage(path,n==0?estimate:v.image);
+                });
+            }
+            return 0;
+        }
         if (argc > 1 && std::wstring_view(argv[1]) == L"--fit-structures") {
             if (argc != 4)
                 throw std::invalid_argument("Use --fit-structures paired-directory new-bank.bin");
