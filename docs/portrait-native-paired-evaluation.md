@@ -18118,3 +18118,34 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备**　原生测试通过，检查时间反转、乱序、空白、尺寸和非有限值。在同样的三张翻拍和三张配对输入上，CPU 13.96 秒，Intel UHD 630 的 OpenVINO GPU.0 为 22.97 秒。两端均为九张候选，八张完全相同，另一张有 15 个通道值相差 1。设备时间包括启动和写盘，机器同时进行其他试验。核显产生了 [编译器诊断](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/kernel.errors.txt>)，未做 RTX 目标机验收。
 
 [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/screens.html>) · [32 组验证](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/held.html>) · [13 组调优](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/dev.html>) · [生成与匹配](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/graded.json>) · [调优错配](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/devaudit.json>) · [验证错配](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/heldaudit.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/devices.json>) · [复现实验](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/README.md>)
+
+## 第 780 轮　从原始分辨率学习运动中的细节
+
+**输入和训练**　推理只接收一张 512 × 512 对齐的人像。先用第 665 轮模型获得四个 192 × 192 的运动估计。上轮对每个估计单独增强，部分眉毛和眼线过黑，表情仍不清楚。本轮在原始人像网格上联合学习四个时刻的亮度修正。共准备 RB2V-Face 70 组实拍长曝光和对应的 280 张短曝光，58 组用于优化，另 12 组来自视频 00006，只用来选择检查点。这 70 组来自与后面的 45 组评测不同的视频。第 665 轮基础模型的训练集包含这部分视频，12 组的损失只用于本轮选择模型。评测图在过往开发中用过，不能当成全新人员的盲测。
+
+训练时利用四张参考的加权平均估计共同的相机平移，给同一组参考施加相同的偏移，保留组内运动。对比两端和中间状态的整体亮度差，校正短曝光顺序。以原图模糊到 σ 9 的亮度为共同基底，用原图和四个时刻作为五个通道。卷积网络预测四个残差，训练同时衡量多尺度亮度、带通结构与局部能量偏差，兼顾时间反转。根据固定验证裁片选第 1,100 步，损失从 0.15052 降到 0.14740。导出 ONNX 后用相同的随机输入核对，最大绝对差 6.56 × 10⁻⁷。
+
+**原生推理**　新增三个研究入口。正序和倒序各推理一次，恢复共同顺序后取均值。所有流程都完全依赖本地模型，无需联网或安装 Python。时刻是模型的相对位置，无法从单张图确认哪个先发生。
+
+- `--phase-views CPU|GPU exposure.onnx phase.onnx image output` 对狭窄线条做有限的局部增强，以邻域亮度范围限制强度。继续使用第 779 轮的单图或整段支持、清晰度和两两差异规则。原有入口回归测试在六个样本的九张输出上与上轮散列一致。
+- `--phase-portraits CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output` 把预测首尾的亮度差用于两个 GFPGAN 生成分支。对齐草图后修正低频轮廓，逐张核对原始模糊图。
+- `--phase-lights` 参数与上一条相同。分别用对数亮度和漫反射估计处理两个时刻，后者减弱眼部高光。生成四张草图，仍须逐张通过单图回放、细节和去重。多种引导的目的在于保留固定反光遮挡下的不同解释。镜框、牙齿和眼睑等由模型补出的细节不能当作实拍事实。
+
+**实拍评测**　与上轮完全相同的单图输入、参考帧、自动评分和分配规则。逐帧允许复用一张候选，严格要求一对一。若两张实拍外观不同，对应候选还须分别更接近自己的参考。外观对只统计同一次分配中同时满足的不同外观。开发和验证组都沿用上一轮的样本，并未按本轮结果抽取。新模型与第 779 轮均只在推理结束后读取实拍参考。
+
+| 数据 | 方法 | 输出 | 逐帧通过 | 严格通过 | 外观对 | 零匹配组 |
+|---|---|---:|---:|---:|---:|---:|
+| 开发 13 组 | 上轮 | 22 | 8/52 | 7/52 | 3 | 9 |
+| 开发 13 组 | 全分辨率预测 | 18 | 7/52 | 5/52 | 2 | 10 |
+| 验证 32 组 | 上轮 | 52 | 18/128 | 12/128 | 2 | 22 |
+| 验证 32 组 | 全分辨率预测 | 50 | 63/128 | 27/128 | 6 | 11 |
+
+验证组有 15 组严格匹配数上升，2 组下降，6 组同时匹配一对不同外观。按视频编号 00001、00007、00008、00009、00010 分组，严格匹配由 0、0、8、4、0 变为 3、2、14、8、0。视频 00010 的三组仍然全部失败。没有任何一组一对一覆盖四张参考。开发组整体退步，不能以验证组进步推断所有场景改善。
+
+**局部核对**　rb-00008-0925 的两个输出分别匹配第 1、5 帧，肉眼对照仍能看出眼睛和鼻孔缺少细节。对全分辨率预测严格分配成功的样本，逐区在 ±12 像素内按中频带匹配位置，再用更细频带测量结构相关，未参与生成或选择。在验证组 27 个已匹配样本中，四区平均相关从输入的 0.437 提高到 0.468，至少一个区域低于 0.20 的数量从 10 降为 3。图左眼中位数从 0.442 小降至 0.431。 这一检查受原始模糊程度、配准误差和噪声影响，也无法证明人眼等价。
+
+**生成式分支**　另在固定的四组实拍样本上跑两种生成方法。上轮有 7/16 严格匹配，亮度差引导降至 3/16，双照明引导为 4/16。四组在上一轮都有命中，不能代表整体验证集。三张无清晰原片的翻拍图，双照明引导分别留下 2、2、3 张。第一张牙齿形状有变化，第二张眼周发黑，第三张有残缺的镜框或眼睑。第三张在减弱高光后出现了没有完整镜框的候选，是否戴眼镜无法据此确认。各分支独立去重，报告中跨方法比较的图不能一起当作最终候选。当前仍为研究工具，没有替换桌面应用或发布新包。
+
+**离线设备测试**　原生测试通过，错误的模型维度和缺失模型参数都被拒绝。相同六张输入，全分辨率模式 CPU 7.32 秒、Intel UHD 630 GPU.0 15.91 秒，十张输出选择一致，其中八张逐像素相同，另外两张的 21 个颜色通道值相差至多 2。双照明生成在 GPU.0 上复测第三张翻拍，编码、解码和两级曝光模型有对应设备日志，三张候选与 CPU 的选择一致，最大通道差为 2。双照明的 CPU 批次为七张输入，核显批次仅一张，不能直接比较耗时。保留 [核显编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/kernel.errors.txt>)，未验证 RTX 目标机。
+
+[三张翻拍和模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/screens.html>) · [验证对照](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/held.html>) · [开发对照](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/dev.html>) · [全分辨率评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/refitgrade.json>) · [亮度差引导](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/facesgrade.json>) · [照明引导](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/lightsgrade.json>) · [四区细节](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/regional.json>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/phase.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/devices.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/README.md>)
