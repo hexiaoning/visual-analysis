@@ -578,8 +578,20 @@ ov::InferRequest landmarkRequest(ov::Core& core, const std::string& device, cons
 }
 
 int reflectanceViews(int argc, wchar_t** argv) {
+    const bool directional = std::wstring_view(argv[1]) == L"--directional-views";
+    if (std::wstring_view(argv[1]) == L"--directional-score") {
+        if (argc < 4 || argc % 2 != 0)
+            throw std::invalid_argument("Use --directional-score aligned.png proposal.png [aligned2.png proposal2.png ...]");
+        cv::setNumThreads(1);
+        for (int i = 2; i < argc; i += 2) {
+            portrait_moments::SharpView view{readPortrait(argv[i+1])};
+            const bool ok = portrait_moments::assessDirectional(readPortrait(argv[i]), view);
+            std::cout << ok << ' ' << view.replay << ' ' << view.support << ' ' << view.detail << std::endl;
+        }
+        return 0;
+    }
     if (argc < 6 || argc % 2 != 0)
-        throw std::invalid_argument("Use --reflectance-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
+        throw std::invalid_argument("Use --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
     const std::wstring_view target(argv[2]);
     if (target != L"CPU" && target != L"GPU")
         throw std::invalid_argument("Expected CPU or GPU.");
@@ -589,7 +601,8 @@ int reflectanceViews(int argc, wchar_t** argv) {
     portrait_moments::SharpGenerator generator(core, argv[3], device);
     for (int i = 4; i < argc; i += 2) {
         if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
-        const auto views = generator.reflectance(readPortrait(argv[i]));
+        const auto input = readPortrait(argv[i]);
+        const auto views = directional ? generator.directional(input) : generator.reflectance(input);
         std::cout << (i - 4) / 2 << " views " << views.size();
         for (const auto& view : views)
             std::cout << ' ' << view.hypothesis << ' ' << view.replay << ' ' << view.support << ' ' << view.detail;
@@ -854,7 +867,9 @@ int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--motion-guide" || std::wstring_view(argv[1]) == L"--motion-views"))
             return motionGuides(argc, argv);
-        if (argc > 1 && std::wstring_view(argv[1]) == L"--reflectance-views")
+        if (argc > 1 && (std::wstring_view(argv[1]) == L"--reflectance-views" ||
+                         std::wstring_view(argv[1]) == L"--directional-views" ||
+                         std::wstring_view(argv[1]) == L"--directional-score"))
             return reflectanceViews(argc, argv);
         if (argc > 1 && std::wstring_view(argv[1]) == L"--fit-structures") {
             if (argc != 4)

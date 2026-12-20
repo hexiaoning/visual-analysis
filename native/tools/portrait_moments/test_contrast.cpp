@@ -5,6 +5,7 @@
 #include "motion_guide.h"
 #include "structure_bank.h"
 
+#include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -32,6 +33,20 @@ void expectInvalid(Fn fn) {
 
 static void checkReflectance() {
     const cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(45, 44, 115));
+    SharpView invalid{flat};
+    require(!assessDirectional(flat,invalid));
+    expectInvalid([&] { assessDirectional(flat.row(0),invalid); });
+    cv::Mat texture(512,512,CV_8UC3), observed;
+    cv::RNG random(6219);
+    random.fill(texture,cv::RNG::UNIFORM,0,255);
+    cv::GaussianBlur(texture,texture,{},2.);
+    cv::blur(texture,observed,{37,1});
+    cv::warpAffine(observed,observed,cv::Matx23d(1,0,21,0,1,-9),texture.size());
+    SharpView detail{texture};
+    require(assessDirectional(observed,detail));
+    require(detail.replay > .98 && detail.support > .98);
+    cv::flip(texture,detail.image,1);
+    require(!assessDirectional(observed,detail));
     require(selectReflectance(flat, {flat,flat}).empty());
     expectInvalid([&] { selectReflectance(flat, {flat,cv::Mat()}); });
     expectInvalid([&] { selectReflectance(flat.row(0), {flat,flat}); });

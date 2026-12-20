@@ -157,12 +157,22 @@ Mat band(const Mat& y, double a, double b) {
     return smooth(y, a)-smooth(y, b);
 }
 
-bool assess(const Mat& raw, SharpView& view, bool recordAll = false, double* weakest = nullptr) {
+Mat faceMask(Size size) {
+    Mat ellipse = Mat::zeros(size, CV_8U);
+    for (int i = 0; i < size.height; ++i) {
+        auto* row = ellipse.ptr<uchar>(i);
+        for (int j = 0; j < size.width; ++j) {
+            const double u = (j-256)/122., v = (i-306)/113.;
+            row[j] = u*u + v*v < 1. ? 255 : 0;
+        }
+    }
+    return ellipse;
+}
+
+bool localSupport(const Mat& a, const Mat& b, double& support, bool recordAll, double* weakest) {
     bool supported = true;
     const Rect regions[]{{139,209,108,62}, {265,209,108,62}, {208,271,96,76}, {181,336,150,74}};
-    Mat x = cast(luma(raw), CV_32F), y = cast(luma(view.image), CV_32F);
-    Mat a = band(x, 4., 16.), b = band(y, 4., 16.);
-    view.support = 0.;
+    support = 0.;
     if (weakest) *weakest = 1.;
     for (const Rect& area : regions) {
         const double value = correlation(a(area), b(area));
@@ -171,21 +181,19 @@ bool assess(const Mat& raw, SharpView& view, bool recordAll = false, double* wea
             supported = false;
         if (!recordAll && !supported)
             return false;
-        view.support += .25*value;
+        support += .25*value;
     }
-    view.detail = deviation(band(y,.65,2.2)(Rect(134,180,242,219)));
-    supported = supported && view.support >= .85 && view.detail >= .85;
-    if (!recordAll && !supported)
-        return false;
+    return supported && support >= .85;
+}
 
-    Mat ellipse = Mat::zeros(x.size(), CV_8U);
-    for (int i = 0; i < x.rows; ++i) {
-        auto* row = ellipse.ptr<uchar>(i);
-        for (int j = 0; j < x.cols; ++j) {
-            const double u = (j-256)/122., v = (i-306)/113.;
-            row[j] = u*u + v*v < 1. ? 255 : 0;
-        }
-    }
+bool assess(const Mat& raw, SharpView& view, bool recordAll = false, double* weakest = nullptr) {
+    Mat x = cast(luma(raw), CV_32F), y = cast(luma(view.image), CV_32F);
+    Mat a = band(x, 4., 16.), b = band(y, 4., 16.);
+    const bool supported = localSupport(a,b,view.support,recordAll,weakest);
+    if (!recordAll && !supported) return false;
+    view.detail = deviation(band(y,.65,2.2)(Rect(134,180,242,219)));
+    if (!recordAll && view.detail < .85) return false;
+    const Mat ellipse = faceMask(x.size());
     Mat target = band(luma(cast(raw, CV_32F)), 2., 12.);
     Mat guess = luma(cast(view.image, CV_32F));
     view.replay = -1.;
@@ -193,7 +201,7 @@ bool assess(const Mat& raw, SharpView& view, bool recordAll = false, double* wea
         Mat observed = sigma ? smooth(guess, sigma) : guess;
         view.replay = std::max(view.replay, correlation(target, band(observed, 2., 12.), ellipse));
     }
-    return supported && view.replay >= .90;
+    return supported && view.detail >= .85 && view.replay >= .90;
 }
 // Consecutive differences sum to the signal minus its coarse illumination.
 struct Pyramid {
@@ -663,6 +671,130 @@ std::vector<SharpView> SharpGenerator::reflectance(const Mat& raw) {
     requireFace(raw);
     return selectReflectance(raw, {decode(encode(logCondition(raw))), decode(encode(diffuseCondition(raw)))});
 }
+
+namespace {
+Mat lineSpread(int angle, int length) {
+    const double rad = angle * CV_PI / 180.;
+    const int r = (length + 1) / 2 + 1;
+    Mat kernel = Mat::zeros(2*r+1, 2*r+1, CV_32F);
+    for (int i = 0; i <= length*5; ++i) {
+        const double t = .2*i - .5*length;
+        const double x = r+t*std::cos(rad), y = r+t*std::sin(rad);
+        const int u = static_cast<int>(x), v = static_cast<int>(y);
+        for (int a : {0,1})
+            for (int b : {0,1})
+                kernel.at<float>(v+b,u+a) += static_cast<float>((1.-std::abs(x-u-a))*(1.-std::abs(y-v-b)));
+    }
+    return kernel / sum(kernel)[0];
+}
+
+Mat sweep(const Mat& signal, const Mat& kernel) {
+    Mat out;
+    filter2D(signal, out, -1, kernel);
+    return out;
+}
+
+struct Trajectory {
+    int angle = 0, length = 0;
+    Point offset;
+};
+
+Trajectory estimateLine(const Mat& input, const Mat& proposal) {
+    auto shrink = [](const Mat& y) {
+        Mat small;
+        resize(y, small, {128,128}, 0., 0., INTER_AREA);
+        return band(small, .6, 3.);
+    };
+    const Mat goal = shrink(input)(Rect(35,49,58,55)), source = shrink(proposal);
+    Trajectory best;
+    double peak = -2.;
+    auto attempt = [&](int angle, int length) {
+        Mat scores;
+        matchTemplate(sweep(source, lineSpread(angle,length))(Rect(19,33,90,87)), goal,
+                      scores, TM_CCOEFF_NORMED);
+        Point shift;
+        double score;
+        minMaxLoc(scores, nullptr, &score, nullptr, &shift);
+        if (score > peak) {
+            peak = score;
+            best = {angle, length, (shift-Point(16,16))*4};
+        }
+    };
+    for (int a = 0; a < 180; a += 12)
+        for (int l = 5; l <= 21; l += 4) attempt(a,l);
+    const auto coarse = best;
+    for (int a = coarse.angle-8; a <= coarse.angle+8; a += 4)
+        for (int l = coarse.length-2; l <= coarse.length+2; l += 2) attempt(a,l);
+    best.length *= 4;
+    return best;
+}
+
+// Correct only the residual visible through the estimated exposure. The
+// centered symmetric PSF is its own transpose away from the image border.
+Mat backProject(const Mat& raw, const Mat& draft) {
+    const Mat y = luma(cast(raw,CV_32F)), z = luma(cast(draft,CV_32F));
+    const auto motion = estimateLine(y,z);
+    const Mat kernel = lineSpread(motion.angle,motion.length);
+    const Mat base = smooth(y, 32.);
+    Mat detail = z - smooth(z,32.);
+    const Mat goal = y - sweep(base,kernel);
+    for (int step = 0; step < 4; ++step) {
+        const Mat error = goal - sweep(detail,kernel);
+        detail += .82*clip(sweep(error,kernel), 28.);
+    }
+    Mat delta = clip(base + detail - y, 92.);
+    for (int j = 0; j < y.rows; ++j) {
+        float* row = delta.ptr<float>(j);
+        for (int i = 0; i < y.cols; ++i)
+            row[i] *= easing((1.35-std::hypot((j-300.)/128., (i-256.)/149.))/.36);
+    }
+    return cast(cast(raw,CV_32F) + color(delta),CV_8U);
+}
+}
+
+bool assessDirectional(const Mat& raw, SharpView& view) {
+    requireFace(raw);
+    requireFace(view.image);
+    const Mat y = luma(cast(raw,CV_32F)), z = luma(cast(view.image,CV_32F));
+    const auto motion = estimateLine(y,z);
+    const Mat observed = sweep(z,lineSpread(motion.angle,motion.length));
+    const Mat target = band(y,2.,12.);
+    const Rect face(136,196,240,210);
+    const Point corner = motion.offset - Point(6,6);
+    Mat scores;
+    matchTemplate(band(observed,2.,12.)(Rect(face.tl()+corner,face.size()+Size(12,12))),
+                  target(face), scores, TM_CCOEFF_NORMED);
+    Point shift;
+    minMaxLoc(scores,nullptr,nullptr,nullptr,&shift);
+    shift += corner;
+    Mat aligned;
+    warpAffine(observed, aligned, Matx23d(1,0,-shift.x,0,1,-shift.y), y.size(),
+               INTER_NEAREST, BORDER_REFLECT_101);
+    view.replay = correlation(target,band(aligned,2.,12.),faceMask(y.size()));
+    view.detail = deviation(band(cast(luma(view.image),CV_32F),.65,2.2)(Rect(134,180,242,219)));
+    const Mat a = band(cast(luma(raw), CV_32F),4.,16.);
+    const Mat b = band(cast(cast(aligned,CV_8U),CV_32F),4.,16.);
+    return localSupport(a,b,view.support,true,nullptr) && view.replay >= .90 &&
+           view.detail >= .85 && view.detail <= 7.5;
+}
+
+std::vector<SharpView> SharpGenerator::directional(const Mat& raw) {
+    requireFace(raw);
+    const std::array<Mat,2> drafts{decode(encode(logCondition(raw))), decode(encode(diffuseCondition(raw)))};
+    auto result = selectReflectance(raw,drafts);
+    for (int i = 0; i < 2; ++i) {
+        // At most one image per decoded hypothesis, even if two fits pass.
+        if (std::any_of(result.begin(),result.end(),[i](const SharpView& v){return v.hypothesis == 61+i;}))
+            continue;
+        SharpView v{backProject(raw,drafts[i])};
+        v.hypothesis = 71+i;
+        if (!assessDirectional(raw,v)) continue;
+        if (!result.empty() && !differentShutterViews(result.front().image,v.image)) continue;
+        result.push_back(std::move(v));
+    }
+    return result;
+}
+
 
 std::vector<SharpView> SharpGenerator::motion(const Mat& raw, const Mat& combined, const Mat& guide) {
     requireFace(raw);
