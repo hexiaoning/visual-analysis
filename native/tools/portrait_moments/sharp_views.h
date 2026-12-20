@@ -45,10 +45,14 @@ std::vector<SharpView> supportedDetails(const cv::Mat& raw, const std::vector<Sh
 void retainLine(std::vector<SharpView>& views, const SharpView& line);
 std::vector<SharpView> shutterDetails(const cv::Mat& raw, const std::vector<SharpView>& original,
                                       ov::InferRequest& request);
+bool differentFaceShape(const cv::Mat& first, const cv::Mat& second);
+cv::Mat reflectionGuide(const cv::Mat& raw);
+enum class PhaseMode { Direct, Lights, Supplement, Reflected };
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
     std::vector<SharpView> trajectory(const cv::Mat& raw, ov::InferRequest& motion, bool combine = false);
+    std::vector<SharpView> reflectedPhases(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
     std::vector<SharpView> phaseLighting(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
     std::vector<SharpView> visibleLid(const cv::Mat& raw);
     std::vector<SharpView> lids(const cv::Mat& raw, ov::InferRequest& motion);
@@ -76,8 +80,8 @@ class SharpGenerator {
 std::vector<SharpView> phaseScales(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                    ov::InferRequest& exposure, ov::InferRequest& correction);
 std::vector<SharpView> phaseViews(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
-                                  ov::InferRequest& request, SharpGenerator* generator = nullptr, bool lighting = false,
-                                  bool supplement = false);
+                                  ov::InferRequest& request, SharpGenerator* generator = nullptr,
+                                  PhaseMode mode = PhaseMode::Direct);
 // Append at most one result per distinct appearance, preserving every base view.
 void appendPhasePortraits(std::vector<SharpView>& views, const std::vector<SharpView>& generated);
 cv::Mat colorPortrait(const cv::Mat& guide, const cv::Mat& draft);

@@ -841,6 +841,97 @@ std::vector<SharpView> SharpGenerator::trajectory(const Mat& raw, ov::InferReque
     return renders;
 }
 
+// Estimate a guide in the aligned face grid. Let the other eye
+// contribute local contrast only where one side has lost information.
+// This is a proposal for the generator, never the final reconstruction.
+Mat reflectionGuide(const Mat& raw) {
+    requireFace(raw);
+    const Mat pixels = cast(raw, CV_32F);
+    const Mat y = luma(pixels);
+    const bool dark = tinted(raw);
+    Mat source = y;
+    if (dark) {
+        Mat bgr[3];
+        split(pixels, bgr);
+        source = .75*bgr[2] + .25*y;
+    }
+    Mat m = smooth(source, 2.2);
+    const Mat low = smooth(m, 19.);
+    const Mat contrast = m - low;
+    Mat other;
+    flip(contrast, other, 1);
+    Mat energy;
+    cv::sqrt(boxAverage(contrast.mul(contrast), 31) + 4., energy);
+    const Mat mask = cv::min(1., cv::max(0., ((dark ? -1. : 1.) * contrast - 6.) / energy));
+    const Mat damage = smooth(mask, 6.);
+    Mat opposite;
+    flip(damage, opposite, 1);
+    Mat fixed = m.clone();
+    for (int j = 171; j < 304; ++j) {
+        const double vertical = easing((j-171.)/40.) * easing((304.-j)/40.);
+        for (int i = 95; i < 417; ++i) {
+            const double x = std::abs(i-255.5);
+            const double zone = vertical * easing((x-12.)/30.) * easing((160.-x)/50.);
+            const double target = damage.at<float>(j,i), peer = opposite.at<float>(j,i);
+            const double weight = zone * easing((target-.08)/.36) * easing((target-peer)/.22);
+            const double observed = contrast.at<float>(j,i), reflected = other.at<float>(j,i);
+            // Soften the corrupted side; an asymmetric pose should not be
+            // forced to have two identical eyes.
+            fixed.at<float>(j,i) += float(weight * (.55*reflected - .88*observed));
+        }
+    }
+    const double a = percentile(fixed(toneRegion), .05), b = percentile(fixed(toneRegion), .95);
+    // A nearly flat background must not amplify residual glare back to white.
+    Mat guide = 148. + (fixed - .5*(a+b)) * (94. / std::max(b-a, 72.));
+    guide += .42*(146. - smooth(guide, 27.));
+    return cast(color(guide), CV_8U);
+}
+
+// A pair can differ in fine texture while preserving exactly the same
+// expression. Check displaced whole features, independently of fine strokes.
+bool differentFaceShape(const Mat& first, const Mat& second) {
+    requireFace(first);
+    requireFace(second);
+    auto contours = [](const Mat& p) {
+        return band(luma(cast(p, CV_32F)), 2.4, 10.);
+    };
+    const Mat a = contours(first), b = contours(second);
+    auto distinctRegion = [](const Mat& src, const Mat& dst, Rect r) {
+        Scalar meanValue, sd;
+        meanStdDev(src(r), meanValue, sd);
+        if (sd[0] < 1.) return false;
+        Mat scores;
+        matchTemplate(dst(r + Size(30,30) - Point(15,15)), src(r), scores, TM_CCOEFF_NORMED);
+        double peak;
+        minMaxLoc(scores, nullptr, &peak);
+        return peak <= .92;
+    };
+    int count = 0;
+    for (Rect area : {Rect(139,209,108,62), Rect(265,209,108,62), Rect(208,271,96,76), Rect(174,337,164,67)})
+        if (distinctRegion(a,b,area) && distinctRegion(b,a,area)) ++count;
+    return count >= 2;
+}
+
+std::vector<SharpView> SharpGenerator::reflectedPhases(const Mat& raw, const Mat& first, const Mat& last) {
+    requireFace(raw);
+    const std::vector<Mat> states{first, last};
+    std::vector<Mat> drafts;
+    for (const Mat& state : states) {
+        Mat guide = reflectionGuide(state);
+        Mat flipped, draft;
+        flip(guide, flipped, 1);
+        flip(decode(encode(flipped)), draft, 1);
+        drafts.push_back(draft);
+    }
+    auto candidates = finishTrajectory(raw, states, drafts);
+    if (candidates.size() == 2 && !differentFaceShape(candidates[0].image, candidates[1].image)) {
+        if (candidates[1].replay > candidates[0].replay)
+            std::swap(candidates[0], candidates[1]);
+        candidates.resize(1);
+    }
+    return candidates;
+}
+
 // A reflection can stay fixed across the exposure. Cross each estimated
 // position with both illumination guides before testing or deduplicating.
 std::vector<SharpView> SharpGenerator::phaseLighting(const Mat& raw, const Mat& first, const Mat& last) {

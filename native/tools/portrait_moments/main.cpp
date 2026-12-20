@@ -833,11 +833,15 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool scales = std::wstring_view(argv[1]) == L"--phase-scales";
     const bool lighting = std::wstring_view(argv[1]) == L"--phase-lights";
     const bool supplement = std::wstring_view(argv[1]) == L"--phase-supplement";
-    const bool portraits = lighting || supplement || std::wstring_view(argv[1]) == L"--phase-portraits";
+    const bool reflected = std::wstring_view(argv[1]) == L"--phase-reflected";
+    const bool portraits = lighting || reflected || supplement || std::wstring_view(argv[1]) == L"--phase-portraits";
+    using portrait_moments::PhaseMode;
+    const auto mode = lighting ? PhaseMode::Lights : reflected ? PhaseMode::Reflected :
+                      supplement ? PhaseMode::Supplement : PhaseMode::Direct;
     const int first = portraits ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
-                                    "--phase-portraits|--phase-lights|--phase-supplement CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
+                                    "--phase-portraits|--phase-lights|--phase-reflected|--phase-supplement CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
     const std::wstring_view requested(argv[2]);
     if (requested != L"CPU" && requested != L"GPU")
         throw std::invalid_argument("Expected CPU or GPU.");
@@ -854,7 +858,7 @@ int phaseMode(int argc, wchar_t** argv) {
         const auto raw = readPortrait(argv[i]);
         const auto changes = portrait_moments::inferChanges(raw, motion);
         const auto views = scales ? portrait_moments::phaseScales(raw, changes, motion, correction)
-                                  : portrait_moments::phaseViews(raw, changes, correction, generator.get(), lighting, supplement);
+                                  : portrait_moments::phaseViews(raw, changes, correction, generator.get(), mode);
         publishPortraits(argv[i+1], views.size(), [&](const fs::path& path, std::size_t n) {
             writeImage(path, views[n].image);
         });
@@ -949,6 +953,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-reflected" ||
                          std::wstring_view(argv[1]) == L"--phase-supplement" ||
                          std::wstring_view(argv[1]) == L"--phase-scales" || std::wstring_view(argv[1]) == L"--phase-lights"))
             return phaseMode(argc, argv);

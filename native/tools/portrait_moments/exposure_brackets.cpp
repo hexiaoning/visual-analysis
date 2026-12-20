@@ -581,11 +581,13 @@ void appendPhasePortraits(std::vector<SharpView>& views, const std::vector<Sharp
 }
 
 std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::InferRequest& request,
-                                  SharpGenerator* generator, bool lighting, bool supplement) {
-    if (supplement && (!generator || lighting))
+                                  SharpGenerator* generator, PhaseMode mode) {
+    const bool lighting = mode == PhaseMode::Lights;
+    const bool supplement = mode == PhaseMode::Supplement;
+    if (supplement && !generator)
         throw std::invalid_argument("The supplemental pass needs the direct portrait generator.");
     validateMotion(raw, changes);
-    if (lighting && !generator)
+    if ((lighting || mode == PhaseMode::Reflected) && !generator)
         throw std::invalid_argument("Lighting hypotheses need a portrait generator.");
     const auto prediction = predictPhases(raw, changes, request);
     const Mat mask = portraitWindow(raw.size());
@@ -599,6 +601,7 @@ std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::In
         base = selectMotion(raw, detailed, true);
         if (!generator || base.size() == 4) return base;
     }
+    if (mode == PhaseMode::Reflected) return generator->reflectedPhases(raw, frames.front(), frames.back());
     if (lighting) return generator->phaseLighting(raw, frames.front(), frames.back());
     {
         // Use the predicted displacement, not a second input photo, to
