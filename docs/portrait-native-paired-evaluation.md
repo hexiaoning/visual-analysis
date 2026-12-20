@@ -18445,3 +18445,49 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 仅提交研究工具和评测记录，桌面默认流程未改，未打包发布。下一步应直接改变候选的眼睑、口型等结构，再联合检验同一输入下的多种外观，单靠亮度修正不能解决这个问题。现有证据没有证明能覆盖所有可能原像。
 
 [三张翻拍及模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/additional.html>) · [细节训练](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/detail.json>) · [四种输出统计](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/totals.json>) · [眼部与亮度变化](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/effects.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/device-polish.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/README.md>)
+
+## 第 792 轮　用不同眼睑和唇线引导清晰人像生成
+
+**结论**　三张翻拍都能输出视觉上清晰的假设，实拍外观覆盖却大幅下降。当前分支仅供查看生成结果和定位问题。未替换桌面应用默认流程，未打包。没有证据表明生成的五官与本人相同。
+
+**原生流程**　在 Windows 11 上运行 `--expression-views`，每次只向本地 GFPGAN 1.4 传入一张模糊人像派生的引导。根据对齐脸部亮度分位数归一化曝光，两个尺度的暗线加权定位双眼和嘴部。生成三次，分别不加器官轮廓、引导较开的眼睛和露齿、引导窄眼与收唇。第三次在眼周还尝试压低局部反光。引导只进入生成器，分支名称不能说明生成图一定具有对应表情。
+
+在 b8c56f1 中，所有生成图都会重配亮度。三张分别入选 2、1、2 张，第二张有一张能看见眼睛的原稿在调色前通过回放，但调整后未能作为另一个候选保留。0006482 改为先验证原稿。原稿未通过才尝试按 1、0.66、0.38、0.20 的权重混合中频亮度，选择第一个合格版本。两眼处于深阴影时优先保留带引导的候选，再考虑无引导假设。
+
+整体模糊回放相关至少 0.90，四区均值至少 0.85、最低至少 0.75，细节强度 1.60 至 7.50。多图须两两通过双向纹理差异检查，且至少两个局部配准后的残差达到 0.10。回放只比较局部频带，允许模糊和色调差异。它对五官错位及破碎镜框仍不够敏感。
+
+**三张翻拍**　按实际输出顺序列出。清晰度为亮度频带强度，吻合度为再模糊相关，两项都不能表示身份或长相概率。
+
+| 输入 | 候选数 | 清晰度 | 吻合度 |
+| --- | ---: | --- | --- |
+| 蓝帽 | 2 | 3.41、3.76 | 0.982、0.913 |
+| 暗部偏红 | 3 | 3.57、3.40、3.63 | 0.938、0.920、0.983 |
+| 眼部反光 | 3 | 5.92、5.66、5.45 | 0.919、0.918、0.924 |
+
+蓝帽图的眼睛、牙齿和嘴角有差异，幅度较小。第二张能看见不同眼睑开合，但无引导版本的眼部仍然发黑。第三张嘴部差异明显，减弱高光仍未解决镜框断线和镜片反光。三个案例都缺少原片，无法确定真实长相。
+
+**实拍对照**　从上轮 64 组中按固定散列交替抽取 12 组未命中、12 组已命中，分两批运行。每组 1 张模糊输入、4 张实拍参考。每一批先完成原生预测、记录文件散列，再由独立进程读取参考。沿用原有严格标准，不能把这批反复评测的素材视为盲测。分层抽取也影响总体比例。
+
+| 方法 | 输出张数 | 一对一命中 / 96 | 允许复用命中 / 96 | 零命中组 | 双眼梯度相关均值 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 791 轮 | 44 | 17 | 39 | 12 | 0.5936 |
+| 此次仅无引导 | 24 | 0 | 0 | 24 | 0.5582 |
+| 此次三路经筛选 | 61 | 0 | 0 | 24 | 0.5613 |
+| 此次全部生成原稿 | 72 | 0 | 0 | 24 | 0.5621 |
+
+22 组保留多张。细节强度中位数从 1.78 升至 3.18。各参考取双眼梯度最相近的候选，24 帧比上轮增加超过 0.01，59 帧降低超过 0.01。样本 rb-00010-0070 是侧脸，眼睑引导与镜框重叠，唇线跑到脸外。两个尺度的 HR-noSA 事后检查显示，无引导解码图的眼、口中心距正脸预设位置最大偏差 35.4 像素。该诊断依赖估计点位，未用于筛选。
+
+**失分原因与曝光对照**　每张输出分别和该组四个参考比较。结构相似度不得比输入降低超过 0.02，边缘分至少为 0.10 且比输入高至少 0.015，清晰度比值需在 0.52 到 1.58 内。三项同时通过后才测人脸向量余弦相似度，门槛 0.55。未算余弦时保留空值。下列各项是独立通过次数，不能将外观未通过解释为已测得身份不一致。
+
+| 处理 | 总比较次数 | 结构相似度通过 | 边缘通过 | 清晰度比值通过 | 三项同时通过 | 再通过向量检查 | 一对一命中 / 96 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 原生候选 | 244 | 0 | 19 | 148 | 0 | 0 | 0 |
+| A 恢复原色及整体曝光 | 92 | 26 | 5 | 92 | 5 | 4 | 3 |
+| B 同时保留原片较低频率 | 104 | 25 | 11 | 101 | 8 | 5 | 4 |
+| C 进一步保留原片轮廓 | 100 | 24 | 9 | 100 | 7 | 5 | 4 |
+
+对照在内存中对原生入选图逐张计算，恢复观测色差。A 在脸区用亮度带通回归增益并匹配平均亮度。B 和 C 以原图低频作为底层，分别按 σ 7 和 3.2 分解，在 σ 1.6 以下的细节带保留至少 0.73 的增益。复核回放、细节和去重后才比较参考，因此各行比较次数不同。B 的四个严格命中全来自无引导分支，集中在视频 00008。恢复曝光有帮助，但无法单独消除眼、嘴形状偏差。下一步应以实测姿态限制引导，并在训练时同时约束原片曝光和清晰轮廓。
+
+**设备**　原生测试通过。三张翻拍加一张侧脸，CPU 合计 37.30 秒，Intel UHD 630 合计 71.44 秒，包含加载与编译，运行中有并行实验。11 张结果的分支顺序一致，最大像素通道差异为 1/255。日志确认编码器和解码器均在选定设备运行，保留 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/kernel.errors.txt>)。未在 RTX 4070 SUPER 上验证。
+
+[三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/screens.html>) · [实拍第一组](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/paired.html>) · [实拍第二组](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/more.html>) · [翻拍评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/review-probe.json>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/metrics.json>) · [曝光与点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/calibration.json>) · [分项核验](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/gates.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/device.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/README.md>)
