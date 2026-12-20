@@ -18245,3 +18245,38 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **翻拍与设备**　两个补充模型对三张翻拍均未新增合格结果，保持 1、1、2 张。原片缺失，眼部阴影和反光仍难以辨认。六张输入的 CPU 与 Intel UHD 630 输出顺序和分支一致，最大通道差为 2/255。误差加权用时分别为 15.77 和 28.04 秒，幅度校准分别为 15.78 和 25.44 秒。包含启动开销，另有并行计算。GPU 日志显示三个网络均在 GPU.0 执行，目录中仍有 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/kernel.errors.txt>)。TestContrast 通过，未验收目标独显。保留研究入口，未更换桌面默认模型。
 
 [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/additional.html>) · [方向和幅度诊断](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/orientation.json>) · [端点分析](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/axis.json>) · [单图方向比较](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/directions-eval.json>) · [误差加权](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/alternate.json>) · [幅度校准](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/amplitude.json>) · [局部测量](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/calibration-amplitude.json>) · [加权验证](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/graded-test.json>) · [校准验证](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/widegraded-test.json>) · [加权设备](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/devices-pair.json>) · [校准设备](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/devices-wide.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/README.md>)
+
+## 第 785 轮　从一张模糊图预测多个运动方向，检查真实短曝光能否通过筛选
+
+**单图预测**　两条 Windows 原生研究命令先复现第 784 轮双模型的全部结果。用两眼、鼻、口的三个尺度梯度从八个轴向里估计最模糊的方向，再试垂直方向和两个对角方向。对每个方向分别恢复四个时刻，先检查单帧或联合回放，再与已选结果和同方向其他候选逐对去重。同一输入总计最多八张。此前用过的 64 组 RB2V-Face 和三张无清晰原片的翻拍参与本轮复测，不能视作盲测。
+
+- `--phase-axes` 用七种距离的对称采样，分别拟合两个端点和两个中间时刻的亮度变化。训练时用清晰帧确定最佳轴向和正反顺序，推理只用单张模糊输入。58 组用于拟合。另 12 组在已知最佳方向时，亮度平均绝对误差按每张参考取最近预测，由平滑输入的 7.58 降至 6.45。这个数值有方向先验，不能代替单图测试。
+- `--phase-axes-net` 加入专门训练的修正网络。在上述 12 组的固定裁片上，第 600 步综合损失最低，为 0.3511，方向线性预测为 0.3838。导出 ONNX 的单次测试最大偏差为 2.15 × 10⁻⁶。
+
+**配对复测**　对每张候选核对回放、细节和成对差异后，再读取参考帧。逐项校验基线输出与第 784 轮的文件散列及顺序。严格匹配要求每帧分配不同的候选并满足成对外观偏好。指标不能替代人眼确认。
+
+| 实验 | 输入组数 | 输出数 | 可复用匹配 | 严格匹配 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 上轮双模型 | 64 | 112 | 112/256 | 50/256 | 27 |
+| 双模型加线性方向 | 64 | 114 | 112/256 | 50/256 | 27 |
+| 上轮双模型，仅开发组 | 13 | 26 | 10/52 | 6/52 | 10 |
+| 双模型加方向修正网络，仅开发组 | 13 | 47 | 10/52 | 6/52 | 10 |
+
+线性模式只为 rb-00008-0624 新增两张，两张都未匹配。只看前四张和允许最多八张的结果相同。四帧均可区分的 26 组仍为 13/104。修正网络在开发组新增 21 张，出现横纹、眼部重影和轮廓错位，均未命中。没有把开发组的失败外推成另外 51 组的结果。三张翻拍在两条路径中仍然只留下相同的 1、1、2 张，未见清晰度改善，两套方案均未用于桌面默认功能。
+
+**独立筛选检查**　用单独编译的探针把每组四张实拍短曝光当作理想候选，直接执行同一个 C++ 筛选函数。生成程序没有接收参考帧。用枚举复核全部 64 组的最大可保留数量。
+
+| 检查 | 全部 64 组 | 四帧可区分的 26 组 |
+| --- | ---: | ---: |
+| 送入的真实参考帧 | 256 | 104 |
+| 仅检查细节强度 1.60 至 7.50 | 226 | 95 |
+| 同时满足回放检查 | 133 | 35 |
+| 再执行现行去重 | 54 | 17 |
+| 只保留细节检查和现行去重的模拟 | 98 | 48 |
+| 单独执行现行去重的模拟 | 118 | 56 |
+
+有 29 组没有一张真实帧入选，没有一组能同时保留全部四帧。逐级看，30 张先被细节下限排除，另 93 张没有通过回放，再有 79 张因去重无法同时保留。评分器将 251 对参考判为有区别，生成端只允许其中 105 对同时入选。换成评分器的区别条件、保持回放和细节检查，模拟可保留 82 张。两个判定都只是数值代理。54 是这批原样实拍经过当前流程的数量，不能当作生成模型的理论上限。放松筛选可能同时放行重影。下一轮需要用真实同曝光与不相关帧、平移副本和重影负例共同检验回放与去重。
+
+**运行验证**　TestContrast 和 14 项评分测试通过。六张相同输入上线性模式 CPU 与 Intel UHD 630 分别为 45.75 和 50.42 秒，修正网络分别为 54.25 和 62.41 秒。两模式各自的 CPU 与 GPU 选择相同，最大通道差均为 2/255。计时包含加载且有并行任务。网络执行日志为 GPU.0，工作目录仍出现 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/kernel.errors.txt>)。未验证 RTX 目标机。
+
+[三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/additional.html>) · [网络修正](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/refinement.html>) · [方向参数](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/fit.json>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/oriented.json>) · [候选数量对照](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/prefix.json>) · [开发评分](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/deepgraded-pilot.json>) · [实拍参考筛选](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/truthcheck.json>) · [各阶段损失](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/truthlimits.json>) · [线性模式设备](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/devices-axis.json>) · [网络模式设备](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/devices-deep.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-directional-exposure-785/README.md>)
