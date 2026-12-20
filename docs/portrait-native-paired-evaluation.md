@@ -17709,3 +17709,26 @@ rb-00009-0414 的第 3 帧仅由生成分支命中，但该候选与两张原生
 七种方案中共三组至少有一张命中，分别为 rb-00008-0597、rb-00009-0414、rb-00009-0691。全部命中图在回放或与已有曝光的差异检查中被排除。只有原有结果可以直接显示。后续应检验能否在替换近似候选时保住其余已覆盖的外观。另九组需要新的生成机制。人工观感和覆盖所有可能清晰原像均未获验证。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/cases.html>) · [12 组实拍与试验图](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/misses.html>) · [CPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/cpu.json>) · [GPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/gpu.json>) · [核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/kernel.errors.txt>) · [逐区结果](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/casechecks.json>) · [范围检查](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/domain.json>) · [原生复测](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/regression.json>) · [候选与增补检查](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/research.json>) · [归档校验](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/README.md>)
+
+## 第 763 轮　按局部梯度替换曝光候选
+
+沿用 RB2V-Face 的 46 组实拍开发样本，每组只把一张模糊人像送进模型，四张清晰帧用于事后评分。裁剪、边界镜像、参照配准和判定规则延续前轮。独立命中统计每帧能否找到一个通过检查的候选，联合命中还约束不同参照之间的外观差异能否同时体现。样本已反复用于调优，分数不能代替独立盲测与人眼确认。
+
+增加 Windows C++ 研究命令 `--gradient-views`。仅对原分支 1、2 的双曝光候选分别配准生成草图。在 1.65、4.6、11 三个尺度上按 33×33 邻域的梯度方向和能量混合细节，通过带约束的泊松方程求亮度修正，限幅 48，向脸外渐弱。候选需通过回放和清晰度检查，且整脸回放、四区平均、最弱区域和细节响应均高于被替换图。优先轻度修改一张，仍要求两张五官有别且均值符合原始曝光。未改动的另一张可能单独回放偏弱。命令只使用本地权重，未改桌面应用默认路径。
+
+| 方法 | 独立命中 /184 | 联合命中 /184 | 可区分参照对命中 | 四帧全中组 /46 | 零命中组 /46 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 旧版 | 115 | 87 | 30 | 8 | 12 |
+| 轻度优先 | 118 | 88 | 30 | 8 | 11 |
+| 强度优先 | 117 | 88 | 30 | 8 | 11 |
+| 直接引入配准草图 | 107 | 82 | 25 | 7 | 13 |
+
+轻度优先改动 13 组，12 组轻度、1 组较强，均只改第一张。原先独立通过的帧没有丢失。rb-00008-0597 新增帧 1、3，但同时只覆盖其中一帧。rb-00008-0195 新增帧 5，联合分配由 3 改到 5，数量不变。其余 11 组没有新增独立命中。三个用户样例走原先的亮度分支，CPU、核显分别与上一轮同设备输出的 SHA-256 完全一致，没有新增候选或清晰度收益。
+
+仅在离线评分时允许读取答案。遍历原结果和满足差异、回放条件的替换组合，最优联合命中 88。放宽限制、直接在每组现有候选中任选四张，联合命中 90。即使不限制数量，独立命中并集也只有 120，仍有 9 组零命中。这是当前候选池的局限。下一步应优先生成新的五官外观，单靠重排很难再提高召回。在旧版 12 组漏例上另试了三种运动补偿细节迁移，每组各两张，独立与联合命中分别为 1/1、2/2、3/2，未并入原生命令。
+
+原生代码 8495a48 通过对比度测试，46 组状态经 C++ 重放与筛选规则一致。最终 CPU 程序跑完 13 组改动样本和两组额外对照，输出文件散列逐一吻合。三张翻拍和两组新增命中同时在 CPU 与 Intel UHD 630 上实跑，5 张合计用时分别为 91.28 秒和 117.29 秒。三阶段均报告指定设备，分支相同，每张输出的通道平均绝对差最大为 0.000336（0 至 255）。核显重新评分在两组的独立与联合命中上均一致。运行目录出现 CISA 内核头部错误诊断，已保留原日志，不能据此认定其他显卡或目标机已通过验收。
+
+对比页 156 张嵌入图像通过解码检查。实验源码已按散列归档，清理本轮 624 项共 145,658,767 字节。
+
+[13 组对比](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/changes.html>) · [替换统计](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/replacement.json>) · [候选池分析](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/ceiling.json>) · [46 组选图复核](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/allstates.json>) · [成品抽测](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/verified.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/cpu.json>) · [其余替换及对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/edited.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/gpu.json>) · [核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/kernel.errors.txt>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/README.md>)
