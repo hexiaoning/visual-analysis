@@ -17677,3 +17677,35 @@ rb-00009-0414 的第 3 帧仅由生成分支命中，但该候选与两张原生
 **运行环境与限制**　Windows 原生工具使用本地模型。三张图同批耗时 CPU 58.01 秒，Intel UHD 630 为 69.64 秒，非独占环境。曝光模型、生成器编码和解码均记录 GPU 执行，候选分支一致，单图每通道平均绝对差最大约 0.0064（8 位）。Intel 留有内核诊断，进程正常退出。未在 RTX 4070 SUPER 上验证。未做独立人工评审，尚不能保证人眼认可或覆盖每一种可能原像。使用独立研究命令，未更改桌面应用默认行为。
 
 [翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/cases.html>) · [46 组对照和目视评看](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/paired.html>) · [系数与交叉验证](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/weights.json>) · [完整原生结果](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/delivered.json>) · [复用草图的对照](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/report.json>) · [曝光差验证](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/actualcheck.json>) · [设备和逐像素验证](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/verified.json>) · [Intel 诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/kernel.errors.txt>) · [归档](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/README.md>)
+
+## 第 762 轮　翻拍的亮度校正与十二组实拍漏例
+
+原生研究命令 `--light-views` 每次只读一张已对齐的模糊人像，模型放在本机。使用第 761 轮的校准范围判断是否沿用原曝光路径。在偏暗红色、过亮或过暗的范围外，改用三种不同条件的 GFPGAN 草图。取第一种为原始生成条件，另两种使用 1.055 和 0.94 倍视野变换、曝光估计及不同阴影压缩。对每张草图求平滑配准，保留清晰纹理，同时按输入修正低频光照。必要时增补平滑亮度残差。用于校验的原图保持不变。观察到一张嘴部变形的候选通过整体检查后，对第二张加严门槛。两张各自的左右眼、鼻、口四个相关度都要达到 0.90，且满足双向配准差异要求。这一门槛还需要独立验证。
+
+**翻拍结果**　Windows 原生 CPU 和 Intel UHD 630 运行同一个程序。三张合计分别用时 47.38 和 72.18 秒，未独占机器。两端依次选择分支 0、2、0，每张保留一个候选，曝光、编码、解码记录与所选设备相符。逐图 8 位通道平均绝对误差最大 0.00034。核显驱动仍留下 CISA 诊断，进程正常退出。没有使用 RTX 4070 SUPER 验证，尚未接入桌面应用。
+
+| 原图 | 上轮细节 | 本轮细节 | 上轮回放相关度 | 本轮回放相关度 | 单区最低 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 戴帽 | 3.25 | 4.43 | .993 | .989 | .978 |
+| 浅色上衣 | 3.30 | 3.68 | .967 | .940 | .946 |
+| 深色外套 | 2.99 / 3.46 | 3.45 | .972 / .951 | .945 | .914 |
+
+细节响应是脸区带通亮度标准差。前两张提高，第三张与上轮较高者持平。三张的回放相关度均有下降。第二张原始眼部缺乏信息，生成的眼睑与肤色有较大不确定性。第三张额外减弱眼周亮斑后仍补出镜框，不能当成戴眼镜的依据。三张均没有可核对的清晰原片。
+
+**实拍漏例**　46 组历史 RB2V-Face 实拍都在原校准范围。重点检查第 761 轮零命中的 12 组。重新运行原生程序，25 张结果与上轮逐文件 SHA-256 相同，仍无命中。其余 34 组本轮重新生成基础曝光图并核对历史散列，未重跑完整生成链。上轮的 115/184 逐帧和 87/184 联合命中仍只记作上轮数据。
+
+12 组的 48 帧真实参照仅用于事后评分。第 761 轮未采用的几个试验方案中，只有两组曾出现命中。本轮再作七种试验，合计 394 张实验输出。在每一类内列出逐帧命中最多的设置，作为诊断上限，实际输入端不能按参照选择。没有降低原有结构、清晰度、边缘、特征相似度门槛。该批图已经用于调试，结果不能解释为盲测。
+
+| 路径 | 试验图数 | 逐帧 / 48 | 联合 / 48 | 至少一帧命中 / 12 |
+| --- | ---: | ---: | ---: | ---: |
+| 原图左右对称配准 | 48 | 0 | 0 | 0 |
+| 曝光估计左右对称配准 | 96 | 2 | 2 | 1 |
+| 分层估计运动核和反卷积 | 24 | 1 | 1 | 1 |
+| 放大运动核再补中频 | 72 | 0 | 0 | 0 |
+| 缩小脸部后重新估计曝光 | 46 | 2 | 2 | 1 |
+| 配准后按三频段梯度重建 | 72 | 3 | 3 | 2 |
+| 强制尝试三路亮度校正 | 36 | 1 | 1 | 1 |
+
+七种方案中共三组至少有一张命中，分别为 rb-00008-0597、rb-00009-0414、rb-00009-0691。全部命中图在回放或与已有曝光的差异检查中被排除。只有原有结果可以直接显示。后续应检验能否在替换近似候选时保住其余已覆盖的外观。另九组需要新的生成机制。人工观感和覆盖所有可能清晰原像均未获验证。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/cases.html>) · [12 组实拍与试验图](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/misses.html>) · [CPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/cpu.json>) · [GPU 记录](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/gpu.json>) · [核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/kernel.errors.txt>) · [逐区结果](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/casechecks.json>) · [范围检查](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/domain.json>) · [原生复测](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/regression.json>) · [候选与增补检查](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/research.json>) · [归档校验](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-state-recall-762/README.md>)
