@@ -1,5 +1,7 @@
 #include "exposure_contrast.h"
 #include "sharp_views.h"
+#include "structure_bank.h"
+#include <stdexcept>
 
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
@@ -286,6 +288,154 @@ bool differentShutterViews(const cv::Mat& a, const cv::Mat& b) {
         return false;
     const auto residuals = localAppearanceResiduals(a, b);
     return std::count_if(residuals.begin(), residuals.end(), [](double v) { return v >= .10; }) >= 2;
+}
+
+namespace {
+// Limit the trial displacement to about two pixels. Fit local brightness
+// constancy at the resolution of the visible strokes, with a ridge term
+// for low-texture regions. Only the magnitude matters, not time order.
+double spanScale(const Mat& y, const Mat& drift) {
+    auto pool=[](const Mat& a) {
+        Mat b;
+        blur(a,b,{57,57});
+        return b;
+    };
+    Mat x1,x2;
+    const Mat a=smooth(y,4.), h=smooth(drift,4.);
+    Sobel(a,x1,-1,1,0,3,.125);
+    Sobel(a,x2,-1,0,1,3,.125);
+    const Mat xx=pool(x1.mul(x1))+.033, yy=pool(x2.mul(x2))+.033;
+    const Mat xy=pool(x1.mul(x2)), xt=pool(x1.mul(h)), yt=pool(x2.mul(h));
+    const Mat det=xx.mul(yy)-xy.mul(xy);
+    auto component=[&](const Mat& n) {
+        Mat result=cv::max(-10.,cv::min(10.,smooth(n/det,9.)));
+        return result;
+    };
+    Mat speed;
+    magnitude(component(xt.mul(yy)-yt.mul(xy)),component(yt.mul(xx)-xt.mul(xy)),speed);
+    return std::min(.95,2.2/(mean(speed(face))[0]+.05));
+}
+
+Mat addLuma(const Mat& base,const Mat& change) {
+    Mat value,bgr;
+    cvtColor(change,bgr,COLOR_GRAY2BGR);
+    cv::add(base,bgr,value,noArray(),CV_8U);
+    return value;
+}
+
+// Selectively lift high frequencies where the local gradients have
+// a dominant direction. A flat or weak estimate can still be rejected.
+Mat liftContours(const Mat& p,const Mat& mask) {
+    const Mat y=gray(p,false), low=smooth(y,.9);
+    const Mat mid=low-smooth(y,4.4), high=band(y,.7,2.8);
+    Mat energy;
+    blur(mid.mul(mid),energy,{13,13});
+    cv::sqrt(energy+.12,energy);
+    Mat flat=energy(face).clone();
+    auto start=flat.ptr<float>();
+    auto cut=start+static_cast<size_t>(.96*(flat.total()-1));
+    std::nth_element(start,cut,start+flat.total());
+    const Mat weight=cv::min(energy/std::max(2.f,*cut),1.);
+    Mat dx,dy,xx,yy,xy;
+    Sobel(low,dx,-1,1,0,3,.125);
+    Sobel(low,dy,-1,0,1,3,.125);
+    blur(dx.mul(dx),xx,{11,11});
+    blur(dy.mul(dy),yy,{11,11});
+    blur(dx.mul(dy),xy,{11,11});
+    Mat gap;
+    magnitude(xx-yy,2.*xy,gap);
+    const Mat gain=gap/(xx+yy+.03);
+    const Mat signal=gain.mul(weight.mul(weight)).mul(high);
+    auto render=[&](double v) { return addLuma(p,mask.mul(cv::max(-20.,cv::min(20.,v*signal)))); };
+    double lo=0.,hi=2.;
+    for (int i=0;i<7;++i) {
+        const double v=.5*(lo+hi);
+        if (contrast(band(gray(render(v)),.65,2.2)(face))<1.625) lo=v;
+        else hi=v;
+    }
+    return render(hi);
+}
+} // namespace
+
+std::vector<SharpView> shutterDetails(const Mat& raw,const std::vector<SharpView>& original,
+                                      ov::InferRequest& request) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || original.size()>4)
+        throw std::invalid_argument("Expected a 512px BGR observation and at most four views.");
+    for (const auto& v:original)
+        if (v.image.size()!=raw.size() || v.image.type()!=raw.type() || v.hypothesis<0 || v.hypothesis>=800)
+            throw std::invalid_argument("Invalid regional view.");
+    auto fused=[](const SharpView& v){return v.hypothesis>=200 && v.hypothesis<400;};
+    if (original.size()<2 || std::none_of(original.begin(),original.end(),fused)) return original;
+
+    const auto changes=inferChanges(raw,request);
+    Changes steps;
+    for (int i=0;i<4;++i) resize(changes[i],steps[i],raw.size(),0.,0.,INTER_CUBIC);
+    const Mat meanStep=(steps[0]+steps[3]+2.*(steps[1]+steps[2]))/6.;
+    const Mat drift=.5*(steps[3]-steps[0]);
+    const Mat lines=lineEstimate(raw), y=gray(lines,false);
+    const Mat motion=spanScale(y,drift)*cv::max(-18.,cv::min(18.,drift));
+    Mat mask(raw.size(),CV_32F);
+    for (int j=0;j<mask.rows;++j)
+        for (int i=0;i<mask.cols;++i) {
+            const float w=std::clamp((1.32f-std::hypot((i-256)/159.f,(j-297)/148.f))/.32f,0.f,1.f);
+            mask.at<float>(j,i)=w*w*(3.f-2.f*w);
+        }
+    Pair contours;
+    const Mat mid=y-gray(raw,false);
+    for (int j=0;j<2;++j) {
+        const Mat delta=mid+(steps[j*3]-meanStep);
+        contours[j]=liftContours(addLuma(raw,mask.mul(cv::max(-68.,cv::min(68.,delta)))),mask);
+    }
+    auto result=original;
+    for (size_t i=0;i<result.size();++i) {
+        if (!fused(original[i])) continue;
+        auto overlap=[&](const Mat& p) {
+            const Mat field=band(gray(p,false),2.,12.);
+            double peak=-1.;
+            for (size_t j=0;j<result.size();++j) {
+                if (i==j) continue;
+                const Mat other=band(gray(result[j].image,false),2.,12.);
+                Mat corr;
+                matchTemplate(field(face),other(face),corr,TM_CCOEFF_NORMED);
+                peak=std::max(peak,double(corr.at<float>(0,0)));
+            }
+            return peak;
+        };
+        double limit=overlap(original[i].image)-.01;
+        auto consider=[&](const Pair& ends,int offset) {
+            std::array<SharpView,2> candidates;
+            Pair inner;
+            Mat average;
+            addWeighted(ends[0],.5,ends[1],.5,0.,average);
+            for (int j=0;j<2;++j) {
+                auto& v=candidates[j];
+                v.image=ends[j];
+                v.hypothesis=offset+200*j+(original[i].hypothesis%200);
+                if (!assessStructure(raw,v) || v.detail<std::max(1.60,.75*original[i].detail)) return;
+                addWeighted(ends[j],2./3.,ends[1-j],1./3.,0.,inner[j]);
+            }
+            SharpView joint{average};
+            if (!assessStructure(raw,joint) || !supported(raw,average,ends,inner)) return;
+            // Both endpoints are evidence for the same trajectory. At most
+            // one can replace the fused view; all other views survive.
+            for (const auto& v:candidates) {
+                const double value=overlap(v.image);
+                if (value>=limit || differentShutterViews(original[i].image,v.image)) continue;
+                bool ok=true;
+                for (size_t j=0;j<result.size() && ok;++j)
+                    if (i!=j) ok=differentShutterViews(result[j].image,v.image);
+                if (ok) {
+                    result[i]=v;
+                    limit=value;
+                }
+            }
+        };
+        const Mat diff=gray(original[i].image,false)-y;
+        const Mat shape=.65*diff-.55*smooth(diff,6.);
+        consider({addLuma(lines,mask.mul(shape-motion)),addLuma(lines,mask.mul(shape+motion))},800);
+        consider(contours,1200);
+    }
+    return result;
 }
 
 bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine) {

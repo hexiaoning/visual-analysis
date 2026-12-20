@@ -40,6 +40,8 @@ SharpView lineView(const cv::Mat& raw, const cv::Mat& estimate);
 std::vector<SharpView> supportedDetails(const cv::Mat& raw, const std::vector<SharpView>& original,
                                        bool regional = false);
 void retainLine(std::vector<SharpView>& views, const SharpView& line);
+std::vector<SharpView> shutterDetails(const cv::Mat& raw, const std::vector<SharpView>& original,
+                                      ov::InferRequest& request);
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
