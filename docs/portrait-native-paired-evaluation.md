@@ -17897,3 +17897,27 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **翻拍与设备**　三张翻拍两版都入选 1、2、2 张，像素与上轮相同，无清晰真值。第二张暗眼区和第三张反光仍有歧义。两版 TestContrast 通过。替换版选 rb-00009-0414、rb-00010-0141 和第三张翻拍复跑，覆盖 81、82、61、62。CPU 和 Intel 核显都记录了曝光、编码、解码的实际设备。含启动和加载，前三组报出结果耗时分别为 33.9 秒和 228.9 秒，入选分支一致，四张图各通道最大绝对差均为 1。计时受并发负载影响。以上只验证本机，未改桌面版默认算法，未打包发布。
 
 [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/screens.html>) · [21 组实拍逐帧对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/paired.html>) · [融合与断框复核](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/fusion.html>) · [三种统计口径](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/counts.json>) · [逐组变化](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/summary.json>) · [完整评分](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/verdict.json>) · [追加版 CPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/runCPU.json>) · [追加版 GPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/runGPU.json>) · [替换版 CPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/selectedCPU.json>) · [替换版 GPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/selectedGPU.json>) · [设备复核](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/selected-devices.json>) · [归档校验](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/README.md>)
+
+## 第 770 轮　从同一张图估计两种尺度的运动
+
+**目标与实现**　对同一张长曝光，尝试给出多张分别对应不同实拍状态的清晰人像。Windows 原生研究命令 `--exposure-states`（41a0625）只读取单张对齐图和第 665 轮本地曝光模型。先按原顺序筛选 `--exposure-curved` 结果。对同一输入，额外沿估计的运动方向和垂直方向以 0.39、0.68 缩放，做四种变换推理。统一方向，对端点差按局部对比度调节幅度。设常规运动为 A，缩放后运动为 B，依次尝试 0.6A + 0.4B、B − 0.55A 和 B。沿每个方向取两端和三分之一幅度的两张内帧，检查全组对输入的解释，再逐个检查端点。补选前后的所有图都要和已保留的每一张通过双向差异检查，局部对齐后眼、鼻、口四区中至少两处残差达到 0.10。每个输入上限四张。没有把清晰参照送入生成器。
+
+**评分**　58 组 RB2V-Face 历史开发样本，每组 1 张长曝光和 4 张用于对照的短曝光，沿用第 769 轮的逐帧标准。使用第 1、3、5、7 帧，结构相似性相对输入下降不超过 0.02，边缘分至少 0.10 且比输入提高至少 0.015，清晰度比 0.52 至 1.58，特征余弦至少 0.55。逐帧计数允许一图命中多个时刻。严格分配（f24c8e1）对每个输入重新搜索最大一对一匹配，同一张候选最多用一次，入选图必须两两可区分。实拍帧若被判断为外观有别，还要求候选各自更接近分配给它的帧。优先最大化帧数，再最大化同时区分的实拍外观对数。这些样本已反复用于开发，未做独立盲评。
+
+**结果**　原版指同一批输入上的 `--exposure-curved`。只去重的版本先把原版局部差异要求从 0.04 提到 0.10。新版在此基础上再补选，核对所有通过去重的原候选与新命令输出的前段逐张 SHA-256 一致。
+
+| 58 组实拍 | 输出 | 逐帧命中 / 232 | 严格一对一 / 232 | 同时区分外观的组数 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原版 | 98 | 133 | 58 | 17 | 19 |
+| 只去重 | 94 | 126 | 55 | 14 | 19 |
+| 去重后补选 | 98 | 130 | 57 | 16 | 19 |
+
+相比只去重，补选为 rb-00008-0260 补回第 1、3 帧，为 rb-00008-0937 补回第 5、7 帧。这两组各增加一个可同时匹配的外观对。另两组补选都没有命中。与原版相比，仍失去 rb-00008-0260 第 5 帧和 rb-00009-0298 第 1、3 帧，没有新命中。三种方案均无一组能把四张不同输出分别匹配到全部四帧。
+
+**历史对照**　在第 769 轮的 21 组上，新版逐帧通过 23 / 84，严格分配为 7 / 84，与第 769 轮的 12 和 7 相比，只提升了允许重复计数的结果。历史九组漏例全部失败。另在第 765 轮的 46 组上，新版通过 107 / 184，严格分配 50 帧。根据第 765 轮的分数、候选差异与距离记录复算，当时逐帧通过 121 帧，涵盖本次全部 107 帧。旧记录未单列结构补选之间的所有差异，分别按禁止和允许它们成对入选计算，严格分配为 67 至 68 帧。差额来自 rb-00009-0560。两组历史对照有 9 组重合。
+
+**目视检查**　rb-00008-0937 的候选分别被分配到第 3 和第 5 帧，但两张的眼部都比实拍帧模糊，补选还加重鼻孔阴影。rb-00010-0106 的两个版本都保留明显的双重轮廓。对三张用户翻拍只输入各自对齐图，没有清晰真值。保留 1、1、2 张。蓝帽图少了一张近似图，保留图眼角和鼻孔有黑点。第二张回放相关高达 0.998 仍看不清眼部。第三张两图的眼部局部差异只有 0.042、0.032，鼻口差异为 0.157、0.119，通过了差异检查，仍无法分辨反光处的真实外观。自动评分不能证明高清或人眼看来一致。研究结果不替换默认算法。
+
+**运行与归档**　Windows 本机 TestContrast 通过。6 组包含 3 张翻拍和 3 组实拍，CPU 复跑 8 张输出与全量运行散列相同。CPU 和 Intel UHD 630 在此次负载下分别花费 16.3 和 24.7 秒，含模型加载。日志报告 CPU 和 GPU.0，8 张图的单通道绝对差最大为 1。核显同时写出 CISA 内核头诊断，未在目标独显上复测。两份对照页的 400 张预览全部解码，切换按钮及滑杆经脚本检查，未做浏览器版面验收。清理 450 个文件，按逻辑长度共 90,797,579 字节。保留复现文档、对照页和校验记录。
+
+[三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/screens.html>) · [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/paired.html>) · [逐组得失](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/audit-results.json>) · [旧版评分](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/results-curve.json>) · [新版评分](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/results-states.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/README.md>)
