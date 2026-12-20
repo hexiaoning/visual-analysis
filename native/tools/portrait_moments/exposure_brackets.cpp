@@ -424,24 +424,15 @@ double motionAgreement(const Mat& raw, const std::array<Mat, 4>& views) {
     return joint / 4.;
 }
 
-std::vector<SharpView> motionViews(const Mat& raw, const Changes& changes, bool useMotion) {
+static void validateMotion(const Mat& raw, const Changes& changes) {
     if (raw.type() != CV_8UC3 || raw.size() != Size(512, 512))
         throw std::invalid_argument("Invalid exposure image.");
     for (const auto& p : changes)
         if (p.type() != CV_32F || p.size() != Size(192, 192) || !checkRange(p, true, nullptr, -1024., 1024.))
             throw std::invalid_argument("Invalid exposure change.");
-    const Mat mask = portraitWindow(raw.size());
-    std::array<Mat, 4> frames;
-    for (int i = 0; i < 4; ++i) {
-        Mat delta;
-        resize(changes[i], delta, raw.size(), 0., 0., INTER_CUBIC);
-        const Mat offset = mask.mul(cv::max(-68., cv::min(68., delta)));
-        Mat estimate = lineEstimate(addLuma(raw, offset));
-        const double energy = contrast(band(gray(estimate), .65, 2.2)(face));
-        if (energy >= 1.1 && energy < 1.6)
-            estimate = liftContours(estimate, mask);
-        frames[i] = estimate;
-    }
+}
+
+static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames, bool useMotion) {
     // A middle view may resemble both endpoints even when the endpoints
     // themselves are distinct. Select the entire compatible set at once.
     const double joint = useMotion ? motionAgreement(raw, frames) : 0.;
@@ -476,6 +467,109 @@ std::vector<SharpView> motionViews(const Mat& raw, const Changes& changes, bool 
     return result;
 }
 
+std::vector<SharpView> motionViews(const Mat& raw, const Changes& changes, bool useMotion) {
+    validateMotion(raw, changes);
+    const Mat mask = portraitWindow(raw.size());
+    std::array<Mat, 4> frames;
+    for (int i = 0; i < 4; ++i) {
+        Mat delta;
+        resize(changes[i], delta, raw.size(), 0., 0., INTER_CUBIC);
+        const Mat offset = mask.mul(cv::max(-68., cv::min(68., delta)));
+        Mat estimate = lineEstimate(addLuma(raw, offset));
+        const double energy = contrast(band(gray(estimate), .65, 2.2)(face));
+        if (energy >= 1.1 && energy < 1.6)
+            estimate = liftContours(estimate, mask);
+        frames[i] = estimate;
+    }
+    return selectMotion(raw, frames, useMotion);
+}
+
+// The exposure model predicts coarse changes. Condition the residual
+// predictor on both the unscaled observation and all four estimates.
+// Both temporal orientations share the same data and the same weights.
+static std::array<Mat, 4> predictPhases(const Mat& raw, const Changes& changes,
+                                        ov::InferRequest& request) {
+    const Mat y = gray(raw, false);
+    const Mat center = y - smooth(y, 9.);
+    auto input = request.get_input_tensor();
+    if (input.get_shape() != ov::Shape{1, 5, 512, 512} || input.get_element_type() != ov::element::f32 ||
+        !input.is_continuous())
+        throw std::invalid_argument("Expected one five-plane phase input.");
+    auto store = [&](int i, const Mat& value) {
+        Mat plane(y.size(), CV_32F, input.data<float>() + i * y.total());
+        value.convertTo(plane, CV_32F, 1. / 24.);
+    };
+    store(0, center);
+    Changes prediction;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < 4; ++i) {
+            Mat delta;
+            resize(changes[pass ? 3-i : i], delta, raw.size(), 0., 0., INTER_CUBIC);
+            store(i + 1, center + delta);
+        }
+        request.infer();
+        auto output = request.get_output_tensor();
+        if (output.get_shape() != ov::Shape{1, 4, 512, 512} || output.get_element_type() != ov::element::f32 ||
+            !output.is_continuous())
+            throw std::runtime_error("Expected four full-resolution phase outputs.");
+        for (int i = 0; i < 4; ++i) {
+            Mat plane(y.size(), CV_32F, output.data<float>() + (pass ? 3-i : i) * y.total());
+            if (!checkRange(plane, true, nullptr, -80., 80.))
+                throw std::runtime_error("Non-finite or out-of-range phase output.");
+            if (pass == 0)
+                prediction[i] = plane.clone();
+            else
+                prediction[i] = 12. * (plane + prediction[i]) - center;
+        }
+    }
+    return prediction;
+}
+
+// Accentuate narrow strokes without driving a shadow or a highlight
+// past its local range. Very weak signals can still fail the detail test.
+static Mat phaseContours(const Mat& frame, const Mat& mask) {
+    const Mat y = gray(frame, false);
+    const Mat ridge = band(y, .65, 2.65);
+    Mat low, high;
+    const auto window = getStructuringElement(MORPH_RECT, {13, 13});
+    erode(y, low, window);
+    dilate(y, high, window);
+    const Mat room = .19 * (high - low);
+    const Mat lower = cv::max(low - y - room, -27.);
+    const Mat upper = cv::min(high - y + room, 27.);
+    auto render = [&](double gain) {
+        return addLuma(frame, mask.mul(cv::max(lower, cv::min(upper, gain * ridge))));
+    };
+    auto detail = [](const Mat& p) { return contrast(band(gray(p), .65, 2.2)(face)); };
+    const double initial = detail(frame);
+    if (initial >= 1.72 || initial < .5) return frame;
+    double lo = 0., hi = 4.5;
+    for (int i = 0; i < 6; ++i) {
+        double gain = .5 * (lo + hi);
+        if (detail(render(gain)) < 1.72) lo = gain;
+        else hi = gain;
+    }
+    return render(hi);
+}
+
+std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::InferRequest& request,
+                                  SharpGenerator* generator) {
+    validateMotion(raw, changes);
+    const auto prediction = predictPhases(raw, changes, request);
+    const Mat mask = portraitWindow(raw.size());
+    std::array<Mat, 4> frames;
+    for (int i = 0; i < 4; ++i)
+        frames[i] = addLuma(raw, mask.mul(cv::max(-68., cv::min(68., prediction[i]))));
+    if (generator) {
+        // Use the predicted displacement, not a second input photo, to
+        // condition two independent generative decodes. Recheck against raw.
+        const std::vector<Mat> endpoints{frames.front(), frames.back()};
+        const auto drafts = generator->generate(raw, endpoints, true);
+        return finishTrajectory(raw, endpoints, drafts);
+    }
+    for (auto& frame : frames) frame = phaseContours(frame, mask);
+    return selectMotion(raw, frames, true);
+}
 
 std::vector<SharpView> shutterDetails(const Mat& raw,const std::vector<SharpView>& original,
                                       ov::InferRequest& request) {

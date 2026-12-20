@@ -829,6 +829,43 @@ int sharpViews(int argc, wchar_t** argv) {
     return status;
 }
 
+int phaseMode(int argc, wchar_t** argv) {
+    const bool portraits = std::wstring_view(argv[1]) == L"--phase-portraits";
+    const int first = portraits ? 6 : 5;
+    if (argc < first + 2 || (argc - first) % 2)
+        throw std::invalid_argument("Use --phase-views CPU|GPU exposure.onnx phase.onnx image output or "
+                                    "--phase-portraits CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
+    const std::wstring_view requested(argv[2]);
+    if (requested != L"CPU" && requested != L"GPU")
+        throw std::invalid_argument("Expected CPU or GPU.");
+    const std::string device = requested == L"CPU" ? "CPU" : "GPU";
+    cv::setNumThreads(1);
+    ov::Core core;
+    auto exposure = compilePortraitGraph(core, device, argv[3], {1,1,192,192}, {1,4,192,192});
+    auto phase = compilePortraitGraph(core, device, argv[4], {1,5,512,512}, {1,4,512,512});
+    auto motion = exposure.create_infer_request(), correction = phase.create_infer_request();
+    std::unique_ptr<portrait_moments::SharpGenerator> generator;
+    if (portraits)
+        generator = std::make_unique<portrait_moments::SharpGenerator>(core, argv[5], device);
+    for (int i = first; i < argc; i += 2) {
+        const auto raw = readPortrait(argv[i]);
+        const auto changes = portrait_moments::inferChanges(raw, motion);
+        const auto views = portrait_moments::phaseViews(raw, changes, correction, generator.get());
+        publishPortraits(argv[i+1], views.size(), [&](const fs::path& path, std::size_t n) {
+            writeImage(path, views[n].image);
+        });
+        for (const auto& v : views) {
+            const bool joint = !portraits && v.hypothesis >= 4;
+            const int index = portraits ? (v.hypothesis - 91) * 3 : v.hypothesis % 4;
+            std::cout << "phase=" << index << " joint=" << joint << " agreement="
+                      << (joint ? v.support : v.replay) << " detail=" << v.detail << '\n';
+        }
+        std::cout << "phase device=" << phase.get_property(ov::execution_devices).front()
+                  << " exposure=" << exposure.get_property(ov::execution_devices).front() << std::endl;
+    }
+    return 0;
+}
+
 void contrast(const std::string& device, wchar_t** argv, int argc, bool brackets) {
     if (argc < 6 || argc % 2)
         throw std::invalid_argument("Expected portrait and output pairs after the exposure model.");
@@ -903,6 +940,8 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 
 int wmain(int argc, wchar_t** argv) {
     try {
+        if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits"))
+            return phaseMode(argc, argv);
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--motion-guide" || std::wstring_view(argv[1]) == L"--motion-views"))
             return motionGuides(argc, argv);
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--reflectance-views" ||

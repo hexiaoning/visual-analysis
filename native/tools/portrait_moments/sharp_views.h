@@ -72,6 +72,8 @@ class SharpGenerator {
     cv::Mat decode(const Features &features);
 };
 
+std::vector<SharpView> phaseViews(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
+                                  ov::InferRequest& request, SharpGenerator* generator = nullptr);
 cv::Mat colorPortrait(const cv::Mat& guide, const cv::Mat& draft);
 std::vector<SharpView> colorViews(const cv::Mat& raw, const std::vector<cv::Mat>& guides,
                                   const std::vector<cv::Mat>& drafts, ov::InferRequest& landmarks);

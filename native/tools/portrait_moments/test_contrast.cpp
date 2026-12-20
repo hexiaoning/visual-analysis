@@ -527,6 +527,8 @@ int main() {
         expectInvalid([&] { StructureBank invalid(std::filesystem::path{}); });
         require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
+        ov::InferRequest noPhase;
+        expectInvalid([&] { phaseViews(flat.col(0), offsets, noPhase); });
         require(motionViews(flat, offsets, true).empty());
         expectInvalid([&] { motionViews(flat.row(0), offsets, true); });
         const auto unchanged = middleView(flat, offsets);
@@ -556,6 +558,7 @@ int main() {
         expectInvalid([&] { bracketViews(step, offsets); });
         expectInvalid([&] { curvedExposure(step, offsets); });
         expectInvalid([&] { motionViews(step, offsets, false); });
+        expectInvalid([&] { phaseViews(step, offsets, noPhase); });
         offsets[1] = cv::Mat::zeros(192, 191, CV_32F);
         expectInvalid([&] { fuseContrast(step, offsets, center); });
         std::cout << "Exposure contrast checks passed.\n";
