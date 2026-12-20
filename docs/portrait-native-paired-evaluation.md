@@ -18025,3 +18025,21 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **核验范围**　Windows 原生测试通过。修正方向采样后，31 张线条中间图与拟合脚本的最大通道差为 1 级。对三张翻拍与两组实拍分别用 CPU 和 Intel UHD 630 复测，日志核对实际运行设备。替换前主实验两条路径各输出 11 张，单通道差最大 3 级，批处理含加载约 164 和 160 秒。单独遮挡实验各输出 4 张，最大差 2 级，约 23 和 53 秒。运行中有并行任务，未在目标独显上复测。本轮仅加入原生研究工具，未改正式应用。
 
 [翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/screens.html>) · [实拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/paired.html>) · [线条实验](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/rate-variations.json>) · [主实验](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/verified.json>) · [去重检查](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/diagnostic.json>) · [替换实验](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/exchange.json>) · [原生替换复测](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/swap-check.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/README.md>)
+
+## 第 776 轮　弱对比人像的五官细节融合
+
+**动机**　上轮的低头样本 rb-00008-0156，单独的线条估计虽然能通过部分实拍匹配，但五官仍糊，未达到清晰度门槛。将局部形变、宽频增益、方向一致性、混合校正及边缘增强应用于 9 组低细节人像，均未让这组通过实拍匹配。检查中发现，衣领与轮廓变锐也能抬高细节分。
+
+**原生研究命令**　`--supported-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output`。每次推理只读单张 512×512 对齐图和本地模型。以原生 `--lid-views` 为起点，只有至少两张候选、没有明显偏红或过亮且线条估计细节低于 1.68 时才尝试融合。以原图线条预测作底图，在双眼、鼻、嘴附近保留更多生成细节。对较宽的笔画，按两种尺度的原图局部相关性、候选间的线条一致性与局部对比度控制迁移强度。候选都来自同一输入，彼此吻合无法证明五官真实。
+
+**选择**　每个位置有原候选和融合版两种选择。融合版仍须满足模糊回放与分区约束，带通细节至少为 1.60 且不低于对应原候选的 75%。回放相关和局部平均支持度都不能下降。对最多 4 个位置联选，要求两两差异仍然通过，选择回放与支持度总和改善最大且超过 0.01 的组合。没有增加候选数，筛选过程不读取短曝光或评分答案。
+
+**实拍结果**　从上轮 28 组中按未补偿的线条细节选出 9 组，均曾用于方法研究，本轮比较新旧两种流程。每组按第 1、3、5、7 帧核对。先用其中 4 组选择分区融合方法，再用另外 5 组检查。共 27 张候选，4 张被融合替换。逐帧命中 7/36 → 11/36，严格一对一 4/36 → 6/36，不同外观的配对仍为 1 对。零命中组 6 → 5。4 个新增命中均出现在选择方法的 4 组中。其余 5 组保持 4/20，不能据此声称对新人物普遍有效。
+
+低头图 rb-00008-0156 的第 3 帧首次在这两套原生流程中通过，但候选眼睑偏深、嘴部偏软。该候选的回放相关 0.938 → 0.983，细节 2.14 → 1.69。其余三张替换也出现回放更接近而带通细节降低的情况。侧脸 rb-00008-0673 仍为零命中。三张翻拍保留原来的 1、2、4 张，无法核对真实外观。
+
+**不同外观**　仅在分析阶段查看 4 组试验稿的逐帧答案。两组各有 12 和 23 个候选组合能分别命中被判为不同的两帧，但这 35 对均未通过候选之间的差异检查。另外两组没有这样的组合。即使事后选择这批试验稿，也无法给出合格的新外观对。下一步需要生成可独立变化且有输入支持的五官形态，仅重新排序已测试的融合版本无法解决。
+
+**原生核验**　Windows 原生检查通过。9 组实拍和 3 张翻拍的 CPU 结果由原生第一阶段输出和新增步骤串联验证。另以 rb-00008-0156、rb-00009-0537、rb-00008-0063 及第三张翻拍完整复测。CPU 端到端输出与分步运行逐文件相同。Intel UHD 630 上确认曝光、编码与解码使用 GPU，12 张候选的顺序和编号与 CPU 一致，最大单通道差 3 级。含加载的批处理约为 CPU 100 秒、GPU 170 秒，未测目标独显。本轮为研究命令，未更改正式程序。
+
+[实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/paired.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/screens.html>) · [逐帧评分](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/graded.json>) · [不同外观检查](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/pairs.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/README.md>)
