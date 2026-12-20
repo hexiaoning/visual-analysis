@@ -64,6 +64,13 @@ static void checkReflectance() {
     const auto single = selectComponents(sample,{},sample,sample);
     require(single.size() == 1 && single[0].hypothesis == 81);
     require(selectComponents(sample,single,sample,sample).size() == 1);
+    auto conflict = single;
+    conflict.front().hypothesis = 61;
+    require(selectComponents(sample,conflict,sample,sample)[0].hypothesis == 61);
+    conflict.front().replay -= .02;
+    require(selectComponents(sample,conflict,sample,sample)[0].hypothesis == 81);
+    conflict.front().detail = 2.1*single.front().detail;
+    require(selectComponents(sample,conflict,sample,sample)[0].hypothesis == 61);
     require(cv::norm(sample,before,cv::NORM_INF) == 0.);
 }
 

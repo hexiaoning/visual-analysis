@@ -886,8 +886,15 @@ std::vector<SharpView> selectComponents(const Mat& raw, std::vector<SharpView> p
     if (!usable && !supported) return primary;
     const auto& choice = supported && (!usable || fine.detail > 1.10*plain.detail) ? fine : plain;
     if (choice.detail < 1.6) return primary;
-    for (const auto& v : primary)
-        if (!differentShutterViews(v.image,choice.image)) return primary;
+    for (const auto& v : primary) {
+        if (differentShutterViews(v.image,choice.image)) continue;
+        // Do not display near-duplicates. If there is only one generated
+        // interpretation, a much better replay may justify replacing it.
+        if (primary.size() == 1 && choice.replay >= .97 &&
+            choice.replay-v.replay >= .015 && choice.detail >= .5*v.detail)
+            return {choice};
+        return primary;
+    }
     primary.push_back(choice);
     return primary;
 }
