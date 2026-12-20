@@ -438,6 +438,15 @@ int main() {
         const auto single = bracketViews(flat, offsets);
         const auto staticViews = curvedExposure(flat, offsets);
         const cv::Mat uniform(512, 512, CV_8UC3, cv::Scalar::all(100));
+        std::vector<SharpView> alignedViews;
+        expectInvalid([&] { appendAlignedView(flat, {}, 131, alignedViews); });
+        appendAlignedView(uniform, uniform, 131, alignedViews);
+        require(alignedViews.empty());
+        alignedViews.resize(4, SharpView{uniform});
+        appendAlignedView(uniform, flat, 132, alignedViews);
+        require(alignedViews.size() == 4 && alignedViews.front().image.data == uniform.data);
+        alignedViews.push_back(SharpView{flat});
+        expectInvalid([&] { appendAlignedView(uniform, flat, 133, alignedViews); });
         require(profileViews(uniform, {}).empty());
         expectInvalid([&] { profileViews(uniform.row(0), {}); });
         expectInvalid([&] { profileViews(uniform, {SharpView{cv::Mat()}}); });

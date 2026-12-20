@@ -915,6 +915,61 @@ std::vector<SharpView> finishTrajectory(const Mat& raw, const std::vector<Mat>& 
     return output;
 }
 
+// A face detector cannot fix the exact crop of a blurred face. Sample a
+// small set of distinct alignments, then undo each transform before grading.
+// Reflections are used only as generator input, never as extra observations.
+std::vector<SharpView> SharpGenerator::reframed(const Mat& raw, ov::InferRequest& motion) {
+    auto result = profileViews(raw, trajectory(raw, motion, true));
+    struct Alignment { double sx, sy, x, y; };
+    static constexpr Alignment trials[] = {
+        {-.89, .95, 6., -8.}, {1.09, 1.12, -6., 9.}, {-1.04, .91, -4., 6.}
+    };
+    int id = 130;
+    for (const auto& t : trials) {
+        if (result.size() == 4) break;
+        ++id;
+        const Matx23d warp(t.sx, 0., 255.5*(1.-t.sx)+t.x, 0., t.sy, 280.*(1.-t.sy)+t.y);
+        Mat guide, draft;
+        warpAffine(id == 133 ? diffuseCondition(raw) : logCondition(raw), guide,
+                   warp, raw.size(), INTER_CUBIC, BORDER_REFLECT_101);
+        warpAffine(decode(encode(guide)), draft, warp, raw.size(),
+                   INTER_CUBIC | WARP_INVERSE_MAP, BORDER_REFLECT_101);
+        appendAlignedView(raw, draft, id, result);
+    }
+    return result;
+}
+
+void appendAlignedView(const Mat& raw, const Mat& draft, int id, std::vector<SharpView>& result) {
+    requireFace(raw);
+    requireFace(draft);
+    if (result.size() > 4) throw std::invalid_argument("Too many portrait candidates.");
+    for (const auto& v : result) requireFace(v.image);
+    if (result.size() == 4) return;
+    const Mat scene = cast(raw, CV_32F), y = luma(scene);
+    Mat grid, mask, aligned;
+    faceGrid(raw.size(), grid, mask);
+    const Mat flow = correspondence(y, luma(cast(draft, CV_32F)), grid);
+    remap(draft, aligned, grid + .65*smooth(flow, 6.), noArray(), INTER_CUBIC, BORDER_REFLECT_101);
+    const Mat z = luma(cast(aligned, CV_32F));
+    // Anchor shades and colour in the input. Transfer a progressively narrower
+    // band of the proposed face if coarse shapes disagree with the exposure.
+    const Mat local = band(z, 1., 5.);
+    Mat contrast;
+    cv::sqrt(boxAverage(local.mul(local), 31) + 1., contrast);
+    const Mat gain = cv::min(1.42, cv::max(.72, 8. / (contrast + 3.)));
+    for (double width : {13., 8., 5., 3.}) {
+        Mat delta = gain.mul(z - smooth(z, width)) - (y - smooth(y, width));
+        SharpView candidate;
+        candidate.hypothesis = id;
+        candidate.image = cast(scene + color(mask.mul(clip(delta, 68.))), CV_8U);
+        if (!assessStructure(raw, candidate) || candidate.detail < 1.6) continue;
+        for (const auto& v : result)
+            if (!differentShutterViews(v.image, candidate.image)) return;
+        result.push_back(candidate);
+        return;
+    }
+}
+
 std::vector<SharpView> SharpGenerator::reflectance(const Mat& raw) {
     requireFace(raw);
     return selectReflectance(raw, {decode(encode(logCondition(raw))), decode(encode(diffuseCondition(raw)))});
