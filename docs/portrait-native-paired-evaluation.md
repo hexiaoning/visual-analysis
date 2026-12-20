@@ -18085,3 +18085,36 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **Windows 原生核对**　原生检查通过。rb-00009-0673、rb-00008-0624、rb-00009-0537 的 8 张图完整 CPU 命令与分段重放结果逐文件一致。Intel UHD 630 的曝光、编码、解码均记录为 GPU.0，候选编号与顺序相同，最大单通道差 2 级。三图合计含加载，CPU 98.4 秒，核显 100.9 秒。同机还有其他任务，这次没有确认核显提速。核显目录的 [CISA 错误日志](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/kernel.errors.txt>) 与上轮逐字节相同，未测目标独显。三张翻拍仍是 1、2、4 张，原生分段结果与上轮逐文件相同。没有真实原片，不知道是否命中真实外貌。
 
 [9 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/paired.html>) · [4 组追加复测](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/extra.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/screens.html>) · [实拍反查](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/oracle.json>) · [逐帧结果](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/graded.json>) · [复测评分](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/testscore.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/README.md>)
+
+## 第 779 轮　按运动过程检查候选，比较多种外观
+
+**问题**　单张长曝光照片可能记录了运动中的不同表情。逐张做静态高斯模糊，连真实短曝光也经常对不上长曝光。本轮先用 13 组 RB2V-Face 试验，再按固定散列顺序对另外 32 组验证，每组有四张实拍参考。留出指本轮没有用这 32 组定阈值。历史试验接触过其中的输入，部分视频来源相同，不能作为全新人物的盲测。
+
+**离线实现**　研究工具新增 `--moving-views CPU|GPU exposure.onnx aligned.png output` 和同输入的 `--stationary-views` 对照。仅输入一张对齐图。原生代码做四个方向推理，对齐时间方向，分别预测四个时刻的明暗变化。每个时刻独立估计轮廓，细节在 1.10 至 1.60 之间时尝试增强方向一致的线条。保留细节在 1.60 至 7.50 之间且通过单张或整段检查的候选。高频强度可能来自噪声，不能代表清晰人像。
+
+**整段检查**　以 1、2、2、1 的权重合成四个时刻的中频信号，与输入左右眼、鼻和嘴区域比较。相关最低 0.80，平均至少 0.90。每个时刻各区域在正负 16 像素内找位移，要求粗尺度相关最低 0.55、平均 0.78，在相同位移处较细尺度最低 0.30、平均 0.60。至少三个区域的位移中心离原点不超过 3 像素，中间时刻相对匀速移动的偏差也不超过 3 像素。四个时刻都由同一个网络估计，整段吻合度只说明合成信号符合输入，无法证明每张的五官都正确。单张吻合度与整段吻合度分开记录，均非概率。
+
+**外观去重**　中间状态可能与两端分别相近，但两端彼此差别明显。对所有可行组合进行选择，优先保留更多相互有区别的候选，再按单张支持和吻合度打破平局。沿用双向差异检验，局部对齐后至少两个区域的结构差异达到 0.10。另做按顺序保留的对照，先选中间时刻，再尝试加入两端。
+
+**筛选器单测**　把实拍四帧直接提供给筛选器，只衡量真实序列的通过情况。在 32 组验证中，17 组通过整段检查。128 帧里有 119 帧在细节区间内，单张检查保留 17 帧，加上整段检查后保留 65 帧。分别从同一视频和不同视频按输入的中频相关选择最近的一组替换。整段替换 64 次，另做单帧替换 256 次，均未通过整段检查。其中原本就通过的 17 组有 136 次单帧替换。这只能说明在这些有限对照上拒绝了错配，不能据此推算其他人像的误报率。
+
+**实际单图生成**　逐帧统计允许同一输出匹配多帧。严格匹配要求一对一，有差异的参考还要求两张输出分别更接近自己的参考。外观对计数要求在同一个严格分配中同时匹配。每个分母是组数乘四，评分是结构、边缘、细节比和人脸特征的自动比较，没有人眼盲评。零命中包括无输出。
+
+| 组别 | 筛选 | 输出 | 逐帧 | 严格 | 外观对 | 零命中组 |
+|---|---|---:|---:|---:|---:|---:|
+| 调优 52 帧 | 整组选取，静态 | 12 | 3 | 3 | 0 | 10 |
+| 调优 52 帧 | 整组选取，加入运动 | 22 | 8 | 7 | 3 | 9 |
+| 调优 52 帧 | 按序选取，静态 | 12 | 2 | 2 | 0 | 11 |
+| 调优 52 帧 | 按序选取，加入运动 | 16 | 3 | 3 | 1 | 11 |
+| 验证 128 帧 | 整组选取，静态 | 31 | 3 | 2 | 0 | 30 |
+| 验证 128 帧 | 整组选取，加入运动 | 52 | 18 | 12 | 2 | 22 |
+| 验证 128 帧 | 按序选取，静态 | 31 | 6 | 3 | 0 | 29 |
+| 验证 128 帧 | 按序选取，加入运动 | 34 | 8 | 5 | 0 | 27 |
+
+验证组中，比同样采用整组选取的静态对照，严格命中数增加的有 9 组，减少的有 0 组。按可重复匹配统计，新增 16 帧，失去 1 帧。2 组同时匹配了不同外观，0 组严格覆盖四帧。调优样本 rb-00009-0537 的两个端点分别匹配了第 7 和第 1 帧，按顺序从中间状态筛选会错过这对变化。
+
+**边界**　同样 13 组调优样本上，第 778 轮完整生成路径输出 38 张，逐帧 15、严格 9、外观对 3。本轮单图运动实验只使用曝光网络和轮廓估计，严格匹配 7，不能替代此前人像生成路线。三张无原片翻拍各输出一张，第二张的阴影和第三张的反光与网纹明显，未获得清晰可信的五官。研究工具独立保留，未修改桌面发行版。
+
+**设备**　原生测试通过，检查时间反转、乱序、空白、尺寸和非有限值。在同样的三张翻拍和三张配对输入上，CPU 13.96 秒，Intel UHD 630 的 OpenVINO GPU.0 为 22.97 秒。两端均为九张候选，八张完全相同，另一张有 15 个通道值相差 1。设备时间包括启动和写盘，机器同时进行其他试验。核显产生了 [编译器诊断](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/kernel.errors.txt>)，未做 RTX 目标机验收。
+
+[三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/screens.html>) · [32 组验证](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/held.html>) · [13 组调优](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/dev.html>) · [生成与匹配](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/graded.json>) · [调优错配](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/devaudit.json>) · [验证错配](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/heldaudit.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/devices.json>) · [复现实验](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-motion-gate-779/README.md>)
