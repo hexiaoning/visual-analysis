@@ -528,6 +528,8 @@ int main() {
         require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         ov::InferRequest noPhase;
+        PhaseTrace trace;
+        expectInvalid([&] { phaseViews(flat, offsets, noPhase, nullptr, PhaseMode::Lights, &trace); });
         std::vector<SharpView> combinedPhases;
         SharpView proposal{flat, .96, 1.7, .95, 91};
         appendPhasePortraits(combinedPhases, {proposal, proposal});

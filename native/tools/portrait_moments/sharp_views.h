@@ -47,6 +47,13 @@ std::vector<SharpView> shutterDetails(const cv::Mat& raw, const std::vector<Shar
                                       ov::InferRequest& request);
 bool differentFaceShape(const cv::Mat& first, const cv::Mat& second);
 cv::Mat reflectionGuide(const cv::Mat& raw);
+// Per-time diagnostic predictions include rejected views. They are not
+// interchangeable with the filtered list returned by phaseViews.
+struct PhaseTrace {
+    std::array<SharpView, 4> views{};
+    std::array<bool, 4> eligible{};
+    std::array<int, 4> rank{}; // One-based, zero if not published.
+};
 enum class PhaseMode { Direct, Lights, Supplement, Reflected };
 class SharpGenerator {
   public:
@@ -81,7 +88,7 @@ std::vector<SharpView> phaseScales(const cv::Mat& raw, const std::array<cv::Mat,
                                    ov::InferRequest& exposure, ov::InferRequest& correction);
 std::vector<SharpView> phaseViews(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                   ov::InferRequest& request, SharpGenerator* generator = nullptr,
-                                  PhaseMode mode = PhaseMode::Direct);
+                                  PhaseMode mode = PhaseMode::Direct, PhaseTrace* trace = nullptr);
 // Append at most one result per distinct appearance, preserving every base view.
 void appendPhasePortraits(std::vector<SharpView>& views, const std::vector<SharpView>& generated);
 cv::Mat colorPortrait(const cv::Mat& guide, const cv::Mat& draft);

@@ -433,14 +433,19 @@ static void validateMotion(const Mat& raw, const Changes& changes) {
 }
 
 static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames, bool useMotion,
-                                           const std::vector<SharpView>& retained = {}) {
+                                           const std::vector<SharpView>& retained = {}, PhaseTrace* trace = nullptr) {
     // A middle view may resemble both endpoints even when the endpoints
     // themselves are distinct. Select the entire compatible set at once.
+    if (trace) *trace = PhaseTrace{};
     const double joint = useMotion ? motionAgreement(raw, frames) : 0.;
     std::vector<SharpView> pool;
     for (int i : {1, 2, 0, 3}) {
         SharpView view{frames[i]};
         view.hypothesis = i;
+        if (trace) {
+            trace->views[i] = view;
+            trace->views[i].detail = contrast(band(gray(view.image), .65, 2.2)(face));
+        }
         if (assessStructure(raw, view) && view.detail >= 1.6) {
             pool.push_back(view);
         } else if (joint > 0.) {
@@ -458,6 +463,13 @@ static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames
             return !differentShutterViews(item.image, old.image);
         });
     });
+    if (trace) {
+        for (const auto& v : pool) {
+            const int phase = v.hypothesis % 4;
+            trace->eligible[phase] = true;
+            trace->views[phase] = v;
+        }
+    }
     std::vector<unsigned> edges(pool.size());
     std::vector<double> quality;
     for (size_t i = 0; i < pool.size(); ++i) {
@@ -471,7 +483,10 @@ static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames
         }
     }
     std::vector<SharpView> result;
-    for (int index : compatibleSet(edges, quality)) result.push_back(pool[index]);
+    for (int index : compatibleSet(edges, quality)) {
+        result.push_back(pool[index]);
+        if (trace) trace->rank[pool[index].hypothesis % 4] = static_cast<int>(result.size());
+    }
     return result;
 }
 
@@ -581,7 +596,9 @@ void appendPhasePortraits(std::vector<SharpView>& views, const std::vector<Sharp
 }
 
 std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::InferRequest& request,
-                                  SharpGenerator* generator, PhaseMode mode) {
+                                  SharpGenerator* generator, PhaseMode mode, PhaseTrace* trace) {
+    if (trace && (generator || mode != PhaseMode::Direct))
+        throw std::invalid_argument("Only direct phase predictions can be traced.");
     const bool lighting = mode == PhaseMode::Lights;
     const bool supplement = mode == PhaseMode::Supplement;
     if (supplement && !generator)
@@ -598,7 +615,7 @@ std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::In
     if (!generator || supplement) {
         auto detailed = frames;
         for (auto& frame : detailed) frame = phaseContours(frame, mask);
-        base = selectMotion(raw, detailed, true);
+        base = selectMotion(raw, detailed, true, {}, trace);
         if (!generator || base.size() == 4) return base;
     }
     if (mode == PhaseMode::Reflected) return generator->reflectedPhases(raw, frames.front(), frames.back());

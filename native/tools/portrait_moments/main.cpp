@@ -830,6 +830,7 @@ int sharpViews(int argc, wchar_t** argv) {
 }
 
 int phaseMode(int argc, wchar_t** argv) {
+    const bool audit = std::wstring_view(argv[1]) == L"--phase-audit";
     const bool scales = std::wstring_view(argv[1]) == L"--phase-scales";
     const bool lighting = std::wstring_view(argv[1]) == L"--phase-lights";
     const bool supplement = std::wstring_view(argv[1]) == L"--phase-supplement";
@@ -840,7 +841,7 @@ int phaseMode(int argc, wchar_t** argv) {
                       supplement ? PhaseMode::Supplement : PhaseMode::Direct;
     const int first = portraits ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
-        throw std::invalid_argument("Use --phase-views|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
+        throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
                                     "--phase-portraits|--phase-lights|--phase-reflected|--phase-supplement CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
     const std::wstring_view requested(argv[2]);
     if (requested != L"CPU" && requested != L"GPU")
@@ -857,11 +858,21 @@ int phaseMode(int argc, wchar_t** argv) {
     for (int i = first; i < argc; i += 2) {
         const auto raw = readPortrait(argv[i]);
         const auto changes = portrait_moments::inferChanges(raw, motion);
+        portrait_moments::PhaseTrace trace;
         const auto views = scales ? portrait_moments::phaseScales(raw, changes, motion, correction)
-                                  : portrait_moments::phaseViews(raw, changes, correction, generator.get(), mode);
-        publishPortraits(argv[i+1], views.size(), [&](const fs::path& path, std::size_t n) {
-            writeImage(path, views[n].image);
+                                  : portrait_moments::phaseViews(raw, changes, correction, generator.get(), mode, audit ? &trace : nullptr);
+        publishPortraits(argv[i+1], audit ? trace.views.size() : views.size(), [&](const fs::path& path, std::size_t n) {
+            writeImage(path, audit ? trace.views[n].image : views[n].image);
         });
+        if (audit) {
+            for (size_t n = 0; n < trace.views.size(); ++n) {
+                const auto& v = trace.views[n];
+                const bool joint = v.hypothesis >= 4;
+                std::cout << "audit=" << n << " eligible=" << trace.eligible[n] << " rank=" << trace.rank[n]
+                          << " joint=" << joint << " agreement=" << (joint ? v.support : v.replay)
+                          << " detail=" << v.detail << '\n';
+            }
+        }
         for (const auto& v : views) {
             const bool direct = portraits && !supplement;
             const bool joint = !direct && v.hypothesis % 8 >= 4;
@@ -953,6 +964,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-reflected" ||
                          std::wstring_view(argv[1]) == L"--phase-supplement" ||
                          std::wstring_view(argv[1]) == L"--phase-scales" || std::wstring_view(argv[1]) == L"--phase-lights"))
