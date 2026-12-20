@@ -409,6 +409,57 @@ Mat conditionedGuide(const Mat& raw, const Mat& phase, bool limitReflection) {
     return bytes(rgbPlane(tone)+cv::max(-12.,cv::min(12.,.25*(f-rgbPlane(y)))));
 }
 
+// Estimate an alternate illumination only for generation. Recheck the
+// generated portrait against the unmodified photograph in conditioned().
+Mat diffusePortrait(const Mat& raw) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
+        throw std::invalid_argument("Expected a 512px portrait.");
+    Mat f;
+    raw.convertTo(f,CV_32F);
+    const Mat y=gray(f);
+    const Rect eyes(126,195,261,77);
+    const Mat floor=blurAt(y,14.);
+    Mat out=f.clone();
+    // Only reconstruct compact, very bright islands. Estimate the missing
+    // RGB values from the surrounding annulus, excluding the island itself.
+    Mat labels,stats,centers;
+    const Mat bright=(y(eyes)>223.) & (y(eyes)-floor(eyes)>28.);
+    const int count=connectedComponentsWithStats(bright,labels,stats,centers);
+    Mat invalid=Mat::zeros(y.size(),CV_8U);
+    int area=0;
+    for (int i=1;i<count;++i) {
+        const int size=stats.at<int>(i,CC_STAT_AREA);
+        if (size<24 || size>1100 || stats.at<int>(i,CC_STAT_WIDTH)>48 ||
+            stats.at<int>(i,CC_STAT_HEIGHT)>40) continue;
+        invalid(eyes).setTo(255,labels==i);
+        area+=size;
+    }
+    if (area>0 && area<=1600) {
+        dilate(invalid,invalid,getStructuringElement(MORPH_ELLIPSE,{17,17}));
+        Mat weight;
+        invalid.convertTo(weight,CV_32F,1./255.);
+        const Mat known=1.f-weight;
+        const Mat estimate=blurAt(f.mul(rgbPlane(known)),13.) /
+                           rgbPlane(cv::max(.01,blurAt(known,13.)));
+        const Mat mix=rgbPlane(blurAt(weight,3.));
+        out+=mix.mul(estimate-out);
+    }
+    // In a clipped dark patch different channels may still contain signal.
+    // Compress their range before combining them, and reduce color cast.
+    const Rect mid(145,217,220,48);
+    if (quantile(y(mid),.03)<12. && quantile(y(mid),.90)>32.) {
+        std::vector<Mat> channels;
+        split(out,channels);
+        Mat leading;
+        cv::max(channels[0],channels[1],leading);
+        cv::max(leading,channels[2],leading);
+        Mat base=gray(out), lifted;
+        cv::sqrt(255.*(.55*base+.45*leading),lifted);
+        out=rgbPlane(lifted)+.24*(out-rgbPlane(base));
+    }
+    return bytes(out);
+}
+
 static bool expressionPose(const Mat& raw, ov::InferRequest& geometry, FacePoints& p) {
     FacePoints a{},b{};
     const bool pose=sampleFacePoints(raw,geometry,Vec3f(.8f,0,0),a) &&
@@ -418,7 +469,7 @@ static bool expressionPose(const Mat& raw, ov::InferRequest& geometry, FacePoint
 }
 
 std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTrace& trace,
-                                                   std::vector<Mat>* audit, ov::InferRequest* geometry) {
+                                                   std::vector<Mat>* audit, ov::InferRequest* geometry, bool optical) {
     if (audit) audit->clear();
     std::vector<SharpView> pool;
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
@@ -430,9 +481,13 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
     const bool pose=geometry && expressionPose(raw,*geometry,points);
     // Compare both families in one graph. An early, nearly neutral result
     // can otherwise exclude two different plausible expressions.
+    const Mat diffuse = optical ? diffusePortrait(raw) : raw;
+    const bool changed = optical && norm(diffuse,raw,NORM_INF)>0.;
     for (int id=0;id<(pose ? 5:3);++id) {
         Mat guide;
-        if (id>=3) guide=guidedExpression(raw,id-2,&points);
+        const Mat& source=(changed && id>=2) ? diffuse:raw;
+        if (id>=3) guide=guidedExpression(source,id-2,&points);
+        else if (changed && id==2) guide=expressionGuide(source,0);
         else if (id==0) guide=expressionGuide(raw,0);
         else guide=conditionedGuide(raw,trace.views[id==1 ? 0:3].image,id==2);
         Mat draft=decode(encode(guide));
@@ -442,7 +497,7 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
         }
         for (double scale : {0.,7.,4.5,3.2}) {
             if (!shadow && scale==0.) continue;
-            SharpView view{scale==0. ? draft : anchorExposure(raw,draft,scale)};
+            SharpView view{scale==0. ? draft : anchorExposure(source,draft,scale)};
             if (!assessStructure(raw,view) || view.detail<1.6) continue;
             view.hypothesis=id;
             pool.push_back(view);

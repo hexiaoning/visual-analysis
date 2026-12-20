@@ -841,8 +841,10 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool bankOnly = std::wstring_view(argv[1]) == L"--phase-bank";
     const bool auditRank = std::wstring_view(argv[1]) == L"--phase-ranked-audit";
     const bool polishAudit = std::wstring_view(argv[1]) == L"--phase-polish-audit";
-    const bool inspectGallery = std::wstring_view(argv[1]) == L"--phase-gallery-audit";
-    const bool gallery = inspectGallery || std::wstring_view(argv[1]) == L"--phase-gallery";
+    const bool inspectOptics = std::wstring_view(argv[1]) == L"--phase-optics-audit";
+    const bool optics = inspectOptics || std::wstring_view(argv[1]) == L"--phase-optics";
+    const bool inspectGallery = inspectOptics || std::wstring_view(argv[1]) == L"--phase-gallery-audit";
+    const bool gallery = optics || inspectGallery || std::wstring_view(argv[1]) == L"--phase-gallery";
     const bool inspectConditioned = inspectGallery || std::wstring_view(argv[1]) == L"--phase-conditioned-audit";
     const bool conditioned = gallery || inspectConditioned || std::wstring_view(argv[1]) == L"--phase-conditioned";
     const bool inspectAnchors = std::wstring_view(argv[1]) == L"--phase-anchored-audit";
@@ -869,7 +871,7 @@ int phaseMode(int argc, wchar_t** argv) {
     const int first = anchored ? 11 : polish ? 9 : clean ? 8 : (refineAxes || modes || gallery) ? 7 : (conditioned || portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
-                                    "--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
+                                    "--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-focus|--phase-focus-audit|--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
@@ -967,7 +969,7 @@ int phaseMode(int argc, wchar_t** argv) {
         }
         if (conditioned)
             views = generator->conditioned(raw, trace, inspectConditioned ? &diagnostics : nullptr,
-                                           gallery ? &geometry : nullptr);
+                                           gallery ? &geometry : nullptr, optics);
         if (anchored)
             generator->appendAnchored(raw, geometry, views, inspectAnchors ? &diagnostics : nullptr);
         const auto offset = auditModes ? bank.temporal.size() : 0;
@@ -1081,6 +1083,7 @@ int wmain(int argc, wchar_t** argv) {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
                          std::wstring_view(argv[1]) == L"--phase-focus" || std::wstring_view(argv[1]) == L"--phase-focus-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-polish" || std::wstring_view(argv[1]) == L"--phase-polish-audit" ||
+                         std::wstring_view(argv[1]) == L"--phase-optics" || std::wstring_view(argv[1]) == L"--phase-optics-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-gallery" ||
                          std::wstring_view(argv[1]) == L"--phase-gallery-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-conditioned" ||

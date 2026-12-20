@@ -323,6 +323,15 @@ int main() {
             const auto copy=glare.clone();
             const auto bright=conditionedGuide(glare,glare);
             const auto dimmed=conditionedGuide(glare,glare,true);
+            expectInvalid([&]{diffusePortrait(glare.col(2));});
+            require(cv::norm(diffusePortrait(raw),raw,cv::NORM_INF)==0.);
+            require(cv::norm(diffusePortrait(glare),raw,cv::NORM_INF)<=2.);
+            cv::Mat broad=raw.clone();
+            broad(cv::Rect(151,227,60,14)).setTo(cv::Scalar::all(255));
+            require(cv::norm(diffusePortrait(broad),broad,cv::NORM_INF)==0.);
+            cv::Mat shaded=raw.clone();
+            shaded(cv::Rect(151,227,110,20)).setTo(cv::Scalar(1,2,20));
+            require(diffusePortrait(shaded).at<cv::Vec3b>(237,200)[0]>10);
             require(cv::norm(glare,copy,cv::NORM_INF)==0);
             require(cv::mean(dimmed(cv::Rect(153,229,8,8)))[0]<cv::mean(bright(cv::Rect(153,229,8,8)))[0]-10.);
             require(cv::norm(bright.row(50),dimmed.row(50),cv::NORM_INF)==0);
