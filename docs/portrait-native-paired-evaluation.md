@@ -17759,3 +17759,29 @@ rb-00009-0414 的第 3 帧仅由生成分支命中，但该候选与两张原生
 **设备及归档**　CPU 跑 98 次共 971.6 秒，Intel UHD 630 抽测 12 次共 128.9 秒，设备日志分别报告 CPU 和 GPU.0。批量不同且有其他任务并发，不能据此比较吞吐。共同测试的输入输出数量一致，最大全通道平均绝对差 0.000171（0 至 255）。保留 CISA 诊断，未在目标独显上复测。归档 87 份脚本与探针，清理 492 项共 102,040,154 字节。
 
 [8 组实拍对比和模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/pairs.html>) · [跨方法选图的得失](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/diagnostic.html>) · [完整统计](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/summary.json>) · [先验筛选记录](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/decision-state.json>) · [分量幅度和检查](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/split.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/pair-CPU.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/pair-GPU.json>) · [核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/kernel.errors.txt>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/README.md>)
+
+## 第 765 轮　用配对样本估计多种五官形状
+
+Windows 原生研究工具新增 `--fit-structures` 和 `--structure-views`，桌面应用和既有命令保持原样。继续使用 RB2V-Face，训练部分为 6 段录像的 70 组对齐长曝光、280 张短曝光，测试部分为另外 5 段录像的 46 组长曝光、184 张短曝光。逐组检查训练与测试录像编号互斥、文件和参照像素散列。延续历史裁剪，包含已知的边缘镜像。这批数据已反复用于开发，未进行独立人物盲评。
+
+单张输入首先运行第 763 轮原生生成器。新分支在每个区域用 49 个位置的局部对比度描述符匹配训练样本，对真实长曝光和低通短曝光分别加权 0.19 和 0.81。左右眼共用样本编号及候选顺序，鼻和口独立估计。局部光流配准后，按观测对比度调整细节、衰减边缘，只传递亮度变化。各候选用整脸回放、眼鼻口支持度、细节响应以及双向差异筛选。先试单样本结构，再试混合结构。全部保留原候选，合计最多四张。选择时不访问清晰参照。
+
+**局限**　训练样本的表情或轮廓可能出现在候选中。特征库含可恢复的训练图灰度裁剪，仅用于本地研究。观察到 rb-00009-0691 的一张候选仍露出部分眼睛，真实第 3 帧闭眼。rb-00007-0853 的鼻形也有偏差。以下自动判定不能视为人眼确认，更不能据此认定身份。
+
+**原生结果**　基线需复跑的 42 组都与历史散列完全一致。另外 3 组没有通过筛选的结构候选，用空集合核对过新增结果为零，1 组原有四张已达到上限。用编译出的同一 C++ 模块逐组扩展，按原有四帧分配规则对新增 PNG 重新评分。逐组断言已匹配帧不丢失，联合命中数不下降。
+
+| 方法 | 输出数 | 逐帧命中 /184 | 联合命中 /184 | 同时区分的外观对 | 四帧全中组 /46 | 零命中组 /46 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 上轮生成器 | 94 | 118 | 88 | 30 | 8 | 11 |
+| 原生结构补充 | 144 | 121 | 92 | 32 | 8 | 9 |
+| 额外低频回投试验 | 150 | 121 | 92 | 32 | 8 | 9 |
+
+37 组增加 50 张，15 张能匹配至少一张真实短曝光，只有 4 组的命中数增加。rb-00007-0853 和 rb-00009-0691 首次分别命中第 5、3 帧。rb-00008-0597 新增第 5 帧，现可同时分配第 3、5 帧。rb-00009-0575 逐帧命中不变，联合从 2 帧增至 3 帧。为弱回放候选回投输入低频残差后，另有 6 张通过初筛和差异检查，仍无新增命中。这项校正未加入 C++ 命令。当前的代价是需要多看不少无效候选，4 组的增长不能外推到未测人像。
+
+**三张翻拍**　单独用局部亮度调整和稳健限幅做了一版研究预览。以原输入计算回放、四区相关及带通强度，做双向局部去重后按原顺序留下 1、2、1 张。第二张的一种假设出现疑似镜框轮廓，第三张闭眼的猜测无法核实。预览与原生翻拍分支分开，原生命令在这三个输入上继续回退到原亮度分支。未把研究预览当作有清晰参照的验收结果。
+
+**原生复核**　Windows 11 上的提交 7b711c6 通过本地单元测试。50 张新增图与研究原型相比，逐图平均绝对像素差最大 0.000195（0 至 255）。完整命令另跑 3 组数据集样本和 3 张翻拍，CPU 共用约 102.2 秒，Intel UHD 630 核显共用约 456.9 秒。两端 12 张输出的分支相同，逐图平均绝对像素差最大 0.000336。设备选择作用于曝光模型及生成模型的编码与解码，局部匹配仍在 CPU。核显运行返回码为零，日志有 CISA 内核头诊断。机器另有并发负载，耗时只作本次记录，未在目标独显上复核。
+
+**保留范围**　复现源码和对照图已嵌入本机文档。本轮已删除 648 项共 405,838,383 字节，包括特征库、临时训练数组、构建文件、散图及已归档的实验脚本。复跑需由有权限使用的训练数据重建特征库。
+
+[原生新增匹配与真实短曝光](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/gains.html>) · [三张翻拍的独立亮度实验](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/screens.html>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/nativegrade.json>) · [逐帧比对](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/fullcheck.json>) · [建库](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/bankcheck.json>) · [原有结果校验](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/anchors.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/CPU.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/GPU.json>) · [核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/kernel.errors.txt>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/README.md>)
