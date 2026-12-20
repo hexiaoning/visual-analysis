@@ -308,6 +308,27 @@ int main() {
             require(cv::norm(opened.row(40),plain.row(40),cv::NORM_INF)==0);
             expectInvalid([&]{expressionGuide(raw,3);});
             expectInvalid([&]{expressionGuide(cv::Mat(),0);});
+            require(cv::norm(raw,anchorExposure(raw,raw,7.),cv::NORM_INF)==0);
+            expectInvalid([&]{anchorExposure(raw,opened,1.);});
+            expectInvalid([&]{anchorExposure(raw,cv::Mat(),7.);});
+            FacePoints p{};
+            require(!reliableExpressionPose(p,p));
+            for (int i=0;i<8;++i) {
+                p[60+i]={192,240}; p[68+i]={320,240}; p[88+i]={256,371};
+            }
+            for (int i=76;i<88;++i) p[i]={256,373};
+            p[60].x-=25; p[64].x+=25; p[68].x-=25; p[72].x+=25;
+            p[76].x-=48; p[82].x+=48; p[54]={259,301};
+            require(reliableExpressionPose(p,p));
+            auto other=p;
+            other[82].y+=17;
+            require(!reliableExpressionPose(p,other));
+            other=p;
+            other[54].x=182;
+            require(!reliableExpressionPose(other,other));
+            other=p;
+            other[60].x=std::numeric_limits<double>::quiet_NaN();
+            require(!reliableExpressionPose(other,p));
         }
         checkReflectance();
         checkMotionGuide();

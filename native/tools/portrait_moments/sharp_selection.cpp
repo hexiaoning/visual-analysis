@@ -10,6 +10,30 @@
 
 namespace portrait_moments {
 using namespace cv;
+bool sampleFacePoints(const Mat& image, ov::InferRequest& request, Vec3f view, FacePoints& p) {
+    float s = view[0], dx = 127.5f - 256 * s + view[1], dy = 127.5f - 306 * s + view[2];
+    Mat patch;
+    warpAffine(image, patch, Matx23f(s, 0, dx, 0, s, dy), {256, 256}, INTER_LINEAR, BORDER_REPLICATE);
+    auto blob = dnn::blobFromImage(patch, 1. / 127.5, {}, Scalar::all(127.5), false);
+    auto input = request.get_input_tensor();
+    if (input.get_shape() != ov::Shape{1, 3, 256, 256} ||
+        input.get_element_type() != ov::element::f32)
+        throw std::invalid_argument("Invalid landmark input.");
+    std::copy_n(blob.ptr<float>(), input.get_size(), input.data<float>());
+    request.infer();
+    auto out = request.get_output_tensor();
+    if (out.get_shape() != ov::Shape{1, 98, 2} || out.get_element_type() != ov::element::f32)
+        throw std::invalid_argument("Invalid landmark output.");
+    auto data = out.data<float>();
+
+    for (int i = 0; i < 98; ++i) {
+        p[i] = {((1. + data[2 * i]) * 127.5 - dx) / s, ((1. + data[2 * i + 1]) * 127.5 - dy) / s};
+        if (!std::isfinite(p[i].x) || !std::isfinite(p[i].y))
+            return false;
+    }
+    return true;
+}
+
 namespace {
 constexpr int side = 512;
 const Rect face(134, 180, 242, 219);
@@ -236,26 +260,8 @@ struct Signature {
     bool measure(const Mat &image, ov::InferRequest &request) {
         for (auto view : std::array<Vec3f, 4>{Vec3f(.80f, 0, 0), Vec3f(.74f, 0, 0), Vec3f(.78f, -4, 3),
                                               Vec3f(.82f, 4, -3)}) {
-            float s = view[0], dx = 127.5f - 256 * s + view[1], dy = 127.5f - 306 * s + view[2];
-            Mat patch;
-            warpAffine(image, patch, Matx23f(s, 0, dx, 0, s, dy), {256, 256}, INTER_LINEAR, BORDER_REPLICATE);
-            auto blob = dnn::blobFromImage(patch, 1. / 127.5, {}, Scalar::all(127.5), false);
-            auto input = request.get_input_tensor();
-            if (input.get_shape() != ov::Shape{1, 3, 256, 256} ||
-                input.get_element_type() != ov::element::f32)
-                throw std::invalid_argument("Invalid landmark input.");
-            std::copy_n(blob.ptr<float>(), input.get_size(), input.data<float>());
-            request.infer();
-            auto out = request.get_output_tensor();
-            if (out.get_shape() != ov::Shape{1, 98, 2} || out.get_element_type() != ov::element::f32)
-                throw std::invalid_argument("Invalid landmark output.");
-            auto data = out.data<float>();
-            std::array<Point2d, 98> p;
-            for (int i = 0; i < 98; ++i) {
-                p[i] = {((1. + data[2 * i]) * 127.5 - dx) / s, ((1. + data[2 * i + 1]) * 127.5 - dy) / s};
-                if (!std::isfinite(p[i].x) || !std::isfinite(p[i].y))
-                    return false;
-            }
+            FacePoints p;
+            if (!sampleFacePoints(image, request, view, p)) return false;
             auto avg = [&](int start, int count) {
                 Point2d result;
                 for (int i = 0; i < count; ++i)

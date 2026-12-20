@@ -212,7 +212,40 @@ std::vector<Mat> SharpGenerator::generate(const Mat &raw, const std::vector<Mat>
 }
 
 // Use soft strokes as a condition only. No stroke is painted on a decoded image.
-Mat expressionGuide(const Mat& raw, int mode) {
+namespace {
+Point2d centre(const FacePoints& p, int start, int count) {
+    Point2d c;
+    for (int j=0;j<count;++j) c+=p[start+j];
+    return c*(1./count);
+}
+}
+
+bool reliableExpressionPose(const FacePoints& a, const FacePoints& b) {
+    for (const auto* points : {&a,&b}) {
+        const auto& p=*points;
+        for (const auto& pt:p)
+            if (!std::isfinite(pt.x) || !std::isfinite(pt.y)) return false;
+        const auto left=centre(p,60,8), right=centre(p,68,8), mouth=centre(p,76,12);
+        const auto d=right-left;
+        if (d.x<87. || d.x>162. || std::abs(d.y)>.32*d.x) return false;
+        const Point2d u=d*(1./norm(d)), v(-u.y,u.x);
+        const auto offset=mouth-(left+right)*.5;
+        const double yaw=(p[54]-(left+right)*.5).dot(u);
+        if (std::abs(yaw)>.39*norm(d) || std::abs(offset.dot(u))>.39*norm(d) ||
+            offset.dot(v)<80. || offset.dot(v)>179.) return false;
+        for (int j : {60,68,76}) {
+            const auto span=p[j+(j==76 ? 6:4)]-p[j];
+            const double width=span.dot(u);
+            if (width<(j==76 ? 44.:22.) || width>(j==76 ? 152.:82.) ||
+                std::abs(span.dot(v))>.44*width) return false;
+        }
+    }
+    for (int j : {60,64,68,72,76,82,54})
+        if (norm(a[j]-b[j])>13.) return false;
+    return true;
+}
+
+static Mat guidedExpression(const Mat& raw, int mode, const FacePoints* pose) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || mode<0 || mode>2)
         throw std::invalid_argument("Expected a 512px portrait and expression 0..2.");
     Mat f;
@@ -238,7 +271,9 @@ Mat expressionGuide(const Mat& raw, int mode) {
             }
         return Point2d(ref)+sum*(1./(100.+mass));
     };
-    const Point2d a=center({193,240},44,24), b=center({319,240},44,24), lips=center({256,373},57,28);
+    const Point2d a=pose ? centre(*pose,60,8) : center({193,240},44,24);
+    const Point2d b=pose ? centre(*pose,68,8) : center({319,240},44,24);
+    const Point2d lips=pose ? centre(*pose,88,8) : center({256,373},57,28);
     if (mode) {
         const bool open=mode==1;
         if (!open) {
@@ -254,12 +289,19 @@ Mat expressionGuide(const Mat& raw, int mode) {
         }
         auto square=[](double x){return x*x;};
         auto kernel=[&](double x){return std::exp(-.5*square(x));};
-        for (const auto& eye : {a,b}) {
+        for (int side : {0,1}) {
+            const auto& eye=side ? b : a;
+            const int start=side ? 68:60;
+            const Point2d span=pose ? (*pose)[start+4]-(*pose)[start] : Point2d(50,0);
+            const double length=norm(span);
+            const Point2d axis=span*(1./length);
             const double direction=eye.x<256 ? -1.:1.;
-            for (int j=147; j<305; ++j) for (int i=110;i<402;++i) {
-                double u=(i-eye.x)/(open ? 26. : 24.);
+            for (int j=pose ? 76:147; j<(pose ? 365:305); ++j)
+            for (int i=pose ? 45:110;i<(pose ? 467:402);++i) {
+                const Point2d offset=Point2d(i,j)-eye;
+                double u=offset.dot(axis)/(length*(open ? .52:.48));
                 if (std::abs(u)>2.6) continue;
-                double v=j-eye.y+direction*u*1.7;
+                double v=axis.cross(offset)+(pose ? 0.:direction*u*1.7);
                 double arc=std::max(0.,1.-u*u);
                 double aperture=open ? 6.5:1.5;
                 double top=-aperture*arc;
@@ -278,9 +320,14 @@ Mat expressionGuide(const Mat& raw, int mode) {
                          -22.*kernel(u/1.06)*kernel((v+28.-3.5*u*u)/4.2));
             }
         }
-        for (int j=321;j<433;++j) for (int i=152;i<360;++i) {
-            double u=(i-lips.x)/(open ? 49.:41.);
-            double v=j-lips.y+(open ? 7. : 1.5)*u*u;
+        const Point2d span=pose ? (*pose)[82]-(*pose)[76] : Point2d(100,0);
+        const double length=norm(span);
+        const Point2d axis=span*(1./length);
+        for (int j=pose ? 250:321;j<(pose ? 490:433);++j)
+        for (int i=pose ? 54:152;i<(pose ? 458:360);++i) {
+            const Point2d offset=Point2d(i,j)-lips;
+            double u=offset.dot(axis)/(length*(open ? .49:.41));
+            double v=axis.cross(offset)+(open ? 7. : 1.5)*u*u;
             double arc=std::max(0.,1.-u*u);
             double shape=135.-48.*kernel(v/2.)-25.*kernel((v+5.*arc)/3.)
                         +16.*kernel((v-8.*arc)/3.);
@@ -291,6 +338,76 @@ Mat expressionGuide(const Mat& raw, int mode) {
     }
     Mat chroma=f-rgbPlane(y);
     return bytes(rgbPlane(tone)+cv::max(-12.,cv::min(12.,.25*chroma)));
+}
+
+Mat expressionGuide(const Mat& raw, int mode) {
+    return guidedExpression(raw,mode,nullptr);
+}
+
+Mat anchorExposure(const Mat& raw, const Mat& generated, double scale) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || generated.size()!=raw.size() ||
+        generated.type()!=raw.type() || !(scale>=2. && scale<=12.))
+        throw std::invalid_argument("Invalid portrait exposure inputs.");
+    Mat f,h;
+    raw.convertTo(f,CV_32F);
+    generated.convertTo(h,CV_32F);
+    const Mat y=gray(f), z=gray(h);
+    const Rect region(134,180,242,219);
+    const Mat a=blurAt(y,4.)-blurAt(y,16.), b=blurAt(z,4.)-blurAt(z,16.);
+    const double gain=std::clamp(a(region).dot(b(region))/(b(region).dot(b(region))+region.area()),.3,1.3);
+    const Mat mid=blurAt(z,1.6);
+    Mat high=z-mid;
+    // Retain the observation's low frequencies and chromaticity. Predict
+    // only the bands that could have been attenuated by blur.
+    Mat luma=blurAt(y,scale)+gain*(mid-blurAt(z,scale))+std::max(.73,gain)*high;
+    return bytes(f+rgbPlane(luma-y));
+}
+
+void SharpGenerator::appendAnchored(const Mat& raw, ov::InferRequest& geometry,
+                                     std::vector<SharpView>& views, std::vector<Mat>* audit) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || views.size()>8)
+        throw std::invalid_argument("Expected one aligned face and up to eight views.");
+    if (audit) audit->clear();
+    FacePoints a{},b{};
+    const bool pose=sampleFacePoints(raw,geometry,Vec3f(.8f,0,0),a) &&
+                    sampleFacePoints(raw,geometry,Vec3f(.74f,0,0),b) && reliableExpressionPose(a,b);
+    FacePoints p{};
+    for (size_t j=0;j<p.size();++j) p[j]=(a[j]+b[j])*.5;
+    // If the observed pose is unreliable, never impose frontal eyes or lips.
+    const int count=pose ? 3 : 1;
+    std::array<SharpView,3> trial{};
+    const auto initial=views.size();
+    Mat y;
+    gray(raw).convertTo(y,CV_32F);
+    const bool shadow=quantile(y(Rect(145,217,220,48)),.03)<12.;
+    for (int id=0;id<count;++id) {
+        Mat guide=guidedExpression(raw,id,pose ? &p : nullptr);
+        Mat draft=decode(encode(guide));
+        if (audit) {
+            audit->push_back(guide);
+            audit->push_back(draft);
+        }
+        // Evaluate exactly the pixels that will be returned. In deep shadow,
+        // test a relit image before reintroducing the clipped shadows.
+        for (double scale : {0.,7.,4.5,3.2}) {
+            if (scale==0. && !shadow) continue;
+            SharpView v{scale==0. ? draft : anchorExposure(raw,draft,scale)};
+            if (!assessStructure(raw,v) || v.detail<1.6) continue;
+            v.hypothesis=24+id;
+            trial[id]=v;
+            break;
+        }
+    }
+    for (int id : (shadow ? std::array{1,2,0} : std::array{0,1,2})) {
+        const auto& v=trial[id];
+        if (v.image.empty() || views.size()>=8) continue;
+        if (std::ranges::all_of(views,[&](const auto& other){return differentShutterViews(other.image,v.image);}))
+            views.push_back(v);
+    }
+    std::cout << "pose=" << pose << " shadow=" << shadow << " prior=" << initial
+              << " augmented=" << views.size() << " eligible=";
+    for (int i=0;i<count;++i) std::cout << !trial[i].image.empty();
+    std::cout << '\n';
 }
 
 std::vector<SharpView> SharpGenerator::expressions(const Mat& raw, std::vector<Mat>* audit) {

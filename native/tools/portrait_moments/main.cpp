@@ -841,7 +841,9 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool bankOnly = std::wstring_view(argv[1]) == L"--phase-bank";
     const bool auditRank = std::wstring_view(argv[1]) == L"--phase-ranked-audit";
     const bool polishAudit = std::wstring_view(argv[1]) == L"--phase-polish-audit";
-    const bool polish = polishAudit || std::wstring_view(argv[1]) == L"--phase-polish";
+    const bool inspectAnchors = std::wstring_view(argv[1]) == L"--phase-anchored-audit";
+    const bool anchored = inspectAnchors || std::wstring_view(argv[1]) == L"--phase-anchored";
+    const bool polish = anchored || polishAudit || std::wstring_view(argv[1]) == L"--phase-polish";
     const bool ranked = polish || auditRank || std::wstring_view(argv[1]) == L"--phase-ranked";
     const bool auditClean = auditRank || std::wstring_view(argv[1]) == L"--phase-clean-audit";
     const bool guarded = std::wstring_view(argv[1]) == L"--phase-guarded";
@@ -858,9 +860,10 @@ int phaseMode(int argc, wchar_t** argv) {
     using portrait_moments::PhaseMode;
     const auto mode = lighting ? PhaseMode::Lights : reflected ? PhaseMode::Reflected :
                       supplement ? PhaseMode::Supplement : PhaseMode::Direct;
-    const int first = polish ? 9 : clean ? 8 : (refineAxes || modes) ? 7 : (portraits || pair) ? 6 : 5;
+    const int first = anchored ? 11 : polish ? 9 : clean ? 8 : (refineAxes || modes) ? 7 : (portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
+                                    "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
                                     "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
                                     "--phase-bank|--phase-modes|--phase-modes-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx image output or "
@@ -901,6 +904,11 @@ int phaseMode(int argc, wchar_t** argv) {
         second = alternate.create_infer_request();
     }
     std::unique_ptr<portrait_moments::SharpGenerator> generator;
+    ov::InferRequest geometry;
+    if (anchored) {
+        geometry = landmarkRequest(core,device,argv[10]);
+        generator = std::make_unique<portrait_moments::SharpGenerator>(core,argv[9],device);
+    }
     if (portraits)
         generator = std::make_unique<portrait_moments::SharpGenerator>(core, argv[5], device);
     for (int i = first; i < argc; i += 2) {
@@ -946,6 +954,8 @@ int phaseMode(int argc, wchar_t** argv) {
                       << " initial=" << initialCount << " final=" << views.size() << '\n';
             diagnostics.insert(diagnostics.end(), trials.begin(), trials.end());
         }
+        if (anchored)
+            generator->appendAnchored(raw, geometry, views, inspectAnchors ? &diagnostics : nullptr);
         const auto offset = auditModes ? bank.temporal.size() : 0;
         publishPortraits(argv[i+1], audit ? offset + trace.views.size() : diagnostics.size() + views.size(), [&](const fs::path& path, std::size_t n) {
             if (n < diagnostics.size()) writeImage(path, diagnostics[n]);
@@ -1056,6 +1066,8 @@ int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
                          std::wstring_view(argv[1]) == L"--phase-polish" || std::wstring_view(argv[1]) == L"--phase-polish-audit" ||
+                         std::wstring_view(argv[1]) == L"--phase-anchored" ||
+                         std::wstring_view(argv[1]) == L"--phase-anchored-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-bank" || std::wstring_view(argv[1]) == L"--phase-ranked" ||
                          std::wstring_view(argv[1]) == L"--phase-ranked-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-guarded" ||
