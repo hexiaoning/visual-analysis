@@ -59,6 +59,13 @@ static void checkReflectance() {
     const auto result = selectReflectance(sample, {sample,sample});
     require(result.size() == 1 && result.front().hypothesis == 61);
     require(cv::norm(sample, before, cv::NORM_INF) == 0.);
+    expectInvalid([&] { finishTrajectory(flat,{flat},{flat}); });
+    expectInvalid([&] { finishTrajectory(flat,{flat,flat},{flat}); });
+    expectInvalid([&] { finishTrajectory(flat,{flat,flat},{flat,cv::Mat()}); });
+    require(finishTrajectory(flat,{flat,flat},{flat,flat}).empty());
+    const auto paired = finishTrajectory(sample,{sample,sample},{sample,sample});
+    require(paired.size()==1 && paired.front().hypothesis==91 && paired.front().replay>.98);
+    require(cv::norm(sample, before, cv::NORM_INF) == 0.);
     require(selectComponents(flat,{},flat,flat).empty());
     expectInvalid([&] { selectComponents(flat,{},flat,cv::Mat()); });
     const auto single = selectComponents(sample,{},sample,sample);

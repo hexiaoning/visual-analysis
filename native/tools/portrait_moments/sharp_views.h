@@ -27,9 +27,12 @@ std::vector<SharpView> selectComponents(const cv::Mat& raw, std::vector<SharpVie
 std::vector<SharpView> selectReflectance(const cv::Mat& raw, const std::array<cv::Mat, 2>& drafts);
 std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat, 2>& pair);
 
+std::vector<SharpView> finishTrajectory(const cv::Mat& raw, const std::vector<cv::Mat>& states,
+                                        const std::vector<cv::Mat>& drafts);
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
+    std::vector<SharpView> trajectory(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> components(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> directional(const cv::Mat& raw);
     std::vector<SharpView> reflectance(const cv::Mat& raw);

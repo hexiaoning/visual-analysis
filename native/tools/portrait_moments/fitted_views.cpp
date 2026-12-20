@@ -668,6 +668,82 @@ std::vector<SharpView> selectReflectance(const cv::Mat& raw, const std::array<cv
     return result;
 }
 
+// Retain each hypothesis's spatial conditioning, but regularize coarse style
+// and colour across observations of the same face during one exposure.
+std::vector<SharpView> SharpGenerator::trajectory(const Mat& raw, ov::InferRequest& motion) {
+    requireFace(raw);
+    const auto changes = inferChanges(raw, motion);
+    auto states = exposureStates(raw, changes, componentTrack(raw, motion));
+    const bool lighting = states.size() < 2 || tinted(raw) ||
+                          mean(luma(cast(raw, CV_32F))(toneRegion))[0] > 145.;
+    if (lighting) states = {raw, raw};
+    std::vector<Features> features;
+    Mat common = Mat::zeros(16, 512, CV_32F);
+    for (size_t i = 0; i < states.size(); ++i) {
+        const Mat guide = lighting && i ? diffuseCondition(raw) : logCondition(states[i]);
+        features.push_back(encode(guide));
+        common += Mat(16, 512, CV_32F, features.back()[0].data<float>());
+    }
+    common /= double(features.size());
+    std::vector<Mat> drafts;
+    for (auto& f : features) {
+        Mat style(16, 512, CV_32F, f[0].data<float>());
+        // Keep the intermediate styles more independent for expression.
+        for (int j = 0; j < style.rows; ++j) {
+            const double share = j < 4 ? .72 : (j < 10 ? .22 : .86);
+            Mat row = style.row(j);
+            addWeighted(row, 1.-share, common.row(j), share, 0., row);
+        }
+        drafts.push_back(decode(f));
+    }
+    return finishTrajectory(raw, states, drafts);
+}
+
+std::vector<SharpView> finishTrajectory(const Mat& raw, const std::vector<Mat>& states,
+                                        const std::vector<Mat>& drafts) {
+    requireFace(raw);
+    if (states.size() != drafts.size() || states.size() < 2 || states.size() > 4)
+        throw std::invalid_argument("Expected two to four matching exposure states and drafts.");
+    for (const auto& p : states) requireFace(p);
+    for (const auto& p : drafts) requireFace(p);
+    Mat grid, mask;
+    faceGrid(raw.size(), grid, mask);
+    std::vector<Mat> flow;
+    Mat bias = Mat::zeros(raw.size(), CV_32FC2);
+    for (size_t i = 0; i < drafts.size(); ++i) {
+        const Mat target = luma(cast(states[i], CV_32F));
+        const Mat guess = luma(cast(drafts[i], CV_32F));
+        flow.push_back(smooth(correspondence(target, guess, grid), 4.));
+        bias += flow.back();
+    }
+    // Correct a common, slowly varying registration error while keeping
+    // the residual motion of individual eyelids and lips separate.
+    bias = smooth(bias, 11.) / double(states.size());
+    std::vector<SharpView> output;
+    for (size_t i = 0; i < drafts.size(); ++i) {
+        Mat aligned;
+        remap(drafts[i], aligned, grid + .68*flow[i] + .22*bias,
+              noArray(), INTER_CUBIC, BORDER_REFLECT_101);
+        const Mat proposal = litProjection(states[i], aligned);
+        const Mat target = luma(cast(states[i], CV_32F));
+        const Mat shaped = luma(cast(proposal, CV_32F));
+        // Back off unsupported coarse features before sacrificing fine edges.
+        for (double radius : {10., 6., 3.6}) {
+            SharpView candidate;
+            Mat low = smooth(target - shaped, radius);
+            Mat correction = mask.mul(clip(low, 38.));
+            candidate.image = cast(cast(proposal, CV_32F) + color(correction), CV_8U);
+            candidate.hypothesis = 91 + static_cast<int>(i);
+            if (!assessStructure(raw, candidate) || candidate.detail < 1.6) continue;
+            if (std::all_of(output.begin(), output.end(), [&](const SharpView& other) {
+                    return differentShutterViews(other.image, candidate.image);
+                })) output.push_back(candidate);
+            break;
+        }
+    }
+    return output;
+}
+
 std::vector<SharpView> SharpGenerator::reflectance(const Mat& raw) {
     requireFace(raw);
     return selectReflectance(raw, {decode(encode(logCondition(raw))), decode(encode(diffuseCondition(raw)))});
