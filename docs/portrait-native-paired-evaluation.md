@@ -17950,3 +17950,25 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备及归档**　Windows 上三次构建的 TestContrast 均通过。第二张翻拍、rb-00008-0937、rb-00010-0000 共六张输出，CPU 复跑文件摘要与全量相同。曝光、编码、解码分别报告 CPU 和 GPU.0，含加载用时 45.8 和 67.5 秒，Intel UHD 630 同时写出 CISA 内核头诊断，分支一致，最大通道差为 3。计时有其他并发负载，未在目标独显上复测。两份对照页共 183 张内嵌预览，逐张验证解码，并用脚本测试图像切换和分界线，未做浏览器版面验收。已删除本轮 378 个临时文件，共 81,770,175 字节。
 
 [三张翻拍和模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/screens.html>) · [实拍原图与各路线对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/paired.html>) · [组合结果索引](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/samples.md>) · [统一筛选](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/strict-gate.json>) · [组合分配](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/minimum.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/README.md>)
+
+## 第 772 轮　原生三路组合与反向补选
+
+在 Windows 原生研究工具里用一张对齐图估计曝光期间的多个状态，分别尝试全脸融合、共享风格和眼部优先。融合时把生成图的细节配准到已有的运动估计，根据局部结构一致程度控制强度。偏红暗和过亮输入只走共享风格。每张候选都需通过回放相关至少 0.90、区域平均至少 0.85、最弱区域至少 0.75 和细节标准差 1.60 至 7.50 的检查。最多留四张，逐对检查双向差异，且局部对齐后至少两处残差达到 0.10。全程使用本地模型。短曝光原片只用于生成后的评分。
+
+实验开关 `--combined-recall` 在 `--combined-views` 基础上再检查运动分量、眼睑估计和反向运动。只与一张已有图冲突时，要求回放至少 0.97 且提高 0.015 以上、区域平均至少 0.95 且有所提高、细节至少保留 55% 才能替换。
+
+**原生复现**　上轮 12 组实拍和 3 张翻拍共选出 28 张，原生工具逐组复现相同的入选顺序和评分结论。20 张 PNG 文件摘要相同。其余 8 张将当前输出按旧版取中央区域并编码为 JPEG，解码后与上轮归档预览比较，单通道最大差值为 2。这项核对仅覆盖保留的预览区域。
+
+**实拍对照**　沿用原先 12 组。另排除已有 58 个输入，从同三段视频的历史样本库按样本号的固定散列顺序各取两组，增加 6 组。这些人物已经出现过。每组比较 1、3、5、7 四张短曝光。逐帧通过允许重复使用候选，严格分配要求一一对应并考虑外观差异。两种开关在所有输入上给出相同的入选文件，补选没有改善覆盖。
+
+| 单图输入 | 输出 | 逐帧通过 | 严格分配 | 同时区分的外观对 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原 12 组 | 23 | 19/48 | 10 | 2 | 4 |
+| 增加 6 组 | 9 | 8/24 | 3 | 0 | 3 |
+| 合计 18 组 | 32 | 27/72 | 13 | 2 | 7 |
+
+**目视复核**　rb-00009-0414 的两张候选都较输入清楚，但其中一张把眼睑间隙画成一片黑色，两张的鼻翼均缺少实拍中的立体感。rb-00010-0141 的第二张有清晰眼睛，但实拍中镜框更扁、眼睛更窄，嘴角也不同。rb-00010-0117 对齐图顶部的倒置镜框来自历史对齐时的镜像填充。原始帧没有这副倒置镜框，报告可展开核对。没有一组能严格分配全部四帧。三张翻拍分别保留 1、2、2 张，和上轮一致，缺少清晰原片，不能验证与本人外观相同。清晰度和回放相关都不能当作真实性概率。未更改正式应用默认路径。
+
+**设备与归档**　两次原生构建的 TestContrast 均通过。21 张图用 CPU 跑完两种模式分别用时 339.9 秒和 472.6 秒。第二张翻拍和实拍 0414、0141、0937 另用补选模式复测。曝光、编码与解码在两轮分别报告 CPU 和 GPU.0，融合用 CPU。含加载用时分别为 168.0 和 282.8 秒。CPU 复跑文件摘要全部一致，Intel UHD 630 的八张入选图顺序相同，最大通道差为 3。驱动仍报告 CISA 内核头错误。计时受并发负载和磁盘访问影响，未在目标独显验证。两页共 257 张内嵌预览逐张验证解码，脚本检查了 220 次切图和分界线，未做浏览器版面验收。本轮清理 342 个临时文件，共 62,997,608 字节。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-combined-motion-772/screens.html>) · [实拍与原片](<F:/Data/Build/visual-analysis-dev/portrait-combined-motion-772/paired.html>) · [逐张比较](<F:/Data/Build/visual-analysis-dev/portrait-combined-motion-772/changes.json>) · [上轮预览核对](<F:/Data/Build/visual-analysis-dev/portrait-combined-motion-772/comparison.json>) · [设备](<F:/Data/Build/visual-analysis-dev/portrait-combined-motion-772/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-combined-motion-772/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-combined-motion-772/README.md>)
