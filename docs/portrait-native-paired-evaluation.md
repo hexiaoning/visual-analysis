@@ -18149,3 +18149,20 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **离线设备测试**　原生测试通过，错误的模型维度和缺失模型参数都被拒绝。相同六张输入，全分辨率模式 CPU 7.32 秒、Intel UHD 630 GPU.0 15.91 秒，十张输出选择一致，其中八张逐像素相同，另外两张的 21 个颜色通道值相差至多 2。双照明生成在 GPU.0 上复测第三张翻拍，编码、解码和两级曝光模型有对应设备日志，三张候选与 CPU 的选择一致，最大通道差为 2。双照明的 CPU 批次为七张输入，核显批次仅一张，不能直接比较耗时。保留 [核显编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/kernel.errors.txt>)，未验证 RTX 目标机。
 
 [三张翻拍和模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/screens.html>) · [验证对照](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/held.html>) · [开发对照](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/dev.html>) · [全分辨率评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/refitgrade.json>) · [亮度差引导](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/facesgrade.json>) · [照明引导](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/lightsgrade.json>) · [四区细节](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/regional.json>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/phase.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/devices.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-recovery-780/README.md>)
+
+## 第 781 轮　保留原候选后，多尺度预测和生成补充能否找回漏掉的外观
+
+以第 780 轮的四时刻预测为基线，沿用原有筛选，不用清晰参考引导生成。新增两种独立的原生研究模式。两种模式均先保存基线结果，逐一检查新候选与原候选和已新增候选的差异，最多输出四张。对齐后至少两个五官区的差异达到 0.10 才通过。这条规则可能把重影、破碎镜框当成外观差异。
+
+- `--phase-scales` 以 0.625 和 1.30 两种额外倍率估计运动，把亮度变化映射回原坐标，放大时间反转后变号的分量至 1.55 倍，局部细节目标为 2.06。另做四种倍率小样检查。
+- `--phase-supplement` 使用两个曝光端点引导 GFPGAN，在原图上复核后追加候选。清晰度指标限制在 1.60 至 7.50，单帧再模糊相关至少 0.90。清晰度是高频强度，噪点也能提高数值。整段吻合度针对四时刻的平均曝光，与单帧回放指标不能直接互换。两者都不能解释为真实身份的概率。
+
+**多尺度实测**　13 组开发、32 组验证、19 组补测及 3 张翻拍中，所有入选图像与基线文件逐字节相同。三组实拍一对一分别匹配 5/52、27/128、12/76。补测组在第 780 轮未使用，更早的研究接触过这些样本，不能视为盲测。多尺度模式没有增加覆盖。
+
+**生成补充实测**　有针对性地复测验证组的 11 组零命中和既往成功的 3 组样本。共 56 张实拍参考。保留全部原候选后，输出由 24 张增至 28 张，一对一匹配仍为 5/56，覆盖两种不同外观的仍为 2 组。新增图像仅有一张匹配 rb-00009-0673 第 7 帧，这帧此前已能匹配。11 组零命中没有一组得到改善。没有样本同时覆盖四张清晰参考。
+
+**人工检查**　三张无清晰参考的翻拍分别保留 1、2、4 张实验候选。第二张新增候选的眼睛发黑。第三张的两张新增图都带推测的眼镜，出现镜框断裂、眼睑变形或嘴角多余线条。它们虽通过数值差异检查，仍不足以说明存在两种可信的五官外观。没有证据支持把这两种方法设成应用默认算法。本轮只改研究工具，未打包发布。
+
+**设备核验**　原生对照测试通过。多尺度相同六图，CPU 25.53 秒，Intel UHD 630 GPU.0 35.16 秒，10 张候选选择相同，8 张逐像素相同，另外两张共 21 个通道值不同，最大差 2。生成补充模式第三张翻拍的编码、解码、两级曝光推理均有 GPU.0 记录，4 张候选与 CPU 选择相同，最大通道差 2。两次生成批量不同且有其他进程负载，不能比较耗时。[核显编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/kernel.errors.txt>)仍有报错记录，未验证 RTX 目标机。
+
+[三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/screens.html>) · [生成补充与实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/challenge.html>) · [另外 19 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/extra.html>) · [生成补充评分](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/combined.json>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/graded-dev.json>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/graded-held.json>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/graded-more.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/devices.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/README.md>)
