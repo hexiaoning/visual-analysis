@@ -432,7 +432,8 @@ static void validateMotion(const Mat& raw, const Changes& changes) {
             throw std::invalid_argument("Invalid exposure change.");
 }
 
-static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames, bool useMotion) {
+static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames, bool useMotion,
+                                           const std::vector<SharpView>& retained = {}) {
     // A middle view may resemble both endpoints even when the endpoints
     // themselves are distinct. Select the entire compatible set at once.
     const double joint = useMotion ? motionAgreement(raw, frames) : 0.;
@@ -450,6 +451,13 @@ static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames
             pool.push_back(view);
         }
     }
+    // Filter before choosing a set so a duplicate cannot knock out a
+    // different expression and then itself be removed.
+    std::erase_if(pool, [&](const SharpView& item) {
+        return std::any_of(retained.begin(), retained.end(), [&](const SharpView& old) {
+            return !differentShutterViews(item.image, old.image);
+        });
+    });
     std::vector<unsigned> edges(pool.size());
     std::vector<double> quality;
     for (size_t i = 0; i < pool.size(); ++i) {
@@ -527,7 +535,7 @@ static std::array<Mat, 4> predictPhases(const Mat& raw, const Changes& changes,
 
 // Accentuate narrow strokes without driving a shadow or a highlight
 // past its local range. Very weak signals can still fail the detail test.
-static Mat phaseContours(const Mat& frame, const Mat& mask) {
+static Mat phaseContours(const Mat& frame, const Mat& mask, double target = 1.72) {
     const Mat y = gray(frame, false);
     const Mat ridge = band(y, .65, 2.65);
     Mat low, high;
@@ -542,18 +550,40 @@ static Mat phaseContours(const Mat& frame, const Mat& mask) {
     };
     auto detail = [](const Mat& p) { return contrast(band(gray(p), .65, 2.2)(face)); };
     const double initial = detail(frame);
-    if (initial >= 1.72 || initial < .5) return frame;
+    if (initial >= target || initial < .5) return frame;
     double lo = 0., hi = 4.5;
     for (int i = 0; i < 6; ++i) {
         double gain = .5 * (lo + hi);
-        if (detail(render(gain)) < 1.72) lo = gain;
+        if (detail(render(gain)) < target) lo = gain;
         else hi = gain;
     }
     return render(hi);
 }
 
+void appendPhasePortraits(std::vector<SharpView>& views, const std::vector<SharpView>& generated) {
+    if (views.size() > 4 || generated.size() > 2)
+        throw std::invalid_argument("Invalid phase set size.");
+    for (const auto& p : generated) {
+        if (p.image.type() != CV_8UC3 || p.image.size() != Size(512, 512) ||
+            (p.hypothesis != 91 && p.hypothesis != 92))
+            throw std::invalid_argument("Expected a checked generative endpoint.");
+    }
+    for (auto p : generated) {
+        if (views.size() >= 4) break;
+        if (!(p.detail >= 1.6 && p.detail <= 7.5 && p.replay >= .90 && p.replay <= 1.00001))
+            continue;
+        if (std::any_of(views.begin(), views.end(), [&](const SharpView& v) {
+                return !differentShutterViews(v.image, p.image);
+            })) continue;
+        p.hypothesis = 8 + 3 * (p.hypothesis - 91);
+        views.push_back(p);
+    }
+}
+
 std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::InferRequest& request,
-                                  SharpGenerator* generator, bool lighting) {
+                                  SharpGenerator* generator, bool lighting, bool supplement) {
+    if (supplement && (!generator || lighting))
+        throw std::invalid_argument("The supplemental pass needs the direct portrait generator.");
     validateMotion(raw, changes);
     if (lighting && !generator)
         throw std::invalid_argument("Lighting hypotheses need a portrait generator.");
@@ -562,17 +592,66 @@ std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::In
     std::array<Mat, 4> frames;
     for (int i = 0; i < 4; ++i)
         frames[i] = addLuma(raw, mask.mul(cv::max(-68., cv::min(68., prediction[i]))));
-    if (generator) {
-        if (lighting)
-            return generator->phaseLighting(raw, frames.front(), frames.back());
+    std::vector<SharpView> base;
+    if (!generator || supplement) {
+        auto detailed = frames;
+        for (auto& frame : detailed) frame = phaseContours(frame, mask);
+        base = selectMotion(raw, detailed, true);
+        if (!generator || base.size() == 4) return base;
+    }
+    if (lighting) return generator->phaseLighting(raw, frames.front(), frames.back());
+    {
         // Use the predicted displacement, not a second input photo, to
         // condition two independent generative decodes. Recheck against raw.
         const std::vector<Mat> endpoints{frames.front(), frames.back()};
         const auto drafts = generator->generate(raw, endpoints, true);
-        return finishTrajectory(raw, endpoints, drafts);
+        const auto generated = finishTrajectory(raw, endpoints, drafts);
+        if (!supplement) return generated;
+        appendPhasePortraits(base, generated);
     }
-    for (auto& frame : frames) frame = phaseContours(frame, mask);
-    return selectMotion(raw, frames, true);
+    return base;
+}
+
+// Change the receptive field of the exposure estimator, not the delivered
+// crop. Warp only signed luma changes back to the common 192px grid.
+static Mat scaledField(const Mat& field, double scale) {
+    const double cx = .5 * field.cols - .5, cy = .56 * field.rows - .5;
+    const Matx23d transform(scale, 0., cx*(1.-scale), 0., scale, cy*(1.-scale));
+    Mat result;
+    warpAffine(field, result, transform, field.size(), INTER_CUBIC, BORDER_REFLECT_101);
+    return result;
+}
+
+std::vector<SharpView> phaseScales(const Mat& raw, const Changes& changes, ov::InferRequest& exposure,
+                                    ov::InferRequest& correction) {
+    auto views = phaseViews(raw, changes, correction);
+    const Mat mask = portraitWindow(raw.size());
+    for (const double scale : {.625, 1.30}) {
+        if (views.size() >= 4) break;
+        Mat source = scale < 1. ? smooth(raw, .55 / scale) : raw;
+        auto fields = inferChanges(scaledField(source, scale), exposure);
+        for (auto& field : fields)
+            field = scaledField(field, 1. / scale);
+        validateMotion(raw, fields);
+        const auto estimate = predictPhases(raw, fields, correction);
+        std::array<Mat, 4> states;
+        for (int i = 0; i < 4; ++i) {
+            // The odd component changes sign under time reversal and
+            // integrates to zero. Extend the span without boosting shared
+            // shadows or fixed edges. Check the actual clipped states.
+            const Mat movement = .5 * (estimate[i] - estimate[3-i]);
+            const Mat delta = estimate[i] + .55 * movement;
+            const Mat offset = mask.mul(cv::max(-68., cv::min(68., delta)));
+            states[i] = phaseContours(addLuma(raw, offset), mask, 2.06);
+        }
+        const auto extra = selectMotion(raw, states, true, views);
+        for (auto candidate : extra) {
+            if (views.size() >= 4) break;
+            candidate.hypothesis += scale < 1. ? 8 : 16;
+            views.push_back(candidate);
+        }
+    }
+    return views;
 }
 
 std::vector<SharpView> shutterDetails(const Mat& raw,const std::vector<SharpView>& original,

@@ -528,6 +528,18 @@ int main() {
         require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         ov::InferRequest noPhase;
+        std::vector<SharpView> combinedPhases;
+        SharpView proposal{flat, .96, 1.7, .95, 91};
+        appendPhasePortraits(combinedPhases, {proposal, proposal});
+        require(combinedPhases.size() == 1 && combinedPhases[0].hypothesis == 8);
+        proposal.hypothesis = 92;
+        proposal.replay = .86;
+        combinedPhases.clear();
+        appendPhasePortraits(combinedPhases, {proposal});
+        require(combinedPhases.empty());
+        expectInvalid([&] { appendPhasePortraits(combinedPhases, {SharpView{}}); });
+        expectInvalid([&] { phaseViews(flat, offsets, noPhase, nullptr, false, true); });
+        expectInvalid([&] { phaseScales(flat.row(0), offsets, noPhase, noPhase); });
         expectInvalid([&] { phaseViews(flat, offsets, noPhase, nullptr, true); });
         expectInvalid([&] { phaseViews(flat.col(0), offsets, noPhase); });
         require(motionViews(flat, offsets, true).empty());
@@ -560,6 +572,7 @@ int main() {
         expectInvalid([&] { curvedExposure(step, offsets); });
         expectInvalid([&] { motionViews(step, offsets, false); });
         expectInvalid([&] { phaseViews(step, offsets, noPhase); });
+        expectInvalid([&] { phaseScales(step, offsets, noPhase, noPhase); });
         offsets[1] = cv::Mat::zeros(192, 191, CV_32F);
         expectInvalid([&] { fuseContrast(step, offsets, center); });
         std::cout << "Exposure contrast checks passed.\n";

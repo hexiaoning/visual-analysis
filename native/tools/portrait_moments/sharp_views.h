@@ -73,8 +73,13 @@ class SharpGenerator {
     cv::Mat decode(const Features &features);
 };
 
+std::vector<SharpView> phaseScales(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
+                                   ov::InferRequest& exposure, ov::InferRequest& correction);
 std::vector<SharpView> phaseViews(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
-                                  ov::InferRequest& request, SharpGenerator* generator = nullptr, bool lighting = false);
+                                  ov::InferRequest& request, SharpGenerator* generator = nullptr, bool lighting = false,
+                                  bool supplement = false);
+// Append at most one result per distinct appearance, preserving every base view.
+void appendPhasePortraits(std::vector<SharpView>& views, const std::vector<SharpView>& generated);
 cv::Mat colorPortrait(const cv::Mat& guide, const cv::Mat& draft);
 std::vector<SharpView> colorViews(const cv::Mat& raw, const std::vector<cv::Mat>& guides,
                                   const std::vector<cv::Mat>& drafts, ov::InferRequest& landmarks);
