@@ -17813,3 +17813,37 @@ Windows 原生研究工具新增 `--fit-structures` 和 `--structure-views`，�
 **本轮清理**　对照图片已嵌入本机文档。核验散列后删除 547 项共 298,906,782 字节，含 2 份新下载的模型、395 张 PNG、36 个构建文件和 114 份已归档的脚本。复跑需要重新准备模型和实验依赖。
 
 [九组漏例与实拍短曝光](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/paired.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/screens.html>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/final.json>) · [各方法统计](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/analysis.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/runCPU.json>) · [核显](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/runGPU.json>) · [逐图差异](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/agreement.json>) · [核显编译日志](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/kernel.errors.txt>) · [命令检查](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/probe.json>) · [归档核验](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/README.md>)
+
+## 第 767 轮　同一人脸在阴影和反光下的清晰假设
+
+Windows 原生研究命令 `--reflectance-views`（f53f633）对每张对齐的人像单独运行两次本地 GFPGAN 1.4。第一种假设在对数亮度上分离阴影。第二种假设减弱眼睛附近可能属于反光的亮边，在偏红暗图上改用局部中位数处理。该分支会改变五官线索，不能据此认定有无眼镜。融合时保留脸外的图像结构，在脸内按局部对比度调整生成的亮度细节，并校正强烈偏红或过亮的曝光。正式应用的默认命令未改动。
+
+**选择过程**　先用 3 张翻拍调试，尝试过色差、局部对数亮度、镜像、亮斑填补等引导条件。亮斑填补有时在眼旁留下断裂镜框。新命令固定按 61 和 62 两个分支依次尝试，仅在通过回放和清晰度检查时保留。模糊回放相关至少 0.90，眼鼻口四区相关最低 0.75 且平均至少 0.85，面部带通标准差在 0.85 到 7.50 之间。两张都保留还需要双向比较确认差异，并且至少两个局部区域在抵消位移后的残差达到 0.10。两个分支均为生成稿，未将去拖影底图当作第二种外观。
+
+**实拍评测**　9 组沿用第 765 轮的漏例。另外从 00008、00009、00010 各选 2 组，按样本号和固定前缀的 SHA-256 排序，排除上轮 46 组输入。追加组来自同一批拍摄，早期实验曾使用该样本库。各组仅使用长曝光预测，冻结候选和散列后才在评分进程读取第 1、3、5、7 帧。沿用第 766 轮的四项自动标准，联合命中还要用彼此不同的候选分别匹配不同外观，并且候选各自更接近所分配的参照。逐帧和联合统计均不能证明人眼认可。
+
+**三张翻拍**　原生输出共五张。第二张眼区的暗部有所提亮。第三张有镜框状轮廓和无明显镜框的两个假设。第二、第三张的候选在双向局部比对中，除两眼之外，鼻部和嘴部残差也都超过 0.10。屏幕干扰、睫毛、牙齿和眼睑开合都可能影响这些数值。第三张第二个假设的回放相关为 0.900886，接近门槛。没有清晰原片可验证，不能据分数推断身份或真实概率。
+
+| 输入 | 分支 61 回放相关 | 分支 61 细节 | 分支 62 回放相关 | 分支 62 细节 |
+| --- | ---: | ---: | ---: | ---: |
+| 翻拍 1 | 0.985 | 4.49 | 未入选 | — |
+| 翻拍 2 | 0.960 | 4.02 | 0.909 | 3.47 |
+| 翻拍 3 | 0.947 | 3.54 | 0.901 | 3.37 |
+
+**带参照的实拍**　15 组都只保留分支 61。9 组漏例的 36 帧零命中，包括第 766 轮曾命中的 rb-00009-0414。追加 6 组的 24 帧中只命中 rb-00008-0911 第 5 帧（SSIM 0.903，边缘一致性 0.431，清晰度比 0.977，特征余弦 0.655）。逐帧和联合命中均为 1/60。第二分支未提高实拍召回，不能替代已有运动路径。
+
+**设备**　Windows 11 离线运行。CPU 处理全部 18 个输入约 489 秒。共同复测的前 3 个输入为翻拍 2、翻拍 3 和 rb-00009-0414。自进程启动至这 3 个输入全部结束，CPU 约 135 秒，Intel UHD 630 约 198 秒，含加载与编译。两次运行有其他并发负载，无法作为标准性能基准。编码和解码日志确认执行设备。核显有 CISA 编译诊断，进程返回成功。5 张输出分支相同，单通道最大差 1，逐图平均绝对差最大 0.000041（范围 0 到 255）。未测目标独显。
+
+**清晰原片能否过筛**　把四张真实短曝光逐一当作候选，检查筛选器对真实外观的容忍度。原位回放只改变高斯模糊半径。平移实验按多尺度亮度匹配，在每个方向最多移动 64 像素后再检查。方向回放实验在四分之一尺寸上联合搜索直线运动长度、角度和偏移，在原尺寸重新模拟曝光并细化位置。后者根据回放图检查眼鼻口相关，依据未经模糊的候选检查清晰度。每次拟合只看当前输入和一张待测候选。各项门槛固定，方向拟合允许更灵活的运动。用不同录像中按固定散列选出的一组四帧作为错配对照，部分录像片段被重复用作对照。
+
+| 输入范围 | 真实短曝光数 | 原位通过 | 平移后通过 | 方向回放通过 | 错配通过方向回放 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 9 组历史漏例 | 36 | 0 | 0 | 15 | 0/36 |
+| 6 组追加样本 | 24 | 3 | 8 | 10 | 0/24 |
+| 总计 | 60 | 3 | 8 | 25 | 0/60 |
+
+方向回放使 7 组的至少一个真实外观通过，仍有 35 张未通过。不同录像的错配对照相对容易区分。15 张生成图经方向回放仍然全部通过，其中只有 1 张匹配实拍。生成图融合了输入的大尺度亮度，背景和明暗轮廓足以获得高回放分。方向回放可以减少误拒，但单靠回放无法筛出真实五官。本次只将方向回放用于独立诊断，未把实拍参照塞入候选集合，也未改写原生输出、命中规则或默认应用。
+
+**清理**　两页文档已内嵌 106 幅对照图。按散列核验后移除 136 张独立 PNG、18 个构建文件和 106 个已归档脚本，共 260 项、47,396,705 字节。未新增模型副本。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/screens.html>) · [十五组实拍](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/paired.html>) · [清晰原片筛选诊断](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/truegate.json>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/verdict.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/runCPU.json>) · [核显](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/runGPU.json>) · [方向回放诊断](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/lines.json>) · [设备比较](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/paired-devices.json>) · [归档校验](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/README.md>)
