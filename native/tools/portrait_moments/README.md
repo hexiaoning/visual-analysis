@@ -467,3 +467,14 @@ PortraitMoments.exe --phase-cover CPU exposure.onnx spread.onnx alternate.onnx a
 可指定 GPU。该实验模式用两个预测器各生成四个时刻，分别按原来的单帧或匀速回放和细节条件检查。把两个网络通过检查的时刻放在一起，枚举所有组合。每对输出都要通过 `differentShutterViews`，包括至少两个区域的局部对齐残差达到 0.10。先选张数最多的组合，再选择其余预测到最近入选图的总距离最小的一组。距离在眼、鼻、口四个区域分别计算两个频段的相关性损失，允许小范围平移。输出保持原像素，按网络和时刻排列。两个网络之间没有主次筛选顺序。
 
 用 `--phase-audit` 分别运行两个网络可导出全部中间结果。研究评分函数 `selection_bound` 允许使用参考帧事后检查，分别求固定候选在任意合法组合及最大张数组合下可达的匹配数。只有评测脚本接触参考图。时间上的位移、重影或噪声仍可能被误认为不同外观，相关度也不能解释为身份概率。
+
+### 无时间顺序的四种外观预测
+
+```powershell
+PortraitMoments.exe --phase-modes CPU exposure.onnx spread.onnx alternate.onnx modes.onnx aligned.png output
+PortraitMoments.exe --phase-modes-audit CPU exposure.onnx spread.onnx alternate.onnx modes.onnx aligned.png audit
+```
+
+两条研究命令均支持 GPU。输入为单张对齐的 512 像素 BGR 人像。先按 `--phase-pair` 选出最多四张，再用额外的 ONNX 网络接收模糊原图和第二个时序模型的四个浮点亮度预测。它学习四个不固定顺序的局部变化。每个新增候选单独核验回放和结构，排除与旧结果或同批结果重复的外观。最多共八张，不替换旧结果。
+
+普通命令只保存选中图。审计命令固定导出十二张内部预测，1 到 4、5 到 8 为两个网络的时间预测，9 到 12 为外观预测，含未通过检查的图片。日志中 `branch=2` 的 `phase` 仅为从零开始的输出编号，`audit` 逐个报告这些预测排除旧图重复后的资格和组内入选次序。只能用单图回放检查这四张，不能把它们当作一个运动过程，也不能把回放相关度解释为真实概率。训练和评分复现见第 788 轮记录。

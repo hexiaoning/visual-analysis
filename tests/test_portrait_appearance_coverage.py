@@ -122,3 +122,14 @@ class AppearanceCoverage(unittest.TestCase):
         for ids, pairs in [([1], [(1, 2)]), ([1, 1], []), ([3], []), ([2], [(2, 2)])]:
             with self.assertRaises(ValueError):
                 coverage.selection_bound(self.targets, e, ids, pairs)
+
+    def test_extra_modes_require_opt_in_and_participate_in_joint_matching(self):
+        d = {i: {'a': .3, 'b': .7} for i in range(1, 13)}
+        d[12] = {'a': .9, 'b': .1}
+        accepted = {'a': [1], 'b': [1, 12]}
+        with self.assertRaises(ValueError):
+            coverage.assign(accepted, d, self.pair, [(1, 12)])
+        result = coverage.assign(accepted, d, self.pair, [(1, 12)], one_to_one=True, max_candidates=12)
+        self.assertEqual(result['assignment'], {'a': 1, 'b': 12})
+        with self.assertRaises(ValueError):
+            coverage.assign(accepted, d, self.pair, [(1, 12)], max_candidates=13)

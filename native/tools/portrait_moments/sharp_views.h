@@ -90,6 +90,14 @@ std::vector<SharpView> extendMotionAxes(const cv::Mat& raw, std::vector<SharpVie
 std::vector<SharpView> representativePhases(const std::vector<SharpView>& eligible);
 std::vector<SharpView> phaseCover(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                   ov::InferRequest& primary, ov::InferRequest& alternate);
+// Full diagnostic bank, including rejected temporal and unordered predictions.
+struct ModeTrace {
+    std::array<cv::Mat, 8> temporal;
+    PhaseTrace residual;
+};
+std::vector<SharpView> phaseModes(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
+                                  ov::InferRequest& primary, ov::InferRequest& alternate,
+                                  ov::InferRequest& modes, ModeTrace* trace = nullptr);
 std::vector<SharpView> phasePair(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                  ov::InferRequest& primary, ov::InferRequest& alternate, bool recall = false);
 std::vector<SharpView> phaseScales(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,

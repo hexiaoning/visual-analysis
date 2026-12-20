@@ -834,8 +834,10 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool axes = refineAxes || std::wstring_view(argv[1]) == L"--phase-axes";
     const bool recall = std::wstring_view(argv[1]) == L"--phase-recall";
     const bool cover = std::wstring_view(argv[1]) == L"--phase-cover";
-    const bool pair = axes || recall || cover || std::wstring_view(argv[1]) == L"--phase-pair";
-    const bool audit = std::wstring_view(argv[1]) == L"--phase-audit";
+    const bool auditModes = std::wstring_view(argv[1]) == L"--phase-modes-audit";
+    const bool modes = auditModes || std::wstring_view(argv[1]) == L"--phase-modes";
+    const bool pair = modes || axes || recall || cover || std::wstring_view(argv[1]) == L"--phase-pair";
+    const bool audit = auditModes || std::wstring_view(argv[1]) == L"--phase-audit";
     const bool scales = std::wstring_view(argv[1]) == L"--phase-scales";
     const bool lighting = std::wstring_view(argv[1]) == L"--phase-lights";
     const bool supplement = std::wstring_view(argv[1]) == L"--phase-supplement";
@@ -844,9 +846,10 @@ int phaseMode(int argc, wchar_t** argv) {
     using portrait_moments::PhaseMode;
     const auto mode = lighting ? PhaseMode::Lights : reflected ? PhaseMode::Reflected :
                       supplement ? PhaseMode::Supplement : PhaseMode::Direct;
-    const int first = refineAxes ? 7 : (portraits || pair) ? 6 : 5;
+    const int first = (refineAxes || modes) ? 7 : (portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
+                                    "--phase-modes|--phase-modes-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx image output or "
                                     "--phase-axes-net CPU|GPU exposure.onnx phase.onnx alternate.onnx oriented.onnx image output or "
                                     "--phase-pair|--phase-cover|--phase-recall|--phase-axes CPU|GPU exposure.onnx phase.onnx alternate.onnx image output or "
                                     "--phase-portraits|--phase-lights|--phase-reflected|--phase-supplement CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
@@ -861,7 +864,7 @@ int phaseMode(int argc, wchar_t** argv) {
     auto motion = exposure.create_infer_request(), correction = phase.create_infer_request();
     ov::CompiledModel refinement;
     ov::InferRequest third;
-    if (refineAxes) {
+    if (refineAxes || modes) {
         refinement = compilePortraitGraph(core, device, argv[6], {1,5,512,512}, {1,4,512,512});
         third = refinement.create_infer_request();
     }
@@ -877,14 +880,18 @@ int phaseMode(int argc, wchar_t** argv) {
     for (int i = first; i < argc; i += 2) {
         const auto raw = readPortrait(argv[i]);
         const auto changes = portrait_moments::inferChanges(raw, motion);
-        portrait_moments::PhaseTrace trace;
-        auto views = cover ? portrait_moments::phaseCover(raw, changes, correction, second)
+        portrait_moments::ModeTrace bank;
+        auto& trace = bank.residual;
+        auto views = modes ? portrait_moments::phaseModes(raw, changes, correction, second, third, auditModes ? &bank : nullptr)
+                           : cover ? portrait_moments::phaseCover(raw, changes, correction, second)
                            : pair ? portrait_moments::phasePair(raw, changes, correction, second, recall)
                                  : scales ? portrait_moments::phaseScales(raw, changes, motion, correction)
                                   : portrait_moments::phaseViews(raw, changes, correction, generator.get(), mode, audit ? &trace : nullptr);
         if (axes) views = portrait_moments::extendMotionAxes(raw, std::move(views), refineAxes ? &third : nullptr);
-        publishPortraits(argv[i+1], audit ? trace.views.size() : views.size(), [&](const fs::path& path, std::size_t n) {
-            writeImage(path, audit ? trace.views[n].image : views[n].image);
+        const auto offset = auditModes ? bank.temporal.size() : 0;
+        publishPortraits(argv[i+1], audit ? offset + trace.views.size() : views.size(), [&](const fs::path& path, std::size_t n) {
+            if (n < offset) writeImage(path, bank.temporal[n]);
+            else writeImage(path, audit ? trace.views[n-offset].image : views[n].image);
         });
         if (audit) {
             for (size_t n = 0; n < trace.views.size(); ++n) {
@@ -906,7 +913,7 @@ int phaseMode(int argc, wchar_t** argv) {
             std::cout << "phase=" << index << " joint=" << joint << " agreement="
                       << (joint ? v.support : v.replay) << " detail=" << v.detail << '\n';
         }
-        if (refineAxes) std::cout << "refinement device=" << refinement.get_property(ov::execution_devices).front() << '\n';
+        if (refineAxes || modes) std::cout << "refinement device=" << refinement.get_property(ov::execution_devices).front() << '\n';
         if (pair) std::cout << "alternate device=" << alternate.get_property(ov::execution_devices).front() << '\n';
         std::cout << "phase device=" << phase.get_property(ov::execution_devices).front()
                   << " exposure=" << exposure.get_property(ov::execution_devices).front() << std::endl;
@@ -989,6 +996,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-modes" || std::wstring_view(argv[1]) == L"--phase-modes-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-cover" ||
                          std::wstring_view(argv[1]) == L"--phase-recall" ||
                          std::wstring_view(argv[1]) == L"--phase-axes" || std::wstring_view(argv[1]) == L"--phase-axes-net" ||

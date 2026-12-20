@@ -591,7 +591,7 @@ std::vector<SharpView> motionViews(const Mat& raw, const Changes& changes, bool 
 // predictor on both the unscaled observation and all four estimates.
 // Both temporal orientations share the same data and the same weights.
 static std::array<Mat, 4> predictPhases(const Mat& raw, const Changes& changes,
-                                        ov::InferRequest& request) {
+                                        ov::InferRequest& request, bool unordered = false) {
     const Mat y = gray(raw, false);
     const Mat center = y - smooth(y, 9.);
     auto input = request.get_input_tensor();
@@ -604,10 +604,11 @@ static std::array<Mat, 4> predictPhases(const Mat& raw, const Changes& changes,
     };
     store(0, center);
     Changes prediction;
-    for (int pass = 0; pass < 2; ++pass) {
+    for (int pass = 0; pass < (unordered ? 1 : 2); ++pass) {
         for (int i = 0; i < 4; ++i) {
             Mat delta;
-            resize(changes[pass ? 3-i : i], delta, raw.size(), 0., 0., INTER_CUBIC);
+            if (unordered) delta = changes[i]; // full-size, already corrected by the temporal model
+            else resize(changes[pass ? 3-i : i], delta, raw.size(), 0., 0., INTER_CUBIC);
             store(i + 1, center + delta);
         }
         request.infer();
@@ -619,7 +620,9 @@ static std::array<Mat, 4> predictPhases(const Mat& raw, const Changes& changes,
             Mat plane(y.size(), CV_32F, output.data<float>() + (pass ? 3-i : i) * y.total());
             if (!checkRange(plane, true, nullptr, -80., 80.))
                 throw std::runtime_error("Non-finite or out-of-range phase output.");
-            if (pass == 0)
+            if (unordered)
+                prediction[i] = 24. * plane - center;
+            else if (pass == 0)
                 prediction[i] = plane.clone();
             else
                 prediction[i] = 12. * (plane + prediction[i]) - center;
@@ -785,12 +788,12 @@ std::vector<SharpView> phaseCover(const Mat& raw, const Changes& changes,
 // A second predictor can specialize on exposures missed by the first.
 // Validate its trajectory independently, then remove cross-branch repeats
 // before selection, so they cannot displace a complementary view.
-std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
-                                 ov::InferRequest& primary, ov::InferRequest& alternate, bool recall) {
+static std::vector<SharpView> phasePairCore(const Mat& raw, const Changes& changes,
+                                 ov::InferRequest& primary, ov::InferRequest& alternate, bool recall,
+                                 ov::InferRequest* modes, ModeTrace* trace) {
     validateMotion(raw, changes);
     const auto mask = portraitWindow(raw.size());
-    auto render = [&](ov::InferRequest& request) {
-        const auto prediction = predictPhases(raw, changes, request);
+    auto render = [&](const Changes& prediction) {
         Changes frames;
         for (int i = 0; i < 4; ++i) {
             const Mat delta = mask.mul(cv::max(-68., cv::min(68., prediction[i])));
@@ -798,10 +801,11 @@ std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
         }
         return frames;
     };
-    const auto first = render(primary);
+    const auto first = render(predictPhases(raw, changes, primary));
     auto result = selectMotion(raw, first, true);
-    if (result.size() == 4 && !recall) return result;
-    const auto second = render(alternate);
+    if (result.size() == 4 && !recall && !modes) return result;
+    const auto guide = predictPhases(raw, changes, alternate);
+    const auto second = render(guide);
     auto append = [&](const Changes& frames, int branch, bool extra) {
         if (!extra && result.size() == 4) return;
         for (auto v : selectMotion(raw, frames, true, result, nullptr, extra)) {
@@ -816,7 +820,31 @@ std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
         append(first, 2, true);
         append(second, 3, true);
     }
+    if (modes) {
+        // These outputs have no temporal order. Never give a weak view
+        // credit for agreement obtained by integrating different modes.
+        const auto proposals = render(predictPhases(raw, guide, *modes, true));
+        if (trace) {
+            std::copy(first.begin(), first.end(), trace->temporal.begin());
+            std::copy(second.begin(), second.end(), trace->temporal.begin() + first.size());
+        }
+        for (auto v : selectMotion(raw, proposals, false, result, trace ? &trace->residual : nullptr)) {
+            v.hypothesis += 16;
+            result.push_back(v);
+        }
+    }
     return result;
+}
+
+std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
+                                 ov::InferRequest& primary, ov::InferRequest& alternate, bool recall) {
+    return phasePairCore(raw, changes, primary, alternate, recall, nullptr, nullptr);
+}
+
+std::vector<SharpView> phaseModes(const Mat& raw, const Changes& changes,
+                                  ov::InferRequest& primary, ov::InferRequest& alternate,
+                                  ov::InferRequest& modes, ModeTrace* trace) {
+    return phasePairCore(raw, changes, primary, alternate, false, &modes, trace);
 }
 
 // Estimate an unoriented motion axis from blur anisotropy. Compare
