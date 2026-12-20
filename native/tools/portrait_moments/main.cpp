@@ -594,13 +594,14 @@ int reflectanceViews(int argc, wchar_t** argv) {
     const bool profile = std::wstring_view(argv[1]) == L"--profile-views";
     const bool reframed = std::wstring_view(argv[1]) == L"--reframed-views";
     const bool lids = std::wstring_view(argv[1]) == L"--lid-views";
-    const bool supported = std::wstring_view(argv[1]) == L"--supported-views";
+    const bool regional = std::wstring_view(argv[1]) == L"--regional-views";
+    const bool supported = regional || std::wstring_view(argv[1]) == L"--supported-views";
     const bool combine = supported || lids || reframed || profile || recall || std::wstring_view(argv[1]) == L"--combined-views";
     const bool trajectory = combine || std::wstring_view(argv[1]) == L"--trajectory-views";
     const bool components = trajectory || std::wstring_view(argv[1]) == L"--component-views";
     const int first = components ? 5 : 4;
     if (argc < first+2 || (argc-first) % 2 != 0)
-        throw std::invalid_argument(components ? "Use --component-views, --trajectory-views, --combined-views, --profile-views, --reframed-views, --lid-views, --supported-views or --combined-recall CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
+        throw std::invalid_argument(components ? "Use --component-views, --trajectory-views, --combined-views, --profile-views, --reframed-views, --lid-views, --supported-views, --regional-views or --combined-recall CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
                                     "Use --visible-lid, --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
     const std::wstring_view target(argv[2]);
     if (target != L"CPU" && target != L"GPU")
@@ -619,7 +620,7 @@ int reflectanceViews(int argc, wchar_t** argv) {
         if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
         const auto input = readPortrait(argv[i]);
         const auto views = std::wstring_view(argv[1])==L"--visible-lid" ? generator.visibleLid(input) :
-                           supported ? portrait_moments::supportedDetails(input,generator.lids(input,motion)) :
+                           supported ? portrait_moments::supportedDetails(input,generator.lids(input,motion),regional) :
                            lids ? generator.lids(input,motion) :
                            reframed ? generator.reframed(input, motion) :
                            profile ? portrait_moments::profileViews(input, generator.trajectory(input, motion, true)) :
@@ -898,6 +899,7 @@ int wmain(int argc, wchar_t** argv) {
                          std::wstring_view(argv[1]) == L"--directional-score" ||
                          std::wstring_view(argv[1]) == L"--visible-lid" ||
                          std::wstring_view(argv[1]) == L"--supported-views" ||
+                         std::wstring_view(argv[1]) == L"--regional-views" ||
                          std::wstring_view(argv[1]) == L"--lid-views" ||
                          std::wstring_view(argv[1]) == L"--reframed-views" ||
                          std::wstring_view(argv[1]) == L"--profile-views" ||

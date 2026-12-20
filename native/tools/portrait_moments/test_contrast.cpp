@@ -81,6 +81,12 @@ static void checkReflectance() {
     expectInvalid([&] { supportedDetails(flat,std::vector<SharpView>(5,SharpView{flat})); });
     expectInvalid([&] { supportedDetails(flat,{SharpView{flat,.91,2.,.91,291}}); });
     require(supportedDetails(flat,{}).empty());
+    expectInvalid([&] { supportedDetails(flat,{SharpView{flat,.92,2.,.93,491}},true); });
+    require(supportedDetails(flat,{},true).empty());
+    const auto regionalSingle=supportedDetails(sample,{replacement},true);
+    require(regionalSingle.size()==1 && regionalSingle[0].hypothesis==141);
+    const auto regionalFlat=supportedDetails(flat,{SharpView{flat},SharpView{flat}},true);
+    require(regionalFlat.size()==2 && regionalFlat[1].image.data==flat.data);
     const auto singleView=supportedDetails(sample,{replacement});
     require(singleView.size()==1 && singleView.front().image.data==sample.data);
     const auto unchanged=supportedDetails(flat,{SharpView{flat},SharpView{flat}});

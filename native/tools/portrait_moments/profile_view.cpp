@@ -259,7 +259,8 @@ Mat featuresMask() {
 
 // Transfer the finest generated detail around facial features. Wider strokes
 // require agreement with both observed lines and independent renderings.
-std::vector<SharpView> supportedDetails(const Mat& raw, const std::vector<SharpView>& original) {
+std::vector<SharpView> supportedDetails(const Mat& raw, const std::vector<SharpView>& original,
+                                       bool regional) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || original.size()>4)
         throw std::invalid_argument("Expected a 512px BGR portrait and at most four candidates.");
     for (const auto& v:original)
@@ -326,6 +327,42 @@ std::vector<SharpView> supportedDetails(const Mat& raw, const std::vector<SharpV
         if (ok && gain>bestGain) {
             bestGain=gain;
             best=group;
+        }
+    }
+    if (!regional || !valid) return best;
+
+    // A whole-face correction can erase an alternative eyelid or mouth shape.
+    // Keep every accepted correction. For a conflicting one, preserve the
+    // draft above or below the nose bridge, with a smooth transition.
+    Mat upper(mask.size(), CV_32F);
+    for (int y0=0;y0<mask.rows;++y0) {
+        const float w0=std::clamp((y0-251.f)/72.f,0.f,1.f);
+        upper.row(y0).setTo(1.f-w0*w0*(3.f-2.f*w0));
+    }
+    for (size_t i=0;i<best.size();++i) {
+        if (!(valid&(1u<<i)) || best[i].hypothesis>=200) continue;
+        const auto& start=original[i];
+        double threshold=start.replay+start.support+.01;
+        for (bool keepEyes : {true,false}) {
+            Mat blend;
+            const Mat part=keepEyes ? upper : Mat(1.f-upper);
+            cvtColor(mask.mul(part),blend,COLOR_GRAY2BGR);
+            Mat a,b;
+            options[i].image.convertTo(a,CV_32F);
+            start.image.convertTo(b,CV_32F);
+            SharpView attempt;
+            cv::add(a,blend.mul(b-a),attempt.image,noArray(),CV_8U);
+            attempt.hypothesis=start.hypothesis+(keepEyes?400:600);
+            if (!assessStructure(raw,attempt) || attempt.detail<std::max(1.60,.75*start.detail)
+                || attempt.replay<start.replay || attempt.support<start.support
+                || attempt.support+attempt.replay<=threshold) continue;
+            bool separate=true;
+            for (size_t j=0;j<best.size() && separate;++j)
+                if (j!=i) separate=differentShutterViews(best[j].image,attempt.image);
+            if (separate) {
+                threshold=attempt.support+attempt.replay;
+                best[i]=attempt;
+            }
         }
     }
     return best;
