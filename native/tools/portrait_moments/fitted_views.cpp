@@ -719,12 +719,14 @@ std::vector<SharpView> finishTrajectory(const Mat& raw, const std::vector<Mat>& 
     // Correct a common, slowly varying registration error while keeping
     // the residual motion of individual eyelids and lips separate.
     bias = smooth(bias, 11.) / double(states.size());
+    std::vector<Mat> proposals;
     std::vector<SharpView> output;
     for (size_t i = 0; i < drafts.size(); ++i) {
         Mat aligned;
         remap(drafts[i], aligned, grid + .68*flow[i] + .22*bias,
               noArray(), INTER_CUBIC, BORDER_REFLECT_101);
         const Mat proposal = litProjection(states[i], aligned);
+        proposals.push_back(proposal);
         const Mat target = luma(cast(states[i], CV_32F));
         const Mat shaped = luma(cast(proposal, CV_32F));
         // Back off unsupported coarse features before sacrificing fine edges.
@@ -738,6 +740,33 @@ std::vector<SharpView> finishTrajectory(const Mat& raw, const std::vector<Mat>& 
             if (std::all_of(output.begin(), output.end(), [&](const SharpView& other) {
                     return differentShutterViews(other.image, candidate.image);
                 })) output.push_back(candidate);
+            break;
+        }
+    }
+    // A valid short exposure can drift too far to pass the single-frame
+    // replay test. Re-estimate its low frequencies from the observation.
+    // Keep the already accepted images intact, including their ordering.
+    const Mat scene = cast(raw, CV_32F);
+    const Mat observed = luma(scene);
+    for (size_t i = 0; i < proposals.size(); ++i) {
+        const int id = 91 + static_cast<int>(i);
+        if (std::any_of(output.begin(), output.end(), [&](const SharpView& v) {
+                return v.hypothesis == id;
+            })) continue;
+        const Mat z = luma(cast(proposals[i], CV_32F));
+        const Mat time = luma(cast(states[i], CV_32F));
+        for (double width : {6., 3.5, 2.3}) {
+            const Mat low = smooth(observed, width);
+            const Mat drift = smooth(time, width) - low;
+            const Mat detail = z - smooth(z, width);
+            const Mat delta = clip(detail + (.07*width)*drift + low - observed, 70.);
+            SharpView view;
+            view.hypothesis = id;
+            view.image = cast(scene + color(mask.mul(delta)), CV_8U);
+            if (!assessStructure(raw, view) || view.detail < 1.6) continue;
+            if (std::all_of(output.begin(), output.end(), [&](const SharpView& other) {
+                    return differentShutterViews(other.image, view.image);
+                })) output.push_back(view);
             break;
         }
     }
