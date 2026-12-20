@@ -64,10 +64,27 @@ static void checkPortraitCrop() {
     expectInvalid([&] { aligned(source, cv::Matx23d(1., 0., 500., 0., 1., 0.), size); });
 }
 
+static void checkFittedViews() {
+    cv::Mat textured(512, 512, CV_8UC3);
+    cv::RNG(756).fill(textured, cv::RNG::UNIFORM, 10, 246);
+    cv::GaussianBlur(textured, textured, {}, 1.);
+    auto identical = fitPortrait(textured, textured);
+    require(cv::norm(textured, identical, cv::NORM_INF) <= 1.);
+    const auto one = selectFitted(textured, {identical, identical});
+    require(one.size() == 1 && one[0].hypothesis == 0 && one[0].replay > .999);
+    cv::Mat emptySignal(512, 512, CV_8UC3, cv::Scalar::all(115));
+    require(selectFitted(emptySignal, {emptySignal, emptySignal}).empty());
+    const auto alternative = selectFitted(textured, {emptySignal, identical});
+    require(alternative.size() == 1 && alternative.front().hypothesis == 1);
+    expectInvalid([&] { fitPortrait(textured, cv::Mat()); });
+    expectInvalid([&] { selectFitted(textured, {identical, cv::Mat()}); });
+}
+
 int main() {
     try {
         cv::setNumThreads(1);
         checkPortraitCrop();
+        checkFittedViews();
         Changes offsets;
         for (auto& field : offsets)
             field = cv::Mat::zeros(192, 192, CV_32F);

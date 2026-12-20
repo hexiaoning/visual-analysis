@@ -14,9 +14,14 @@ struct SharpView {
     double replay = 0., detail = 0., support = 0.;
     int hypothesis = 0;
 };
+// The two generated drafts are fitted independently to the same observation.
+cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft);
+std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat, 2>& pair);
+
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
+    std::vector<SharpView> fitted(const cv::Mat& raw, const cv::Mat& endpoint);
     std::vector<cv::Mat> generate(const cv::Mat &raw, const std::vector<cv::Mat> &exposure,
                                   bool endpointsOnly = false);
 
