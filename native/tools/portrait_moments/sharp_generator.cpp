@@ -363,7 +363,7 @@ Mat anchorExposure(const Mat& raw, const Mat& generated, double scale) {
     return bytes(f+rgbPlane(luma-y));
 }
 
-Mat conditionedGuide(const Mat& raw, const Mat& phase) {
+Mat conditionedGuide(const Mat& raw, const Mat& phase, bool limitReflection) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) ||
         phase.type()!=raw.type() || phase.size()!=raw.size())
         throw std::invalid_argument("Expected aligned observation and predicted phase.");
@@ -379,6 +379,25 @@ Mat conditionedGuide(const Mat& raw, const Mat& phase) {
     Mat delta=blurAt(z-y,1.35)-blurAt(z-y,13.);
     Mat local=blurAt(y,8.);
     Mat tone=blurAt(y,1.4)+cv::max(-26.,cv::min(26.,delta));
+    if (limitReflection) {
+        // A small bright patch can come from the screen or a lens. In one
+        // hypothesis soften its core and the double edge of the phase estimate.
+        // The measured input and the other guides are never overwritten.
+        const Rect eyes(126,195,261,77);
+        Mat base=blurAt(y,14.);
+        Mat peaks=Mat::zeros(y.size(),CV_32F);
+        Mat bright=(y(eyes)>223.) & (y(eyes)-base(eyes)>28.);
+        if (countNonZero(bright)>=24) {
+            peaks(eyes).setTo(1.f,bright);
+            Mat support=blurAt(peaks,9.);
+            Mat weight=cv::min(1.,10.*support);
+            Mat excess=cv::max(0.,tone-base-6.);
+            tone-=weight.mul(excess);
+            const float strength=.42f;
+            tone=blurAt(y,1.4)*(1.f-strength)+strength*tone;
+            tone-=weight.mul(cv::max(0.,tone-base-8.));
+        }
+    }
     for (int j=0;j<tone.rows;++j) for (int i=0;i<tone.cols;++i) {
         double value=tone.at<float>(j,i);
         const double ref=local.at<float>(j,i);
@@ -402,7 +421,7 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
     for (int id=0;id<3;++id) {
         // No prescribed eye, mouth or glasses geometry. The two endpoints
         // are hypotheses. Neither is used as a second observation.
-        Mat guide=id==0 ? expressionGuide(raw,0) : conditionedGuide(raw,trace.views[id==1 ? 0:3].image);
+        Mat guide=id==0 ? expressionGuide(raw,0) : conditionedGuide(raw,trace.views[id==1 ? 0:3].image,id==2);
         Mat draft=decode(encode(guide));
         if (audit) {
             audit->push_back(guide);
@@ -422,6 +441,8 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
     for (size_t i=0;i<pool.size();++i) {
         quality.push_back(pool[i].replay+.025*std::min(4.,pool[i].detail));
         for (size_t j=0;j<i;++j) if (differentShutterViews(pool[i].image,pool[j].image)) {
+            const auto gap=localAppearanceResiduals(pool[i].image,pool[j].image);
+            if (std::count_if(gap.begin(),gap.end(),[](double x){return x>=.18;})<2) continue;
             edges[i]|=1u<<j;
             edges[j]|=1u<<i;
         }

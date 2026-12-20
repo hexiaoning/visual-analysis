@@ -317,6 +317,15 @@ int main() {
             const auto guided = conditionedGuide(raw,predicted);
             require(cv::norm(observed,guided,cv::NORM_INF)>10);
             require(cv::norm(observed.row(30),guided.row(30),cv::NORM_INF)==0);
+            require(cv::norm(guided,conditionedGuide(raw,predicted,true),cv::NORM_INF)==0);
+            cv::Mat glare=raw.clone();
+            glare(cv::Rect(151,227,13,12)).setTo(cv::Scalar::all(240));
+            const auto copy=glare.clone();
+            const auto bright=conditionedGuide(glare,glare);
+            const auto dimmed=conditionedGuide(glare,glare,true);
+            require(cv::norm(glare,copy,cv::NORM_INF)==0);
+            require(cv::mean(dimmed(cv::Rect(153,229,8,8)))[0]<cv::mean(bright(cv::Rect(153,229,8,8)))[0]-10.);
+            require(cv::norm(bright.row(50),dimmed.row(50),cv::NORM_INF)==0);
             expectInvalid([&]{conditionedGuide(raw,cv::Mat());});
             expectInvalid([&]{conditionedGuide(raw.row(0),predicted);});
             expectInvalid([&]{anchorExposure(raw,opened,1.);});

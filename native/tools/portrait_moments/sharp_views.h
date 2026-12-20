@@ -7,7 +7,7 @@
 namespace portrait_moments {
 cv::Mat screenInput(const cv::Mat &image);
 bool clippedEye(const cv::Mat &image);
-cv::Mat conditionedGuide(const cv::Mat& raw, const cv::Mat& phase);
+cv::Mat conditionedGuide(const cv::Mat& raw, const cv::Mat& phase, bool limitReflection = false);
 cv::Mat expressionGuide(const cv::Mat& raw, int mode);
 using FacePoints = std::array<cv::Point2d,98>;
 bool sampleFacePoints(const cv::Mat& image, ov::InferRequest& request, cv::Vec3f crop, FacePoints& points);
