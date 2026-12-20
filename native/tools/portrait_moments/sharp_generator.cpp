@@ -241,6 +241,17 @@ Mat expressionGuide(const Mat& raw, int mode) {
     const Point2d a=center({193,240},44,24), b=center({319,240},44,24), lips=center({256,373},57,28);
     if (mode) {
         const bool open=mode==1;
+        if (!open) {
+            // A bright isolated patch can be a specular reflection. Limit it
+            // only for this hypothesis, leaving the other observations intact.
+            const Mat floor=blurAt(tone,11.);
+            for (int j=170; j<300; ++j) for (int i=100; i<412; ++i) {
+                const float mask=std::clamp((65.f-std::abs(j-235))/19.f,0.f,1.f)*
+                                 std::clamp((156.f-std::abs(i-256))/26.f,0.f,1.f);
+                float& value=tone.at<float>(j,i);
+                value-=mask*std::max(0.f,value-floor.at<float>(j,i)-10.f);
+            }
+        }
         auto square=[](double x){return x*x;};
         auto kernel=[&](double x){return std::exp(-.5*square(x));};
         for (const auto& eye : {a,b}) {
@@ -293,6 +304,7 @@ std::vector<SharpView> SharpGenerator::expressions(const Mat& raw, std::vector<M
     Mat base=140.+gain*(y-quantile(y(face)));
     Mat color=.35*(x-rgbPlane(y));
     if (audit) audit->clear();
+    std::array<SharpView,3> valid{};
     for (int id : {0,1,2}) {
         Mat guide=expressionGuide(raw,id);
         Mat result=decode(encode(guide)), f;
@@ -300,8 +312,11 @@ std::vector<SharpView> SharpGenerator::expressions(const Mat& raw, std::vector<M
         Mat z=gray(f);
         Mat fine=z-blurAt(z,1.7), mid=blurAt(z,1.7)-blurAt(z,7.);
         Mat original=base-blurAt(base,7.);
-        SharpView chosen{};
+        SharpView chosen{result};
+        chosen.hypothesis=id;
+        if (!assessStructure(raw,chosen) || chosen.detail<1.6) chosen={};
         for (double w : {1.,.66,.38,.20}) {
+            if (!chosen.image.empty()) break;
             Mat predicted=base+w*(mid-original)+fine;
             SharpView next{bytes(rgbPlane(predicted)+.6*color+.4*(f-rgbPlane(z)))};
             next.hypothesis=id;
@@ -313,6 +328,17 @@ std::vector<SharpView> SharpGenerator::expressions(const Mat& raw, std::vector<M
             audit->push_back(guide);
             audit->push_back(result);
         }
+        valid[id]=chosen;
+    }
+    // When both eyes lie in deep shadow, the unconditioned decode can
+    // reproduce the clipping instead of resolving either lid.
+    const auto dark=[&](int x0) {
+        const Mat eye=y(Rect(x0-37,229,74,22));
+        return quantile(eye,.60)<38. && quantile(eye,.10)<18.;
+    };
+    const bool shadow=dark(193)&&dark(319);
+    for (int id : (shadow ? std::array{1,2,0} : std::array{0,1,2})) {
+        const auto& chosen=valid[id];
         if (chosen.image.empty()) continue;
         if (std::ranges::all_of(views,[&](const auto& v){return differentShutterViews(chosen.image,v.image);}))
             views.push_back(chosen);
