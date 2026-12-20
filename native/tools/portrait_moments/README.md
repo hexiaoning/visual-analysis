@@ -434,3 +434,14 @@ Windows 本地研究命令，使用与 `--motion-views` 相同的 GFPGAN 1.4 模
 ### 用第二个预测器补充漏掉的外观
 
 `PortraitMoments.exe --phase-pair CPU exposure.onnx spread.onnx alternate.onnx aligned.png output` 支持 CPU 或 GPU，后面可以继续追加输入和输出目录对。两个修正模型都接收同一张 512 × 512 对齐人像和相同的四个运动估计。程序先保留第一组结果，第二组独立校验曝光，剔除与第一组重复的外观后再选取彼此有差异的子集。合计最多四张。日志中 `branch=0` 表示第一组，`branch=1` 表示新增候选。时刻编号仅在各组内有意义。清晰度和回放相关度都不能用作身份置信度。第 784 轮研究记录给出了权重复现方法。
+
+### 从同一张图尝试多条运动轨迹
+
+```powershell
+PortraitMoments.exe --phase-axes CPU exposure.onnx spread.onnx alternate.onnx aligned.png output
+PortraitMoments.exe --phase-axes-net CPU exposure.onnx spread.onnx alternate.onnx oriented.onnx aligned.png output-net
+```
+
+两条命令均支持 GPU。前两组保留 `--phase-pair` 的结果。新增分支用眼、鼻、口的多尺度梯度选一个轴向，再试垂直方向和两条对角线。每个方向从原图预测四个短曝光时刻，第二条命令还用专门的修正网络处理这些预测。分支分别验证曝光，跨方向去重。合计最多八张，既有结果排在前面。
+
+日志中 `branch` 为 2 到 9 时，运动方向按 `(branch - 2) × 22.5°` 计算，图像右方为零，顺时针增加。轴向没有先后之分。研究工具可能把重影算作外观变化，入选图仍需人工核对。第 785 轮文档记录了参数拟合和模型训练方法。

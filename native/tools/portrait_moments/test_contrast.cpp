@@ -529,6 +529,15 @@ int main() {
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         ov::InferRequest noPhase;
         expectInvalid([&] { phasePair(flat.row(0), offsets, noPhase, noPhase); });
+        expectInvalid([&] { extendMotionAxes(flat.row(0), {}); });
+        expectInvalid([&] { extendMotionAxes(flat, {SharpView{}}); });
+        expectInvalid([&] { extendMotionAxes(flat, std::vector<SharpView>(5)); });
+        require(extendMotionAxes(flat, {}).empty());
+        cv::Mat blurStripes = flat.clone();
+        for (int i = 0; i < blurStripes.rows; i += 12)
+            blurStripes.rowRange(i, std::min(i + 6, blurStripes.rows)).setTo(cv::Scalar::all(220));
+        require(weakestPortraitAxis(blurStripes) == 0);
+        require(weakestPortraitAxis(blurStripes.t()) == 4);
         PhaseTrace trace;
         expectInvalid([&] { phaseViews(flat, offsets, noPhase, nullptr, PhaseMode::Lights, &trace); });
         std::vector<SharpView> combinedPhases;

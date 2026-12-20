@@ -18,8 +18,8 @@ def assign(eligible, distances, ref_pairs, candidate_pairs, *, one_to_one=False)
     For each visibly different pair,
     insist on distinct outputs and that each output prefers its assigned reference.
     """
-    if len(eligible) > 4 or len(distances) > 4:
-        raise ValueError("Expected at most four references and four candidates")
+    if len(eligible) > 4 or len(distances) > 8:
+        raise ValueError("Expected at most four references and eight candidates")
     refs = sorted(eligible)
     if any(set(row) != set(refs) or not all(math.isfinite(d) and d >= 0 for d in row.values())
            for row in distances.values()):
@@ -60,7 +60,7 @@ def assign(eligible, distances, ref_pairs, candidate_pairs, *, one_to_one=False)
 
 def evaluate(refs, pics, eligible, *, one_to_one=False):
     """Evaluate only supplied full-face outputs. Never splice evidence across faces."""
-    if set(refs) != set(eligible) or not 1 <= len(refs) <= 4 or len(pics) > 4:
+    if set(refs) != set(eligible) or not 1 <= len(refs) <= 4 or len(pics) > 8:
         raise ValueError("Invalid reference or candidate set")
 
     def pairs(images):

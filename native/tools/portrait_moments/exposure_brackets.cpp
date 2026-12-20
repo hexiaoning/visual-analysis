@@ -654,6 +654,102 @@ std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
     return result;
 }
 
+// Estimate an unoriented motion axis from blur anisotropy. Compare
+// normalized gradients so that dark areas and smaller scales get a vote.
+int weakestPortraitAxis(const Mat& raw) {
+    if (raw.type() != CV_8UC3 || raw.size() != Size(512, 512))
+        throw std::invalid_argument("Expected a 512x512 BGR portrait.");
+    const Mat y = gray(raw);
+    std::array<double, 8> score{};
+    for (double sigma : {1., 2., 4.}) {
+        const Mat low = smooth(y, sigma);
+        Mat dx, dy;
+        Sobel(low, dx, CV_32F, 1, 0);
+        Sobel(low, dy, CV_32F, 0, 1);
+        for (Point center : {Point(193,240), Point(281,240), Point(256,304), Point(256,362)}) {
+            const Rect box(center - Point(28,28), Size(56,56));
+            std::array<double, 8> power{};
+            for (int i = 0; i < 8; ++i) {
+                const double angle = i * CV_PI / 8;
+                power[i] = norm(dx(box) * std::cos(angle) + dy(box) * std::sin(angle), NORM_L1) / box.area();
+            }
+            const double scale = std::accumulate(power.begin(), power.end(), 0.) / power.size() + 1.e-6;
+            for (int i = 0; i < 8; ++i) score[i] += power[i] / scale;
+        }
+    }
+    return static_cast<int>(std::min_element(score.begin(), score.end()) - score.begin());
+}
+
+// Training uses short exposures in opposite pairs. Odd responses change
+// sign between the two ends. Even responses are shared within each pair.
+static Changes directionalFrames(const Mat& raw, const Mat& y, const Mat& mask, int axis,
+                                ov::InferRequest* refinement) {
+    // Ridge fits on 58 training groups. Columns correspond to outer and
+    // inner shutter times. See the round 785 responsefit.py archive.
+    constexpr int radii[] = {2, 4, 6, 9, 13, 18, 24};
+    constexpr double odd[][2] = {
+        {.499576800, .174717724}, {.127814299, .0434711754}, {.433299989, .134751680},
+        {.302206462, .158758881}, {.0319079302, .0211760545}, {.0917915921, .0467033575},
+        {.0004630250, -.0322517711}};
+    constexpr double even[][2] = {
+        {.23784784, .29686625}, {.11652680, .19635100}, {-.00280715, .09899769},
+        {.13057925, -.12266871}, {-.00043775, -.06925631}, {.03256479, -.01892686},
+        {.01015540, -.08682330}, {-.25952471, -.29468822}, {.28572955, .33137628}};
+    const Mat source = smooth(y, .85);
+    const Mat fine = source - smooth(source, 2.7);
+    const Mat broad = source - smooth(source, 6.);
+    Mat padded;
+    copyMakeBorder(source, padded, 24,24,24,24, BORDER_REFLECT_101);
+    Pair skew, center;
+    for (int k = 0; k < 2; ++k) {
+        skew[k] = Mat::zeros(y.size(), CV_32F);
+        center[k] = even[7][k] * fine + even[8][k] * broad;
+    }
+    const double angle = axis * CV_PI / 8;
+    for (int i = 0; i < 7; ++i) {
+        const Point d(cvRound(radii[i]*std::cos(angle)), cvRound(radii[i]*std::sin(angle)));
+        const Mat p = padded(Rect(Point(24,24)+d, y.size()));
+        const Mat n = padded(Rect(Point(24,24)-d, y.size()));
+        const Mat shift = .5 * (p-n), bend = .5 * (p+n) - source;
+        for (int k = 0; k < 2; ++k) {
+            skew[k] += odd[i][k]*shift;
+            center[k] += even[i][k]*bend;
+        }
+    }
+    Changes frames;
+    for (int i = 0; i < 4; ++i) {
+        const int k = std::min(i, 3-i);
+        frames[i] = source - y + center[k] + (i < 2 ? -1. : 1.) * skew[k];
+    }
+    // Reuse the two-pass protocol on full-resolution signed residuals.
+    if (refinement) frames = predictPhases(raw, frames, *refinement);
+    for (auto& frame : frames) {
+        const Mat offset = mask.mul(cv::max(-68., cv::min(68., frame)));
+        frame = phaseContours(addLuma(raw, offset), mask, 2.05);
+    }
+    return frames;
+}
+
+std::vector<SharpView> extendMotionAxes(const Mat& raw, std::vector<SharpView> retained,
+                                        ov::InferRequest* refinement) {
+    const int start = weakestPortraitAxis(raw);
+    if (retained.size() > 4) throw std::invalid_argument("Expected at most four primary views.");
+    for (const auto& v : retained)
+        if (v.image.type() != CV_8UC3 || v.image.size() != raw.size())
+            throw std::invalid_argument("Invalid primary view.");
+    const Mat y = gray(raw, false), mask = portraitWindow(raw.size());
+    for (int step : {0, 4, 2, 6}) {
+        const int axis = (start + step) % 8;
+        const auto states = directionalFrames(raw, y, mask, axis, refinement);
+        for (auto v : selectMotion(raw, states, true, retained)) {
+            v.hypothesis += 8 * (axis + 2);
+            retained.push_back(v);
+            if (retained.size() == 8) return retained;
+        }
+    }
+    return retained;
+}
+
 // Change the receptive field of the exposure estimator, not the delivered
 // crop. Warp only signed luma changes back to the common 192px grid.
 static Mat scaledField(const Mat& field, double scale) {

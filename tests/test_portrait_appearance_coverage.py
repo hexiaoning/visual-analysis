@@ -74,6 +74,14 @@ class AppearanceCoverage(unittest.TestCase):
         self.assertEqual(result['consistent'], 1)
         self.assertFalse(result['complete'])
 
+    def test_motion_bank_does_not_truncate_late_candidates(self):
+        d = {i: {'a': .1, 'b': .9} for i in range(1, 8)}
+        d[8] = {'a': .8, 'b': .2}
+        result = coverage.assign({'a': [1], 'b': [1, 8]}, d, self.pair, [(1, 8)], one_to_one=True)
+        self.assertEqual(result['assignment'], {'a': 1, 'b': 8})
+        with self.assertRaises(ValueError):
+            coverage.assign(self.targets, {**d, 9: d[8]}, self.pair, [(1, 2)])
+
     def test_no_prediction(self):
         result = coverage.assign({'a': [], 'b': []}, {}, self.pair, [])
         self.assertFalse(result['complete'])

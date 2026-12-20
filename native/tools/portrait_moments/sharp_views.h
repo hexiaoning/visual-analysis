@@ -84,6 +84,9 @@ class SharpGenerator {
     cv::Mat decode(const Features &features);
 };
 
+int weakestPortraitAxis(const cv::Mat& raw);
+std::vector<SharpView> extendMotionAxes(const cv::Mat& raw, std::vector<SharpView> retained,
+                                        ov::InferRequest* refinement = nullptr);
 std::vector<SharpView> phasePair(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                  ov::InferRequest& primary, ov::InferRequest& alternate);
 std::vector<SharpView> phaseScales(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
