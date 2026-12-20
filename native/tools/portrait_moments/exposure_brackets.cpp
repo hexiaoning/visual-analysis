@@ -230,8 +230,57 @@ bool supported(const Mat &raw, const Mat &mid, const Pair &ends, const Pair &inn
 }
 }
 
+// A single translated crop cannot explain spatially varying head motion.
+// Compare small overlapping patches at one common offset for both bands.
+// A textureless patch cannot establish an appearance change.
+std::array<double, 4> localAppearanceResiduals(const cv::Mat& a, const cv::Mat& b) {
+    for (const auto* p : {&a, &b})
+        if (p->type() != CV_8UC3 || p->size() != Size(512, 512))
+            throw std::invalid_argument("Local comparison requires two aligned 512x512 BGR portraits.");
+    struct Bands {
+        Mat fine, coarse;
+    };
+    auto split = [](const Mat& p) {
+        Mat y = gray(p, false);
+        return Bands{band(y, .8, 4.), band(y, 1.6, 7.)};
+    };
+    const auto x = split(a), y = split(b);
+    auto directed = [](const Bands& src, const Bands& dst, Rect area) {
+        constexpr int radius = 28;
+        std::array<double, 8> distances{};
+        for (int j = 0; j < 2; ++j) {
+            for (int i = 0; i < 4; ++i) {
+                const Point center(area.x + (2*i+1)*area.width/8, area.y + (2*j+1)*area.height/4);
+                const Rect patch(center - Point(18, 17), Size(36, 34));
+                if (contrast(src.fine(patch)) < .5 || contrast(src.coarse(patch)) < .5)
+                    continue;
+                const Rect search = patch + Size(2*radius, 2*radius) - Point(radius, radius);
+                Mat f, c;
+                matchTemplate(dst.fine(search), src.fine(patch), f, TM_CCOEFF_NORMED);
+                matchTemplate(dst.coarse(search), src.coarse(patch), c, TM_CCOEFF_NORMED);
+                double best;
+                minMaxLoc(.55*f + .45*c, nullptr, &best);
+                distances[4*j+i] = std::clamp(1.-best, 0., 1.);
+            }
+        }
+        std::sort(distances.begin(), distances.end());
+        return .5*(distances[3]+distances[4]);
+    };
+    std::array<double, 4> scores{};
+    for (size_t i = 0; i < regions.size(); ++i)
+        scores[i] = std::min(directed(x, y, regions[i]), directed(y, x, regions[i]));
+    return scores;
+}
+
+// A whole-face alignment can leave an apparent change when two eyes move
+// by different amounts. Require residual structure in at least two regions.
+static bool differentAfterAlignment(const Mat& a, const Mat& b) {
+    const auto residuals = localAppearanceResiduals(a, b);
+    return std::count_if(residuals.begin(), residuals.end(), [](double v) { return v >= .04; }) >= 2;
+}
+
 bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine) {
-    if (!distinct({a, b}))
+    if (!distinct({a, b}) || !differentAfterAlignment(a, b))
         return false;
     auto x = band(gray(a), .8, 4.), y = band(gray(b), .8, 4.);
     for (size_t i = 0; i < regions.size(); ++i)
@@ -262,7 +311,8 @@ std::vector<cv::Mat> bracketViews(const cv::Mat &raw, const Changes &changes) {
             } else
                 low = t;
         }
-        if (supported(raw, mid, best, endpoints(mid, field, upper / 3.)))
+        if (supported(raw, mid, best, endpoints(mid, field, upper / 3.)) &&
+            differentAfterAlignment(best[0], best[1]))
             return {best[0], best[1]};
         break;
     }

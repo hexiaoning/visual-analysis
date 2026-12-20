@@ -736,6 +736,21 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 
 int wmain(int argc, wchar_t** argv) {
     try {
+        if (argc > 1 && std::wstring_view(argv[1]) == L"--appearance-residuals") {
+            if (argc < 4 || argc % 2 != 0)
+                throw std::invalid_argument("Expected pairs of aligned portraits.");
+            cv::setNumThreads(1);
+            std::cout.precision(12);
+            for (int i = 2; i < argc; i += 2) {
+                const auto residual = portrait_moments::localAppearanceResiduals(
+                    readPortrait(argv[i]), readPortrait(argv[i+1]));
+                std::cout << (i-2)/2;
+                for (const auto score : residual)
+                    std::cout << ' ' << score;
+                std::cout << '\n';
+            }
+            return 0;
+        }
         if (argc > 1 && std::wstring_view(argv[1]) == L"--exposure-axes") {
             if (argc < 3)
                 throw std::invalid_argument("Expected at least one aligned portrait.");

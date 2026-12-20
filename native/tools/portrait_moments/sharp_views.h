@@ -35,6 +35,7 @@ std::vector<SharpView> projectedViews(const cv::Mat& raw, const std::vector<cv::
                                       bool evidence = false);
 std::vector<SharpView> exposureDetail(const cv::Mat &raw, const std::vector<cv::Mat> &views,
                                      const std::vector<cv::Mat> &drafts);
+std::array<double, 4> localAppearanceResiduals(const cv::Mat& a, const cv::Mat& b);
 bool changedRegions(const cv::Mat &a, const cv::Mat &b, std::array<double, 4> &fine);
 std::vector<int> compatibleSet(const std::vector<unsigned>& rows, const std::vector<double>& quality,
                                unsigned preferredSingles = 0);

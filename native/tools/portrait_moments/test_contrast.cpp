@@ -34,6 +34,33 @@ int main() {
             field = cv::Mat::zeros(192, 192, CV_32F);
         cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(41, 90, 170));
 
+        {
+            expectInvalid([&] { localAppearanceResiduals(flat, flat.col(0)); });
+            expectInvalid([&] { localAppearanceResiduals(offsets[0], flat); });
+            for (double v : localAppearanceResiduals(flat, flat))
+                require(v == 0.);
+            cv::RNG rng(753);
+            cv::Mat pattern(flat.size(), flat.type()), independent(flat.size(), flat.type());
+            rng.fill(pattern, cv::RNG::UNIFORM, 0, 255);
+            rng.fill(independent, cv::RNG::UNIFORM, 0, 255);
+            auto shifted = flat.clone();
+            pattern(cv::Rect(0, 0, 500, 497)).copyTo(shifted(cv::Rect(12, 15, 500, 497)));
+            for (double v : localAppearanceResiduals(pattern, shifted))
+                require(v < 1.e-4);
+            // The upper and lower face move in opposite directions.
+            // One global translation cannot explain both displacements.
+            auto opposed = pattern.clone();
+            pattern(cv::Rect(0, 0, 500, 285)).copyTo(opposed(cv::Rect(12, 0, 500, 285)));
+            pattern(cv::Rect(12, 285, 500, 227)).copyTo(opposed(cv::Rect(0, 285, 500, 227)));
+            std::array<double, 4> changes{};
+            require(!changedRegions(pattern, opposed, changes));
+            require(changedRegions(pattern, independent, changes));
+            auto forward = localAppearanceResiduals(pattern, independent);
+            const auto reverse = localAppearanceResiduals(independent, pattern);
+            for (size_t i = 0; i < forward.size(); ++i)
+                require(forward[i] > .25 && forward[i] <= 1. && forward[i] == reverse[i]);
+        }
+
         expectInvalid([&] { motionAxes(flat.col(0)); });
         expectInvalid([&] { motionAxes(offsets[0]); });
         for (const auto& axis : motionAxes(flat))
