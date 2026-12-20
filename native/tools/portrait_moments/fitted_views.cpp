@@ -538,6 +538,132 @@ std::vector<SharpView> lightCandidates(const Mat& raw, const std::vector<Mat>& d
     return chosen;
 }
 
+// Keep the source photograph fixed. Vary only the lighting assumption fed to
+// the face generator. The reflected-light alternative is not a glasses detector.
+namespace {
+const Rect toneRegion(143, 185, 227, 215);
+
+float easing(double v) {
+    v = std::clamp(v, 0., 1.);
+    return static_cast<float>(v * v * (3. - 2. * v));
+}
+
+bool tinted(const Mat& bgr) {
+    const auto m = mean(bgr(toneRegion));
+    return m[2] - m[1] > 26. && m[0]*.114 + m[1]*.587 + m[2]*.299 < 110.;
+}
+
+Mat logCondition(const Mat& raw) {
+    Mat pixels = cast(raw, CV_32F), y = luma(pixels), value;
+    cv::log(y + 11., value);
+    value -= .56 * smooth(value, 25.);
+    Mat tint = pixels - color(y);
+    if (tinted(raw)) {
+        Mat planes[3];
+        split(tint, planes);
+        Mat chroma = planes[2] - .48 * planes[0];
+        const double a = percentile(chroma(toneRegion), .10), b = percentile(chroma(toneRegion), .90);
+        value += (.18 / std::max(b - a, 15.)) * (chroma - (a+b)*.5);
+    }
+    const double lo = percentile(value(toneRegion), .03), hi = percentile(value(toneRegion), .97);
+    Mat guide = (value - (lo+hi)*.5) * (116. / std::max(hi-lo, 1.e-4)) + 140.;
+    guide += clip(.54 * band(guide, 1.2, 6.), 17.);
+    return cast(color(guide) + clip(.28 * tint, 13.), CV_8U);
+}
+
+Mat diffuseCondition(const Mat& raw) {
+    const Mat y = luma(cast(raw, CV_32F));
+    Mat base = smooth(y, 3.), local = smooth(y, 14.), broad = smooth(base, 25.);
+    if (tinted(raw)) {
+        // Retain more of the eye shape where the red channel is dominant.
+        Mat small, median;
+        resize(base, small, {128,128}, 0, 0, INTER_AREA);
+        medianBlur(cast(small, CV_8U), median, 11);
+        resize(cast(median, CV_32F), broad, base.size(), 0, 0, INTER_CUBIC);
+    }
+    const bool dark = tinted(raw);
+    // In this hypothesis bright eye-band boundaries may be specular. Suppress
+    // them in the guide but retain negative contrast at the aligned eye sites.
+    for (int j = 0; j < base.rows; ++j) {
+        auto* row = base.ptr<float>(j);
+        const float bandWeight = easing((j-163.)/45.) * easing((310.-j)/35.);
+        if (bandWeight == 0.f) continue;
+        for (int i = 0; i < base.cols; ++i) {
+            const float w = bandWeight * easing((200. - std::abs(i-256.))/50.);
+            if (dark) {
+                const float median = broad.at<float>(j,i);
+                const float delta = row[i] - median;
+                row[i] -= w * (delta < 0.f ? .43f : .85f) * delta;
+                continue;
+            }
+            const auto eye = [&](int center) {
+                const double x = (i-center)/40., v = (j-238.)/21.;
+                return std::exp(-x*x-v*v);
+            };
+            const float dip = std::min(0.f, row[i] - local.at<float>(j,i));
+            const double estimate = broad.at<float>(j,i) + 1.65*(eye(190)+eye(322))*dip;
+            row[i] += w * static_cast<float>(estimate-row[i]);
+        }
+    }
+    const double lo = percentile(base(toneRegion), .05), hi = percentile(base(toneRegion), .95);
+    Mat guide = 148. + (base - .5*(lo+hi)) * (91. / std::max(hi-lo, 10.));
+    guide += .33 * (142. - smooth(guide, 33.));
+    return cast(color(guide), CV_8U);
+}
+
+Mat litProjection(const Mat& raw, const Mat& draft) {
+    Mat pixels = cast(raw, CV_32F), y = luma(pixels), chroma = pixels - color(y);
+    if (tinted(raw)) {
+        const double a = percentile(y(toneRegion), .04), b = percentile(y(toneRegion), .96);
+        y = 74. + (y - a) * std::min(1., 116. / std::max(1., b-a));
+        y -= .58 * cv::max(y - 197., 0.);
+        chroma *= .33;
+    } else if (mean(y(toneRegion))[0] > 145.) {
+        y -= 24.;
+        chroma *= .73;
+    }
+    const Mat z = luma(cast(draft, CV_32F));
+    auto amplitude = [](const Mat& channel) -> Mat {
+        Mat t = band(channel, 3., 14.), v;
+        cv::sqrt(boxAverage(t.mul(t), 45) + .65, v);
+        return v + 2.;
+    };
+    Mat gain;
+    cv::sqrt(cv::max(.23, cv::min(1.65, amplitude(y) / amplitude(z))), gain);
+    const Mat a = smooth(y, 12.), b = smooth(z, 12.);
+    const Mat delta = gain.mul(z - b) - (y - a);
+    const Mat shade = .33 * clip(b - a, 35.);
+    for (int j = 0; j < y.rows; ++j) {
+        auto* row = y.ptr<float>(j);
+        for (int i = 0; i < y.cols; ++i) {
+            const double radius = std::hypot((j-305.)/126., (i-256.)/149.);
+            const float w = easing((1.31-radius)/.38) * easing((j-188.)/41.);
+            row[i] += std::clamp(w * delta.at<float>(j,i), -72.f, 72.f) + w * shade.at<float>(j,i);
+        }
+    }
+    return cast(chroma + color(y), CV_8U);
+}
+}
+
+std::vector<SharpView> selectReflectance(const cv::Mat& raw, const std::array<cv::Mat, 2>& drafts) {
+    requireFace(raw);
+    std::vector<SharpView> result;
+    for (size_t i = 0; i < drafts.size(); ++i) {
+        requireFace(drafts[i]);
+        SharpView v{litProjection(raw, drafts[i])};
+        v.hypothesis = 61 + static_cast<int>(i);
+        if (!assessStructure(raw, v)) continue;
+        if (!result.empty() && !differentShutterViews(result.front().image, v.image)) continue;
+        result.push_back(std::move(v));
+    }
+    return result;
+}
+
+std::vector<SharpView> SharpGenerator::reflectance(const Mat& raw) {
+    requireFace(raw);
+    return selectReflectance(raw, {decode(encode(logCondition(raw))), decode(encode(diffuseCondition(raw)))});
+}
+
 std::vector<SharpView> SharpGenerator::motion(const Mat& raw, const Mat& combined, const Mat& guide) {
     requireFace(raw);
     requireFace(combined);

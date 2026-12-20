@@ -21,11 +21,13 @@ bool inEdgeDomain(const cv::Mat& raw);
 std::vector<SharpView> edgeCandidates(const cv::Mat& raw, const std::vector<cv::Mat>& guides, const cv::Mat& draft);
 cv::Mat edgePortrait(const cv::Mat& raw, const cv::Mat& shutter, const cv::Mat& draft, bool conservative);
 cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft, bool calibrated = false);
+std::vector<SharpView> selectReflectance(const cv::Mat& raw, const std::array<cv::Mat, 2>& drafts);
 std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat, 2>& pair);
 
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
+    std::vector<SharpView> reflectance(const cv::Mat& raw);
     std::vector<SharpView> motion(const cv::Mat& raw, const cv::Mat& combined, const cv::Mat& guide);
     std::vector<SharpView> gradients(const cv::Mat& raw, const std::vector<cv::Mat>& guides);
     std::vector<SharpView> lighting(const cv::Mat& raw, const std::vector<cv::Mat>& guides);

@@ -577,6 +577,31 @@ ov::InferRequest landmarkRequest(ov::Core& core, const std::string& device, cons
     return landmarks.create_infer_request();
 }
 
+int reflectanceViews(int argc, wchar_t** argv) {
+    if (argc < 6 || argc % 2 != 0)
+        throw std::invalid_argument("Use --reflectance-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
+    const std::wstring_view target(argv[2]);
+    if (target != L"CPU" && target != L"GPU")
+        throw std::invalid_argument("Expected CPU or GPU.");
+    const std::string device = target == L"CPU" ? "CPU" : "GPU";
+    cv::setNumThreads(1);
+    ov::Core core;
+    portrait_moments::SharpGenerator generator(core, argv[3], device);
+    for (int i = 4; i < argc; i += 2) {
+        if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
+        const auto views = generator.reflectance(readPortrait(argv[i]));
+        std::cout << (i - 4) / 2 << " views " << views.size();
+        for (const auto& view : views)
+            std::cout << ' ' << view.hypothesis << ' ' << view.replay << ' ' << view.support << ' ' << view.detail;
+        std::cout << std::endl;
+        if (!views.empty())
+            publishPortraits(argv[i + 1], views.size(), [&](const fs::path& path, std::size_t n) {
+                writeImage(path, views[n].image);
+            });
+    }
+    return 0;
+}
+
 int motionGuides(int argc, wchar_t** argv) {
     const bool generate = std::wstring_view(argv[1]) == L"--motion-views";
     const int first = generate ? 5 : 4;
@@ -829,6 +854,8 @@ int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--motion-guide" || std::wstring_view(argv[1]) == L"--motion-views"))
             return motionGuides(argc, argv);
+        if (argc > 1 && std::wstring_view(argv[1]) == L"--reflectance-views")
+            return reflectanceViews(argc, argv);
         if (argc > 1 && std::wstring_view(argv[1]) == L"--fit-structures") {
             if (argc != 4)
                 throw std::invalid_argument("Use --fit-structures paired-directory new-bank.bin");

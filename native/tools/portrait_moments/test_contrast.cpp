@@ -30,6 +30,22 @@ void expectInvalid(Fn fn) {
 }
 }
 
+static void checkReflectance() {
+    const cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(45, 44, 115));
+    require(selectReflectance(flat, {flat,flat}).empty());
+    expectInvalid([&] { selectReflectance(flat, {flat,cv::Mat()}); });
+    expectInvalid([&] { selectReflectance(flat.row(0), {flat,flat}); });
+    cv::Mat sample(512, 512, CV_8UC3);
+    for (int i = 0; i < sample.cols; ++i) {
+        const double y = 119. + 15.*std::sin(.16*i) + 5.*std::sin(.58*i);
+        sample.col(i).setTo(cv::Scalar::all(y));
+    }
+    const auto before = sample.clone();
+    const auto result = selectReflectance(sample, {sample,sample});
+    require(result.size() == 1 && result.front().hypothesis == 61);
+    require(cv::norm(sample, before, cv::NORM_INF) == 0.);
+}
+
 static void checkMotionGuide() {
     const cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(22, 75, 138));
     expectInvalid([&] { motionInput(flat, 0.); });
@@ -167,6 +183,7 @@ static void checkFittedViews() {
 int main() {
     try {
         cv::setNumThreads(1);
+        checkReflectance();
         checkMotionGuide();
         checkPortraitCrop();
         checkFittedViews();
