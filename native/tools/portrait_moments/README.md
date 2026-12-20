@@ -549,3 +549,13 @@ PortraitMoments.exe --phase-conditioned CPU exposure.onnx observe.onnx gfpgan-v1
 每个生成结果独立检查模糊回放和细节，未通过的图不参与选择。除双向差异检查外，至少两个对齐后的五官区域残差达到 0.18 才能同时保留。选择互相有区别的最大候选集合，数量相同时比较最低分再比较总分。排序分为回放相关加上 0.025 倍的细节强度，细节项以 4 为上限。可能输出零至三张。phase 0、1、2 分别对应无端点引导、首端点和末端点，均为推测，不能据此确认身份。
 
 `--phase-conditioned-audit` 会先保存三对引导图与生成原稿，之后才是入选结果。用 `--phase-views CPU exposure.onnx observe.onnx aligned.png output` 可以单独检查四时刻网络筛选过的运动预测。SFace 中间特征仅用于训练四时刻网络，运行时无需加载 SFace。
+
+### 联合筛选曝光端点和表情
+
+```powershell
+PortraitMoments.exe --phase-gallery CPU exposure.onnx observe.onnx gfpgan-v1.4-fp32.onnx hr-nosa-wflw-geometry.onnx aligned.png output
+```
+
+沿用 `--phase-conditioned` 三条路径。HR-noSA 在原输入的两个裁剪尺度上均通过姿态检查时，再引入两条带眼口轮廓的引导。phase 3 表示较开眼睑和露齿，4 表示窄眼和收唇。这两条是人为构造的表情假设，实际解码的表情可能与引导不同。所有结果均须通过单图匹配和清晰度检查。统一选择两两存在局部差异的集合。只保留确有区别的结果，可能为空。不得把任一结果用作确认身份的证据。
+
+审计模式 `--phase-gallery-audit` 按编号顺序在最终图片之前写入每路的引导及原稿。总文件数减去日志里已选结果的数量，即为中间图片数量，姿态通过时为 10，其余为 6。运行时仅用本地文件，可将 CPU 换成 GPU。

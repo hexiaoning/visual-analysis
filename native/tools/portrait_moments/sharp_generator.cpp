@@ -409,8 +409,16 @@ Mat conditionedGuide(const Mat& raw, const Mat& phase, bool limitReflection) {
     return bytes(rgbPlane(tone)+cv::max(-12.,cv::min(12.,.25*(f-rgbPlane(y)))));
 }
 
+static bool expressionPose(const Mat& raw, ov::InferRequest& geometry, FacePoints& p) {
+    FacePoints a{},b{};
+    const bool pose=sampleFacePoints(raw,geometry,Vec3f(.8f,0,0),a) &&
+                    sampleFacePoints(raw,geometry,Vec3f(.74f,0,0),b) && reliableExpressionPose(a,b);
+    for (size_t j=0;j<p.size();++j) p[j]=(a[j]+b[j])*.5;
+    return pose;
+}
+
 std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTrace& trace,
-                                                   std::vector<Mat>* audit) {
+                                                   std::vector<Mat>* audit, ov::InferRequest* geometry) {
     if (audit) audit->clear();
     std::vector<SharpView> pool;
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
@@ -418,10 +426,15 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
     Mat eye;
     gray(raw(Rect(145,217,220,48))).convertTo(eye,CV_32F);
     const bool shadow=quantile(eye,.03)<12.;
-    for (int id=0;id<3;++id) {
-        // No prescribed eye, mouth or glasses geometry. The two endpoints
-        // are hypotheses. Neither is used as a second observation.
-        Mat guide=id==0 ? expressionGuide(raw,0) : conditionedGuide(raw,trace.views[id==1 ? 0:3].image,id==2);
+    FacePoints points{};
+    const bool pose=geometry && expressionPose(raw,*geometry,points);
+    // Compare both families in one graph. An early, nearly neutral result
+    // can otherwise exclude two different plausible expressions.
+    for (int id=0;id<(pose ? 5:3);++id) {
+        Mat guide;
+        if (id>=3) guide=guidedExpression(raw,id-2,&points);
+        else if (id==0) guide=expressionGuide(raw,0);
+        else guide=conditionedGuide(raw,trace.views[id==1 ? 0:3].image,id==2);
         Mat draft=decode(encode(guide));
         if (audit) {
             audit->push_back(guide);
@@ -457,11 +470,8 @@ void SharpGenerator::appendAnchored(const Mat& raw, ov::InferRequest& geometry,
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || views.size()>8)
         throw std::invalid_argument("Expected one aligned face and up to eight views.");
     if (audit) audit->clear();
-    FacePoints a{},b{};
-    const bool pose=sampleFacePoints(raw,geometry,Vec3f(.8f,0,0),a) &&
-                    sampleFacePoints(raw,geometry,Vec3f(.74f,0,0),b) && reliableExpressionPose(a,b);
     FacePoints p{};
-    for (size_t j=0;j<p.size();++j) p[j]=(a[j]+b[j])*.5;
+    const bool pose=expressionPose(raw,geometry,p);
     // If the observed pose is unreliable, never impose frontal eyes or lips.
     const int count=pose ? 3 : 1;
     std::array<SharpView,3> trial{};

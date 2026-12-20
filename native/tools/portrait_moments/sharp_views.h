@@ -70,7 +70,7 @@ class SharpGenerator {
     std::vector<SharpView> visibleLid(const cv::Mat& raw);
     std::vector<SharpView> expressions(const cv::Mat& raw, std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> conditioned(const cv::Mat& raw, const PhaseTrace& trace,
-                                       std::vector<cv::Mat>* audit = nullptr);
+                                       std::vector<cv::Mat>* audit = nullptr, ov::InferRequest* geometry = nullptr);
     void appendAnchored(const cv::Mat& raw, ov::InferRequest& geometry, std::vector<SharpView>& views,
                         std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> lids(const cv::Mat& raw, ov::InferRequest& motion);
