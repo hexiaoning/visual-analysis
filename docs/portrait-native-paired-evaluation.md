@@ -17610,3 +17610,30 @@ Windows 上重新编译提交版本和有其他未提交修改的本地 portrait
 **结论**　双回放有小幅逐帧增量，同时存在整组退步。未替换桌面默认算法。目视页允许隐藏分数和方法后逐帧多选，已验证 184 题、七种方案、去重计数、跳过和返回，没有实际人工评分。自动特征通过不能证明已覆盖所有可能的真实相貌。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/cases.html>) · [46 组实拍与目视评看](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/paired.html>) · [上轮未覆盖](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/misses.html>) · [失败诊断](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/diagnostic.json>) · [自动评分](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/summary.json>) · [回放筛选](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/policy.json>) · [关键点对照](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/geometry.json>) · [归档清单](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/README.md>)
+
+## 第 760 轮　保留原生曝光结果，按不同曝光状态独立生成
+
+**单图约束**　Windows 原生研究工具增加 `--exposure-curved` 和 `--shutter-views`。每张图单独运行，不输入参照图、其他时间帧或身份库。配对照片只在评分阶段加载。测试仍使用原有对齐裁剪，含已知的画面边缘镜像。下述判断均为自动指标或开发时目视复查，未做独立人群盲评。
+
+**反例**　复查第 759 轮 rb-00009-0298。第 3 帧有合格候选，但另一张候选到第 7、3 帧的距离从 0.3320、0.3342 变为 0.3371、0.3339，偏好次序反转，不能再同时分配。对这种边界情况，保留原候选再尝试补充，避免因替换导致原有组合丢失。
+
+**原生曝光复测**　先复现全部 49 张输入的 89 张原生输出并核对散列。另取四个模型输出的两端之和减中间两项之和，乘 0.25。首版只扣除运动方向，额外输出 12 张，戴帽图眼周和嘴部被抹平。修订版用 39×39 窗内的双变量回归同时去除运动与局部增益变化。限制两个频段在双眼、鼻、唇四区的衰减和细节上限。最终只增补 rb-00008-0356 和 rb-00009-0673 各一张。46 组实拍 184 帧的逐帧、联合、整组完整仍为 110、83、8。相对原生基线没有增加，不能把多输出算成多命中。
+
+**生成分支**　对输入本身和由每个估计与输入按 78∶22 混合的引导图分别运行 GFPGAN v1.4。奇数分支水平翻转生成后再翻回。每张草图向自己的引导对齐，但从原始观测估计四个频带的强度并复核回放。先在双眼、鼻、唇范围和整脸检查，再做两两差异筛选。用兼容图选取最多的同时合格输出，平局按最弱候选质量和总质量排序。未替换桌面默认路径。
+
+首版生成沿用 0.04 局部残差门槛。戴帽图两张很相似，四区残差 0.033、0.062、0.093、0.053。深色外套图分别为 0.272、0.214、0.233、0.270。观察本批图片后，生成分支改为至少两个区域达到 0.10，未对独立数据验证该门槛。重新运行，戴帽图只选原图引导分支。这项筛选可能合并真实但微小的表情变化。
+
+| 无原照的翻拍 | 清晰度指标 | 模糊回放相关度 | 目视局限 |
+| --- | ---: | ---: | --- |
+| 戴帽 | 3.25 | 0.993 | 牙齿、眼角未经证实 |
+| 浅色上衣 | 3.30 | 0.967 | 偏色得到调整，眼区仍有异常阴影 |
+| 深色外套一 | 2.99 | 0.972 | 眼镜与反光形态未确认 |
+| 深色外套二 | 3.46 | 0.951 | 眼睑、口形和镜框不同，可能是生成伪影 |
+
+清晰度取亮度带通标准差，回放分是轮廓相关度，均不代表真实相貌概率。两个设备在三张输入上均按相同顺序选出 1、1、2 张，四张图逐通道平均绝对差最大 0.00634（0 至 255）。CPU 批处理 68.41 秒，Intel GPU 96.55 秒，均含模型加载，受同时运行的其他任务影响。日志报告 GPU.0 用于曝光、编码和解码，进程返回 0，另有 CISA 内核头错误记录，未认定 GPU 路径已在交付机通过。
+
+**有清晰参照的生成复查**　挑出上次联合退步的一组、曲率估计增加候选的两组和原本漏判的两组。在这 5 组共 20 帧中，原生曝光 12 张候选逐帧与联合均命中 9 帧。单独使用生成的 6 张候选仅命中 1 帧。6 张候选各自对照本组 4 张参照的 24 次比较中，21 次未达结构要求，15 次未达边缘要求，清晰度区间全部通过，失败原因可重叠。仅有 2 次进入特征比对，不能把其余失败归因于外观特征分数。
+
+rb-00009-0414 的第 3 帧仅由生成分支命中，但该候选与两张原生图分别比较时均未通过差异检查。保留曝光结果再按差异追加生成图仅在 rb-00009-0673 多保留一张，合计仍命中 9 帧。生成图对人的观感和相关度分数需要分开核验。现阶段应优先处理几何结构与边缘偏移，不宜直接用生成结果代替原生候选。未证明覆盖全部可能原像。
+
+[三张翻拍、候选和回放](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/cases.html>) · [五组实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/paired.html>) · [曝光得分](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/Nextscores.json>) · [生成得分](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/assessed.json>) · [合并试算](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/union.json>) · [设备与去重检查](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/verification.json>) · [CPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/selected.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/intel.json>) · [Intel 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/kernel.errors.txt>) · [归档](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/README.md>)
