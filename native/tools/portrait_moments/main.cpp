@@ -591,12 +591,13 @@ int reflectanceViews(int argc, wchar_t** argv) {
         return 0;
     }
     const bool recall = std::wstring_view(argv[1]) == L"--combined-recall";
-    const bool combine = recall || std::wstring_view(argv[1]) == L"--combined-views";
+    const bool profile = std::wstring_view(argv[1]) == L"--profile-views";
+    const bool combine = profile || recall || std::wstring_view(argv[1]) == L"--combined-views";
     const bool trajectory = combine || std::wstring_view(argv[1]) == L"--trajectory-views";
     const bool components = trajectory || std::wstring_view(argv[1]) == L"--component-views";
     const int first = components ? 5 : 4;
     if (argc < first+2 || (argc-first) % 2 != 0)
-        throw std::invalid_argument(components ? "Use --component-views, --trajectory-views, --combined-views or --combined-recall CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
+        throw std::invalid_argument(components ? "Use --component-views, --trajectory-views, --combined-views, --profile-views or --combined-recall CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
                                     "Use --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
     const std::wstring_view target(argv[2]);
     if (target != L"CPU" && target != L"GPU")
@@ -614,7 +615,8 @@ int reflectanceViews(int argc, wchar_t** argv) {
     for (int i = first; i < argc; i += 2) {
         if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
         const auto input = readPortrait(argv[i]);
-        const auto views = recall ? generator.combinedRecall(input,motion) :
+        const auto views = profile ? portrait_moments::profileViews(input, generator.trajectory(input, motion, true)) :
+                           recall ? generator.combinedRecall(input,motion) :
                            trajectory ? generator.trajectory(input,motion,combine) :
                            components ? generator.components(input,motion) :
                            directional ? generator.directional(input) : generator.reflectance(input);
@@ -887,6 +889,7 @@ int wmain(int argc, wchar_t** argv) {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--reflectance-views" ||
                          std::wstring_view(argv[1]) == L"--directional-views" ||
                          std::wstring_view(argv[1]) == L"--directional-score" ||
+                         std::wstring_view(argv[1]) == L"--profile-views" ||
                          std::wstring_view(argv[1]) == L"--combined-recall" ||
                          std::wstring_view(argv[1]) == L"--combined-views" ||
                          std::wstring_view(argv[1]) == L"--trajectory-views" ||

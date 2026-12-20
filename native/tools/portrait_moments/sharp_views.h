@@ -33,6 +33,7 @@ std::vector<SharpView> combineTrajectory(const cv::Mat& raw, const std::vector<c
                                          const std::vector<SharpView>& renders);
 std::vector<SharpView> mergeComponent(const cv::Mat& raw, std::vector<SharpView> existing,
                                       SharpView proposed);
+std::vector<SharpView> profileViews(const cv::Mat& raw, const std::vector<SharpView>& original);
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);

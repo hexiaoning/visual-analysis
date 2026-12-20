@@ -437,6 +437,15 @@ int main() {
         require(!changedRegions(flat, flat, distances));
         const auto single = bracketViews(flat, offsets);
         const auto staticViews = curvedExposure(flat, offsets);
+        const cv::Mat uniform(512, 512, CV_8UC3, cv::Scalar::all(100));
+        require(profileViews(uniform, {}).empty());
+        expectInvalid([&] { profileViews(uniform.row(0), {}); });
+        expectInvalid([&] { profileViews(uniform, {SharpView{cv::Mat()}}); });
+        expectInvalid([&] { profileViews(uniform, std::vector<SharpView>(5, SharpView{uniform})); });
+        SharpView tintedGuide{flat};
+        tintedGuide.hypothesis = 92;
+        const auto protectedSet = profileViews(flat, {tintedGuide});
+        require(protectedSet.size() == 1 && protectedSet.front().hypothesis == 92);
         SharpView flatView{flat};
         require(!assessStructure(flat, flatView));
         expectInvalid([&] { assessStructure(flat.row(0), flatView); });
