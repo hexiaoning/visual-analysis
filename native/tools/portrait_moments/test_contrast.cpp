@@ -299,6 +299,16 @@ static void checkFittedViews() {
 int main() {
     try {
         cv::setNumThreads(1);
+        {
+            const cv::Mat raw(512,512,CV_8UC3,cv::Scalar(64,74,187));
+            const auto plain=expressionGuide(raw,0), opened=expressionGuide(raw,1), narrow=expressionGuide(raw,2);
+            require(plain.size()==raw.size() && plain.type()==raw.type());
+            require(cv::norm(plain,expressionGuide(raw,0),cv::NORM_INF)==0);
+            require(cv::norm(opened,narrow,cv::NORM_INF)>20);
+            require(cv::norm(opened.row(40),plain.row(40),cv::NORM_INF)==0);
+            expectInvalid([&]{expressionGuide(raw,3);});
+            expectInvalid([&]{expressionGuide(cv::Mat(),0);});
+        }
         checkReflectance();
         checkMotionGuide();
         checkPortraitCrop();

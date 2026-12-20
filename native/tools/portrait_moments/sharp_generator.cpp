@@ -1,4 +1,6 @@
 #include "sharp_views.h"
+#include "structure_bank.h"
+#include <cmath>
 #include <algorithm>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/dnn.hpp>
@@ -207,5 +209,114 @@ std::vector<Mat> SharpGenerator::generate(const Mat &raw, const std::vector<Mat>
         pics.push_back(decode(adjusted));
     }
     return pics;
+}
+
+// Use soft strokes as a condition only. No stroke is painted on a decoded image.
+Mat expressionGuide(const Mat& raw, int mode) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || mode<0 || mode>2)
+        throw std::invalid_argument("Expected a 512px portrait and expression 0..2.");
+    Mat f;
+    raw.convertTo(f,CV_32F);
+    const Mat y=gray(f);
+    const Rect face(136,190,240,215);
+    const double lo=quantile(y(face),.03), hi=quantile(y(face),.97);
+    const double gain=std::clamp(112./std::max(1.,hi-lo),.65,2.2);
+    const Mat exposure=(y-.5*(lo+hi))*gain+140.;
+    Mat tone=blurAt(.82*exposure+.18*blurAt(exposure,18.),1.6);
+    // A measured dark line can hide an open eye or describe the lid itself.
+    // Fit centres from the valleys at two scales, bounding shifts under glare.
+    Mat valleys=blurAt(tone,13.)-blurAt(tone,3.);
+    auto center=[&](Point ref,int width,int height) {
+        Point2d sum;
+        double mass=0.;
+        for (int j=-height; j<=height; ++j)
+            for (int i=-width; i<=width; ++i) {
+                double weight=std::max(0.f,valleys.at<float>(ref.y+j,ref.x+i));
+                weight=weight*weight*std::exp(-1.6*(double(i*i)/(width*width)+double(j*j)/(height*height)));
+                sum+=Point2d(i,j)*weight;
+                mass+=weight;
+            }
+        return Point2d(ref)+sum*(1./(100.+mass));
+    };
+    const Point2d a=center({193,240},44,24), b=center({319,240},44,24), lips=center({256,373},57,28);
+    if (mode) {
+        const bool open=mode==1;
+        auto square=[](double x){return x*x;};
+        auto kernel=[&](double x){return std::exp(-.5*square(x));};
+        for (const auto& eye : {a,b}) {
+            const double direction=eye.x<256 ? -1.:1.;
+            for (int j=147; j<305; ++j) for (int i=110;i<402;++i) {
+                double u=(i-eye.x)/(open ? 26. : 24.);
+                if (std::abs(u)>2.6) continue;
+                double v=j-eye.y+direction*u*1.7;
+                double arc=std::max(0.,1.-u*u);
+                double aperture=open ? 6.5:1.5;
+                double top=-aperture*arc;
+                double bottom=(open ? 4.0:1.8)*arc;
+                double window=kernel(u/.96)*kernel(v/13.);
+                float& value=tone.at<float>(j,i);
+                double mix=.82*window;
+                double white=std::clamp((1.-std::abs(u))*5.,0.,1.)*
+                             std::clamp(std::min(v-top,bottom-v)*.56,0.,1.);
+                double iris=kernel((u-.08)/.23)*kernel(v/5.);
+                double shape=147.+49.*white-(open ? 99.:38.)*iris
+                    -59.*kernel((v-top)/1.65)*kernel(u/.87)
+                    -23.*kernel((v-bottom)/1.55)*kernel(u/.85)
+                    -20.*kernel((v-top+5.)/1.4);
+                value=static_cast<float>(value+mix*(shape-value)
+                         -22.*kernel(u/1.06)*kernel((v+28.-3.5*u*u)/4.2));
+            }
+        }
+        for (int j=321;j<433;++j) for (int i=152;i<360;++i) {
+            double u=(i-lips.x)/(open ? 49.:41.);
+            double v=j-lips.y+(open ? 7. : 1.5)*u*u;
+            double arc=std::max(0.,1.-u*u);
+            double shape=135.-48.*kernel(v/2.)-25.*kernel((v+5.*arc)/3.)
+                        +16.*kernel((v-8.*arc)/3.);
+            if (open) shape+=arc*(86.*kernel((v+1.)/2.8)-38.*kernel((v-4.)/2.));
+            float& value=tone.at<float>(j,i);
+            value+=static_cast<float>(.72*kernel(u/.84)*kernel(v/11.)*(shape-value));
+        }
+    }
+    Mat chroma=f-rgbPlane(y);
+    return bytes(rgbPlane(tone)+cv::max(-12.,cv::min(12.,.25*chroma)));
+}
+
+std::vector<SharpView> SharpGenerator::expressions(const Mat& raw, std::vector<Mat>* audit) {
+    std::vector<SharpView> views;
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512)) throw std::invalid_argument("Expected a 512px portrait.");
+    Mat x;
+    raw.convertTo(x,CV_32F);
+    Mat y=gray(x);
+    const Rect face(136,190,240,215);
+    double gain=std::clamp(125./std::max(1.,quantile(y(face),.97)-quantile(y(face),.03)),.76,1.80);
+    Mat base=140.+gain*(y-quantile(y(face)));
+    Mat color=.35*(x-rgbPlane(y));
+    if (audit) audit->clear();
+    for (int id : {0,1,2}) {
+        Mat guide=expressionGuide(raw,id);
+        Mat result=decode(encode(guide)), f;
+        result.convertTo(f,CV_32F);
+        Mat z=gray(f);
+        Mat fine=z-blurAt(z,1.7), mid=blurAt(z,1.7)-blurAt(z,7.);
+        Mat original=base-blurAt(base,7.);
+        SharpView chosen{};
+        for (double w : {1.,.66,.38,.20}) {
+            Mat predicted=base+w*(mid-original)+fine;
+            SharpView next{bytes(rgbPlane(predicted)+.6*color+.4*(f-rgbPlane(z)))};
+            next.hypothesis=id;
+            if (!assessStructure(raw,next) || next.detail<1.6) continue;
+            chosen=next;
+            break;
+        }
+        if (audit) {
+            audit->push_back(guide);
+            audit->push_back(result);
+        }
+        if (chosen.image.empty()) continue;
+        if (std::ranges::all_of(views,[&](const auto& v){return differentShutterViews(chosen.image,v.image);}))
+            views.push_back(chosen);
+    }
+    return views;
 }
 }

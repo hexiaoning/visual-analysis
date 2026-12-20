@@ -7,6 +7,7 @@
 namespace portrait_moments {
 cv::Mat screenInput(const cv::Mat &image);
 bool clippedEye(const cv::Mat &image);
+cv::Mat expressionGuide(const cv::Mat& raw, int mode);
 bool corroboratedAppearance(const cv::Mat& a, const cv::Mat& b, const cv::Mat& x, const cv::Mat& y);
 
 struct SharpView {
@@ -62,6 +63,7 @@ class SharpGenerator {
     std::vector<SharpView> reflectedPhases(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
     std::vector<SharpView> phaseLighting(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
     std::vector<SharpView> visibleLid(const cv::Mat& raw);
+    std::vector<SharpView> expressions(const cv::Mat& raw, std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> lids(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> reframed(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> combinedRecall(const cv::Mat& raw, ov::InferRequest& motion);

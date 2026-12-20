@@ -578,6 +578,8 @@ ov::InferRequest landmarkRequest(ov::Core& core, const std::string& device, cons
 }
 
 int reflectanceViews(int argc, wchar_t** argv) {
+    const bool inspect = std::wstring_view(argv[1])==L"--expression-audit";
+    const bool expressions = inspect || std::wstring_view(argv[1])==L"--expression-views";
     const bool directional = std::wstring_view(argv[1]) == L"--directional-views";
     if (std::wstring_view(argv[1]) == L"--directional-score") {
         if (argc < 4 || argc % 2 != 0)
@@ -603,7 +605,7 @@ int reflectanceViews(int argc, wchar_t** argv) {
     const int first = components ? 5 : 4;
     if (argc < first+2 || (argc-first) % 2 != 0)
         throw std::invalid_argument(components ? "Use --component-views, --trajectory-views, --combined-views, --profile-views, --reframed-views, --lid-views, --supported-views, --regional-views, --shutter-views or --combined-recall CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
-                                    "Use --visible-lid, --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
+                                    "Use --expression-views, --expression-audit, --visible-lid, --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
     const std::wstring_view target(argv[2]);
     if (target != L"CPU" && target != L"GPU")
         throw std::invalid_argument("Expected CPU or GPU.");
@@ -620,7 +622,9 @@ int reflectanceViews(int argc, wchar_t** argv) {
     for (int i = first; i < argc; i += 2) {
         if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
         const auto input = readPortrait(argv[i]);
-        auto views = std::wstring_view(argv[1])==L"--visible-lid" ? generator.visibleLid(input) :
+        std::vector<cv::Mat> audit;
+        auto views = expressions ? generator.expressions(input,inspect ? &audit : nullptr) :
+                           std::wstring_view(argv[1])==L"--visible-lid" ? generator.visibleLid(input) :
                            supported ? portrait_moments::supportedDetails(input,generator.lids(input,motion),regional) :
                            lids ? generator.lids(input,motion) :
                            reframed ? generator.reframed(input, motion) :
@@ -634,9 +638,9 @@ int reflectanceViews(int argc, wchar_t** argv) {
         for (const auto& view : views)
             std::cout << ' ' << view.hypothesis << ' ' << view.replay << ' ' << view.support << ' ' << view.detail;
         std::cout << std::endl;
-        if (!views.empty())
-            publishPortraits(argv[i + 1], views.size(), [&](const fs::path& path, std::size_t n) {
-                writeImage(path, views[n].image);
+        if (!views.empty() || !audit.empty())
+            publishPortraits(argv[i + 1], views.size()+audit.size(), [&](const fs::path& path, std::size_t n) {
+                writeImage(path, n<audit.size() ? audit[n] : views[n-audit.size()].image);
             });
     }
     return 0;
@@ -1068,6 +1072,8 @@ int wmain(int argc, wchar_t** argv) {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--motion-guide" || std::wstring_view(argv[1]) == L"--motion-views"))
             return motionGuides(argc, argv);
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--reflectance-views" ||
+                         std::wstring_view(argv[1]) == L"--expression-views" ||
+                         std::wstring_view(argv[1]) == L"--expression-audit" ||
                          std::wstring_view(argv[1]) == L"--directional-views" ||
                          std::wstring_view(argv[1]) == L"--directional-score" ||
                          std::wstring_view(argv[1]) == L"--visible-lid" ||
