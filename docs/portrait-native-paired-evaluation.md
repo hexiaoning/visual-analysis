@@ -18197,3 +18197,25 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备**　同一六张，重训模型 CPU 12.47 秒、Intel UHD 630 GPU.0 25.33 秒。10 张输出选择一致，8 张逐像素相同，另两张共 24 个通道值不同，最大差 2。镜像分支增加轮廓检查前核显复测第三张，两个生成结果与 CPU 选择相同，最大通道差 2。增加轮廓去重后，核显复测蓝帽图，与 CPU 同样保留第二份草图，最大通道差 2，生成图的编码、解码和曝光预测均有 GPU.0 设备日志。生成分支的 CPU 和核显批量不同，不能直接比较耗时。保留 [核显编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/kernel.errors.txt>)，未验收 RTX 目标机。没有修改桌面应用或发布新包。
 
 [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/additional.html>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/phase.json>) · [开发评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/examined-pilot.json>) · [验证评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/examined-test.json>) · [补测评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/examined-extra.json>) · [镜像生成评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/examined-reflect.json>) · [轮廓去重](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/shape-check.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/devices.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/README.md>)
+
+## 第 783 轮　学习四个曝光时刻之间的变化，检查候选在哪里丢失
+
+以第 780 轮权重为起点，用 58 组实拍训练，另 12 组用于选择权重。结构微调学习不同尺度下五官局部亮暗变化的方向和强度。变化幅度微调还比较四个时刻之间的局部差异，预测变化比实拍小就加重惩罚。按各自的目标函数选取第 1,100 步与第 1,200 步的模型。推理时只给一张模糊图，四帧清晰参考只在候选固定后用于评分。
+
+**实拍评测**　RB2V-Face 共 64 组，每组按第 1、3、5、7 帧检查。开发、验证、补测数据均已在历史实验中使用过。逐帧匹配允许复用候选，严格匹配要求候选和参考一对一，且可区分的外观要匹配到相应的参考。评分综合图像结构、边缘、清晰度、人脸特征相似度及成对差异，不能代替人工判断。
+
+| 方案 | 输出数 | 逐帧 / 256 | 开发严格 / 52 | 验证严格 / 128 | 补测严格 / 76 | 严格合计 / 256 | 匹配外观对 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 原模型 | 89 | 105 | 5 | 27 | 12 | 44 | 9 | 29 |
+| 结构微调 | 88 | 104 | 6 | 26 | 12 | 44 | 9 | 29 |
+| 变化幅度微调 | 108 | 111 | 5 | 30 | 13 | 48 | 11 | 27 |
+
+变化幅度微调比原模型多输出 19 张，严格匹配净增 4 帧。rb-00009-0691 和 rb-00010-0044 首次在本轮对照中从零命中变成有匹配。rb-00008-0925 丢失匹配。在四帧均可区分的 26 组中，原模型和变化幅度微调都只匹配 13/104。没有一组严格覆盖四帧。若保留原模型全部输出，再补新模型中有明显差异的候选，严格匹配仍是 44/256。
+
+**筛选诊断**　新增原生命令 `--phase-audit`。结构微调的 256 张内部预测里，246 张通过基础检查，选入 88 张。所有选入图与旧程序使用相同权重的普通输出逐文件相同。尝试六种排序，最高 45/256。即使利用清晰参考事后选最优子集，也只有 50/256。直接交给评分器全部四张预测，可复用匹配提高到 135/256，严格匹配仍为 50/256。此上限仅适用于这批固定预测。下一步需重点改善模型能生成的五官外观范围。
+
+**三张翻拍**　变化幅度微调依次选入 1、1、2 张。第一张眼睑模糊，第二张暗部缺少眼部细节，第三张仍有反光和重影。第三张两种估计的清晰度指标为 1.81、1.72，单帧回放相关度 0.947，另一张的联合曝光相关度 0.995。两种相关度衡量不同过程，不能解读为真实外观的概率。三张均无清晰原片，不能验证覆盖。保留为研究记录，桌面版未改用这两份权重。
+
+**设备**　在本机 CPU 和 Intel UHD 630 上用三张翻拍和三组实拍比较，两个微调版本和诊断模式筛选结果一致，最大通道差为 2/255。结构微调六张共 13.04 秒和 30.41 秒，变化幅度微调共 7.91 秒和 16.67 秒。含加载开销，测试期间还有其他计算任务。设备日志显示 GPU 执行，工作目录同时出现 [CISA 诊断文件](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/kernel.errors.txt>)，未确认触发原因。已通过 TestContrast，未验收目标独显。
+
+[三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/additional.html>) · [结构微调](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/phase.json>) · [变化幅度微调](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/spread.json>) · [开发评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/divexamined-pilot.json>) · [验证评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/divexamined-test.json>) · [补测评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/divexamined-extra.json>) · [开发筛选](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/coverage-screen.json>) · [验证筛选](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/coverage-held.json>) · [补测筛选](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/coverage-unseen.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/devices.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/README.md>)
