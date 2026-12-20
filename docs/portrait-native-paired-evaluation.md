@@ -18371,3 +18371,50 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 两种排序均保留在研究命令，未更改桌面默认行为或重新发布。下一步优先用训练集上真实生成的失败候选和配对实拍，训练区分同一路输出中哪些眼睑、鼻翼和唇缘更接近参考的模型。需按视频留出并对比原先未命中的样本，防止把生成器风格误当成清晰度。尚不能保证覆盖所有可能原像。
 
 [三张翻拍的换图对比](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/additional.html>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/judge.json>) · [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/controls.json>) · [直接替换](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/totals.json>) · [回放保护](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/guarded.json>) · [逐项回退上限](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/subsets.json>) · [眼部检查](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/eyes.json>) · [常规设备验证](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/device-judge.json>) · [保护规则验证](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/device-safe.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/README.md>)
+
+## 第 790 轮　用真实生成候选和模糊观测学习五官排序
+
+**训练样本**　Windows 原生工具新增 `--phase-bank`。逐组输入一张模糊图，从第 788 轮重建的三个网络获得十二张未筛选的完整预测，包括回放不合格的图。70 组共 840 张，58 组参与拟合，另 12 组用于选择训练步数。这些视频与后面 64 组评测视频的编号没有重叠。生成器训练也用过这批拟合素材，评分器对训练集的表现不能外推到其他人像。
+
+**目标**　以每组四张实拍为参照，先校正相机间共同位移。每张候选对每张参考计算双眼、鼻、口的局部梯度方向相似度。两个尺度使用同一局部位移搜索，范围 ±6 像素，惩罚偏移和梯度强度比过大的情况。每处目标的 65% 来自四个部位共同决定的实拍权重，35% 来自该处最相似的实拍。训练时一半小组比较同一网络的四种预测，另一半从十二张中随机选四张。同时拟合分差与软排序，避免细微分差被当成明确胜负。
+
+**训练表现**　训练 1,440 步，在 12 组的综合损失最低点即第 400 步取权重。整张候选以四处平均计，在这 12 组的实拍梯度排序中，所有候选两两比较有 595/792 同向，限制为同一网络内部有 161/216 同向。这组数据参与选权重。144 张验证候选逐一核对 ONNX 和训练框架，单块分数最大绝对误差约 2.38 × 10⁻⁷。
+
+**单图模式**　`--phase-ranked` 仅向评分器提供候选和模糊输入的四组成对高通亮度块。每块 64 × 64，另算归一化边缘与差异。沿用上一轮的替换准则，要求新候选独立通过回放、仅与原入选图中的一张重叠、四处至少三处排序改善、截断后的平均增量超过 0.2、细节强度保留至少九成。最终集合两两通过差异检查，未改变输出数量。`--phase-ranked-audit` 同时导出全部十二张原始预测。每张文件散列须与第 788 轮一致，才复用旧的实拍评分并重算分配。
+
+**评测口径**　严格匹配要求同组输出不复用且可区分，当参考差异明显时还须匹配方向一致。逐帧命中允许复用。三张翻拍单列，不计入 256 张实拍指标。评测素材已在此前轮次反复使用。排序准确率以同一模糊输入下两张候选中谁能通过更多实拍帧的自动判定为依据，忽略平手。另以双眼梯度与最近实拍的相关度复核。排序成功不保证达到人眼相同。
+
+**整脸结果**　64 组中替换了 8 组的各一张。相对第 788 轮，开发组严格匹配 8 → 8，验证组 32 → 33，补测组 13 → 14。
+
+| 选择方式 | 严格匹配 / 256 | 逐帧命中 / 256 | 完全未命中的组 | 四帧全匹配的组 | 方向、差异均通过的参考对 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 788 轮 | 53 | 114 | 26 | 2 | 15 |
+| 第 789 轮直接换图 | 52 | 96 | 28 | 1 | 16 |
+| 本轮配对排序 | 55 | 116 | 27 | 2 | 18 |
+| 本轮另模拟回放保护 | 53 | 114 | 26 | 2 | 15 |
+
+逐帧新增 3 帧，丢失 1 帧。去掉五官区域含镜像填充的样本，58 组严格匹配由 47 增至 49。再限定六对参考都明显不同，24 组从 13/96 增至 14/96，零命中组由 14 增至 15。按旧规则模拟回放保护，只留下两次替换，增益和损失均消失。事后使用参考穷举是否撤回各次替换，严格匹配可达 56，同时保留旧版逐帧及严格分配的所有实拍编号可达 55。这个上限需要实拍参与，不是单图推理成绩。
+
+**偏好检查**　同一分支内部的 550 对非平手实拍命中比较，排序正确由第 789 轮的 381 对增至 425 对。以双眼梯度方向复核，同分支 1,152 对中由 722 对增至 771 对。但 64 组最高均分都来自第一分支的两个中间时刻，A2 有 33 组，A3 有 31 组。对每个实拍取实际输出中最接近它的双眼梯度相关，均值从 0.6116 降至 0.6106，仅 2 帧增加超过 0.01，12 帧下降超过 0.01。
+
+**输入对照**　只给评分器更换第二通道，保留十二张预测，比较不含并列的 1,869 对。固定顺序由 58 组训练目标按输出编号取均值得到，无需观察待测图片。最后一列只取每组内部评分最高的原始预测，统计允许复用时的命中，不经过回放筛选。
+
+| 排序条件 | 所有分支排对 / 1,869 | 同分支排对 / 550 | 内部第一名命中 / 256 |
+| --- | ---: | ---: | ---: |
+| 固定顺序 | 1,456 | 419 | 71 |
+| 上轮重影模型 | 1,167 | 381 | 64 |
+| 空白第二通道 | 1,096 | 357 | 53 |
+| 原图块水平循环移位 8 像素 | 1,303 | 408 | 63 |
+| 正确配对 | 1,447 | 425 | 97 |
+
+正确配对对第一名的选择有帮助，但全部候选两两比较仍低于固定顺序。不能仅根据这项训练确认发现了不同的真实外观。
+
+**三张翻拍**　与第 788 轮实际选择逐文件一致，依次为 1、1、3 张。第一张的眼角有暗点，第二张的眼下暗线与第三张的眼周重影仍在。没有清晰参考，不能据此确认真实长相。开发组 rb-00008-0624 的侧脸眼周有额外暗边，固定四块在偏转视角下可能覆盖脸外区域。验证组 rb-00007-0766 由一帧增至两帧匹配，rb-00008-0195 则失去原有的唯一匹配。
+
+**单独测试局部修正**　用 58 组中的 2,784 个 64 × 64 区域训练小型残差网络。每张预测只选共同梯度最相似的一张实拍作目标，按原预测估计一次局部位移。网络读入模糊块和候选块，仅修改高频亮度。评分固定原位移，修正后不重新配准。1,100 步后，另 12 组的 576 个区域中，296 个同时改善细、粗两档边缘方向及细档能量误差。两档平均相关分别从 0.2155、0.4086 升至 0.2542、0.4387，综合损失从 0.9935 降至 0.9440。12 组中 10 组平均损失下降，2 组升高。这批局部也用于选权重，同一组的 48 个区域不独立。实验仅在训练框架内测量，尚未用于下方整脸图、64 组匹配或原生推理，不可据此推断清晰人像覆盖率。
+
+**设备与后续**　Windows 11 离线运行六个常规输入，CPU 30.80 秒，Intel UHD 630 为 48.00 秒，均含模型加载且有并行研究任务。15 张输出选择与顺序一致，像素通道最大偏差 2/255。保留 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/kernel.errors.txt>)，尚未在目标 RTX 4070 SUPER 上核验。CPU 审计与独立 ONNX Runtime 复核的最大局部分差小于 0.000007。原生对比测试已通过。
+
+研究命令已保存，桌面默认流程未修改，未打包发布。下一步优先对整脸执行局部修正并与未修正图逐一比较，重点关注眼睑、嘴角、侧脸背景和原先零命中的输入。尚未验证人眼等效，更无法保证覆盖所有可能原像。
+
+[三张翻拍及模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/additional.html>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/judge.json>) · [训练目标](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/targets.json>) · [直接替换](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/totals.json>) · [回放保护模拟](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/guarded.json>) · [逐项回退上限](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/subsets.json>) · [眼部检查](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/eyes.json>) · [输入对照](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/controls.json>) · [局部修正实验](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/detail.json>) · [常规设备验证](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/device-judge.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/README.md>)
