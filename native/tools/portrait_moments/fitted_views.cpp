@@ -6,6 +6,7 @@
 #include "edge_model.h"
 
 #include <opencv2/imgproc.hpp>
+#include <opencv2/video/tracking.hpp>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -668,12 +669,151 @@ std::vector<SharpView> selectReflectance(const cv::Mat& raw, const std::array<cv
     return result;
 }
 
+namespace {
+// The band used for motion estimation suppresses colour and broad shadows.
+// Bound the warp so it cannot replace the movement between exposure states.
+Mat registeredDetail(const Mat& target, const Mat& render) {
+    auto signal = [](const Mat& y) {
+        const Mat b = band(y,1.6,8.);
+        Mat energy;
+        cv::sqrt(boxAverage(b.mul(b),25)+1.,energy);
+        return cast(122.+38.*b/energy,CV_8U);
+    };
+    Mat flow;
+    calcOpticalFlowFarneback(signal(target),signal(render),flow,.5,4,39,4,7,1.4,0);
+    flow = smooth(flow,7.);
+    for (int j=0; j<flow.rows; ++j) {
+        auto* row = flow.ptr<Vec2f>(j);
+        for (int i=0; i<flow.cols; ++i) {
+            const auto step = row[i];
+            const float factor = std::min(1.f,10.f/(std::sqrt(step.dot(step))+.01f));
+            row[i] = Vec2f(float(i),float(j)) + factor*step;
+        }
+    }
+    Mat aligned;
+    remap(render,aligned,flow,noArray(),INTER_CUBIC,BORDER_REFLECT_101);
+    return aligned;
+}
+
+Mat patchStrength(const Mat& field) {
+    Mat s;
+    cv::sqrt(boxAverage(field.mul(field),29)+.25,s);
+    return s;
+}
+
+std::array<Mat,2> transferredDetail(const Mat& frame, const Mat& render) {
+    const Mat source = cast(frame,CV_32F);
+    const Mat x = luma(source), z = registeredDetail(x,luma(cast(render,CV_32F)));
+    const Mat a = band(x,1.65,6.), b = band(z,1.65,6.);
+    const Mat agreement = boxAverage(a.mul(b),29)/patchStrength(a).mul(patchStrength(b));
+    const Mat weight = .20+.66*cv::min(1.,cv::max(0.,agreement));
+    auto derivatives = [](const Mat& y) {
+        const Mat p = smooth(y,1.2);
+        std::array<Mat,2> gradient;
+        Sobel(p,gradient[0],-1,1,0,3,.125);
+        Sobel(p,gradient[1],-1,0,1,3,.125);
+        return gradient;
+    };
+    auto u = derivatives(x), v = derivatives(z);
+    auto dot = [](const auto& first, const auto& second) -> Mat {
+        return first[0].mul(second[0])+first[1].mul(second[1]);
+    };
+    Mat norm;
+    cv::sqrt(dot(u,u).mul(dot(v,v))+.4,norm);
+    const Mat sameDirection = smooth(cv::min(1.,cv::max(.05,.55+.65*dot(u,v)/norm)),1.5);
+    const Mat primary = x-smooth(x,4.2), guide = z-smooth(z,4.2);
+    const Mat gain = cv::min(1.1,cv::max(.46,1.42*patchStrength(primary)/patchStrength(guide)));
+    Mat delta = weight.mul(sameDirection).mul(gain.mul(guide)-primary)+.19*clip(primary,12.);
+    delta -= smooth(delta,3.8);
+    // The second proposal gives eye detail a larger budget while preserving
+    // the lower frequencies of every feature, including the mouth.
+    const Mat fine = delta-smooth(delta,2.35);
+    const Mat scale = patchStrength(band(x,.65,2.2));
+    const Mat change = patchStrength(band(fine,.65,2.2));
+    Mat mask(x.size(),CV_32F), eyes(x.size(),CV_32F);
+    for (int j=0; j<x.rows; ++j) {
+        auto* faceRow = mask.ptr<float>(j);
+        auto* eyeRow = eyes.ptr<float>(j);
+        for (int i=0; i<x.cols; ++i) {
+            const double radius = std::hypot((j-305.)/126.,(i-256.)/149.);
+            faceRow[i] = easing((1.31-radius)/.38)*easing((j-188.)/41.);
+            const double dx = (std::abs(i-256.)-64.)/39., dy = (j-240.)/27.;
+            eyeRow[i] = static_cast<float>(std::exp(-.5*(dx*dx+dy*dy)));
+        }
+    }
+    const Mat allowance = cv::min(3.,cv::max(.65,1.1*scale));
+    const Mat limit = cv::min(1.,allowance.mul(.22+.45*eyes)/change);
+    const Mat local = mask.mul(.24+.75*eyes).mul(limit);
+    return {cast(source+color(mask.mul(clip(delta,24.))),CV_8U),
+            cast(source+color(local.mul(clip(fine,21.))),CV_8U)};
+}
+
+const SharpView& closestRender(const Mat& frame, size_t index, const std::vector<SharpView>& renders) {
+    for (const auto& v : renders)
+        if (v.hypothesis == 91+int(index)) return v;
+    if (renders.size()==1) return renders.front();
+    const SharpView* closest = &renders.front();
+    double best = -2.;
+    for (const auto& v : renders) {
+        auto copy = v;
+        assess(frame,copy,true);
+        if (copy.replay > best) {
+            best = copy.replay;
+            closest = &v;
+        }
+    }
+    return *closest;
+}
+
+bool separate(const std::vector<SharpView>& selected, const Mat& image) {
+    return std::all_of(selected.begin(),selected.end(),[&](const SharpView& a) {
+        return differentShutterViews(a.image,image);
+    });
+}
+} // namespace
+
+std::vector<SharpView> combineTrajectory(const Mat& raw, const std::vector<Mat>& states,
+                                         const std::vector<SharpView>& renders) {
+    requireFace(raw);
+    if (states.empty() || states.size()>4 || renders.size()>4)
+        throw std::invalid_argument("Invalid number of motion states or renders.");
+    for (const auto& frame : states) requireFace(frame);
+    for (const auto& v : renders) requireFace(v.image);
+    std::array<std::vector<SharpView>,2> families;
+    const bool lighting = tinted(raw) || mean(luma(cast(raw,CV_32F))(toneRegion))[0] > 145.;
+    if (!renders.empty() && !lighting) {
+        for (size_t i=0; i<states.size(); ++i) {
+            const auto& guide = closestRender(states[i],i,renders);
+            const auto images = transferredDetail(states[i],guide.image);
+            for (size_t k=0; k<images.size(); ++k) {
+                if (!separate(families[k],images[k])) continue;
+                SharpView proposal{images[k]};
+                proposal.hypothesis = (k==0 ? 101 : 111)+int(i);
+                families[k].push_back(proposal);
+            }
+        }
+    }
+    std::vector<SharpView> output;
+    auto include = [&](const std::vector<SharpView>& group) {
+        for (auto v : group) {
+            if (output.size()==4) break;
+            if (assessStructure(raw,v) && v.detail>=1.60 && separate(output,v.image))
+                output.push_back(v);
+        }
+    };
+    include(families[0]);
+    include(renders);
+    include(families[1]);
+    return output;
+}
+
 // Retain each hypothesis's spatial conditioning, but regularize coarse style
 // and colour across observations of the same face during one exposure.
-std::vector<SharpView> SharpGenerator::trajectory(const Mat& raw, ov::InferRequest& motion) {
+std::vector<SharpView> SharpGenerator::trajectory(const Mat& raw, ov::InferRequest& motion, bool combine) {
     requireFace(raw);
     const auto changes = inferChanges(raw, motion);
-    auto states = exposureStates(raw, changes, componentTrack(raw, motion));
+    const auto motionStates = exposureStates(raw, changes, componentTrack(raw, motion));
+    auto states = motionStates;
     const bool lighting = states.size() < 2 || tinted(raw) ||
                           mean(luma(cast(raw, CV_32F))(toneRegion))[0] > 145.;
     if (lighting) states = {raw, raw};
@@ -696,7 +836,9 @@ std::vector<SharpView> SharpGenerator::trajectory(const Mat& raw, ov::InferReque
         }
         drafts.push_back(decode(f));
     }
-    return finishTrajectory(raw, states, drafts);
+    auto renders = finishTrajectory(raw, states, drafts);
+    if (combine) return combineTrajectory(raw, motionStates, renders);
+    return renders;
 }
 
 std::vector<SharpView> finishTrajectory(const Mat& raw, const std::vector<Mat>& states,
