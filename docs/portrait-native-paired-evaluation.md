@@ -18009,3 +18009,19 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备**　Win11 本机原生检查通过。6 张输入用 OpenVINO 的 CPU 和 Intel UHD 630 逐个批次复跑，日志确认曝光、编码、解码各使用指定设备。两边输出均为 13 张，顺序一致。逐图平均绝对像素差最大约 0.00201，单通道最大差 4 级。两次批处理含模型加载分别约 158 和 250 秒，期间有其他磁盘与评估工作，不能外推至目标独显。仅研究命令，未改桌面默认流程。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/screens.html>) · [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/paired.html>) · [逐帧评分](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/verified.json>) · [设备差异](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/README.md>)
+
+## 第 775 轮　从长曝光估计眼睑、唇线和其他细线
+
+**训练与单图预测**　使用 RB2V-Face 的 70 张长曝光及对应的 280 张短曝光，包含 6 段训练视频。按训练清单校验输入后，在配准位置采集 1,232,000 组监督样本。每个尺度选取四个方向中最明显的线条，分别测量两侧对比度、双侧支撑、宽度与附近亮度起伏。99 项输入共同预测细节、中频和暗线三种修正。内置 297 个浮点系数。评估的 28 组来自另外 5 段视频。运行时只读一张对齐后的模糊图和本地模型，实拍短曝光在生成后用于评分。
+
+**原生实验**　`--line-estimate` 输出诊断中间图，有合格结果时另输出对比度修正图。`--lid-views` 保留对齐实验结果，在还有位置时尝试加入线条候选及新的 GFPGAN 窄眼睑假设。线条估计容易放大翻拍屏纹，因此对过亮或严重偏红输入只用它定位。每个眼区搜索不同高度、偏移及斜率的暗弧，调节生成引导图，再以原图约束结果。新增结果须通过模糊回放、局部一致性、清晰度和两两差异筛选。最多四张，禁止把中间图直接作为通过筛选的候选。
+
+**筛选与替换**　线条预测的暗线版本在 28 组中有 18 组达到直接候选的输入支持度和细节门槛，逐帧通过 17/112，其中 4 帧是 773 轮主方案漏掉的。该数字来自调参过程。用原生完整流程复查其中的 7 组，包含预计有增益的输入。新增的线条与窄眼睑分支没有独立入选。逐项复查发现，线条结果有时与已有候选很像，但更清楚。最终只在它与一个已有候选相近、细节更强、回放和局部平均支持度各下降不超过 0.02 时才考虑替换。保留 121 分支与候选已满的结果。与两个及以上结果相近时不合并。
+
+**实拍结果**　冻结七组原生中间输出，重放替换逻辑。只有 rb-00008-0187 的 101 分支被 141 取代。对这一组重跑 CPU、GPU 的完整流程，输出逐像素一致。细节 2.47 → 2.89，回放 0.993 → 0.980。第 7 帧从未通过变为通过，其余 3 帧仍通过。七组共 17 张输出，逐帧通过由 11/28 增至 12/28，严格一对一仍为 6/28，同时覆盖不同外观的配对仍为 1 对。rb-00008-0673 和 rb-00008-0156 仍为零命中。该复测样本参与了方法选择，无法从这一帧的增益推断新人物的覆盖率。高细节分也可能来自边缘重影。
+
+**翻拍与遮挡**　三张翻拍维持 1、2、4 张。另以 `--visible-lid` 按同一张脸中心的色差降低疑似背景区域的引导强度。三张翻拍的实验输出均与至少一个已有候选过于相近，未另行加入。偏红图仍模糊，反光图不能确认眼镜，低照度侧脸的遮挡实验没有通过筛选。缺少原片，不能验证三张翻拍的真实外观。
+
+**核验范围**　Windows 原生测试通过。修正方向采样后，31 张线条中间图与拟合脚本的最大通道差为 1 级。对三张翻拍与两组实拍分别用 CPU 和 Intel UHD 630 复测，日志核对实际运行设备。替换前主实验两条路径各输出 11 张，单通道差最大 3 级，批处理含加载约 164 和 160 秒。单独遮挡实验各输出 4 张，最大差 2 级，约 23 和 53 秒。运行中有并行任务，未在目标独显上复测。本轮仅加入原生研究工具，未改正式应用。
+
+[翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/screens.html>) · [实拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/paired.html>) · [线条实验](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/rate-variations.json>) · [主实验](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/verified.json>) · [去重检查](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/diagnostic.json>) · [替换实验](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/exchange.json>) · [原生替换复测](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/swap-check.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-lid-recovery-775/README.md>)
