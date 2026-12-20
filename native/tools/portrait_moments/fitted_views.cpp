@@ -1,4 +1,5 @@
 #include "sharp_views.h"
+#include "level_model.h"
 
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
@@ -53,12 +54,13 @@ double percentile(const Mat& p, double fraction) {
 
 // Normalize brightness before generation, including the red cast in a dark
 // screen capture. Avoid inventing a second exposure by changing color alone.
-Mat prepare(const Mat& input, bool alternate) {
+Mat normalizedInput(const Mat& input, bool& redCast) {
     Mat x = cast(input, CV_32F), y = luma(x);
     Mat chroma = x - color(y);
     const Rect roi(147, 192, 218, 212);
     const auto avg = mean(x(roi));
-    if (avg[2] - avg[1] > 26. && mean(y(roi))[0] < 110.) {
+    redCast = avg[2] - avg[1] > 26. && mean(y(roi))[0] < 110.;
+    if (redCast) {
         Mat bgr[3], response;
         split(x, bgr);
         Mat red = (bgr[2] - .5 * (bgr[0] + bgr[1])) / 94.;
@@ -69,10 +71,17 @@ Mat prepare(const Mat& input, bool alternate) {
     const double gain = std::clamp(135./std::max(1., hi-lo), .78, 2.1);
     Mat base = gain*(y-.5*(lo+hi)) + 130.;
     base += clip(.35*(138.-smooth(base, 25.)), 32.);
-    Mat guide = cast(color(base) + clip(.24*chroma, 12.), CV_8U);
+    return cast(color(base) + clip(.24*chroma, 12.), CV_8U);
+}
+
+Mat prepare(const Mat& input, bool alternate) {
+    bool ignored;
+    Mat guide = normalizedInput(input, ignored);
     Mat f = cast(guide, CV_32F);
-    if (alternate)
-        return cast(f + clip(.36*chroma, 18.), CV_8U);
+    if (alternate) {
+        Mat x = cast(input, CV_32F);
+        return cast(f + clip(.36*(x - color(luma(x))), 18.), CV_8U);
+    }
     Mat v = luma(f), mid = smooth(v, 3.8);
     return cast(f + color(clip(.67*(smooth(v, 1.)-mid) + .48*(mid-smooth(v, 8.)), 25.)), CV_8U);
 }
@@ -177,9 +186,103 @@ bool assess(const Mat& raw, SharpView& view) {
     }
     return view.replay >= .90;
 }
-} // namespace
+// Consecutive differences sum to the signal minus its coarse illumination.
+struct Pyramid {
+    std::array<Mat, 4> bands;
+    Mat low;
+    explicit Pyramid(const Mat& y) : low(y) {
+        constexpr double scales[]{.7, 1.65, 3.8, 8.6};
+        for (size_t i = 0; i < bands.size(); ++i) {
+            Mat next = smooth(y, scales[i]);
+            bands[i] = low - next;
+            low = next;
+        }
+    }
+};
 
-cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft) {
+Mat localMean(const Mat& x) {
+    Mat out;
+    blur(x, out, {45, 45});
+    return out;
+}
+
+Mat strength(const Mat& x) {
+    Mat out;
+    cv::sqrt(cv::max(0., localMean(x.mul(x))) + .12, out);
+    return out;
+}
+
+// Match the training order exactly. Pool statistics before applying the
+// quadratic terms so the response describes a neighbourhood, not a pixel.
+std::array<Mat, 4> predictLevels(const Mat& y) {
+    const Pyramid p(y);
+    std::array<Mat, 21> fields;
+    size_t count = 0;
+    auto add = [&](const Mat& z) { resize(z, fields.at(count++), {128,128}, 0,0,INTER_AREA); };
+    auto addLog = [&](const Mat& x) {
+        Mat logged;
+        cv::log(strength(x), logged);
+        add(logged);
+    };
+    for (const Mat& b : p.bands)
+        addLog(b);
+    addLog(p.low - smooth(p.low,12.));
+    add(p.low / 180.);
+    const std::array<Mat, 3> detail{p.bands[0]+p.bands[1], p.bands[2], p.bands[3]};
+    for (const Mat& layer : detail) {
+        Mat u,v,magnitude;
+        Sobel(layer,u,-1,1,0,3,.125);
+        Sobel(layer,v,-1,0,1,3,.125);
+        Mat a = localMean(u.mul(u)), c = localMean(v.mul(v));
+        Mat d = 2.*localMean(u.mul(v)), sum = a+c+.01;
+        cv::magnitude(a-c,d,magnitude);
+        add((a-c)/sum);
+        add(d/sum);
+        add(magnitude/sum);
+        add(localMean(cv::abs(layer))/strength(layer));
+    }
+    for (size_t i = 1; i < p.bands.size(); ++i) {
+        const Mat& a = p.bands[i-1];
+        const Mat& b = p.bands[i];
+        add(localMean(a.mul(b))/strength(a).mul(strength(b)));
+    }
+    CV_Assert(count == fields.size());
+    std::array<Mat, 4> prediction;
+    for (int i = 0; i < 4; ++i)
+        prediction[i] = Mat(128,128,CV_32F,Scalar(level_model::weights[0][i]));
+    for (size_t j = 0; j < count; ++j) {
+        Mat x = clip((fields[j]-level_model::mean[j])/level_model::spread[j],3.);
+        Mat square = x.mul(x);
+        for (int i = 0; i < 4; ++i)
+            prediction[i] += level_model::weights[1+j][i]*x + level_model::weights[22+j][i]*square;
+    }
+    for (Mat& z : prediction) {
+        cv::exp(z,z);
+        resize(z,z,y.size(),0,0,INTER_LINEAR);
+    }
+    return prediction;
+}
+
+Mat toneMatched(const Mat& raw, const Mat& aligned, const Mat& weight, const std::array<Mat,4>& levels) {
+    bool redCast = false;
+    Mat neutral = normalizedInput(raw, redCast);
+    Mat source = cast(redCast ? neutral : raw, CV_32F);
+    Pyramid observation(luma(source)), face(luma(cast(aligned,CV_32F)));
+    const float amount[]{.90f,.86f,.75f,.63f}, floor[]{.75f,.66f,.54f,.45f};
+    Mat residual = Mat::zeros(raw.size(),CV_32F);
+    for (size_t j = 0; j < levels.size(); ++j) {
+        Mat target;
+        cv::sqrt(cv::max(.02,levels[j].mul(levels[j])-.12),target);
+        double minGain = redCast ? std::max(.72f,floor[j]) : floor[j];
+        Mat gain = cv::min(1.1,cv::max(minGain,target/strength(face.bands[j])));
+        residual += amount[j]*(face.bands[j].mul(smooth(gain,4.))-observation.bands[j]);
+    }
+    residual += (redCast ? .62 : .28)*clip(face.low-observation.low,26.);
+    Mat window = cv::min(1.,1.35*weight);
+    return cast(source+color(window.mul(residual)),CV_8U);
+}
+
+Mat project(const Mat& raw, const Mat& draft, const std::array<Mat,4>* levels) {
     requireFace(raw);
     requireFace(draft);
     Mat p = luma(cast(raw, CV_32F)), gray = luma(cast(draft, CV_32F));
@@ -195,6 +298,10 @@ cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft) {
     }
     Mat flow = correspondence(p, gray, grid);
     Mat fitted;
+    if (levels) {
+        remap(draft, fitted, grid + .85*smooth(flow,3.), noArray(), INTER_CUBIC, BORDER_REFLECT_101);
+        return toneMatched(raw,fitted,weight,*levels);
+    }
     remap(draft, fitted, grid + .88*smooth(flow,4.), noArray(), INTER_CUBIC, BORDER_REFLECT_101);
     Mat f = cast(fitted, CV_32F), y = luma(f);
     Rect roi(130,170,247,235);
@@ -202,6 +309,16 @@ cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft) {
     Mat z = (p-mean(p(roi))[0])*gain + mean(y(roi))[0];
     Mat delta = clip(smooth(z,5.)-smooth(y,5.),34.);
     return cast(f + color(.58*weight.mul(delta)), CV_8U);
+}
+
+} // namespace
+
+cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft, bool calibrated) {
+    requireFace(raw);
+    if (!calibrated)
+        return project(raw,draft,nullptr);
+    const auto levels = predictLevels(luma(cast(raw,CV_32F)));
+    return project(raw,draft,&levels);
 }
 
 std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat, 2>& pair) {
@@ -221,7 +338,7 @@ std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat
     return views;
 }
 
-std::vector<SharpView> SharpGenerator::fitted(const cv::Mat& raw, const cv::Mat& endpoint) {
+std::vector<SharpView> SharpGenerator::fitted(const cv::Mat& raw, const cv::Mat& endpoint, bool calibrated) {
     requireFace(raw);
     requireFace(endpoint);
     Mat first = decode(encode(prepare(raw, false)));
@@ -230,6 +347,10 @@ std::vector<SharpView> SharpGenerator::fitted(const cv::Mat& raw, const cv::Mat&
     flip(prepare(mixed, true), other, 1);
     Mat second = decode(encode(other));
     flip(second, second, 1);
+    if (calibrated) {
+        const auto levels = predictLevels(luma(cast(raw,CV_32F)));
+        return selectFitted(raw, {project(raw,first,&levels), project(raw,second,&levels)});
+    }
     return selectFitted(raw, {fitPortrait(raw, first), fitPortrait(raw, second)});
 }
 } // namespace portrait_moments

@@ -76,6 +76,15 @@ static void checkFittedViews() {
     require(selectFitted(emptySignal, {emptySignal, emptySignal}).empty());
     const auto alternative = selectFitted(textured, {emptySignal, identical});
     require(alternative.size() == 1 && alternative.front().hypothesis == 1);
+    const auto calibrated = fitPortrait(textured, identical, true);
+    require(calibrated.size() == textured.size() && calibrated.type() == CV_8UC3);
+    require(cv::norm(calibrated.row(0), textured.row(0), cv::NORM_INF) == 0.);
+    require(cv::norm(emptySignal, fitPortrait(emptySignal, emptySignal, true), cv::NORM_INF) == 0.);
+    cv::Mat red(512,512,CV_8UC3,cv::Scalar(15,20,105));
+    auto neutral = fitPortrait(red, red, true);
+    require(cv::mean(neutral)[0] > 50.);
+    expectInvalid([&] { fitPortrait(cv::Mat(), textured, true); });
+    expectInvalid([&] { fitPortrait(textured, cv::Mat(), true); });
     expectInvalid([&] { fitPortrait(textured, cv::Mat()); });
     expectInvalid([&] { selectFitted(textured, {identical, cv::Mat()}); });
 }

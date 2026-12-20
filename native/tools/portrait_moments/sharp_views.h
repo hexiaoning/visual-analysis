@@ -15,13 +15,13 @@ struct SharpView {
     int hypothesis = 0;
 };
 // The two generated drafts are fitted independently to the same observation.
-cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft);
+cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft, bool calibrated = false);
 std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat, 2>& pair);
 
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
-    std::vector<SharpView> fitted(const cv::Mat& raw, const cv::Mat& endpoint);
+    std::vector<SharpView> fitted(const cv::Mat& raw, const cv::Mat& endpoint, bool calibrated = false);
     std::vector<cv::Mat> generate(const cv::Mat &raw, const std::vector<cv::Mat> &exposure,
                                   bool endpointsOnly = false);
 

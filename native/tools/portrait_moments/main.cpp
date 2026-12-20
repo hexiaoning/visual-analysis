@@ -577,7 +577,8 @@ ov::InferRequest landmarkRequest(ov::Core& core, const std::string& device, cons
 
 int sharpViews(int argc, wchar_t** argv) {
     const std::wstring_view mode(argv[1]);
-    const bool fitted = mode == L"--fitted-views";
+    const bool levelViews = mode == L"--level-views";
+    const bool fitted = levelViews || mode == L"--fitted-views";
     const bool detail = mode == L"--exposure-detail";
     const bool screenColor = mode == L"--sharp-screen-color";
     const bool color = screenColor || mode == L"--sharp-color";
@@ -587,7 +588,7 @@ int sharpViews(int argc, wchar_t** argv) {
     const bool cover = calibrated || mode == L"--sharp-cover" || mode == L"--sharp-screen-cover";
     const int first = (detail || fitted) ? 5 : 6;
     if (argc < first + 2 || (argc - first) % 2)
-        throw std::invalid_argument("Use --exposure-detail|--fitted-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
+        throw std::invalid_argument("Use --exposure-detail|--fitted-views|--level-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
                                     "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected|--sharp-color|--sharp-screen-color|--sharp-evidence CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx "
                                     "aligned.png output [aligned2.png output2 ...]");
     std::wstring_view name(argv[2]);
@@ -628,7 +629,7 @@ int sharpViews(int argc, wchar_t** argv) {
             views = portrait_moments::transportExposure(raw, views);
             if (views.empty())
                 throw std::runtime_error("Missing shutter position for the alternate guide.");
-            selected = generator.fitted(raw, views.back());
+            selected = generator.fitted(raw, views.back(), levelViews);
         } else if (color && drafts.size() == views.size()) {
             if (screenColor) {
                 // Generate independently of the motion estimates. Filtering
@@ -775,6 +776,7 @@ int wmain(int argc, wchar_t** argv) {
             return 0;
         }
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--exposure-detail" || std::wstring_view(argv[1]) == L"--fitted-views" ||
+                         std::wstring_view(argv[1]) == L"--level-views" ||
                          std::wstring_view(argv[1]) == L"--sharp-views" ||
                          std::wstring_view(argv[1]) == L"--sharp-cover" ||
                          std::wstring_view(argv[1]) == L"--sharp-screen-cover" ||
@@ -795,7 +797,7 @@ int wmain(int argc, wchar_t** argv) {
         const bool sequence = refine || paired || adjust;
         if ((adjust && argc < 6) || ((refine || paired) && argc < 7) || (refine && argc % 2 == 0) || (!sequence && argc < 5))
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
-                                        "or PortraitMoments.exe --exposure-detail|--fitted-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
+                                        "or PortraitMoments.exe --exposure-detail|--fitted-views|--level-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
                                     "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected|--sharp-color|--sharp-screen-color|--sharp-evidence CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx aligned.png output\n"
                                         "or PortraitMoments.exe --exposure-contrast|--exposure-brackets|--exposure-calibrated|--exposure-transport CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
