@@ -17732,3 +17732,30 @@ rb-00009-0414 的第 3 帧仅由生成分支命中，但该候选与两张原生
 对比页 156 张嵌入图像通过解码检查。实验源码已按散列归档，清理本轮 624 项共 145,658,767 字节。
 
 [13 组对比](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/changes.html>) · [替换统计](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/replacement.json>) · [候选池分析](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/ceiling.json>) · [46 组选图复核](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/allstates.json>) · [成品抽测](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/verified.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/cpu.json>) · [其余替换及对照](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/edited.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/gpu.json>) · [核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/kernel.errors.txt>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-replacement-763/README.md>)
+
+## 第 764 轮　分区反向运动和单候选拆分实测
+
+**结论**　维持第 763 轮研究工具的结果。单独测试原生曝光分支时，新增 7 张候选没有增加一帧命中。低对比度输入中，即使两个候选精确平均回同一中间状态、各自能通过静态模糊回放，依然可能同时偏离真实外观。此次试验没有接入桌面应用或修改生产模型。
+
+**同一批实拍**　继续使用 RB2V-Face 的 46 张长曝光和 184 张短曝光，沿用历史裁剪及已知边界镜像。每次推理只读取一张模糊输入。三个用户样例没有真实清晰参照，单列检查。清晰短曝光仅供事后自动评分，开发数据已反复使用，未做独立盲评。
+
+**分区方向**　在 Windows 上编译 aabbc52 并通过对比度测试。用 `--exposure-curved` 逐一推理输入和水平翻转版，再把后者翻回。49 个原方向结果逐文件匹配历史散列。将成对状态在图像纵坐标 259 至 291 间平滑切换上下脸运动方向，测试 1、1.3、1.65、2.1 倍幅度，要求运动轨迹通过回放，且每个新增候选和现有结果通过原生差异及局部配准检查。直接翻转没有新增候选，分区组合在 5 组上新增 7 张，三个现场样例均未增加。仅在曝光分支上，前后独立命中均 110/184，联合命中均 83/184，8 组全中、14 组零命中。第 763 轮的生成模型分支为 118/184 和 88/184，两项试验基线不同。
+
+**单张拆分**　8 个仅有单候选的输入，其校准图与观测的中频强度比为 1.176–1.263，均低于原先的 1.30 触发线。为定位损失，在校准图上叠加符号相反的模型运动分量或轨迹弯曲分量，限制各通道可用亮度，保证成对平均逐像素等于校准图。基础试验每种分量测试四区细节和轨迹支持，先保留第一对通过差异检查的候选用于诊断。另做幅度和纹理受限选择，以及按最弱回放选择混合分量。后者对两张图均要求回放相关度至少 0.90、四区均值 0.85、最弱区 0.75、细节响应 0.85–7.5。所有结果均按同一组完整人像逐帧评分。
+
+| 8 组实拍 | 逐帧 /32 | 联合 /32 | 四帧全中组 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: |
+| 原中间状态 | 30 | 22 | 3 | 0 |
+| 运动分量 | 15 | 9 | 0 | 2 |
+| 弯曲分量 | 8 | 5 | 0 | 4 |
+| 局部归一化运动 | 7 | 4 | 0 | 4 |
+| 局部归一化弯曲 | 6 | 3 | 0 | 5 |
+| 运动幅度限制并保护纹理，未通过时沿用原图 | 23 | 17 | 1 | 0 |
+| 混合分量，按回放筛选 | 9 | 7 | 0 | 3 |
+| 已知参照后跨方法挑选一对，允许保留中间状态 | 29 | 23 | 3 | 0 |
+
+最后一行仅诊断已生成候选。对可区分的实拍帧，先筛两张图能分别通过评分、对参照偏好相反、满足双向差异且至少两区配准残差达到 0.10 的组合，再优先最大化联合命中。只有 rb-00007-0398 从联合 1 帧变为 2 帧。最优组合同时匹配第 1 和 5 帧，却丢掉了独立第 7 帧。鼻口形状仍有伪影。这个结果依赖答案，不能用于推理。后续生成应优先改变眼睑、鼻孔与嘴角的结构，再检验原有帧能否保留。继续加大同一中间图的正负运动差会丢失大量已有匹配。
+
+**设备及归档**　CPU 跑 98 次共 971.6 秒，Intel UHD 630 抽测 12 次共 128.9 秒，设备日志分别报告 CPU 和 GPU.0。批量不同且有其他任务并发，不能据此比较吞吐。共同测试的输入输出数量一致，最大全通道平均绝对差 0.000171（0 至 255）。保留 CISA 诊断，未在目标独显上复测。归档 87 份脚本与探针，清理 492 项共 102,040,154 字节。
+
+[8 组实拍对比和模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/pairs.html>) · [跨方法选图的得失](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/diagnostic.html>) · [完整统计](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/summary.json>) · [先验筛选记录](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/decision-state.json>) · [分量幅度和检查](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/split.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/pair-CPU.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/pair-GPU.json>) · [核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/kernel.errors.txt>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-regional-states-764/README.md>)
