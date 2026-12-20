@@ -355,7 +355,127 @@ Mat liftContours(const Mat& p,const Mat& mask) {
     }
     return render(hi);
 }
+Mat portraitWindow(Size size) {
+    Mat mask(size,CV_32F);
+    for (int j=0;j<mask.rows;++j)
+        for (int i=0;i<mask.cols;++i) {
+            const float w=std::clamp((1.32f-std::hypot((i-256)/159.f,(j-297)/148.f))/.32f,0.f,1.f);
+            mask.at<float>(j,i)=w*w*(3.f-2.f*w);
+        }
+    return mask;
+}
 } // namespace
+
+// Measure motion on the coarse band and check the finer strokes at the
+// very same offset. A second independent search could hide a misplaced eye.
+double motionAgreement(const Mat& raw, const std::array<Mat, 4>& views) {
+    auto validate = [](const Mat& p) {
+        if (p.type() != CV_8UC3 || p.size() != Size(512, 512))
+            throw std::invalid_argument("Motion replay requires aligned 512px BGR portraits.");
+    };
+    validate(raw);
+    const Mat source = gray(raw, false);
+    const Mat reference = band(source, 4., 16.), strokes = band(source, 2., 10.);
+    std::array<Mat, 4> coarse, fine;
+    for (int i = 0; i < 4; ++i) {
+        validate(views[i]);
+        const Mat y = gray(views[i], false);
+        coarse[i] = band(y, 4., 16.);
+        fine[i] = band(y, 2., 10.);
+    }
+    const Mat average = (coarse[0] + coarse[3] + 2. * (coarse[1] + coarse[2])) / 6.;
+    std::array<double, 4> broad{}, narrow{};
+    double joint = 0.;
+    int stable = 0;
+    constexpr int radius = 16;
+    const Point origin(radius, radius);
+    for (Rect r : regions) {
+        Point pos;
+        if (std::min({contrast(reference(r)), contrast(strokes(r)), contrast(average(r))}) < .5)
+            return 0.;
+        const double consistency = match(reference(r), average(r), pos);
+        if (consistency < .80) return 0.;
+        joint += consistency;
+        std::array<Point2d, 4> shift;
+        Point2d center;
+        for (int i = 0; i < 4; ++i) {
+            const Mat area = coarse[i](r + Size(2 * radius, 2 * radius) - origin);
+            if (contrast(area) < .5) return 0.;
+            const double score = match(reference(r), area, pos);
+            const Point delta = pos - origin;
+            const Mat patch = fine[i](r + delta);
+            if (score < .55 || contrast(patch) < .5) return 0.;
+            const double detail = match(strokes(r), patch, pos);
+            if (detail < .30) return 0.;
+            broad[i] += score;
+            narrow[i] += detail;
+            shift[i] = delta;
+            center += shift[i] * .25;
+        }
+        bool follows = norm(center) <= 3.;
+        for (int i = 1; i < 3; ++i)
+            if (norm(shift[i] - shift[0] - (shift[3] - shift[0]) * (i / 3.)) > 3.)
+                follows = false;
+        if (follows) ++stable;
+    }
+    if (stable < 3 || joint < 4 * .90) return 0.;
+    for (int i = 0; i < 4; ++i)
+        if (broad[i] < 4 * .78 || narrow[i] < 4 * .60) return 0.;
+    return joint / 4.;
+}
+
+std::vector<SharpView> motionViews(const Mat& raw, const Changes& changes, bool useMotion) {
+    if (raw.type() != CV_8UC3 || raw.size() != Size(512, 512))
+        throw std::invalid_argument("Invalid exposure image.");
+    for (const auto& p : changes)
+        if (p.type() != CV_32F || p.size() != Size(192, 192) || !checkRange(p, true, nullptr, -1024., 1024.))
+            throw std::invalid_argument("Invalid exposure change.");
+    const Mat mask = portraitWindow(raw.size());
+    std::array<Mat, 4> frames;
+    for (int i = 0; i < 4; ++i) {
+        Mat delta;
+        resize(changes[i], delta, raw.size(), 0., 0., INTER_CUBIC);
+        const Mat offset = mask.mul(cv::max(-68., cv::min(68., delta)));
+        Mat estimate = lineEstimate(addLuma(raw, offset));
+        const double energy = contrast(band(gray(estimate), .65, 2.2)(face));
+        if (energy >= 1.1 && energy < 1.6)
+            estimate = liftContours(estimate, mask);
+        frames[i] = estimate;
+    }
+    // A middle view may resemble both endpoints even when the endpoints
+    // themselves are distinct. Select the entire compatible set at once.
+    const double joint = useMotion ? motionAgreement(raw, frames) : 0.;
+    std::vector<SharpView> pool;
+    for (int i : {1, 2, 0, 3}) {
+        SharpView view{frames[i]};
+        view.hypothesis = i;
+        if (assessStructure(raw, view) && view.detail >= 1.6) {
+            pool.push_back(view);
+        } else if (joint > 0.) {
+            view.detail = contrast(band(gray(view.image), .65, 2.2)(face));
+            if (view.detail < 1.6 || view.detail > 7.5) continue;
+            view.support = joint;
+            view.hypothesis += 4; // distinguish joint from single-frame support
+            pool.push_back(view);
+        }
+    }
+    std::vector<unsigned> edges(pool.size());
+    std::vector<double> quality;
+    for (size_t i = 0; i < pool.size(); ++i) {
+        const auto& v = pool[i];
+        // Prefer individually supported views when the set size is tied.
+        quality.push_back(v.hypothesis < 4 ? 1. + v.replay : v.support);
+        for (size_t j = 0; j < i; ++j) {
+            if (!differentShutterViews(v.image, pool[j].image)) continue;
+            edges[i] |= 1u << j;
+            edges[j] |= 1u << i;
+        }
+    }
+    std::vector<SharpView> result;
+    for (int index : compatibleSet(edges, quality)) result.push_back(pool[index]);
+    return result;
+}
+
 
 std::vector<SharpView> shutterDetails(const Mat& raw,const std::vector<SharpView>& original,
                                       ov::InferRequest& request) {
@@ -374,12 +494,7 @@ std::vector<SharpView> shutterDetails(const Mat& raw,const std::vector<SharpView
     const Mat drift=.5*(steps[3]-steps[0]);
     const Mat lines=lineEstimate(raw), y=gray(lines,false);
     const Mat motion=spanScale(y,drift)*cv::max(-18.,cv::min(18.,drift));
-    Mat mask(raw.size(),CV_32F);
-    for (int j=0;j<mask.rows;++j)
-        for (int i=0;i<mask.cols;++i) {
-            const float w=std::clamp((1.32f-std::hypot((i-256)/159.f,(j-297)/148.f))/.32f,0.f,1.f);
-            mask.at<float>(j,i)=w*w*(3.f-2.f*w);
-        }
+    const Mat mask = portraitWindow(raw.size());
     Pair contours;
     const Mat mid=y-gray(raw,false);
     for (int j=0;j<2;++j) {

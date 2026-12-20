@@ -36,6 +36,9 @@ std::vector<SharpView> mergeComponent(const cv::Mat& raw, std::vector<SharpView>
 std::vector<SharpView> profileViews(const cv::Mat& raw, const std::vector<SharpView>& original);
 void appendAlignedView(const cv::Mat& raw, const cv::Mat& draft, int id, std::vector<SharpView>& result);
 cv::Mat lineEstimate(const cv::Mat& raw);
+// Zero when any frame or the integrated exposure is unsupported.
+double motionAgreement(const cv::Mat& raw, const std::array<cv::Mat, 4>& views);
+std::vector<SharpView> motionViews(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes, bool useMotion);
 SharpView lineView(const cv::Mat& raw, const cv::Mat& estimate);
 std::vector<SharpView> supportedDetails(const cv::Mat& raw, const std::vector<SharpView>& original,
                                        bool regional = false);

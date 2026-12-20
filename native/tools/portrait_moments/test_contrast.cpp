@@ -42,6 +42,24 @@ static void checkReflectance() {
     cv::GaussianBlur(texture,texture,{},2.);
     cv::blur(texture,observed,{37,1});
     cv::warpAffine(observed,observed,cv::Matx23d(1,0,21,0,1,-9),texture.size());
+    std::array<cv::Mat, 4> path;
+    cv::Mat integral = cv::Mat::zeros(texture.size(), CV_32FC3);
+    for (int i = 0; i < 4; ++i) {
+        cv::warpAffine(texture, path[i], cv::Matx23d(1,0,i*4-6,0,1,0), texture.size());
+        cv::accumulateWeighted(path[i], integral, 1. / (i + 1));
+    }
+    cv::Mat average;
+    integral.convertTo(average, CV_8U);
+    require(motionAgreement(average, path) >= .90);
+    std::reverse(path.begin(), path.end());
+    require(motionAgreement(average, path) >= .90);
+    std::swap(path[0], path[1]);
+    require(motionAgreement(average, path) == 0.);
+    std::swap(path[0], path[1]);
+    path[0] = flat;
+    require(motionAgreement(average, path) == 0.);
+    path[0] = flat.row(0);
+    expectInvalid([&] { motionAgreement(average, path); });
     SharpView detail{texture};
     require(assessDirectional(observed,detail));
     require(detail.replay > .98 && detail.support > .98);
@@ -509,6 +527,8 @@ int main() {
         expectInvalid([&] { StructureBank invalid(std::filesystem::path{}); });
         require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
+        require(motionViews(flat, offsets, true).empty());
+        expectInvalid([&] { motionViews(flat.row(0), offsets, true); });
         const auto unchanged = middleView(flat, offsets);
         require(cv::norm(unchanged, flat, cv::NORM_INF) == 0.);
         require(cv::norm(fuseContrast(flat, offsets, unchanged), flat, cv::NORM_INF) == 0.);
@@ -535,6 +555,7 @@ int main() {
         expectInvalid([&] { middleView(step, offsets); });
         expectInvalid([&] { bracketViews(step, offsets); });
         expectInvalid([&] { curvedExposure(step, offsets); });
+        expectInvalid([&] { motionViews(step, offsets, false); });
         offsets[1] = cv::Mat::zeros(192, 191, CV_32F);
         expectInvalid([&] { fuseContrast(step, offsets, center); });
         std::cout << "Exposure contrast checks passed.\n";
