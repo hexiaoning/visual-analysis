@@ -1007,6 +1007,48 @@ Mat narrowGuide(const Mat& raw, const Mat& estimate) {
 }
 } // namespace
 
+namespace {
+// Colour differences relative to the middle of the same face can reveal
+// that a predicted eye site lies on the background in a profile view.
+Mat chromaSupport(const Mat& raw) {
+    const Mat image = smooth(cast(raw,CV_32F),5.);
+    const Scalar centre = mean(image(Rect(234,265,44,48)));
+    Mat mask(raw.size(),CV_32F);
+    for (int j=0;j<raw.rows;++j) {
+        const auto* p = image.ptr<Vec3f>(j);
+        auto* weight = mask.ptr<float>(j);
+        for (int x=0;x<raw.cols;++x) {
+            const double u = p[x][2]-p[x][1]-(centre[2]-centre[1]);
+            const double v = p[x][0]-p[x][1]-(centre[0]-centre[1]);
+            weight[x] = easing((38.-std::hypot(u,v))/20.);
+        }
+    }
+    return mask;
+}
+
+} // namespace
+
+std::vector<SharpView> SharpGenerator::visibleLid(const Mat& raw) {
+    requireFace(raw);
+    Mat support=chromaSupport(raw);
+    Mat guide=narrowGuide(raw,lineEstimate(raw));
+    Mat source=logCondition(raw);
+    // Do not impose a lid on top of an occluder. A chroma match is
+    // insufficient proof of visibility, so still require the replay gate.
+    Mat blend=cast(guide,CV_32F)-cast(source,CV_32F);
+    Mat condition=cast(cast(source,CV_32F)+blend.mul(color(support)),CV_8U);
+    Mat draft=decode(encode(condition));
+    std::vector<SharpView> views;
+    appendAlignedView(raw,draft,143,views);
+    if (views.empty()) return {};
+    auto& v=views.front();
+    Mat base=cast(raw,CV_32F);
+    Mat residual=cast(v.image,CV_32F)-base;
+    v.image=cast(base+residual.mul(color(support)),CV_8U);
+    if (!assessStructure(raw,v) || v.detail<1.6) return {};
+    return views;
+}
+
 std::vector<SharpView> SharpGenerator::lids(const Mat& raw, ov::InferRequest& motion) {
     auto views = reframed(raw,motion);
     if (views.size()==4) return views;

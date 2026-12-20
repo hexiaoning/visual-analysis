@@ -41,6 +41,7 @@ class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
     std::vector<SharpView> trajectory(const cv::Mat& raw, ov::InferRequest& motion, bool combine = false);
+    std::vector<SharpView> visibleLid(const cv::Mat& raw);
     std::vector<SharpView> lids(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> reframed(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> combinedRecall(const cv::Mat& raw, ov::InferRequest& motion);

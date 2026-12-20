@@ -600,7 +600,7 @@ int reflectanceViews(int argc, wchar_t** argv) {
     const int first = components ? 5 : 4;
     if (argc < first+2 || (argc-first) % 2 != 0)
         throw std::invalid_argument(components ? "Use --component-views, --trajectory-views, --combined-views, --profile-views, --reframed-views, --lid-views or --combined-recall CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
-                                    "Use --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
+                                    "Use --visible-lid, --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
     const std::wstring_view target(argv[2]);
     if (target != L"CPU" && target != L"GPU")
         throw std::invalid_argument("Expected CPU or GPU.");
@@ -617,7 +617,8 @@ int reflectanceViews(int argc, wchar_t** argv) {
     for (int i = first; i < argc; i += 2) {
         if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
         const auto input = readPortrait(argv[i]);
-        const auto views = lids ? generator.lids(input,motion) :
+        const auto views = std::wstring_view(argv[1])==L"--visible-lid" ? generator.visibleLid(input) :
+                           lids ? generator.lids(input,motion) :
                            reframed ? generator.reframed(input, motion) :
                            profile ? portrait_moments::profileViews(input, generator.trajectory(input, motion, true)) :
                            recall ? generator.combinedRecall(input,motion) :
@@ -893,6 +894,7 @@ int wmain(int argc, wchar_t** argv) {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--reflectance-views" ||
                          std::wstring_view(argv[1]) == L"--directional-views" ||
                          std::wstring_view(argv[1]) == L"--directional-score" ||
+                         std::wstring_view(argv[1]) == L"--visible-lid" ||
                          std::wstring_view(argv[1]) == L"--lid-views" ||
                          std::wstring_view(argv[1]) == L"--reframed-views" ||
                          std::wstring_view(argv[1]) == L"--profile-views" ||
