@@ -7,6 +7,7 @@
 namespace portrait_moments {
 cv::Mat screenInput(const cv::Mat &image);
 bool clippedEye(const cv::Mat &image);
+cv::Mat conditionedGuide(const cv::Mat& raw, const cv::Mat& phase);
 cv::Mat expressionGuide(const cv::Mat& raw, int mode);
 using FacePoints = std::array<cv::Point2d,98>;
 bool sampleFacePoints(const cv::Mat& image, ov::InferRequest& request, cv::Vec3f crop, FacePoints& points);
@@ -68,6 +69,8 @@ class SharpGenerator {
     std::vector<SharpView> phaseLighting(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
     std::vector<SharpView> visibleLid(const cv::Mat& raw);
     std::vector<SharpView> expressions(const cv::Mat& raw, std::vector<cv::Mat>* audit = nullptr);
+    std::vector<SharpView> conditioned(const cv::Mat& raw, const PhaseTrace& trace,
+                                       std::vector<cv::Mat>* audit = nullptr);
     void appendAnchored(const cv::Mat& raw, ov::InferRequest& geometry, std::vector<SharpView>& views,
                         std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> lids(const cv::Mat& raw, ov::InferRequest& motion);

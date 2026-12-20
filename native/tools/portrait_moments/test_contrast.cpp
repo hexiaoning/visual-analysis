@@ -309,6 +309,16 @@ int main() {
             expectInvalid([&]{expressionGuide(raw,3);});
             expectInvalid([&]{expressionGuide(cv::Mat(),0);});
             require(cv::norm(raw,anchorExposure(raw,raw,7.),cv::NORM_INF)==0);
+            const auto observed = conditionedGuide(raw,raw);
+            require(observed.size()==raw.size() && observed.type()==raw.type());
+            require(cv::norm(observed.row(0),observed.row(240),cv::NORM_INF)==0);
+            cv::Mat predicted = raw.clone();
+            predicted(cv::Rect(174,237,32,7)).setTo(cv::Scalar::all(0));
+            const auto guided = conditionedGuide(raw,predicted);
+            require(cv::norm(observed,guided,cv::NORM_INF)>10);
+            require(cv::norm(observed.row(30),guided.row(30),cv::NORM_INF)==0);
+            expectInvalid([&]{conditionedGuide(raw,cv::Mat());});
+            expectInvalid([&]{conditionedGuide(raw.row(0),predicted);});
             expectInvalid([&]{anchorExposure(raw,opened,1.);});
             expectInvalid([&]{anchorExposure(raw,cv::Mat(),7.);});
             FacePoints p{};

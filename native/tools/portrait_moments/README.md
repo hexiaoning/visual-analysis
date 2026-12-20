@@ -537,3 +537,15 @@ PortraitMoments.exe --phase-anchored CPU exposure.onnx spread.onnx alternate.onn
 先把生成结果的中高频亮度按观测对比度投回原图。眼周阴影很深时优先试用重新照明的原稿。只保留独立通过模糊回放、细节和逐对差异检查的补充图，包括原有预测在内至多八张。日志中的分支 3 为补图，phase 0、1、2 分别为无额外引导、开眼露齿引导和窄眼收唇引导，编号不表示概率或真实表情。pose 为 1 表示允许添加引导，eligible 逐位标明回放和细节是否合格，尚未排重。
 
 `--phase-anchored-audit` 先写入每个允许分支的引导和生成原稿，按 0、1、2 排列，随后才写入与常规命令相同的最终输出。pose 为 0 时前两张为审计图，pose 为 1 时前六张为审计图。
+
+### 由预测的曝光端点引导清晰假设
+
+```powershell
+PortraitMoments.exe --phase-conditioned CPU exposure.onnx observe.onnx gfpgan-v1.4-fp32.onnx aligned.png output
+```
+
+输入为一张对齐的 512 × 512 人像。CPU 和 GPU 都使用本地模型。先以曝光网络和四时刻网络按正反序预测，随后仅取两个端点的中频亮度变化引导生成。端点是内部估计，可能有重影，不能作为参考照片。保留一条只做曝光调整的原图引导。三条路径都不绘制眼口轮廓。
+
+每个生成结果独立检查模糊回放和细节，未通过的图不参与选择。选择互相有区别的最大候选集合，数量相同时比较最低分再比较总分。排序分为回放相关加上 0.025 倍的细节强度，细节项以 4 为上限。可能输出零至三张。phase 0、1、2 分别对应无端点引导、首端点和末端点，均为推测，不能据此确认身份。
+
+`--phase-conditioned-audit` 会先保存三对引导图与生成原稿，之后才是入选结果。用 `--phase-views CPU exposure.onnx observe.onnx aligned.png output` 可以单独检查四时刻网络筛选过的运动预测。SFace 中间特征仅用于训练四时刻网络，运行时无需加载 SFace。

@@ -363,6 +363,74 @@ Mat anchorExposure(const Mat& raw, const Mat& generated, double scale) {
     return bytes(f+rgbPlane(luma-y));
 }
 
+Mat conditionedGuide(const Mat& raw, const Mat& phase) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) ||
+        phase.type()!=raw.type() || phase.size()!=raw.size())
+        throw std::invalid_argument("Expected aligned observation and predicted phase.");
+    Mat f,p;
+    raw.convertTo(f,CV_32F);
+    phase.convertTo(p,CV_32F);
+    const Mat y=gray(f), z=gray(p);
+    const Rect face(136,190,240,215);
+    const double lo=quantile(y(face),.03), hi=quantile(y(face),.97);
+    const double gain=std::clamp(112./std::max(1.,hi-lo),.65,2.2);
+    // Keep the measured lighting. Only pass the phase change in the
+    // frequency band between broad shading and the finest ringing.
+    Mat delta=blurAt(z-y,1.35)-blurAt(z-y,13.);
+    Mat local=blurAt(y,8.);
+    Mat tone=blurAt(y,1.4)+cv::max(-26.,cv::min(26.,delta));
+    for (int j=0;j<tone.rows;++j) for (int i=0;i<tone.cols;++i) {
+        double value=tone.at<float>(j,i);
+        const double ref=local.at<float>(j,i);
+        // Saturated reflections and black clipping are not reliable lines.
+        const double contrast=std::clamp((value-ref)*gain,-70.,70.);
+        const double level=gain*(ref-.5*(lo+hi));
+        tone.at<float>(j,i)=static_cast<float>(138.+94.*std::tanh(level/100.)+.86*contrast);
+    }
+    return bytes(rgbPlane(tone)+cv::max(-12.,cv::min(12.,.25*(f-rgbPlane(y)))));
+}
+
+std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTrace& trace,
+                                                   std::vector<Mat>* audit) {
+    if (audit) audit->clear();
+    std::vector<SharpView> pool;
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
+        throw std::invalid_argument("Expected an aligned 512px observation.");
+    Mat eye;
+    gray(raw(Rect(145,217,220,48))).convertTo(eye,CV_32F);
+    const bool shadow=quantile(eye,.03)<12.;
+    for (int id=0;id<3;++id) {
+        // No prescribed eye, mouth or glasses geometry. The two endpoints
+        // are hypotheses. Neither is used as a second observation.
+        Mat guide=id==0 ? expressionGuide(raw,0) : conditionedGuide(raw,trace.views[id==1 ? 0:3].image);
+        Mat draft=decode(encode(guide));
+        if (audit) {
+            audit->push_back(guide);
+            audit->push_back(draft);
+        }
+        for (double scale : {0.,7.,4.5,3.2}) {
+            if (!shadow && scale==0.) continue;
+            SharpView view{scale==0. ? draft : anchorExposure(raw,draft,scale)};
+            if (!assessStructure(raw,view) || view.detail<1.6) continue;
+            view.hypothesis=id;
+            pool.push_back(view);
+            break;
+        }
+    }
+    std::vector<unsigned> edges(pool.size());
+    std::vector<double> quality;
+    for (size_t i=0;i<pool.size();++i) {
+        quality.push_back(pool[i].replay+.025*std::min(4.,pool[i].detail));
+        for (size_t j=0;j<i;++j) if (differentShutterViews(pool[i].image,pool[j].image)) {
+            edges[i]|=1u<<j;
+            edges[j]|=1u<<i;
+        }
+    }
+    std::vector<SharpView> out;
+    for (auto i : compatibleSet(edges,quality)) out.push_back(pool[i]);
+    return out;
+}
+
 void SharpGenerator::appendAnchored(const Mat& raw, ov::InferRequest& geometry,
                                      std::vector<SharpView>& views, std::vector<Mat>* audit) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || views.size()>8)
