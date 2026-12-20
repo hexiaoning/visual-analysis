@@ -17580,3 +17580,33 @@ Windows 上重新编译提交版本和有其他未提交修改的本地 portrait
 细节响应为带通亮度标准差，噪声也会抬高数值。回放相关度衡量再模糊后轮廓的吻合程度，不能解释为真实人像的概率。目视页包含 184 个随机题目，可多选、留空、跳过、返回和继续，按四种方法分别计数。已测试交互与计数，尚无人工盲评结论。
 
 [原生 CPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/CPU.html>) · [原生 GPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/GPU.html>) · [实拍与目视](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/paired.html>) · [原图位移](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/shift.html>) · [参考实现翻拍](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/cases.html>) · [70 组训练记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/levels.json>) · [核验分组](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/frozen.json>) · [变体统计](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/summary.json>) · [分组结果](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/totals.json>) · [合并结果](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/union.json>) · [GPU 诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/kernel.errors.txt>) · [归档](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/receipt.json>) · [清理](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/README.md>)
+
+## 第 759 轮　两段生成人像与双候选同步修正
+
+**输入与边界**　沿用第 758 轮的划分和四频带回归系数。3 张翻拍和 46 张 RB2V-Face 长曝光各自单独推理。184 帧真实短曝光仅供比对。实拍来自 5 段录像，沿用历史对齐裁剪，包含第 756 轮发现的边界镜像。先检查上轮未覆盖的 13 组，再检查其余 33 组。这些样本已反复用于诊断，不能当作新人物盲测。
+
+**候选生成**　在 Windows 上离线运行原生工具的 `--exposure-transport CPU`，49 份输入得到 89 张候选，逐张比对历史散列。另用离线参考实现运行 PCFlow BFR，校正局部对比后送入 GFPGAN v1.4，再使用实拍训练的强度回归约束纹理。同时比较 PCFlow 单独校准、按局部频带融合，以及在局部融合上补入串联结果的高频和中频。三张翻拍在串联与融合方案中各保留一张，网页折叠区仅列中间图。原照缺失，不能确认牙齿、眼角或眼镜的形状。
+
+**双候选修正**　对原生两张估计求均值和半差。分四个频带提取引导图细节，削弱与原生差分方向重合的分量。两张图使用相同的整数亮度增量，并按两图共同可用范围限制幅度，逐像素验证修正前后两图的 BGR 差分完全相同。输出仍需经过差异检查，以及静态回放或沿估计位移积分 7 次的回放检查。差分相同不保证两张人像都更像原片。
+
+**实拍复查**　继续用固定的外观特征、结构、边缘和清晰度条件。逐帧指标允许同一张候选独立命中多帧。联合指标对参照中外观明显不同的帧要求分配不同的合格候选。整组完整指四帧联合通过。表内均为自动判定。
+
+| 方法 | 逐帧 /184 | 联合 /184 | 完整 /46 | 无命中 /46 |
+| --- | ---: | ---: | ---: | ---: |
+| 原生曝光 | 110 | 83 | 8 | 14 |
+| PCFlow 单独校准 | 1 | 1 | 0 | 45 |
+| PCFlow 引导 GFPGAN 再校准 | 27 | 25 | 0 | 27 |
+| 局部融合 | 63 | 46 | 0 | 18 |
+| 分频融合 | 60 | 43 | 0 | 17 |
+| 原生曝光加同步修正 | 109 | 81 | 7 | 13 |
+| 双回放通过采用修正，其余原生 | 112 | 84 | 7 | 13 |
+| 第 758 轮研究组合 | 111 | 85 | 8 | 13 |
+| 双回放通过采用修正，其余沿用第 758 轮 | 113 | 86 | 7 | 12 |
+
+分频融合单用在上轮空白的 13 组里命中 3 组共 5 帧，但直接用它替换原生图造成大量退步。同步修正新命中 2 帧、丢失 3 帧。观察到丢失帧对应的两张估计中存在回放退步，事后补测双回放检查。静态与运动回放取较大的相关度，两个端点均严格升高才采纳。9 组通过，逐帧新增 rb-00009-0859 第 3 帧与 rb-00010-0009 第 7 帧，无原有逐帧命中丢失。rb-00009-0298 仍逐帧全中，联合由 4 降至 3。要求两个端点的静态与运动回放都提升时，没有一组可修正。
+
+**关键点与重复图**　用 HR-noSA 对每图做三次轻微变换，估计 98 点位置和抖动。以眼、鼻、唇的 45 点做相似变换对齐，检验四个区域中是否至少两个同时满足位移、稳定性和两尺度纹理差异，交换顺序再检验。对三张翻拍和 13 组历史漏判的分频候选分别做原样、平移、旋转缩放、增亮、锐化、模糊和 JPEG 压缩，共 112 次，无一被接受为新外观。但原生 40 对中也只有 5 对通过。没有分频图能同时满足与全部已选图足够不同和输入回放要求。这说明该检查很严格，不能据此断言余下 35 对外观都相同。
+
+**结论**　双回放有小幅逐帧增量，同时存在整组退步。未替换桌面默认算法。目视页允许隐藏分数和方法后逐帧多选，已验证 184 题、七种方案、去重计数、跳过和返回，没有实际人工评分。自动特征通过不能证明已覆盖所有可能的真实相貌。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/cases.html>) · [46 组实拍与目视评看](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/paired.html>) · [上轮未覆盖](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/misses.html>) · [失败诊断](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/diagnostic.json>) · [自动评分](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/summary.json>) · [回放筛选](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/policy.json>) · [关键点对照](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/geometry.json>) · [归档清单](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-prior-energy-759/README.md>)
