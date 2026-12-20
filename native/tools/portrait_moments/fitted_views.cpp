@@ -538,6 +538,36 @@ std::vector<SharpView> lightCandidates(const Mat& raw, const std::vector<Mat>& d
     return chosen;
 }
 
+std::vector<SharpView> SharpGenerator::motion(const Mat& raw, const Mat& combined, const Mat& guide) {
+    requireFace(raw);
+    requireFace(combined);
+    requireFace(guide);
+    const Mat draft = decode(encode(prepare(combined, false)));
+    const Mat base = luma(cast(combined, CV_32F)), generated = luma(cast(draft, CV_32F));
+    auto scale = [](const Mat& p) -> Mat {
+        Mat q = band(p, 3., 14.), e;
+        cv::sqrt(boxAverage(q.mul(q), 37) + .7, e);
+        return e + 3.;
+    };
+    const Mat gain = cv::max(.26, cv::min(1.18, scale(base) / scale(generated)));
+    Mat correction = clip(gain.mul(generated - smooth(generated, 9.)) - (base - smooth(base, 9.)), 46.);
+    for (int y = 0; y < correction.rows; ++y) {
+        auto* row = correction.ptr<float>(y);
+        for (int x = 0; x < correction.cols; ++x) {
+            const double radius = std::hypot((x-256)/145., (y-300)/133.);
+            row[x] *= static_cast<float>(std::clamp((1.32 - radius)/.36, 0., 1.));
+        }
+    }
+    SharpView face{cast(cast(combined, CV_32F) + color(correction), CV_8U)}, observation{guide};
+    face.hypothesis = 51;
+    observation.hypothesis = 52;
+    std::vector<SharpView> views;
+    if (assessStructure(raw, face)) views.push_back(face);
+    if (assessStructure(raw, observation) && (views.empty() || differentShutterViews(face.image, guide)))
+        views.push_back(observation);
+    return views;
+}
+
 std::vector<SharpView> SharpGenerator::lighting(const Mat& raw, const std::vector<Mat>& guides) {
     requireFace(raw);
     if (inEdgeDomain(raw))

@@ -10,6 +10,7 @@
 #include "exposure_quantiles.h"
 #include "exposure_contrast.h"
 #include "sharp_views.h"
+#include "motion_guide.h"
 #include "structure_bank.h"
 #include "../portrait_candidates/short_exposure.h"
 
@@ -576,6 +577,61 @@ ov::InferRequest landmarkRequest(ov::Core& core, const std::string& device, cons
     return landmarks.create_infer_request();
 }
 
+int motionGuides(int argc, wchar_t** argv) {
+    const bool generate = std::wstring_view(argv[1]) == L"--motion-views";
+    const int first = generate ? 5 : 4;
+    if (argc < first + 2 || (argc - first) % 2)
+        throw std::invalid_argument(generate ?
+            "Use --motion-views CPU|GPU nafnet_fp16.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
+            "Use --motion-guide CPU|GPU nafnet_fp16.onnx aligned.png output [aligned2.png output2 ...]");
+    const std::wstring_view target(argv[2]);
+    if (target != L"CPU" && target != L"GPU")
+        throw std::invalid_argument("Expected CPU or GPU.");
+    const std::string device = target == L"CPU" ? "CPU" : "GPU";
+    cv::setNumThreads(1);
+    ov::Core core;
+    const ov::Shape dims{1, 3, 256, 256};
+    auto model = compilePortraitGraph(core, device, argv[3], dims, dims);
+    auto request = model.create_infer_request();
+    std::cout << "NAFNet " << model.get_property(ov::execution_devices).front() << '\n';
+    std::optional<portrait_moments::SharpGenerator> generator;
+    if (generate) generator.emplace(core, argv[4], device);
+    for (int i = first; i < argc; i += 2) {
+        if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
+        const auto raw = readPortrait(argv[i]);
+        auto infer = [&](double along) {
+            const auto input = portrait_moments::motionInput(raw, along);
+            const auto blob = rgbBlob(input.pixels, 256);
+            std::copy_n(blob.ptr<float>(), blob.total(), request.get_input_tensor().data<float>());
+            request.infer();
+            const auto output = request.get_output_tensor();
+            const cv::Mat predicted = bgr(output.data<const float>(), 256) * 255.f;
+            return portrait_moments::motionResidual(raw, input, predicted);
+        };
+        const cv::Mat narrow = infer(.18);
+        const cv::Mat guide = portrait_moments::motionGuide(narrow);
+        if (!generate) {
+            publishPortraits(argv[i + 1], 1, [&](const fs::path& path, std::size_t) { writeImage(path, guide); });
+            continue;
+        }
+        cv::Mat combined;
+        cv::Mat wide8, narrow8;
+        infer(.30).convertTo(wide8, CV_8U);
+        narrow.convertTo(narrow8, CV_8U);
+        cv::addWeighted(wide8, .62, narrow8, .38, 0., combined);
+        const auto views = generator->motion(raw, combined, guide);
+        std::cout << (i - first) / 2 << " views " << views.size();
+        for (const auto& view : views)
+            std::cout << ' ' << view.hypothesis << ' ' << view.replay << ' ' << view.support << ' ' << view.detail;
+        std::cout << std::endl;
+        if (!views.empty())
+            publishPortraits(argv[i + 1], views.size(), [&](const fs::path& path, std::size_t n) {
+                writeImage(path, views[n].image);
+            });
+    }
+    return 0;
+}
+
 int sharpViews(int argc, wchar_t** argv) {
     const std::wstring_view mode(argv[1]);
     const bool edges = mode == L"--edge-views";
@@ -771,6 +827,8 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 
 int wmain(int argc, wchar_t** argv) {
     try {
+        if (argc > 1 && (std::wstring_view(argv[1]) == L"--motion-guide" || std::wstring_view(argv[1]) == L"--motion-views"))
+            return motionGuides(argc, argv);
         if (argc > 1 && std::wstring_view(argv[1]) == L"--fit-structures") {
             if (argc != 4)
                 throw std::invalid_argument("Use --fit-structures paired-directory new-bank.bin");

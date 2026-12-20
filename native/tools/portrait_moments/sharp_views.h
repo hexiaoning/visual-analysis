@@ -26,6 +26,7 @@ std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
+    std::vector<SharpView> motion(const cv::Mat& raw, const cv::Mat& combined, const cv::Mat& guide);
     std::vector<SharpView> gradients(const cv::Mat& raw, const std::vector<cv::Mat>& guides);
     std::vector<SharpView> lighting(const cv::Mat& raw, const std::vector<cv::Mat>& guides);
     std::vector<SharpView> edges(const cv::Mat& raw, const std::vector<cv::Mat>& guides);

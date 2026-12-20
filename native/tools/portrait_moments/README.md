@@ -317,3 +317,18 @@ elseif ($LASTEXITCODE) { throw 'Generation failed.' }
 - 左右眼共同选取样本和备选形状，鼻部与嘴部独立拟合。只传递局部亮度细节，保留输入的色彩和低频光照。
 - 分支 41、42 对应两种形状。若均未能加入，优先尝试分支 44 的部分混合，再试 43 的三样本混合。原有结果保持次序不变，总数最多四张。超出边缘模型校准范围时保留原亮度分支。
 - 每张新增图需通过静态回放、左右眼鼻口相关和细节强度检查。与已入选的每张图均须满足 `differentShutterViews` 的差异条件。回放和清晰度分数不能解释为真实外观概率。
+
+## 沿运动方向生成与核对外观
+
+```powershell
+.\PortraitMoments.exe --motion-guide CPU nafnet_fp16.onnx aligned.png guide
+.\PortraitMoments.exe --motion-views CPU nafnet_fp16.onnx gfpgan-v1.4-fp32.onnx aligned.png results
+```
+
+两条命令均为 Windows 离线研究入口，支持 `CPU` 或 `GPU`，可追加多组对齐的 512×512 人像和新输出目录。准备 [NAFNet-GoPro-width32 的 OpenVINO 适配模型](https://huggingface.co/mlboydaisuke/NAFNet-GoPro-width32-OpenVINO/tree/559d731252571b5c636dc00d7f0034caaf37669e) 中的 `nafnet_fp16.onnx`，SHA-256 为 `9e3e1699ffddf39a17a9572ef7da7030da6b96827f681b60e59c041a5523d6e3`，输入输出均为 float32 RGB 1×3×256×256。生成命令还需要现有 GFPGAN 1.4 模型。程序仅加载本地文件。
+
+- `--motion-guide` 估计面部三个尺度的梯度方向，沿变化较弱的轴压缩，用单次 NAFNet 预测修正量。只将修正量映回原图，保留原始坐标。此命令输出一张诊断图，不做候选筛选。
+- `--motion-views` 用两个压缩尺度的修正结果引导 GFPGAN，将生成的亮度细节按局部对比度映回脸部。先检查融合图（51），再检查方向去拖影图（52）。每张都要通过回放、局部相关和细节检查。第二张还要通过双向差异检查，至少两处五官的局部残差达到 0.10。若均未通过，不创建该图的输出目录。
+- 每组输出记录为组号、`views`、数量，随后每张图依次记录分支号、模糊回放相关、四区平均相关、带通细节标准差。分数不能换算为外观真实概率。每组独立处理，输入图不会相互影响。
+
+适合测试单向拖影假设。明显的镜框、屏幕条纹或眼睑本身也可能影响主轴估计。生成可能改动眼睛开合、眼镜形状和表情。请结合原输入逐张核对。

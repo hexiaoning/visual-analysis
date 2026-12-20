@@ -2,6 +2,7 @@
 #include "exposure_contrast.h"
 #include "gradient_correction.h"
 #include "sharp_views.h"
+#include "motion_guide.h"
 #include "structure_bank.h"
 
 #include <algorithm>
@@ -27,6 +28,26 @@ void expectInvalid(Fn fn) {
     }
     throw std::runtime_error("Expected invalid input rejection.");
 }
+}
+
+static void checkMotionGuide() {
+    const cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(22, 75, 138));
+    expectInvalid([&] { motionInput(flat, 0.); });
+    const auto blank = motionInput(flat);
+    require(blank.pixels.size() == cv::Size(256,256) && blank.pixels.type() == CV_32FC3);
+    require(cv::norm(motionGuide(motionResidual(flat, blank, blank.pixels)), flat, cv::NORM_INF) == 0.);
+    expectInvalid([&] { motionInput(flat.rowRange(0, 500)); });
+    expectInvalid([&] { motionResidual(flat, blank, flat); });
+    cv::Mat bad = blank.pixels.clone();
+    bad.at<cv::Vec3f>(0,0)[1] = std::numeric_limits<float>::quiet_NaN();
+    expectInvalid([&] { motionResidual(flat, blank, bad); });
+    cv::Mat stripes = flat.clone();
+    for (int i = 0; i < 512; i += 32)
+        stripes.rowRange(i, i+16).setTo(cv::Scalar(135, 164, 190));
+    const auto along = motionInput(stripes);
+    const auto across = motionInput(stripes.t());
+    require(along.anisotropy > 10. && across.anisotropy > 10.);
+    require(std::abs(along.transform(0,0) - .18) < 1.e-5 && std::abs(across.transform(0,0)) < 1.e-5);
 }
 
 static void checkPortraitCrop() {
@@ -146,6 +167,7 @@ static void checkFittedViews() {
 int main() {
     try {
         cv::setNumThreads(1);
+        checkMotionGuide();
         checkPortraitCrop();
         checkFittedViews();
         Changes offsets;
