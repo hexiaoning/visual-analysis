@@ -17997,3 +17997,15 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **验证范围**　两次完整构建和一次增量链接均通过 TestContrast。三路组合在 Windows CPU 上跑全部 31 张输入，逐组用同一 C++ 局部预测模块处理其输出。复核最终入选文件与评分时，保留的候选与已评分图逐张摘要一致。通过完整的单图命令另测 6 组，包括三张翻拍，初版 CPU、GPU 分别为 88.0、109.3 秒。增加清晰度检查后用 rb-00008-0624 和 rb-00010-0117 复测，分别为 39.5 和 88.3 秒。两版 CPU 完整命令的输出都与对应的分步验证逐字节一致。GPU 记录曝光、编码、解码为 GPU.0，局部回归和筛选在 CPU。Intel UHD 630 的分支和顺序一致，最大通道差 4，驱动仍写出 CISA 内核头错误。用时含加载且有并发任务，未验证目标独显。离线报告共 392 张内嵌图，通过解码、326 次切换和分界线脚本检查，未做浏览器版面验收。清理 575 个临时文件，合计 113,446,125 字节。
 
 [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-profile-detail-773/screens.html>) · [28 组实拍、替换前后与回放](<F:/Data/Build/visual-analysis-dev/portrait-profile-detail-773/paired.html>) · [逐帧评分](<F:/Data/Build/visual-analysis-dev/portrait-profile-detail-773/verified.json>) · [试验方案](<F:/Data/Build/visual-analysis-dev/portrait-profile-detail-773/assessment.json>) · [设备复查](<F:/Data/Build/visual-analysis-dev/portrait-profile-detail-773/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-profile-detail-773/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-profile-detail-773/README.md>)
+
+## 第 774 轮　测试模糊人像中对齐偏差的影响
+
+**原生实验**　研究工具增加 `--reframed-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output`。保留第 773 轮的全部候选，最多补到四张。仅从一张 512×512 对齐图计算三个新引导图，分别改变水平与垂直缩放、偏移及光照估计。两路在编码前反射，解码后均按逆变换复位，反射不提供新观测。用平滑配准场校正轮廓，保留输入的颜色与低频亮度，按局部对比度调整生成细节。如果模拟曝光与输入冲突，缩小迁移的尺度。沿用原有模糊回放、眼鼻口支持度、细节与两两差异门槛。不同候选须至少有两个面部区域的差异达到 0.10。
+
+**实拍核对**　固定抽查 RB2V-Face 的一组上轮无输出样本和两组对照。逐张校验全部保留候选的文件散列。三组共 12 张短曝光仅作评分。输出数由 4 增至 6，逐帧命中仍为 5/12，严格一对一仍为 3/12，同时覆盖的不同外观对仍为 1。新增两张都来自 rb-00008-0673，细节分别为 2.05、1.88，回放相关为 0.921、0.919。两张均偏向睁眼，嘴部形状不准，均未通过实拍核对。没有在本轮重测其余 25 组，也没有证据证明提高了真实外观覆盖率。
+
+**单张翻拍**　蓝帽和暗部偏红图继续分别保留 1 和 2 张。反光图由 2 张增至 4 张。新增两张的细节为 3.58 和 2.87，回放相关为 0.955 和 0.925。眼睑、视线、眉形和嘴形发生变化，无法判断哪种与原人像一致。这些分数不能解释为概率。
+
+**设备**　Win11 本机原生检查通过。6 张输入用 OpenVINO 的 CPU 和 Intel UHD 630 逐个批次复跑，日志确认曝光、编码、解码各使用指定设备。两边输出均为 13 张，顺序一致。逐图平均绝对像素差最大约 0.00201，单通道最大差 4 级。两次批处理含模型加载分别约 158 和 250 秒，期间有其他磁盘与评估工作，不能外推至目标独显。仅研究命令，未改桌面默认流程。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/screens.html>) · [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/paired.html>) · [逐帧评分](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/verified.json>) · [设备差异](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-reframed-774/README.md>)
