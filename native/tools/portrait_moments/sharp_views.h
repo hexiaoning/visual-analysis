@@ -16,6 +16,7 @@ struct SharpView {
 };
 // The two generated drafts are fitted independently to the same observation.
 std::vector<SharpView> lightCandidates(const cv::Mat& raw, const std::vector<cv::Mat>& drafts);
+std::vector<SharpView> refineGradientPair(const cv::Mat& raw, const cv::Mat& draft, const std::vector<SharpView>& original);
 bool inEdgeDomain(const cv::Mat& raw);
 std::vector<SharpView> edgeCandidates(const cv::Mat& raw, const std::vector<cv::Mat>& guides, const cv::Mat& draft);
 cv::Mat edgePortrait(const cv::Mat& raw, const cv::Mat& shutter, const cv::Mat& draft, bool conservative);
@@ -25,6 +26,7 @@ std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
+    std::vector<SharpView> gradients(const cv::Mat& raw, const std::vector<cv::Mat>& guides);
     std::vector<SharpView> lighting(const cv::Mat& raw, const std::vector<cv::Mat>& guides);
     std::vector<SharpView> edges(const cv::Mat& raw, const std::vector<cv::Mat>& guides);
     std::vector<SharpView> shutter(const cv::Mat& raw, const std::vector<cv::Mat>& guides);

@@ -1,5 +1,6 @@
 #include "../../src/portrait_crop.h"
 #include "exposure_contrast.h"
+#include "gradient_correction.h"
 #include "sharp_views.h"
 
 #include <algorithm>
@@ -74,6 +75,33 @@ static void checkFittedViews() {
     require(one.size() == 1 && one[0].hypothesis == 0 && one[0].replay > .999);
     cv::Mat emptySignal(512, 512, CV_8UC3, cv::Scalar::all(115));
     require(selectFitted(emptySignal, {emptySignal, emptySignal}).empty());
+    const auto y = cv::Mat(512,512,CV_32F,cv::Scalar(80.));
+    const auto constant = gradientCorrections(y, y);
+    for (const auto& d : constant)
+        require(cv::norm(d, cv::NORM_INF) < 1.e-4);
+    cv::Mat a, line;
+    cv::cvtColor(textured, line, cv::COLOR_BGR2GRAY);
+    line.convertTo(a, CV_32F);
+    const auto adjusted = gradientCorrections(a, y);
+    for (const auto& d : adjusted) {
+        require(cv::checkRange(d) && std::abs(cv::mean(d)[0]) < 1.e-4);
+        require(cv::norm(d, cv::NORM_INF) > .01);
+    }
+    const auto turned = gradientCorrections(a.t(), y);
+    for (int i = 0; i < 2; ++i)
+        require(cv::norm(turned[i], adjusted[i].t(), cv::NORM_INF) < .002);
+    expectInvalid([&] { gradientCorrections(textured, y); });
+    expectInvalid([&] { gradientCorrections(y.row(0), y); });
+    auto badPlane = y.clone();
+    badPlane.at<float>(256,256) = std::numeric_limits<float>::quiet_NaN();
+    expectInvalid([&] { gradientCorrections(y, badPlane); });
+    SharpView originalView{identical};
+    originalView.hypothesis = 1;
+    auto otherView = originalView;
+    otherView.hypothesis = 2;
+    const auto kept = refineGradientPair(textured, identical, {originalView, otherView});
+    require(kept.size() == 2 && kept[0].hypothesis == 1 && kept[1].hypothesis == 2);
+    require(refineGradientPair(textured, identical, {originalView}).size() == 1);
     const auto observed = textured.clone();
     const auto lighting = lightCandidates(textured, {textured, textured});
     require(lighting.size() == 1 && lighting.front().hypothesis == 0);

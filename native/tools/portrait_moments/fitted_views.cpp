@@ -1,3 +1,4 @@
+#include "gradient_correction.h"
 #include "sharp_views.h"
 #include "level_model.h"
 #include "edge_model.h"
@@ -555,6 +556,66 @@ std::vector<SharpView> SharpGenerator::lighting(const Mat& raw, const std::vecto
         drafts.push_back(restored);
     }
     return lightCandidates(raw,drafts);
+}
+
+// An extra near-duplicate cannot cover a second facial appearance.
+// Consider changing a slot in place, preserving both temporal states.
+std::vector<SharpView> refineGradientPair(const Mat& raw, const Mat& draft,
+                                          const std::vector<SharpView>& original) {
+    requireFace(raw);
+    requireFace(draft);
+    // Leave direct hypotheses and the exactly preserved temporal differences
+    // of the shared-offset pair untouched.
+    if (original.size() != 2 || original[0].hypothesis != 1 || original[1].hypothesis != 2)
+        return original;
+    Mat grid, weight;
+    faceGrid(raw.size(), grid, weight, true);
+    const Mat source = luma(cast(draft, CV_32F));
+    std::array<std::array<SharpView, 2>, 2> options{};
+    for (int i = 0; i < 2; ++i) {
+        SharpView anchor = original[i];
+        requireFace(anchor.image);
+        double minimum;
+        assess(raw, anchor, true, &minimum);
+        Mat base = cast(anchor.image, CV_32F), y = luma(base), aligned;
+        const Mat flow = smooth(correspondence(y, source, grid), 2.3);
+        remap(source, aligned, grid + .87*flow, noArray(), INTER_CUBIC, BORDER_REFLECT_101);
+        const auto deltas = gradientCorrections(y, aligned);
+        for (int j = 0; j < 2; ++j) {
+            SharpView next{cast(base + color(weight.mul(clip(deltas[j], 48.))), CV_8U)};
+            double weakest;
+            if (assess(raw, next, false, &weakest) && weakest > minimum &&
+                next.replay > anchor.replay && next.support > anchor.support &&
+                next.detail > anchor.detail) {
+                next.hypothesis = 21 + i + 10*j;
+                options[i][j] = std::move(next);
+            }
+        }
+    }
+
+    // Prefer changing one endpoint and try the milder transfer first.
+    // A single changed view still has to replay the entire exposure.
+    constexpr int order[][2]{{0,-1},{-1,0},{1,-1},{-1,1},{0,0},{0,1},{1,0},{1,1}};
+    for (auto& choice : order) {
+        const auto& left = choice[0] < 0 ? original[0] : options[0][choice[0]];
+        const auto& right = choice[1] < 0 ? original[1] : options[1][choice[1]];
+        if (left.image.empty() || right.image.empty() ||
+            !differentShutterViews(left.image, right.image))
+            continue;
+        SharpView joint;
+        addWeighted(left.image, .5, right.image, .5, 0., joint.image);
+        if (assess(raw, joint))
+            return {left, right};
+    }
+    return original;
+}
+
+std::vector<SharpView> SharpGenerator::gradients(const Mat& raw, const std::vector<Mat>& guides) {
+    requireFace(raw);
+    if (!inEdgeDomain(raw))
+        return lighting(raw, guides);
+    const Mat draft = decode(encode(prepare(raw, false)));
+    return refineGradientPair(raw, draft, edgeCandidates(raw, guides, draft));
 }
 
 std::vector<SharpView> SharpGenerator::edges(const Mat& raw, const std::vector<Mat>& guides) {

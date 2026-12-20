@@ -39,6 +39,7 @@ $Program = @(
     (Join-Path $PSScriptRoot "exposure_brackets.cpp"),
     (Join-Path $PSScriptRoot "exposure_response.cpp"),
     (Join-Path $PSScriptRoot "exposure_axis.cpp"),
+    (Join-Path $PSScriptRoot "gradient_correction.cpp"),
     (Join-Path $PSScriptRoot "fitted_views.cpp"),
     (Join-Path $PSScriptRoot "sharp_generator.cpp"),
     (Join-Path $PSScriptRoot "sharp_selection.cpp"),
@@ -65,6 +66,7 @@ if ($CheckContrast) {
         (Join-Path $Objects "exposure_axis.obj"),
         (Join-Path $Objects "exposure_response.obj"),
         (Join-Path $Objects "exposure_contrast.obj"), (Join-Path $Objects "exposure_brackets.obj"),
+        (Join-Path $Objects "gradient_correction.obj"),
         (Join-Path $Objects "fitted_views.obj"),
         (Join-Path $Objects "sharp_generator.obj"), (Join-Path $Objects "sharp_selection.obj"), (Join-Path $Objects "screen_input.obj")
     ) + $LinkOptions
