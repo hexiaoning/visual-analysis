@@ -1,5 +1,6 @@
 #include "sharp_views.h"
 #include "level_model.h"
+#include "edge_model.h"
 
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
@@ -154,7 +155,8 @@ Mat band(const Mat& y, double a, double b) {
     return smooth(y, a)-smooth(y, b);
 }
 
-bool assess(const Mat& raw, SharpView& view) {
+bool assess(const Mat& raw, SharpView& view, bool recordAll = false) {
+    bool supported = true;
     const Rect regions[]{{139,209,108,62}, {265,209,108,62}, {208,271,96,76}, {181,336,150,74}};
     Mat x = cast(luma(raw), CV_32F), y = cast(luma(view.image), CV_32F);
     Mat a = band(x, 4., 16.), b = band(y, 4., 16.);
@@ -162,11 +164,14 @@ bool assess(const Mat& raw, SharpView& view) {
     for (const Rect& area : regions) {
         const double value = correlation(a(area), b(area));
         if (value < .75)
+            supported = false;
+        if (!recordAll && !supported)
             return false;
         view.support += .25*value;
     }
     view.detail = deviation(band(y,.65,2.2)(Rect(134,180,242,219)));
-    if (view.support < .85 || view.detail < .85)
+    supported = supported && view.support >= .85 && view.detail >= .85;
+    if (!recordAll && !supported)
         return false;
 
     Mat ellipse = Mat::zeros(x.size(), CV_8U);
@@ -184,7 +189,7 @@ bool assess(const Mat& raw, SharpView& view) {
         Mat observed = sigma ? smooth(guess, sigma) : guess;
         view.replay = std::max(view.replay, correlation(target, band(observed, 2., 12.), ellipse));
     }
-    return view.replay >= .90;
+    return supported && view.replay >= .90;
 }
 // Consecutive differences sum to the signal minus its coarse illumination.
 struct Pyramid {
@@ -282,20 +287,70 @@ Mat toneMatched(const Mat& raw, const Mat& aligned, const Mat& weight, const std
     return cast(source+color(window.mul(residual)),CV_8U);
 }
 
-Mat project(const Mat& raw, const Mat& draft, const std::array<Mat,4>* levels) {
-    requireFace(raw);
-    requireFace(draft);
-    Mat p = luma(cast(raw, CV_32F)), gray = luma(cast(draft, CV_32F));
-    Mat grid(raw.size(), CV_32FC2), weight(raw.size(), CV_32F);
-    for (int i = 0; i < raw.rows; ++i) {
+// The direction of a recovered edge and its contrast are different
+// predictions. A very sharp but displaced contour can have the right energy.
+Mat edgeEstimate(size_t i, const Pyramid& observation, const Pyramid& shutter,
+                 const Pyramid& generated) {
+    const size_t neighbour = i < 3 ? i+1 : 2;
+    const Mat a = observation.bands[i], b = shutter.bands[i], c = generated.bands[i];
+    const Mat x = observation.bands[neighbour], y = shutter.bands[neighbour], z = generated.bands[neighbour];
+    const Mat da = strength(a), db = strength(b), dc = strength(c);
+    const Mat dx = strength(x), dy = strength(y), dz = strength(z);
+    auto logRatio = [](const Mat& data) {
+        Mat value;
+        cv::log(data, value);
+        return clip(value, 1.8);
+    };
+    auto coherence = [](const Mat& u, const Mat& v, const Mat& du, const Mat& dv) {
+        return Mat(localMean(u.mul(v)) / du.mul(dv));
+    };
+    Mat logBase;
+    cv::log(db, logBase);
+    const std::array<Mat,11> features{
+        Mat::ones(b.size(), CV_32F), cv::max(-2., cv::min(3., logBase)),
+        logRatio(da / db), logRatio(dc / db),
+        coherence(a,b,da,db), coherence(a,c,da,dc), coherence(b,c,db,dc),
+        coherence(b,y,db,dy), coherence(c,z,dc,dz), coherence(y,z,dy,dz), coherence(x,y,dx,dy)
+    };
+    std::array<Mat,4> fitted;
+    for (size_t column = 0; column < fitted.size(); ++column) {
+        fitted[column] = Mat::zeros(b.size(), CV_32F);
+        for (size_t row = 0; row < features.size(); ++row)
+            scaleAdd(features[row], edgeCoefficients[i][row][column], fitted[column], fitted[column]);
+    }
+    const Mat phase = a.mul(fitted[0])/da + b.mul(fitted[1])/db + c.mul(fitted[2])/dc;
+    Mat gain, expected, unit;
+    cv::exp(cv::max(-.25, cv::min(.46, fitted[3])), gain);
+    const Mat target = db.mul(gain);
+    cv::sqrt(cv::max(.02, target.mul(target)-.12), expected);
+    cv::sqrt(cv::max(.0025, localMean(phase.mul(phase))), unit);
+    const Mat correction = phase.mul(expected)/cv::max(.10,unit) - b;
+    const Mat limit = 2.5*db;
+    const Mat weight = cv::min(1., cv::max(.15, unit/.16));
+    return weight.mul(cv::min(limit, cv::max(-limit, correction)));
+}
+
+
+void faceGrid(Size size, Mat& grid, Mat& weight) {
+    grid.create(size, CV_32FC2);
+    weight.create(size, CV_32F);
+    for (int i = 0; i < size.height; ++i) {
         auto* coords = grid.ptr<Vec2f>(i);
         auto* mask = weight.ptr<float>(i);
-        for (int j = 0; j < raw.cols; ++j) {
+        for (int j = 0; j < size.width; ++j) {
             coords[j] = Vec2f(float(j), float(i));
             const float t = std::clamp((1.30f-std::hypot((j-256)/150.f, (i-297)/145.f))/.32f, 0.f, 1.f);
             mask[j] = t*t*(3.f-2.f*t);
         }
     }
+}
+
+Mat project(const Mat& raw, const Mat& draft, const std::array<Mat,4>* levels) {
+    requireFace(raw);
+    requireFace(draft);
+    Mat p = luma(cast(raw, CV_32F)), gray = luma(cast(draft, CV_32F));
+    Mat grid, weight;
+    faceGrid(raw.size(), grid, weight);
     Mat flow = correspondence(p, gray, grid);
     Mat fitted;
     if (levels) {
@@ -312,6 +367,27 @@ Mat project(const Mat& raw, const Mat& draft, const std::array<Mat,4>* levels) {
 }
 
 } // namespace
+
+cv::Mat edgePortrait(const Mat& raw, const Mat& shutter, const Mat& draft, bool conservative) {
+    requireFace(raw);
+    requireFace(shutter);
+    requireFace(draft);
+    Mat grid, weight;
+    faceGrid(raw.size(), grid, weight);
+    const Mat base = luma(cast(shutter, CV_32F));
+    const Mat flow = correspondence(base, luma(cast(draft, CV_32F)), grid);
+    Mat aligned;
+    remap(draft, aligned, grid + .85*smooth(flow, 3.), noArray(), INTER_CUBIC, BORDER_REFLECT_101);
+    const Pyramid a(luma(cast(raw, CV_32F))), b(base), c(luma(cast(aligned, CV_32F)));
+    Mat delta = Mat::zeros(base.size(), CV_32F);
+    constexpr double amount[]{.70, .54, .36, .18};
+    for (size_t i = 0; i < b.bands.size(); ++i)
+        scaleAdd(edgeEstimate(i, a, b, c), conservative ? amount[i] : 1., delta, delta);
+    // Do not replace large-scale geometry, illumination or chroma.
+    const Mat local = weight.mul(clip(delta - smooth(delta, 8.6), 27.));
+    return cast(cast(shutter, CV_32F) + color(local), CV_8U);
+}
+
 
 cv::Mat fitPortrait(const cv::Mat& raw, const cv::Mat& draft, bool calibrated) {
     requireFace(raw);
@@ -336,6 +412,115 @@ std::vector<SharpView> selectFitted(const cv::Mat& raw, const std::array<cv::Mat
             views.push_back(std::move(v));
     }
     return views;
+}
+
+bool inEdgeDomain(const Mat& raw) {
+    requireFace(raw);
+    const auto bgr = mean(raw(Rect(147, 192, 218, 212)));
+    const double light = .114*bgr[0] + .587*bgr[1] + .299*bgr[2];
+    // Observed mean luma extrema over the 70 calibration images. Allow
+    // half the observed range on either side, but reject strong red casts.
+    constexpr double low = 59.28435898, high = 104.88675690;
+    constexpr double margin = .5*(high-low);
+    return light >= low-margin && light <= high+margin && !(bgr[2]-bgr[1] > 26. && light < 110.);
+}
+
+std::vector<SharpView> SharpGenerator::edges(const Mat& raw, const std::vector<Mat>& guides) {
+    requireFace(raw);
+    if (guides.empty() || guides.size() > 4)
+        throw std::invalid_argument("Expected one to four exposure guides.");
+    for (const auto& guide : guides)
+        requireFace(guide);
+    if (!inEdgeDomain(raw))
+        return shutter(raw, guides);
+    const Mat draft = decode(encode(prepare(raw, false)));
+    return edgeCandidates(raw, guides, draft);
+}
+
+// The two corrections share one integer offset. This prevents borrowing
+// generated detail from cancelling an expression present only at one end.
+static void sharedOffset(const Mat& raw, const Mat& draft, SharpView& a, SharpView& b) {
+    Mat x = edgePortrait(raw, a.image, draft, false);
+    Mat y = edgePortrait(raw, b.image, draft, false);
+    const Mat dx = luma(cast(x, CV_32F)) - luma(cast(a.image, CV_32F));
+    const Mat dy = luma(cast(y, CV_32F)) - luma(cast(b.image, CV_32F));
+    Mat left = a.image.clone(), right = b.image.clone();
+    for (int r = 0; r < raw.rows; ++r) {
+        auto* p = left.ptr<Vec3b>(r);
+        auto* q = right.ptr<Vec3b>(r);
+        for (int c = 0; c < raw.cols; ++c) {
+            int low = -255, high = 255;
+            for (int i = 0; i < 3; ++i) {
+                low = std::max(low, -std::min(int(p[c][i]), int(q[c][i])));
+                high = std::min(high, 255-std::max(int(p[c][i]), int(q[c][i])));
+            }
+            // Saturation limits are shared by all six colour samples.
+            const int shift = std::clamp(cvRound(.5f*(dx.at<float>(r,c)+dy.at<float>(r,c))), low, high);
+            for (int i = 0; i < 3; ++i) {
+                p[c][i] = static_cast<uchar>(p[c][i]+shift);
+                q[c][i] = static_cast<uchar>(q[c][i]+shift);
+            }
+        }
+    }
+    SharpView first{left}, second{right};
+    assess(raw, first, true);
+    assess(raw, second, true);
+    const double original = .5*(a.detail+b.detail);
+    const double recovered = .5*(first.detail+second.detail);
+    if (std::min(first.detail, second.detail) < .85 || recovered <= original ||
+        (original >= 1. && recovered < 1.25*original) ||
+        first.replay+second.replay <= a.replay+b.replay ||
+        first.support+second.support <= a.support+b.support ||
+        !differentShutterViews(left, right))
+        return;
+    SharpView joint;
+    addWeighted(left,.5,right,.5,0.,joint.image);
+    if (!assess(raw, joint))
+        return;
+    first.hypothesis = 11;
+    second.hypothesis = 12;
+    a = std::move(first);
+    b = std::move(second);
+}
+
+std::vector<SharpView> edgeCandidates(const Mat& raw, const std::vector<Mat>& guides, const Mat& draft) {
+    requireFace(raw);
+    requireFace(draft);
+    if (guides.empty() || guides.size() > 4)
+        throw std::invalid_argument("Expected one to four exposure guides.");
+    for (const auto& guide : guides)
+        requireFace(guide);
+
+    SharpView direct{fitPortrait(raw, draft, true)};
+    const bool hasDirect = assess(raw, direct);
+
+    std::vector<SharpView> pool;
+    for (size_t i = 0; i < guides.size(); ++i) {
+        SharpView v{guides[i]};
+        v.hypothesis = static_cast<int>(i) + 1;
+        // Accepted exposure states have already passed the trajectory
+        // check. Record static scores even for an endpoint in motion.
+        const bool stable = assess(raw, v, true);
+        if (guides.size() > 1 || stable)
+            pool.push_back(v);
+    }
+    if (pool.size() >= 2) {
+
+        sharedOffset(raw, draft, pool[0], pool[1]);
+        if (pool[0].hypothesis == 11) {
+            for (size_t i = 2; i < pool.size(); ++i) {
+                if (!differentShutterViews(pool[0].image, pool[i].image) ||
+                    !differentShutterViews(pool[1].image, pool[i].image))
+                    pool[i].image.release();
+            }
+            std::erase_if(pool, [](const SharpView& v) { return v.image.empty(); });
+        }
+    }
+    if (hasDirect && std::all_of(pool.begin(), pool.end(), [&](const SharpView& v) {
+            return differentShutterViews(v.image, direct.image);
+        }))
+        pool.push_back(direct);
+    return pool;
 }
 
 std::vector<SharpView> SharpGenerator::shutter(const Mat& raw, const std::vector<Mat>& guides) {

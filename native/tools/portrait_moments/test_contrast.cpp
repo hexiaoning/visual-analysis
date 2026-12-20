@@ -74,13 +74,28 @@ static void checkFittedViews() {
     require(one.size() == 1 && one[0].hypothesis == 0 && one[0].replay > .999);
     cv::Mat emptySignal(512, 512, CV_8UC3, cv::Scalar::all(115));
     require(selectFitted(emptySignal, {emptySignal, emptySignal}).empty());
+    require(edgeCandidates(emptySignal, {emptySignal}, emptySignal).empty());
+    expectInvalid([&] { edgeCandidates(textured, {}, identical); });
+    expectInvalid([&] { edgeCandidates(textured, {cv::Mat()}, identical); });
     const auto alternative = selectFitted(textured, {emptySignal, identical});
     require(alternative.size() == 1 && alternative.front().hypothesis == 1);
     const auto calibrated = fitPortrait(textured, identical, true);
     require(calibrated.size() == textured.size() && calibrated.type() == CV_8UC3);
     require(cv::norm(calibrated.row(0), textured.row(0), cv::NORM_INF) == 0.);
     require(cv::norm(emptySignal, fitPortrait(emptySignal, emptySignal, true), cv::NORM_INF) == 0.);
+    for (bool conservative : {false, true}) {
+        auto p = edgePortrait(textured, textured, identical, conservative);
+        require(p.size() == textured.size() && p.type() == CV_8UC3);
+        require(cv::norm(p.row(0), textured.row(0), cv::NORM_INF) == 0.);
+        require(cv::norm(emptySignal, edgePortrait(emptySignal, emptySignal, emptySignal, conservative), cv::NORM_INF) == 0.);
+        expectInvalid([&] { edgePortrait(emptySignal, cv::Mat(), emptySignal, conservative); });
+        expectInvalid([&] { edgePortrait(emptySignal, emptySignal, cv::Mat(), conservative); });
+    }
     cv::Mat red(512,512,CV_8UC3,cv::Scalar(15,20,105));
+    require(!inEdgeDomain(red));
+    require(inEdgeDomain(emptySignal));
+    require(!inEdgeDomain(cv::Mat(512, 512, CV_8UC3, cv::Scalar::all(180))));
+    expectInvalid([&] { inEdgeDomain(cv::Mat()); });
     auto neutral = fitPortrait(red, red, true);
     require(cv::mean(neutral)[0] > 50.);
     expectInvalid([&] { fitPortrait(cv::Mat(), textured, true); });
