@@ -74,6 +74,16 @@ static void checkFittedViews() {
     require(one.size() == 1 && one[0].hypothesis == 0 && one[0].replay > .999);
     cv::Mat emptySignal(512, 512, CV_8UC3, cv::Scalar::all(115));
     require(selectFitted(emptySignal, {emptySignal, emptySignal}).empty());
+    const auto observed = textured.clone();
+    const auto lighting = lightCandidates(textured, {textured, textured});
+    require(lighting.size() == 1 && lighting.front().hypothesis == 0);
+    require(lighting.front().replay > .99 && lighting.front().support > .99);
+    require(cv::norm(textured, observed, cv::NORM_INF) == 0.);
+    require(cv::norm(lighting.front().image.row(0), observed.row(0), cv::NORM_INF) == 0.);
+    require(lightCandidates(emptySignal, {emptySignal}).empty());
+    expectInvalid([&] { lightCandidates(emptySignal, {}); });
+    expectInvalid([&] { lightCandidates(textured, {textured.col(0)}); });
+    expectInvalid([&] { lightCandidates(textured, {textured, textured, textured, textured}); });
     require(edgeCandidates(emptySignal, {emptySignal}, emptySignal).empty());
     expectInvalid([&] { edgeCandidates(textured, {}, identical); });
     expectInvalid([&] { edgeCandidates(textured, {cv::Mat()}, identical); });

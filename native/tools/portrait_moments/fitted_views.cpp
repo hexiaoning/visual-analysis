@@ -155,14 +155,16 @@ Mat band(const Mat& y, double a, double b) {
     return smooth(y, a)-smooth(y, b);
 }
 
-bool assess(const Mat& raw, SharpView& view, bool recordAll = false) {
+bool assess(const Mat& raw, SharpView& view, bool recordAll = false, double* weakest = nullptr) {
     bool supported = true;
     const Rect regions[]{{139,209,108,62}, {265,209,108,62}, {208,271,96,76}, {181,336,150,74}};
     Mat x = cast(luma(raw), CV_32F), y = cast(luma(view.image), CV_32F);
     Mat a = band(x, 4., 16.), b = band(y, 4., 16.);
     view.support = 0.;
+    if (weakest) *weakest = 1.;
     for (const Rect& area : regions) {
         const double value = correlation(a(area), b(area));
+        if (weakest) *weakest = std::min(*weakest, value);
         if (value < .75)
             supported = false;
         if (!recordAll && !supported)
@@ -331,7 +333,7 @@ Mat edgeEstimate(size_t i, const Pyramid& observation, const Pyramid& shutter,
 }
 
 
-void faceGrid(Size size, Mat& grid, Mat& weight) {
+void faceGrid(Size size, Mat& grid, Mat& weight, bool light = false) {
     grid.create(size, CV_32FC2);
     weight.create(size, CV_32F);
     for (int i = 0; i < size.height; ++i) {
@@ -339,7 +341,9 @@ void faceGrid(Size size, Mat& grid, Mat& weight) {
         auto* mask = weight.ptr<float>(i);
         for (int j = 0; j < size.width; ++j) {
             coords[j] = Vec2f(float(j), float(i));
-            const float t = std::clamp((1.30f-std::hypot((j-256)/150.f, (i-297)/145.f))/.32f, 0.f, 1.f);
+            const float radius = light ? std::hypot((j-256)/143.f, (i-288)/144.f)
+                                       : std::hypot((j-256)/150.f, (i-297)/145.f);
+            const float t = std::clamp(((light ? 1.29f : 1.30f)-radius)/.32f, 0.f, 1.f);
             mask[j] = t*t*(3.f-2.f*t);
         }
     }
@@ -423,6 +427,134 @@ bool inEdgeDomain(const Mat& raw) {
     constexpr double low = 59.28435898, high = 104.88675690;
     constexpr double margin = .5*(high-low);
     return light >= low-margin && light <= high+margin && !(bgr[2]-bgr[1] > 26. && light < 110.);
+}
+
+// Shadow compression and a small change of face scale provide alternative
+// conditioning signals. The original stays the only target for replay.
+static bool shadowCast(const Mat& bgr) {
+    const auto v = mean(bgr(Rect(147,192,218,212)));
+    return v[2]-v[1] > 26. && .114*v[0]+.587*v[1]+.299*v[2] < 110.;
+}
+
+static Mat boxAverage(const Mat& p, int size) {
+    Mat meanImage;
+    blur(p, meanImage, Size(size,size));
+    return meanImage;
+}
+
+static Mat expose(const Mat& raw, const Mat& anchor, bool alternate) {
+    const Rect roi(147,192,218,212);
+    Mat x = cast(raw, CV_32F), y = luma(x), value;
+    if (shadowCast(x)) {
+        Mat red;
+        extractChannel(x, red, 2);
+        Mat light = smooth(.8*red+.2*y, 1.25);
+        if (alternate) {
+            cv::sqrt(cv::min(1.,light/176.), value);
+            value = 64.+120.*value;
+        } else {
+            cv::log(1.+light/7., value);
+            value = 25.+(186./std::log1p(190./7.))*value;
+        }
+    } else {
+        Mat light = .28*y+.72*luma(cast(anchor,CV_32F));
+        const double lo = percentile(light(roi),.05), hi = percentile(light(roi),.95);
+        value = 134.+std::clamp(100./std::max(1.,hi-lo),.78,2.65)*(light-.5*(lo+hi));
+    }
+    Mat v = value+clip(.46*(135.-boxAverage(value,59)),29.);
+    v += clip(.36*band(v,1.,5.),18.);
+    return cast(color(v)+clip(.30*(x-color(y)),11.),CV_8U);
+}
+
+struct LightResult {
+    SharpView view;
+    double quality, weakest;
+};
+
+static bool matchLight(const Mat& raw, const Mat& draft, LightResult& result) {
+    Mat grid, weight;
+    faceGrid(raw.size(), grid, weight, true);
+    Mat base = cast(raw,CV_32F), y = luma(base);
+    Mat source = cast(draft,CV_32F), moved;
+    const Rect roi(145,190,223,213);
+    Mat flow = boxAverage(correspondence(y,luma(source),grid),23);
+    remap(source,moved,grid+.66*flow,noArray(),INTER_CUBIC,BORDER_REFLECT_101);
+    if (shadowCast(raw))
+        base = .085*base+.915*color(133.+.72*(y-mean(y(roi))[0]));
+    const Mat z = luma(base), t = luma(moved);
+    const double gain = std::clamp(deviation(z(roi))/std::max(1.,deviation(t(roi))),.48,1.14);
+    Mat detail = moved-boxAverage(moved,61);
+    Mat canvas = base + color(weight).mul(gain*detail+boxAverage(base,61)-base);
+    Mat light = luma(canvas), fine = light-smooth(light,1.55);
+    Mat residual = std::clamp(2.8/(deviation(fine(roi))+.01)-1.,0.,.8)*fine;
+    Mat correction = smooth(z-light,2.3);
+    for (double factor : {0.,.34,.57,.73,.86,.96,1.07}) {
+        // Only adjust smooth luminance. Stop at the first sufficient fit.
+        auto& v = result.view;
+        v.image = cast(canvas+color(weight.mul(residual+factor*correction)),CV_8U);
+        if (assess(raw,v,false,&result.weakest)) {
+            result.quality = v.replay+v.support+.15*std::log1p(std::min(5.,v.detail))-.075*factor;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<SharpView> lightCandidates(const Mat& raw, const std::vector<Mat>& drafts) {
+    requireFace(raw);
+    if (drafts.empty() || drafts.size()>3)
+        throw std::invalid_argument("Expected one to three lighting drafts.");
+    std::vector<LightResult> ranked;
+    for (size_t i=0; i<drafts.size(); ++i) {
+        requireFace(drafts[i]);
+        LightResult candidate{};
+        candidate.view.hypothesis = static_cast<int>(i);
+        if (matchLight(raw,drafts[i],candidate))
+            ranked.push_back(std::move(candidate));
+    }
+    if (ranked.empty())
+        return {};
+    std::stable_sort(ranked.begin(),ranked.end(),[](const LightResult& a, const LightResult& b) {
+        return a.quality > b.quality;
+    });
+    // A strong overall replay can mask an unsupported eyelid or mouth.
+    // Keep the best view even when only a weaker pair is mutually distinct.
+    std::vector<SharpView> chosen{ranked.front().view};
+    for (size_t i=1; i<ranked.size(); ++i) {
+        if (std::min(ranked.front().weakest,ranked[i].weakest)>=.90 &&
+            differentShutterViews(chosen.front().image,ranked[i].view.image)) {
+            chosen.push_back(ranked[i].view);
+            break;
+        }
+    }
+    return chosen;
+}
+
+std::vector<SharpView> SharpGenerator::lighting(const Mat& raw, const std::vector<Mat>& guides) {
+    requireFace(raw);
+    if (inEdgeDomain(raw))
+        return edges(raw,guides);
+    if (guides.empty() || guides.size()>4)
+        throw std::invalid_argument("Expected one to four exposure guides.");
+    for (const auto& guide : guides)
+        requireFace(guide);
+    std::vector<Mat> drafts{decode(encode(prepare(raw,false)))};
+    for (size_t i=0; i<2; ++i) {
+        const Mat& anchor = guides[std::min(i,guides.size()-1)];
+        Mat guide = expose(raw,anchor,i!=0);
+        Mat transform = getRotationMatrix2D(Point2f(256,280),0.,i==0 ? 1.055 : .94);
+        Mat input;
+        warpAffine(guide,input,transform,guide.size(),INTER_CUBIC,BORDER_REFLECT_101);
+        if (!i)
+            flip(input,input,1);
+        Mat output = decode(encode(input));
+        if (!i)
+            flip(output,output,1);
+        Mat restored;
+        warpAffine(output,restored,transform,guide.size(),INTER_CUBIC|WARP_INVERSE_MAP,BORDER_REFLECT_101);
+        drafts.push_back(restored);
+    }
+    return lightCandidates(raw,drafts);
 }
 
 std::vector<SharpView> SharpGenerator::edges(const Mat& raw, const std::vector<Mat>& guides) {
