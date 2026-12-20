@@ -18166,3 +18166,34 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备核验**　原生对照测试通过。多尺度相同六图，CPU 25.53 秒，Intel UHD 630 GPU.0 35.16 秒，10 张候选选择相同，8 张逐像素相同，另外两张共 21 个通道值不同，最大差 2。生成补充模式第三张翻拍的编码、解码、两级曝光推理均有 GPU.0 记录，4 张候选与 CPU 选择相同，最大通道差 2。两次生成批量不同且有其他进程负载，不能比较耗时。[核显编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/kernel.errors.txt>)仍有报错记录，未验证 RTX 目标机。
 
 [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/screens.html>) · [生成补充与实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/challenge.html>) · [另外 19 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/extra.html>) · [生成补充评分](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/combined.json>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/graded-dev.json>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/graded-held.json>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/graded-more.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/devices.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-scale-hypotheses-781/README.md>)
+
+## 第 782 轮　重训曝光预测、估计眼部反光和剔除重复轮廓
+
+**训练**　从第 780 轮原始记录重建 70 组训练资料，材料清单与该轮完全一致。按视频隔离 58 组拟合和 12 组模型选择。用实拍清晰帧的加权平均估计一个平滑光流，同组四张一起校正，保留相对运动。在这 70 组上，平均中频亮度绝对误差由 3.933 降至 3.551。这是配准检查，与外观覆盖率分开报告。
+
+在训练图块中混合真实曝光与清晰帧的合成曝光，网络同时利用原尺度、二分之一和四分之一尺度的信息。对时间正序与反序的目标分别计算轮廓、局部频带能量、状态间差异和曝光均值损失。训练 1,800 步，每 100 步在独立验证池中固定抽取的 16 个小图块上检查，最低误差出现在第 100 步。导出 ONNX 与训练模型在测试张量上的最大绝对差为 4.77 × 10⁻⁷。
+
+**实拍评测**　原生工具在没有清晰参考的情况下逐张生成。按 781 轮记录复算旧版，逐张校验候选及参考图的散列后评分。三组实拍都在早期实验中使用过，不是盲测。逐帧计数允许一个候选匹配多个参考，一对一计数要求不复用候选。
+
+| 分组 | 版本 | 输出 | 逐帧 | 一对一 | 覆盖外观对 | 零命中组 |
+|---|---|---:|---:|---:|---:|---:|
+| 开发 13 组 | 旧版 | 18 | 7/52 | 5/52 | 2 | 10 |
+| 开发 13 组 | 重训 | 18 | 1/52 | 1/52 | 0 | 12 |
+| 验证 32 组 | 旧版 | 50 | 63/128 | 27/128 | 6 | 11 |
+| 验证 32 组 | 重训 | 51 | 50/128 | 22/128 | 4 | 14 |
+| 补测 19 组 | 旧版 | 21 | 35/76 | 12/76 | 1 | 8 |
+| 补测 19 组 | 重训 | 21 | 25/76 | 12/76 | 1 | 8 |
+
+重训后总计一对一匹配由 44/256 降到 35/256。补测组新增 rb-00009-0414 第 5 帧、rb-00010-0009 第 7 帧，丢失 rb-00007-0089、rb-00010-0117 两组。新增两张的特征相似分从 0.511、0.537 变成 0.579、0.566，肉眼看变化很小，第一张的边缘相似分还下降了。以旧版为先，只有通过外观去重才追加新候选，三个分组都没有新增。没有任何一组一对一覆盖四张参考。重训模型不采用，归档训练配方后删除试验权重。
+
+**清晰度与轮廓**　按每组所有候选和参考组合分别取评分字段 clarity、edge、ssim 的最大值。64 组中，重训使 54 组的清晰度指标上升，55 组的边缘匹配下降。严格匹配退步的 10 组，最大边缘匹配和结构相似度全部下降，其中 9 组的清晰度指标却更高。说明增加高频能量没有带来更可靠的结构匹配。各项最大值可以来自不同的候选与参考组合。
+
+**镜像生成实验**　使用第 780 轮曝光模型，将两个时刻分别作为输入，在眼周单侧高光或偏红暗区借用对侧局部对比度。只翻转生成引导，解码后回到原坐标，再与输入核对。初测近乎平坦的图中残余反光被放大到 255，增加了对比度增益上限。原生测试覆盖亮斑、水平翻转、平移、平坦图、错误尺寸和明显形状变化。
+
+选取四组曾用于生成对照的实拍与两组拖影失败样本。旧版一对一匹配 5/24，镜像分支单独为 2/24，保留旧版后再追加由 11 张增至 15 张，仍为 5/24。原先三组没有命中的样本都没有找回。此小组与上表有重叠，不能重复累计。
+
+**去重与人工核对**　蓝帽翻拍的两张生成图通过了旧版局部差异检查，但面部外观几乎相同。新增双向五官轮廓比较，在 ±15 像素内配准，至少两个区域的带通相关残差达到 0.08 才保留两张。蓝帽的四区残差只在 0.028 至 0.038，留下吻合度更高的那张。此阈值参考了当前翻拍，仍需独立验证。六组实拍保留图像逐字节不变。三张翻拍依次留下 1、1、2 张生成候选。第二张眼角仍有多余线条，第三张有残缺镜框和嘴部伪影。当前指标仍可能把生成伪影当作外观差异。没有清晰原片，不能据此确认真实外观。
+
+**设备**　同一六张，重训模型 CPU 12.47 秒、Intel UHD 630 GPU.0 25.33 秒。10 张输出选择一致，8 张逐像素相同，另两张共 24 个通道值不同，最大差 2。镜像分支增加轮廓检查前核显复测第三张，两个生成结果与 CPU 选择相同，最大通道差 2。增加轮廓去重后，核显复测蓝帽图，与 CPU 同样保留第二份草图，最大通道差 2，生成图的编码、解码和曝光预测均有 GPU.0 设备日志。生成分支的 CPU 和核显批量不同，不能直接比较耗时。保留 [核显编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/kernel.errors.txt>)，未验收 RTX 目标机。没有修改桌面应用或发布新包。
+
+[三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/additional.html>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/phase.json>) · [开发评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/examined-pilot.json>) · [验证评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/examined-test.json>) · [补测评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/examined-extra.json>) · [镜像生成评分](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/examined-reflect.json>) · [轮廓去重](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/shape-check.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/devices.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-curriculum-782/README.md>)
