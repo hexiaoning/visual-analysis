@@ -489,3 +489,15 @@ PortraitMoments.exe --phase-clean-audit CPU exposure.onnx spread.onnx alternate.
 这两条研究命令支持 CPU 和 GPU。四块 64 × 64 的高通亮度用于比较左右眼、鼻、口的重影。只在原十二张预测内换图，替换图须独立通过回放，仅与一张原候选重叠，且与所有其余入选图均有明显差异。至少三个局部分数上升，把每处增量截断至 ±2 后均值须高于 0.2，细节强度至少保留九成。按增量依次接受彼此兼容的替换。排序分仅反映学习到的局部偏好，不能辨认身份。审计命令额外导出所有十二张原始预测，`patch` 记录各区域排序分，`initial` 是替换前无序分支的资格，`branch` 行记录最终保留图。
 
 把 `--phase-clean` 换成 `--phase-guarded` 可以测试回放保护。完成换图后，如果旧图依赖整段运动回放，或者新图独立回放相关度低于旧图，恢复该位置的旧图。这个规则只能保护可测量的回放一致性，仍可能漏掉实拍外观。两种选择均为独立的实验命令。训练、评分和复现见第 789 轮报告。
+
+### 用模糊输入与候选的成对局部比较外观
+
+```powershell
+PortraitMoments.exe --phase-bank CPU exposure.onnx spread.onnx alternate.onnx modes.onnx aligned.png predictions
+PortraitMoments.exe --phase-ranked CPU exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx aligned.png output
+PortraitMoments.exe --phase-ranked-audit CPU exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx aligned.png audit
+```
+
+三条研究命令均支持 CPU 和 GPU。第一条仅导出单张输入的十二张原始预测供构造训练对，跳过选择和回放。后两条使用第 790 轮双通道评分器。每块输入为候选及其对应观测的高通亮度，批次顺序为左图眼区、右图眼区、鼻、口，形状为 4 × 2 × 64 × 64。推理不接收实拍参考。排序分用于同输入下的相对比较，不能作为身份概率。
+
+替换沿用局部重影实验的差异、细节和排序增量规则。常规模式只写选中图，审计模式额外保留全部预测，日志格式与 `--phase-clean-audit` 相同。旧单通道评分器只能用于原有命令，模型不可混用。

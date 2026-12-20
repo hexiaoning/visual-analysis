@@ -834,10 +834,13 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool axes = refineAxes || std::wstring_view(argv[1]) == L"--phase-axes";
     const bool recall = std::wstring_view(argv[1]) == L"--phase-recall";
     const bool cover = std::wstring_view(argv[1]) == L"--phase-cover";
-    const bool auditClean = std::wstring_view(argv[1]) == L"--phase-clean-audit";
+    const bool bankOnly = std::wstring_view(argv[1]) == L"--phase-bank";
+    const bool auditRank = std::wstring_view(argv[1]) == L"--phase-ranked-audit";
+    const bool ranked = auditRank || std::wstring_view(argv[1]) == L"--phase-ranked";
+    const bool auditClean = auditRank || std::wstring_view(argv[1]) == L"--phase-clean-audit";
     const bool guarded = std::wstring_view(argv[1]) == L"--phase-guarded";
-    const bool clean = guarded || auditClean || std::wstring_view(argv[1]) == L"--phase-clean";
-    const bool auditModes = auditClean || std::wstring_view(argv[1]) == L"--phase-modes-audit";
+    const bool clean = ranked || guarded || auditClean || std::wstring_view(argv[1]) == L"--phase-clean";
+    const bool auditModes = bankOnly || auditClean || std::wstring_view(argv[1]) == L"--phase-modes-audit";
     const bool modes = clean || auditModes || std::wstring_view(argv[1]) == L"--phase-modes";
     const bool pair = modes || axes || recall || cover || std::wstring_view(argv[1]) == L"--phase-pair";
     const bool audit = auditModes || std::wstring_view(argv[1]) == L"--phase-audit";
@@ -852,8 +855,8 @@ int phaseMode(int argc, wchar_t** argv) {
     const int first = clean ? 8 : (refineAxes || modes) ? 7 : (portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
-                                    "--phase-clean|--phase-clean-audit|--phase-guarded CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
-                                    "--phase-modes|--phase-modes-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx image output or "
+                                    "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
+                                    "--phase-bank|--phase-modes|--phase-modes-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx image output or "
                                     "--phase-axes-net CPU|GPU exposure.onnx phase.onnx alternate.onnx oriented.onnx image output or "
                                     "--phase-pair|--phase-cover|--phase-recall|--phase-axes CPU|GPU exposure.onnx phase.onnx alternate.onnx image output or "
                                     "--phase-portraits|--phase-lights|--phase-reflected|--phase-supplement CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
@@ -869,7 +872,7 @@ int phaseMode(int argc, wchar_t** argv) {
     ov::CompiledModel evaluator;
     ov::InferRequest judge;
     if (clean) {
-        evaluator = compilePortraitGraph(core, device, argv[7], {4,1,64,64}, {4,1,1,1});
+        evaluator = compilePortraitGraph(core, device, argv[7], {4,ranked ? 2u : 1u,64,64}, {4,1,1,1});
         judge = evaluator.create_infer_request();
     }
     ov::CompiledModel refinement;
@@ -892,7 +895,7 @@ int phaseMode(int argc, wchar_t** argv) {
         const auto changes = portrait_moments::inferChanges(raw, motion);
         portrait_moments::ModeTrace bank;
         auto& trace = bank.residual;
-        auto views = modes ? portrait_moments::phaseModes(raw, changes, correction, second, third, (clean || auditModes) ? &bank : nullptr)
+        auto views = modes ? portrait_moments::phaseModes(raw, changes, correction, second, third, (clean || auditModes) ? &bank : nullptr, bankOnly)
                            : cover ? portrait_moments::phaseCover(raw, changes, correction, second)
                            : pair ? portrait_moments::phasePair(raw, changes, correction, second, recall)
                                  : scales ? portrait_moments::phaseScales(raw, changes, motion, correction)
@@ -925,7 +928,7 @@ int phaseMode(int argc, wchar_t** argv) {
             if (n < offset) writeImage(path, bank.temporal[n]);
             else writeImage(path, audit ? trace.views[n-offset].image : views[n].image);
         });
-        if (audit) {
+        if (audit && !bankOnly) {
             for (size_t n = 0; n < trace.views.size(); ++n) {
                 const auto& v = trace.views[n];
                 const bool joint = v.hypothesis >= 4;
@@ -1028,6 +1031,8 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-bank" || std::wstring_view(argv[1]) == L"--phase-ranked" ||
+                         std::wstring_view(argv[1]) == L"--phase-ranked-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-guarded" ||
                          std::wstring_view(argv[1]) == L"--phase-clean" || std::wstring_view(argv[1]) == L"--phase-clean-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-modes" || std::wstring_view(argv[1]) == L"--phase-modes-audit" ||

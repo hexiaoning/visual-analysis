@@ -547,6 +547,7 @@ int main() {
         expectInvalid([&] { representativePhases(std::vector<SharpView>(9)); });
         expectInvalid([&] { phaseCover(flat.row(0), offsets, noPhase, noPhase); });
         expectInvalid([&] { phaseModes(flat.row(0), offsets, noPhase, noPhase, noPhase); });
+        expectInvalid([&] { phaseModes(flat, offsets, noPhase, noPhase, noPhase, nullptr, true); });
         expectInvalid([&] { phasePair(flat.row(0), offsets, noPhase, noPhase); });
         expectInvalid([&] { phasePair(flat.row(0), offsets, noPhase, noPhase, true); });
         expectInvalid([&] { extendMotionAxes(flat.row(0), {}); });

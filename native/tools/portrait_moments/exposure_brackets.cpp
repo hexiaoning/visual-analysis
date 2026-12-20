@@ -790,7 +790,7 @@ std::vector<SharpView> phaseCover(const Mat& raw, const Changes& changes,
 // before selection, so they cannot displace a complementary view.
 static std::vector<SharpView> phasePairCore(const Mat& raw, const Changes& changes,
                                  ov::InferRequest& primary, ov::InferRequest& alternate, bool recall,
-                                 ov::InferRequest* modes, ModeTrace* trace) {
+                                 ov::InferRequest* modes, ModeTrace* trace, bool bankOnly = false) {
     validateMotion(raw, changes);
     const auto mask = portraitWindow(raw.size());
     auto render = [&](const Changes& prediction) {
@@ -802,7 +802,7 @@ static std::vector<SharpView> phasePairCore(const Mat& raw, const Changes& chang
         return frames;
     };
     const auto first = render(predictPhases(raw, changes, primary));
-    auto result = selectMotion(raw, first, true);
+    auto result = bankOnly ? std::vector<SharpView>{} : selectMotion(raw, first, true);
     if (result.size() == 4 && !recall && !modes) return result;
     const auto guide = predictPhases(raw, changes, alternate);
     const auto second = render(guide);
@@ -814,7 +814,7 @@ static std::vector<SharpView> phasePairCore(const Mat& raw, const Changes& chang
             if (!extra && result.size() == 4) break;
         }
     };
-    append(second, 1, false);
+    if (!bankOnly) append(second, 1, false);
     if (recall) {
         // Freeze the original prefix and reuse exactly the same predictions.
         append(first, 2, true);
@@ -827,6 +827,10 @@ static std::vector<SharpView> phasePairCore(const Mat& raw, const Changes& chang
         if (trace) {
             std::copy(first.begin(), first.end(), trace->temporal.begin());
             std::copy(second.begin(), second.end(), trace->temporal.begin() + first.size());
+        }
+        if (bankOnly) {
+            for (int i = 0; i < 4; ++i) trace->residual.views[i] = SharpView{proposals[i]};
+            return {};
         }
         for (auto v : selectMotion(raw, proposals, false, result, trace ? &trace->residual : nullptr)) {
             v.hypothesis += 16;
@@ -841,18 +845,21 @@ std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
     return phasePairCore(raw, changes, primary, alternate, recall, nullptr, nullptr);
 }
 
-static std::array<float,4> edgeScores(const Mat& picture, ov::InferRequest& request) {
+static std::array<float,4> edgeScores(const Mat& picture, const Mat& observed, ov::InferRequest& request) {
     auto input = request.get_input_tensor();
-    if (input.get_shape() != ov::Shape{4,1,64,64} || input.get_element_type() != ov::element::f32 ||
-        !input.is_continuous())
-        throw std::invalid_argument("Expected four 64x64 judge patches.");
+    const int channels = observed.empty() ? 1 : 2;
+    if (input.get_shape() != ov::Shape{4,static_cast<size_t>(channels),64,64} ||
+        input.get_element_type() != ov::element::f32 || !input.is_continuous())
+        throw std::invalid_argument("Expected four 64x64 patches for each judge channel.");
     const Mat y = gray(picture, false);
     const Mat high = y - smooth(y, 9.);
     for (int j = 0; j < 4; ++j) {
         const Rect r = regions[j];
         const Rect patch(r.x + r.width/2 - 32, r.y + r.height/2 - 32, 64, 64);
-        Mat target(64, 64, CV_32F, input.data<float>() + j*4096);
-        high(patch).convertTo(target, CV_32F, 1./24.);
+        for (int ch = 0; ch < channels; ++ch) {
+            Mat target(64, 64, CV_32F, input.data<float>() + (j*channels + ch)*4096);
+            (ch ? observed : high)(patch).convertTo(target, CV_32F, 1./24.);
+        }
     }
     request.infer();
     auto output = request.get_output_tensor();
@@ -895,11 +902,17 @@ void preferCleanModes(const Mat& raw, std::vector<SharpView>& views, const ModeT
     }
     struct Swap { size_t slot; SharpView view; double gain; };
     std::vector<Swap> swaps;
+    if (bank.temporal.front().empty()) throw std::invalid_argument("Missing prediction bank.");
+    Mat observed;
+    if (judge.get_input_tensor().get_shape() == ov::Shape{4,2,64,64}) {
+        const Mat y = gray(raw, false);
+        observed = y - smooth(y, 9.);
+    }
     for (int n = 0; n < 12; ++n) {
         const Mat& picture = n < 8 ? bank.temporal[n] : bank.residual.views[n-8].image;
         if (picture.type()!=CV_8UC3 || picture.size()!=raw.size())
             throw std::invalid_argument("Incomplete prediction bank.");
-        scores[n] = edgeScores(picture, judge);
+        scores[n] = edgeScores(picture, observed, judge);
         for (float value : scores[n])
             if (!std::isfinite(value)) throw std::runtime_error("Invalid judge output.");
     }
@@ -907,6 +920,10 @@ void preferCleanModes(const Mat& raw, std::vector<SharpView>& views, const ModeT
     // overlapping selection. It must not straddle two distinct expressions.
     for (int n = 0; n < 12; ++n) {
         if (present[n]) continue;
+        // A failed score comparison cannot be rescued by the detail check.
+        if (std::none_of(views.begin(), views.end(), [&](const SharpView& old) {
+                return contourAdvantage(scores[id(old)], scores[n], 0., 0.) > 0.;
+            })) continue;
         SharpView v{n < 8 ? bank.temporal[n] : bank.residual.views[n-8].image};
         v.hypothesis = 8*(n/4) + n%4;
         if (!assessStructure(raw, v) || v.detail < 1.6 || v.detail > 7.5) continue;
@@ -937,8 +954,9 @@ void preferCleanModes(const Mat& raw, std::vector<SharpView>& views, const ModeT
 
 std::vector<SharpView> phaseModes(const Mat& raw, const Changes& changes,
                                   ov::InferRequest& primary, ov::InferRequest& alternate,
-                                  ov::InferRequest& modes, ModeTrace* trace) {
-    return phasePairCore(raw, changes, primary, alternate, false, &modes, trace);
+                                  ov::InferRequest& modes, ModeTrace* trace, bool bankOnly) {
+    if (bankOnly && !trace) throw std::invalid_argument("Prediction export requires a trace.");
+    return phasePairCore(raw, changes, primary, alternate, false, &modes, trace, bankOnly);
 }
 
 // Estimate an unoriented motion axis from blur anisotropy. Compare

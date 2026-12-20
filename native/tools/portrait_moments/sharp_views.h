@@ -101,7 +101,7 @@ void preferCleanModes(const cv::Mat& raw, std::vector<SharpView>& views, const M
                       ov::InferRequest& judge, std::array<std::array<float,4>,12>& scores);
 std::vector<SharpView> phaseModes(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                   ov::InferRequest& primary, ov::InferRequest& alternate,
-                                  ov::InferRequest& modes, ModeTrace* trace = nullptr);
+                                  ov::InferRequest& modes, ModeTrace* trace = nullptr, bool bankOnly = false);
 std::vector<SharpView> phasePair(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                  ov::InferRequest& primary, ov::InferRequest& alternate, bool recall = false);
 std::vector<SharpView> phaseScales(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
