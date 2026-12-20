@@ -18588,3 +18588,51 @@ HR-noSA 在两个裁剪尺度下分别测量 98 个点。检查双眼间距、�
 保留原生实验入口和评估记录，未更改桌面应用默认行为，未打包发布。清理本轮未采用的权重、训练缓存、构建副本和独立中间图，保留离线图文对照。
 
 [三张翻拍的联合候选与回放](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/jointcases.html>) · [联合候选与 8 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/jointdata.html>) · [三张翻拍、候选与回放](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/screens.html>) · [生成图与 8 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/generation.html>) · [直接预测与 24 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/pilot.html>) · [另 40 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/held.html>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/observe.json>) · [运动评测](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/metrics.json>) · [生成评测](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/portraits.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/device.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/reproduction.md>) · [联合候选汇总](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/jointresults.json>) · [联合设备记录](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/jointdevice.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/README.md>)
+
+## 第 795 轮　按单张照片估算模糊轮廓和眼部光照
+
+本轮测试两个独立的 Windows 原生研究入口。各次推理只读取一张对齐的 512 × 512 模糊图和已有的本地权重。实拍短曝光仅在推理后用于评分。没有修改桌面默认路径。
+
+### 保持整段曝光的轮廓修正
+
+第 791 轮原生基线的 119 张实拍候选中，46 张必须通过整段运动回放才能入选，它们的细节值均在 1.6 至 2.0 之间。之前按静态图修改时，很多结果无法通过单帧检查。ca00692 的 `--phase-focus` 同时处理一个分支的四个时刻，修改后重新检查运动。
+
+1. 从输入亮度图的脸部区域取样。先轻微平滑，再分别增加 σ 1.3、2.1 的模糊。用四个方向、两个尺度的亮度二阶差分，拟合每处应补回的亮度。通过岭回归限制系数，对大的误差降权。每张照片单独求解，不保存新模型。
+2. 用估计出的系数计算每个时刻的局部修正。原图细节越强，增益越低。四张修正各自减去按 1、2、2、1 加权的均值，确保量化和裁剪前的合成曝光不变。通过独立计算四区的位移、形变、粗细频带对齐与积分亮度，核对新增的整段回放结果。
+3. 原有单帧合格结果不动。只允许替换原先依赖运动的时刻，细节至少增加 0.06，仍依赖运动时回放相关最多降低 0.01。还检查两个分支中未入选的位置。与所有其他输出逐对双向去重，至少两个局部对齐残差达到 0.10。实拍和翻拍均沿用同一规则。
+
+评测使用历轮同一批 64 组 RB2V-Face，每组 4 张短曝光。24 组按原成绩分层抽出，另列剩余 40 组。已多次用于研究，不能代表全新数据。原候选的文件散列、顺序和评分依据已核对。匹配参考允许多个近似时刻复用一张图，一对一还要求不同参考分配不同候选，并沿用成对差异和方向检查。均为自动指标，不能代替人眼判断。
+
+| 路径 | 输出 | 匹配参考 / 256 | 一对一 / 256 | 通过方向和差异检查的参考对 | 零命中组 / 64 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原版 | 119 | 123 | 57 | 19 | 26 |
+| 修正并补选 | 135 | 109 | 44 | 6 | 27 |
+| 保留原版并只接纳本次补选 | 135 | 123 | 57 | 19 | 26 |
+
+44 组结果发生改变。平均局部细节值由 1.940 升至 2.209，眼部最佳梯度相关均值由 0.6111 降至 0.6060。24 组匹配参考由 39 减至 35，40 组由 84 减至 74。剔除五官区域含镜像填充的 6 组，匹配由 108 减至 95，一对一由 50 减至 38。进一步限于四个实拍时刻两两可区分的 24 组，一对一由 15 减至 12。
+
+12 组累计丢失 14 张参考，没有新增命中。逐张回查原命中位置的替代图，14 张都未通过结构相似度检查，其中 6 张还未通过边缘检查。清晰度比值没有越界。这些失败图未进入人脸特征打分，不能把缺失分数计为低相似。事后保留全部旧图，仅把本轮实际追加的 16 张重新与旧图逐对去重，16 张都通过，仍然没有增加严格匹配或逐帧覆盖。因此不采用这一替换逻辑作为默认路径。下一步需直接约束预测与原有结构的偏移，单纯提高细节能量没有表现出收益。
+
+### 清晰生成与反光对照
+
+ff363f1 的 `--phase-optics` 对照 `--phase-gallery`。两版均使用第 793 轮保留的 spread、HR-noSA 和 GFPGAN 1.4。没有使用已清理的第 794 轮 observe。两版共同保留中性引导和首端点引导。其余三路在触发条件时改用另一种光照估计，包括中性引导及两条姿态允许的表情引导。生成器和姿态估计使用本地模型。回放检查仍以未改动的模糊图为准。
+
+- 对眼周超出邻域亮度 28 级且亮度超过 223 的连通区域，限制面积和宽高，将紧凑亮斑向外扩展，估计周边颜色后用软边缘填入。真实镜片反光也可能被删去。
+- 在眼周暗端低于 12 且亮端高于 32 时，混合灰度与最亮色彩通道，使用平方根曲线提亮，减弱偏色。过暗皮肤纹理仍依赖生成模型猜测。
+- 候选必须通过单帧结构、回放和细节门槛。两张同时入选需要在至少两处局部对齐后差异达到 0.18，且通过双向频带差异检查。算法先最大化可区分的张数，再按最弱单项和总分筛选。细节数值来自带通亮度标准差，吻合数值来自静态回放的相关系数。这些数字没有校准为原貌概率。
+
+| 翻拍图 | 入选分支顺序 | 清晰度 | 吻合度 |
+| --- | --- | --- | --- |
+| 蓝帽 | 3、1 | 4.72、3.86 | 0.947、0.949 |
+| 暗部偏红 | 0、4、3 | 3.63、4.47、3.88 | 0.983、0.935、0.914 |
+| 眼部反光 | 2、3、1 | 3.71、3.70、3.24 | 0.946、0.943、0.907 |
+
+逐图查看，第一张没有触发新引导，结果与对照完全一样。第二张两种表情引导中的眼睑较容易分辨，皮肤纹理、牙齿和发际线仍可失真。第三张的亮斑减弱，但前两张图镜框不完整，保留原引导的分支 1 有横穿眼睛的伪影。对照页明确标注并保留全部入选图。三张翻拍没有清晰原片，无法验证哪一个长相真实。亮斑和暗部条件均参考了这三个案例，不能据此认定泛化。
+
+### 设备与验收范围
+
+Windows 11 离线测试。三张翻拍加 rb-00010-0070 的轮廓修正共八张输出，CPU 28.84 秒，Intel UHD 630 为 46.97 秒，顺序一致，单通道最大像素差 1/255。三张翻拍的光照分支共八张输出，CPU 108.17 秒，核显 108.36 秒，选择与顺序一致，最大像素差 2/255，单张平均绝对差最大约 0.0061 个灰度级。原光照对照 CPU 78.91 秒。日志确认各网络在 GPU.0 执行。包含模型加载、编译和读写，有并发负载，不能据此推断独显速度。驱动产生 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/kernel.errors.txt>)，两条路径均正常退出。本机没有验证 RTX 4070 SUPER。
+
+运动与光照分支的计数不能相加。前者有成组短曝光参考，但输出仍有模糊和重影。后者能生成较清晰外观，仅有三张无清晰原片的翻拍对照。二者都没有达到所有可能原像均有人眼匹配的目标。保留研究代码、对照页和复现资料，未打包发布。
+
+[三张翻拍的生成候选与回放](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/optical.html>) · [原始运动预测对照与 24 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/pilot.html>) · [另 40 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/held.html>) · [运动评测](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/scores.json>) · [只追加候选](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/supplement.json>) · [漏失原因](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/lost.json>) · [运动设备对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/devices.json>) · [光照与设备评测](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/optical.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/README.md>)
