@@ -712,6 +712,76 @@ std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::In
     return base;
 }
 
+// Choose actual predictions, never an average of different expressions.
+// First maximize the number of mutually distinct views. Among tied sets,
+// minimize the total cost of representing each eligible time by one view.
+std::vector<SharpView> representativePhases(const std::vector<SharpView>& pool) {
+    if (pool.size() > 8) throw std::invalid_argument("Expected at most eight exposure predictions.");
+    std::array<Mat, 8> coarse, fine;
+    std::array<unsigned, 8> conflicts{};
+    double cost[8][8]{};
+    for (size_t i = 0; i < pool.size(); ++i) {
+        const auto& pic = pool[i].image;
+        if (pic.type() != CV_8UC3 || pic.size() != Size(512, 512))
+            throw std::invalid_argument("Invalid exposure prediction.");
+        const Mat y = gray(pic, false);
+        coarse[i] = band(y, 1.6, 7.);
+        fine[i] = band(y, .8, 4.);
+        for (size_t j = 0; j < i; ++j) {
+            if (!differentShutterViews(pic, pool[j].image)) conflicts[i] |= 1u << j;
+            double loss = 0.;
+            for (Rect r : regions) {
+                const double d = .55 * distance(fine[i], fine[j], r) + .45 * distance(coarse[i], coarse[j], r);
+                loss += std::clamp(d, 0., 1.);
+            }
+            cost[i][j] = cost[j][i] = loss / regions.size();
+        }
+    }
+    std::vector<size_t> best;
+    double minimum = 0.;
+    for (unsigned mask = 1; mask < (1u << pool.size()); ++mask) {
+        std::vector<size_t> kept;
+        for (size_t i = 0; i < pool.size(); ++i) {
+            if (!(mask & (1u << i))) continue;
+            if (mask & conflicts[i]) {
+                kept.clear();
+                break;
+            }
+            kept.push_back(i);
+        }
+        if (kept.empty() || kept.size() < best.size()) continue;
+        double loss = 0.;
+        for (size_t i = 0; i < pool.size(); ++i) {
+            double nearest = 1.;
+            for (size_t j : kept) nearest = std::min(nearest, cost[i][j]);
+            loss += nearest;
+        }
+        if (kept.size() > best.size() || loss < minimum) {
+            best = kept;
+            minimum = loss;
+        }
+    }
+    std::vector<SharpView> result;
+    for (size_t i : best) result.push_back(pool[i]);
+    return result;
+}
+
+std::vector<SharpView> phaseCover(const Mat& raw, const Changes& changes,
+                                  ov::InferRequest& primary, ov::InferRequest& alternate) {
+    std::vector<SharpView> pool;
+    for (int branch : {0, 1}) {
+        PhaseTrace trace;
+        phaseViews(raw, changes, branch ? alternate : primary, nullptr, PhaseMode::Direct, &trace);
+        for (int i = 0; i < 4; ++i) {
+            if (!trace.eligible[i]) continue;
+            auto v = trace.views[i];
+            v.hypothesis += 8 * branch;
+            pool.push_back(v);
+        }
+    }
+    return representativePhases(pool);
+}
+
 // A second predictor can specialize on exposures missed by the first.
 // Validate its trajectory independently, then remove cross-branch repeats
 // before selection, so they cannot displace a complementary view.

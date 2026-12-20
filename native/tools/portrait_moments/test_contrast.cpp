@@ -341,6 +341,10 @@ int main() {
             require(!differentShutterViews(pattern, opposed));
             require(differentShutterViews(pattern, independent));
             require(differentShutterViews(independent, pattern));
+            const auto triple = representativePhases({SharpView{pattern}, SharpView{opposed}, SharpView{pattern}});
+            require(triple.size() == 1 && triple[0].image.data == pattern.data);
+            const auto duo = representativePhases({SharpView{pattern}, SharpView{independent}, SharpView{pattern}});
+            require(duo.size() == 2 && duo[0].image.data == pattern.data && duo[1].image.data == independent.data);
             auto forward = localAppearanceResiduals(pattern, independent);
             const auto reverse = localAppearanceResiduals(independent, pattern);
             for (size_t i = 0; i < forward.size(); ++i)
@@ -528,6 +532,10 @@ int main() {
         require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         ov::InferRequest noPhase;
+        require(representativePhases({}).empty());
+        expectInvalid([&] { representativePhases({SharpView{flat.row(0)}}); });
+        expectInvalid([&] { representativePhases(std::vector<SharpView>(9)); });
+        expectInvalid([&] { phaseCover(flat.row(0), offsets, noPhase, noPhase); });
         expectInvalid([&] { phasePair(flat.row(0), offsets, noPhase, noPhase); });
         expectInvalid([&] { phasePair(flat.row(0), offsets, noPhase, noPhase, true); });
         expectInvalid([&] { extendMotionAxes(flat.row(0), {}); });

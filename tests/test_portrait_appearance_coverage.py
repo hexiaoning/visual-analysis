@@ -100,3 +100,25 @@ class AppearanceCoverage(unittest.TestCase):
         self.assertTrue(result['complete'])
         self.assertEqual(result['consistent'], 1)
         self.assertEqual(result['assignment'], {'a': 2, 'b': 1})
+
+    def test_largest_diverse_set_can_lose_a_match(self):
+        d = {**self.distance, 3: {'a': .8, 'b': .9}}
+        e = dict(distances=d, ref_pairs=self.pair, candidate_pairs=[(2, 3)])
+        result = coverage.selection_bound({'a': [1], 'b': []}, e, [3, 1, 2], [(3, 2)])
+        self.assertEqual(result['subsets'], 5)
+        self.assertEqual(result['largest']['outputs'], [2, 3])
+        self.assertEqual(result['largest']['assignment'], {})
+        self.assertEqual(result['best']['assignment'], {'a': 1})
+
+    def test_ceiling_respects_differences_and_budget(self):
+        e = dict(distances=self.distance, ref_pairs=self.pair, candidate_pairs=[])
+        bound = coverage.selection_bound(self.targets, e, [1, 2], [(1, 2)])
+        self.assertEqual(len(bound['best']['assignment']), 1)
+        e['candidate_pairs'] = [(2, 1)]
+        bound = coverage.selection_bound(self.targets, e, [1, 2], [(1, 2)], limit=1)
+        self.assertEqual(len(bound['largest']['assignment']), 1)
+        self.assertTrue(coverage.selection_bound(self.targets, e, [1, 2], [(1, 2)])['best']['complete'])
+        self.assertEqual(coverage.selection_bound(self.targets, e, [], [])['best']['outputs'], [])
+        for ids, pairs in [([1], [(1, 2)]), ([1, 1], []), ([3], []), ([2], [(2, 2)])]:
+            with self.assertRaises(ValueError):
+                coverage.selection_bound(self.targets, e, ids, pairs)
