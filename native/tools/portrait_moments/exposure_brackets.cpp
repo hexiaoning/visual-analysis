@@ -952,6 +952,129 @@ void preferCleanModes(const Mat& raw, std::vector<SharpView>& views, const ModeT
     }
 }
 
+// Learn a bounded inverse from this observation only. Coarser copies of
+// each face supply the training pairs. Use curvature in four directions
+// at two scales so horizontal and vertical blur need not match.
+namespace {
+using FocusWeights = Vec<double, 8>;
+using Curvature = std::array<Mat, 8>;
+Curvature curvatures(const Mat& y) {
+    Curvature fields;
+    for (int k = 0; k < 2; ++k) {
+        const Mat blurred = smooth(y, k ? 1.85 : .72);
+        const int radius = k ? 3 : 1;
+        Mat padded;
+        copyMakeBorder(blurred, padded, radius, radius, radius, radius, BORDER_REFLECT_101);
+        const Rect center(radius, radius, y.cols, y.rows);
+        int n = 4*k;
+        for (Point p : {Point(1,0), Point(0,1), Point(1,1), Point(1,-1)}) {
+            p *= radius;
+            fields[n++] = blurred - .5*(padded(center+p) + padded(center-p));
+        }
+    }
+    return fields;
+}
+
+FocusWeights fitFocus(const Mat& image) {
+    Matx<double,8,8> gram = Matx<double,8,8>::zeros();
+    FocusWeights rhs = FocusWeights::all(0.);
+    const Mat target = smooth(image, .55);
+    for (double sigma : {1.3, 2.1}) {
+        const Mat coarse = smooth(target, sigma);
+        const auto fields = curvatures(coarse);
+        for (int j = face.y; j < face.br().y; j += 2) {
+            for (int i = face.x; i < face.br().x; i += 2) {
+                const double error = target.at<float>(j,i) - coarse.at<float>(j,i);
+                const double weight = 1./(1. + error*error/144.);
+                FocusWeights x;
+                for (int n = 0; n < 8; ++n) x[n] = fields[n].at<float>(j,i);
+                gram += weight * (x * x.t());
+                rhs += (weight * error) * x;
+            }
+        }
+    }
+    // A fixed floor handles flat images, while the trace scales the penalty
+    // with the energy of the measured contours.
+    gram += Matx<double,8,8>::eye() * (500. + .002 * trace(gram));
+    return gram.solve(rhs, DECOMP_CHOLESKY);
+}
+
+Mat focusResidual(const Mat& frame, const FocusWeights& weights, const Mat& mask) {
+    const Mat y = gray(frame, false);
+    const auto fields = curvatures(y);
+    Mat residual = Mat::zeros(y.size(), CV_32F);
+    for (int i = 0; i < 8; ++i) residual += weights[i]*fields[i];
+    const double detail = contrast(band(y,.65,2.2)(face));
+    const double gain = std::clamp((3.3-detail)/1.6, 0., 1.);
+    return mask.mul(cv::max(-15., cv::min(15., gain*residual)));
+}
+} // namespace
+
+std::array<cv::Mat,4> focusTrajectory(const Mat& raw, const Changes& frames) {
+    auto validate = [](const Mat& p) {
+        if (p.type() != CV_8UC3 || p.size() != Size(512,512))
+            throw std::invalid_argument("Focus requires aligned 512px portraits.");
+    };
+    validate(raw);
+    for (const auto& frame : frames) validate(frame);
+    const auto weights = fitFocus(gray(raw,false));
+    const Mat mask = portraitWindow(raw.size());
+    Changes corrections, output;
+    for (int i = 0; i < 4; ++i) corrections[i] = focusResidual(frames[i],weights,mask);
+    // Preserve the integrated exposure before RGB clipping and rounding.
+    const Mat common = (corrections[0]+corrections[3]+2.*(corrections[1]+corrections[2]))/6.;
+    for (int i = 0; i < 4; ++i) output[i] = addLuma(frames[i], corrections[i]-common);
+    return output;
+}
+
+void focusPortraits(const Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
+                    std::vector<Mat>* audit) {
+    if (views.size() > 8) throw std::invalid_argument("Too many focus candidates.");
+    std::array<bool,12> used{};
+    for (const auto& v : views) {
+        const int slot = v.hypothesis/8*4 + v.hypothesis%4;
+        if (v.hypothesis < 0 || slot >= 12 || used[slot] || v.image.type() != CV_8UC3 ||
+            v.image.size() != raw.size() || (slot >= 8 && v.hypothesis%8 >= 4))
+            throw std::invalid_argument("Invalid focus candidate.");
+        used[slot] = true;
+    }
+    if (audit) audit->clear();
+    // Preserve single-frame proposals. A joint proposal may only cite
+    // evidence from its own complete, newly checked temporal branch.
+    for (int branch = 0; branch < 2; ++branch) {
+        Changes frames;
+        std::copy_n(bank.temporal.begin() + branch*4, 4, frames.begin());
+        const auto focused = focusTrajectory(raw, frames);
+        if (audit) audit->insert(audit->end(), focused.begin(), focused.end());
+        const double joint = motionAgreement(raw, focused);
+        auto compatible = [&](const Mat& p, size_t slot) {
+            for (size_t i=0; i<views.size(); ++i)
+                if (i!=slot && !differentShutterViews(p,views[i].image)) return false;
+            return true;
+        };
+        for (int phase : {1,2,0,3}) {
+            const int slot = 4*branch + phase;
+            size_t index = 0;
+            while (index < views.size() && views[index].hypothesis != branch*8+phase+4) ++index;
+            if (index == views.size() && (used[slot] || views.size()==8)) continue;
+            SharpView proposal{focused[phase]};
+            proposal.hypothesis = branch*8+phase;
+            if (!assessStructure(raw, proposal)) {
+                if (!joint) continue;
+                proposal.support = joint;
+                proposal.hypothesis += 4;
+                proposal.detail = contrast(band(gray(proposal.image),.65,2.2)(face));
+            }
+            if (proposal.detail < 1.6 || proposal.detail > 7.5) continue;
+            if (index != views.size() && (proposal.detail < views[index].detail + .06 ||
+                (proposal.support && proposal.support + .01 < views[index].support))) continue;
+            if (!compatible(proposal.image,index)) continue;
+            if (index == views.size()) views.push_back(proposal);
+            else views[index] = proposal;
+        }
+    }
+}
+
 static Mat polishPrediction(const Mat& observation, const Mat& draft, const Mat& mask,
                              ov::InferRequest& request) {
     auto input = request.get_input_tensor();

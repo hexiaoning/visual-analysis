@@ -486,6 +486,20 @@ int main() {
         expectInvalid([&] { polishPortraits(flat.row(0), emptyViews, {}, unused); });
         std::vector<SharpView> duplicates{{flat},{flat}};
         expectInvalid([&] { polishPortraits(flat, duplicates, {}, unused); });
+        expectInvalid([&] { focusPortraits(flat, duplicates, {}); });
+        expectInvalid([&] { focusTrajectory(flat, {flat,flat,flat,flat.row(0)}); });
+        expectInvalid([&] { focusTrajectory(flat.row(0), {flat,flat,flat,flat}); });
+        for (const auto& x : focusTrajectory(flat, {flat,ramp,flat,ramp}))
+            require(cv::norm(x, flat, cv::NORM_INF)==0. || cv::norm(x,ramp,cv::NORM_INF)==0.);
+        for (const auto& x : focusTrajectory(ramp, {ramp,ramp,ramp,ramp}))
+            require(cv::norm(x,ramp,cv::NORM_INF)==0.);
+        {
+            const auto f = focusTrajectory(ramp, {flat,ramp,flat,ramp});
+            const auto g = focusTrajectory(ramp, {ramp,flat,ramp,flat});
+            require(cv::norm(f[1],ramp,cv::NORM_INF)>0.);
+            for (int i=0;i<4;++i) require(cv::norm(f[i],g[3-i],cv::NORM_INF)<=1.);
+            require(cv::norm(.5*f[0]+.5*f[1],.5*flat+.5*ramp,cv::NORM_INF)<=1.);
+        }
         require(compatibleSet({}, {}).empty());
         require(compatibleSet({0, 0}, {.4, .8}) == std::vector<int>{1});
         require(compatibleSet({0, 0}, {.4, .8}, 1) == std::vector<int>{0});
