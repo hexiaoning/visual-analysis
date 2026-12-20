@@ -632,6 +632,28 @@ std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::In
     return base;
 }
 
+// A second predictor can specialize on exposures missed by the first.
+// Validate its trajectory independently, then remove cross-branch repeats
+// before selection, so they cannot displace a complementary view.
+std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
+                                 ov::InferRequest& primary, ov::InferRequest& alternate) {
+    auto result = phaseViews(raw, changes, primary);
+    if (result.size() == 4) return result;
+    const auto prediction = predictPhases(raw, changes, alternate);
+    const auto mask = portraitWindow(raw.size());
+    Changes frames;
+    for (int i = 0; i < 4; ++i) {
+        const Mat delta = mask.mul(cv::max(-68., cv::min(68., prediction[i])));
+        frames[i] = phaseContours(addLuma(raw, delta), mask);
+    }
+    for (auto v : selectMotion(raw, frames, true, result)) {
+        v.hypothesis += 8;
+        result.push_back(v);
+        if (result.size() == 4) break;
+    }
+    return result;
+}
+
 // Change the receptive field of the exposure estimator, not the delivered
 // crop. Warp only signed luma changes back to the common 192px grid.
 static Mat scaledField(const Mat& field, double scale) {

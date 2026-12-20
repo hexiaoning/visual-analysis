@@ -430,3 +430,7 @@ Windows 本地研究命令，使用与 `--motion-views` 相同的 GFPGAN 1.4 模
 ### 检查四个时刻的筛选过程
 
 `PortraitMoments.exe --phase-audit CPU exposure.onnx phase.onnx aligned.png output` 接受与 `--phase-views` 相同的参数，也可指定 GPU。输出目录按时刻存放四张诊断图，包含被排除的图像。日志中 `audit` 从 0 开始，`eligible=1` 表示通过基础检查，`rank=0` 表示未选入，正数表示在普通模式中的输出顺序。只有选入的图才会另记一行 `phase`。分析去重和排序时请使用独立目录，避免把诊断图当成最终候选。
+
+### 用第二个预测器补充漏掉的外观
+
+`PortraitMoments.exe --phase-pair CPU exposure.onnx spread.onnx alternate.onnx aligned.png output` 支持 CPU 或 GPU，后面可以继续追加输入和输出目录对。两个修正模型都接收同一张 512 × 512 对齐人像和相同的四个运动估计。程序先保留第一组结果，第二组独立校验曝光，剔除与第一组重复的外观后再选取彼此有差异的子集。合计最多四张。日志中 `branch=0` 表示第一组，`branch=1` 表示新增候选。时刻编号仅在各组内有意义。清晰度和回放相关度都不能用作身份置信度。第 784 轮研究记录给出了权重复现方法。

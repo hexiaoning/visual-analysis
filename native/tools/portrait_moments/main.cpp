@@ -830,6 +830,7 @@ int sharpViews(int argc, wchar_t** argv) {
 }
 
 int phaseMode(int argc, wchar_t** argv) {
+    const bool pair = std::wstring_view(argv[1]) == L"--phase-pair";
     const bool audit = std::wstring_view(argv[1]) == L"--phase-audit";
     const bool scales = std::wstring_view(argv[1]) == L"--phase-scales";
     const bool lighting = std::wstring_view(argv[1]) == L"--phase-lights";
@@ -839,9 +840,10 @@ int phaseMode(int argc, wchar_t** argv) {
     using portrait_moments::PhaseMode;
     const auto mode = lighting ? PhaseMode::Lights : reflected ? PhaseMode::Reflected :
                       supplement ? PhaseMode::Supplement : PhaseMode::Direct;
-    const int first = portraits ? 6 : 5;
+    const int first = (portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
+                                    "--phase-pair CPU|GPU exposure.onnx phase.onnx alternate.onnx image output or "
                                     "--phase-portraits|--phase-lights|--phase-reflected|--phase-supplement CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
     const std::wstring_view requested(argv[2]);
     if (requested != L"CPU" && requested != L"GPU")
@@ -852,6 +854,12 @@ int phaseMode(int argc, wchar_t** argv) {
     auto exposure = compilePortraitGraph(core, device, argv[3], {1,1,192,192}, {1,4,192,192});
     auto phase = compilePortraitGraph(core, device, argv[4], {1,5,512,512}, {1,4,512,512});
     auto motion = exposure.create_infer_request(), correction = phase.create_infer_request();
+    ov::CompiledModel alternate;
+    ov::InferRequest second;
+    if (pair) {
+        alternate = compilePortraitGraph(core, device, argv[5], {1,5,512,512}, {1,4,512,512});
+        second = alternate.create_infer_request();
+    }
     std::unique_ptr<portrait_moments::SharpGenerator> generator;
     if (portraits)
         generator = std::make_unique<portrait_moments::SharpGenerator>(core, argv[5], device);
@@ -859,7 +867,8 @@ int phaseMode(int argc, wchar_t** argv) {
         const auto raw = readPortrait(argv[i]);
         const auto changes = portrait_moments::inferChanges(raw, motion);
         portrait_moments::PhaseTrace trace;
-        const auto views = scales ? portrait_moments::phaseScales(raw, changes, motion, correction)
+        const auto views = pair ? portrait_moments::phasePair(raw, changes, correction, second)
+                                 : scales ? portrait_moments::phaseScales(raw, changes, motion, correction)
                                   : portrait_moments::phaseViews(raw, changes, correction, generator.get(), mode, audit ? &trace : nullptr);
         publishPortraits(argv[i+1], audit ? trace.views.size() : views.size(), [&](const fs::path& path, std::size_t n) {
             writeImage(path, audit ? trace.views[n].image : views[n].image);
@@ -876,6 +885,7 @@ int phaseMode(int argc, wchar_t** argv) {
         for (const auto& v : views) {
             const bool direct = portraits && !supplement;
             const bool joint = !direct && v.hypothesis % 8 >= 4;
+            if (pair) std::cout << "branch=" << v.hypothesis / 8 << ' ';
             if (supplement) std::cout << "generated=" << (v.hypothesis >= 8) << ' ';
             if (scales) std::cout << "scale=" << std::array{1., .625, 1.30}.at(v.hypothesis / 8) << ' ';
             const int index = direct ? ((v.hypothesis - 91) % 2) * 3 : v.hypothesis % 4;
@@ -883,6 +893,7 @@ int phaseMode(int argc, wchar_t** argv) {
             std::cout << "phase=" << index << " joint=" << joint << " agreement="
                       << (joint ? v.support : v.replay) << " detail=" << v.detail << '\n';
         }
+        if (pair) std::cout << "alternate device=" << alternate.get_property(ov::execution_devices).front() << '\n';
         std::cout << "phase device=" << phase.get_property(ov::execution_devices).front()
                   << " exposure=" << exposure.get_property(ov::execution_devices).front() << std::endl;
     }
@@ -964,7 +975,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
-                         std::wstring_view(argv[1]) == L"--phase-audit" ||
+                         std::wstring_view(argv[1]) == L"--phase-audit" || std::wstring_view(argv[1]) == L"--phase-pair" ||
                          std::wstring_view(argv[1]) == L"--phase-reflected" ||
                          std::wstring_view(argv[1]) == L"--phase-supplement" ||
                          std::wstring_view(argv[1]) == L"--phase-scales" || std::wstring_view(argv[1]) == L"--phase-lights"))

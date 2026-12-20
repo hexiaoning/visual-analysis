@@ -528,6 +528,7 @@ int main() {
         require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         ov::InferRequest noPhase;
+        expectInvalid([&] { phasePair(flat.row(0), offsets, noPhase, noPhase); });
         PhaseTrace trace;
         expectInvalid([&] { phaseViews(flat, offsets, noPhase, nullptr, PhaseMode::Lights, &trace); });
         std::vector<SharpView> combinedPhases;
