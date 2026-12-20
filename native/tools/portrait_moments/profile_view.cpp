@@ -142,9 +142,18 @@ std::vector<SharpView> profileViews(const Mat& raw, const std::vector<SharpView>
     v.hypothesis = 121;
     if (!assessStructure(raw, v) || v.detail<1.60) return original;
     std::vector<SharpView> result{v};
-    for (const auto& item : original)
-        if (result.size()<4 && differentShutterViews(v.image, item.image))
+    for (const auto& item : original) {
+        if (differentShutterViews(v.image, item.image)) {
+            // Do not evict a separate appearance when all slots are full.
+            if (result.size() == 4) return original;
             result.push_back(item);
+        } else {
+            // Keep weak contours at least as strong as the existing view.
+            // Strong contours can soften slightly to remove ringing.
+            const double floor = std::max(std::min(2., item.detail), .75*item.detail);
+            if (v.detail < floor) return original;
+        }
+    }
     // A prediction close to two different hypotheses does not explain
     // both. Preserve the full original set whenever the replacement
     // would collapse more than one appearance.
