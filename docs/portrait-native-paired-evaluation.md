@@ -18535,3 +18535,56 @@ HR-noSA 在两个裁剪尺度下分别测量 98 个点。检查双眼间距、�
 **设备与交付**　原生构建与对比测试通过。使用三张翻拍和一张实拍侧脸，常规模式与审计模式在 CPU 选出的文件散列相同。CPU 用时 64.31 秒，Intel UHD 630 用时 134.25 秒，含加载与编译，期间有其他磁盘任务。日志确认点位、编码、解码、预测和筛选模型均在指定设备运行。核显产生了 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/kernel.errors.txt>)，进程正常退出。两端 12 张结果分支顺序一致，通道最大差为 2/255。未在 RTX 4070 SUPER 验收。研究工具的改动未切换桌面应用的默认方案，未打包或发布。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/screens.html>) · [实拍第一组](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/paired.html>) · [实拍第二组](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/more.html>) · [翻拍评分](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/review-probe.json>) · [姿态检查](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/poses.json>) · [分项核验](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/gates.json>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/metrics.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/device.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/README.md>)
+
+## 第 794 轮　用整脸特征训练四时刻预测，再引导清晰候选
+
+**训练目标**　第 793 轮 24 组中有 12 组零命中。重新检查第 791 轮有细节修正的入选结果，至少 8 组中有通过清晰度、结构、边缘三项检查的图，但未通过人脸向量门槛。因此增加对整张脸的约束。保留原有评分规则，没有按本轮结果调低通过标准。
+
+训练材料为 RB2V-Face 的 70 张长曝光及其 280 张短曝光。58 组训练，另一个视频的 12 组选择权重。用一张模糊图和从它估计的四个运动时刻作输入。新网络用半分辨率分支估计轮廓修正，再用全分辨率分支补充局部细节。训练时将亮度复制为三通道，比较 SFace 的第 3、6、9、12 组特征，同时约束绝对亮度误差和三种尺度的局部带通响应。四个时刻只能统一顺序或统一反序匹配。提取训练特征的实现与 ONNX 中间层做了数值对照。评测使用独立模型，未将实拍参考、人脸库或评测分数传给生成程序。
+
+**原生推理**　在 Windows 11 离线运行。输入为一张已对齐的 512 × 512 模糊人像。`--phase-views` 使用新训练的模型直接预测，`--phase-conditioned` 使用其两个端点的中频变化引导本地 GFPGAN，并附加一条仅调整曝光的引导。三路均未预设眼、口形状。每个生成稿必须在原图上单独回放。整体相关至少 0.90，四区均值至少 0.85，最低至少 0.75，细节强度在 1.60 到 7.50 之间。选择互相不同的最大集合，数量相同时比较最弱评分和总分。评分由回放相关加上 0.025 倍的细节强度构成，细节项截到 4。
+
+0796d75 要求两处局部对齐残差达到 0.10。旧权重对照中，蓝帽两张结果的四处差异都在 0.13 到 0.15 左右，观感过于相似。第三张一条引导把亮斑画成了横穿眼睛的镜框。0e35dfc 在生成图之间将门槛提高至 0.18，在眼周检测到至少 24 个亮度高于 223 且高于邻域 28 的像素时，额外减弱末端点引导中的强反光和重影。原输入和其余两路保持不变。这两个调整参考了三张翻拍，无法据此证明泛化。
+
+2733546 加入 `--phase-gallery`。先检查 HR-noSA 的关键点与姿态，满足条件时在前三路之外试两种引导，分别扩大眼睑开口并露齿、收窄眼睑并收唇。五张图统一筛选，允许只选一张或没有输出。用 `--phase-gallery-audit` 保存引导、原稿和入选结果。逐图核对原三路引导及原稿的 SHA-256，并独立重算筛选结果。所有路径只使用同一张输入。模板代表假设，不能说明原先的表情。
+
+### 64 组实拍长短曝光对照
+
+另取 64 张长曝光，每张对应四个短曝光时刻。前 24 组包含按旧版成绩抽出的 12 组零命中和 12 组有命中，其余 40 组单列。数据与训练组分开，但历轮用过这些组，不能视为全新盲测。用第 791 轮的清晰度、结构、边缘和人脸特征规则判定每张参考有没有合格候选。同一张候选可以覆盖多个近似时刻。另列一对一匹配，它要求不同参考使用不同候选，且保留原来的外观差异检查。两种统计都不能代替人眼确认。
+
+| 方案 | 候选数 | 匹配参考 / 256 | 一对一 / 256 | 零命中组 / 64 |
+| --- | ---: | ---: | ---: | ---: |
+| 第 791 轮原生基线 | 119 | 123 | 57 | 26 |
+| 新权重直接输出 | 66 | 102 | 39 | 27 |
+| 基线优先再补选新结果 | 119 | 123 | 57 | 26 |
+| 新结果优先再补选基线 | 80 | 106 | 45 | 27 |
+| 新权重全部四个时刻，诊断用 | 256 | 143 | 44 | 22 |
+| 只查入选资格，未去重，诊断用 | 252 | 143 | 44 | 22 |
+
+前 24 组中，基线、新权重、未去重分别匹配 39、31、45 张参考，另 40 组分别为 84、71、98。前一批新覆盖的 rb-00010-0009 只在第一个预测时刻匹配参考 7，四个局部区域中填充比例最高的一处约 37%。剔除所有局部含镜像填充的组，余下 58 组分别匹配 108、88、125 张，零命中组分别为 25、26、22。新模型未去重前新增的五组里有四组不涉及填充。
+
+**漏选原因**　四张预测通过资格检查的合计有 252 张。去重后 53 组仅留下 N1，7 组仅留下 N2，3 组留下两个端点，1 组没有输出。对已记录的 eligible 和 hits 做事后回算，若只在单张输出且 N2 合格时改用 N2，前后两批各能匹配 35、86 张，总数从 102 增至 121，仍低于基线。即便把基线和新模型的中间候选全部合并，先不管清晰度和去重筛选，也仅有 147 张参考在 hits 中有至少一次匹配。剩余 109 张需要改善生成本身。未根据这些事后统计修改默认选择。
+
+### 清晰候选是否更像实拍
+
+在前述 24 组中取 8 组，每批的前 4 组，共 32 张参考。对照用旧的 spread 权重配三路生成，调整反光和去重前后都是 9 张入选，匹配 4 张参考，一对一 3 张。换用新权重后，三路生成和联合生成均只入选 8 张，匹配 2 张参考，一对一也是 2 张，6 组无匹配。联合生成在 4 组上启用了附加表情引导，未去重但通过质量门槛的候选由 22 张增加至 30 张，可匹配的参考仍只有 6 张。表情变化不能弥补这里的外观误差。
+
+三张翻拍均没有清晰原片。下表为联合筛选的原生输出次序。清晰度是高频细节强度，吻合度是经过模拟模糊及颜色调整后的相关系数。二者都没有校准为真实外观的概率。
+
+| 翻拍图 | 引导编号 | 清晰度 | 吻合度 |
+| --- | --- | --- | --- |
+| 蓝帽 | 2、3 | 4.14、4.72 | 0.962、0.947 |
+| 暗部偏红 | 1、3、4 | 3.97、4.13、3.39 | 0.983、0.930、0.916 |
+| 眼部反光 | 0、3、1、2 | 3.85、3.85、3.13、2.79 | 0.942、0.927、0.943、0.942 |
+
+人工查看时，蓝帽两张的区别集中在睁眼程度和露齿细节，整体仍很近似。第二张眼睛开合变化较明显，暗部皮肤和眼睛纹理仍显得生硬。第三张有镜框穿过眼睛、重影和缺失的镜腿。局部差异与回放检查无法排除这些错误。文档保留全部实验输出供核查，不将它们当作通过验收的不同长相。
+
+### 设备与取舍
+
+训练选中第 1200 步，验证损失从 0.278246 降至 0.265387。四层训练特征与 ONNX 对照最大相对误差约 1.97 × 10⁻⁶，导出模型单例最大绝对误差约 4.77 × 10⁻⁷。验证损失下降没有带来独立匹配数的提升。
+
+三张翻拍加 rb-00010-0070 共四张，同批直接预测 CPU 7.44 秒、Intel UHD 630 为 15.66 秒，三路生成 59.08 和 87.92 秒，联合生成 68.23 和 118.38 秒。包括程序启动、编译、文件读写及系统并发负载。联合生成日志确认关键点、生成器和两个运动模型使用 GPU.0。两种设备顺序一致，联合输出 10 张的单通道最大差 2/255，逐图平均绝对差最大 0.00411 个灰度级。驱动留下 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/kernel.errors.txt>)，进程正常退出且输出完整。核显没有体现加速，未测试 RTX 4070 SUPER。
+
+保留原生实验入口和评估记录，未更改桌面应用默认行为，未打包发布。清理本轮未采用的权重、训练缓存、构建副本和独立中间图，保留离线图文对照。
+
+[三张翻拍的联合候选与回放](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/jointcases.html>) · [联合候选与 8 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/jointdata.html>) · [三张翻拍、候选与回放](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/screens.html>) · [生成图与 8 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/generation.html>) · [直接预测与 24 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/pilot.html>) · [另 40 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/held.html>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/observe.json>) · [运动评测](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/metrics.json>) · [生成评测](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/portraits.json>) · [设备记录](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/device.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/reproduction.md>) · [联合候选汇总](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/jointresults.json>) · [联合设备记录](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/jointdevice.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-observable-contours-794/README.md>)
