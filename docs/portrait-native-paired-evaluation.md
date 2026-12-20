@@ -18340,3 +18340,34 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备与结论**　Windows 11 离线运行六张常规输入，CPU 共 19.73 秒，Intel UHD 630 共 35.07 秒，15 张输出的选图次序相同，像素通道最大偏差 2/255。核显运行留有 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/kernel.errors.txt>)，尚未在 RTX 4070 SUPER 上验证。研究命令通过原生测试和 17 项评分器测试。未并入桌面默认流程，未打包发布。下一步应对照短曝光实拍评估双边残影，检查能否替换模糊的旧图，同时在无填充的高差异组验证新增外观。单图信息损失和有限参考都限制了验证范围，尚未达到人眼确认覆盖所有可能原像的目标。
 
 [三张翻拍与新预测](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/additional.html>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/modes.json>) · [自动评分](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/totals.json>) · [筛选影响](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/frontier.json>) · [设备核验](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/device-modes.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/README.md>)
+
+## 第 789 轮　比较局部重影，测试等量替换和回放保护
+
+**重影训练**　从 RB2V-Face 的 58 组实拍短曝光中取双眼、鼻、口附近的 64 × 64 亮度块，在高通域叠入随机方向、位移 3 到 15 像素、权重 0.22 到 0.55 的同一局部。原块与混合块共用随机锐度、噪声，尽量匹配高频能量。小卷积网络学习给清晰块更高的排序分。第 1,900 步在另外 12 组的 240 对固定样本上达到最低验证损失。在同一批验证素材重新抽取 800 对，770 对顺序正确。导出 ONNX 后四块测试的最大绝对误差约 1.2 × 10⁻⁶。
+
+**实拍对照**　64 组另行评测。比较两个实拍局部的平均分和这两帧等权叠加图的分数，首尾帧 55 组、中间帧 64 组为实拍均分更高。四张短曝光实拍的平均分在 63 组高于长曝光原图。剔除有镜像填充的五官区域且要求六对实拍均可区分，余 24 组分别为 20、24、23 组。这些对照不证明模型能判断生成的人像是否符合原片。
+
+**单图推理**　`--phase-clean` 和 `--phase-clean-audit` 均从第 788 轮已选候选出发。新图须独立通过既有单帧回放、局部结构和细节检查，且仅与一张旧图未达到严格差异标准。四处排序分至少三处改善，各处变化截断到 ±2，平均提高须超过 0.2，细节强度须达到原来的九成。按平均增量从高到低做兼容替换，保持输出数量。记录每一张原生预测散列，与第 788 轮逐图核对后复用实拍距离、逐图判定和差异信息，重新计算分配。严格匹配要求同组不复用、可区分，实拍差异明显时还须分别更接近对应参考。相同素材曾反复用于实验。
+
+**保守对照**　开发组 rb-00009-0673 有一张替换图重影分提高，单帧回放却下降，严格匹配由四张退至三张。因此在取得验证、补测汇总前加入 `--phase-guarded`。在上述替换完成后，凡旧候选依赖整段运动回放或新候选的单帧回放相关度下降，就恢复该位置的旧图。各替换起初都只与自己负责的旧图冲突，恢复后其余候选仍彼此可区分。64 组用原生审计记录重放该规则，检查日志舍入是否影响判定。另以原生常规命令实跑三张翻拍和包含改进、退步及整段回放的三个开发样本。
+
+**64 组结果**　每组四张实拍，共 256 张。开发、验证、补测分别有 13、32、19 组。评测视频编号与排序器拟合和选权重所用视频编号无交集。
+
+| 单图选择方式 | 严格匹配 | 允许复用的逐帧命中 | 全部四帧严格匹配的组 | 无命中组 | 方向和差异均通过的参考对 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原选择 | 53 | 114 | 2 | 26 | 15 |
+| 按局部重影换图 | 52 | 96 | 1 | 28 | 16 |
+| 再保护回放 | 53 | 116 | 2 | 25 | 14 |
+
+- 直接换图涉及 53 组共 56 张。严格匹配开发组 8 → 9，验证组 32 → 30，补测组 13 → 13。逐帧新增 15、损失 33。无镜像填充且六对实拍均可区分的 24 组，严格匹配从 13 增至 14，逐帧由 29 降至 26。
+- 回放保护只留下 3 次替换。开发组 rb-00008-0624 由零变为一张严格匹配，可复用时多匹配三帧。验证组 rb-00009-0560 由三张降至两张。24 组困难样本没有新增外观。即使相关度和重影排序都提升，仍可能选错五官。
+- 对每次直接替换事后穷举保留或撤回，用实拍选择时严格匹配最多 59。再要求保留旧版已匹配的逐帧与严格分配参考编号，按评分器返回的分配可达 58。这需要看到参考，不能作为单图成绩。
+- 排序器在全部 64 组中给出的最高均分都来自无序模型。56 次换入中有 55 次来自其第二、三路。独立检查用双眼梯度方向，允许每眼平移至多五像素。每帧取最接近实拍眼部的已选候选，平均相关从 0.6116 降至 0.6033，提高超过 0.01 的有 36 帧，降低超过 0.01 的有 103 帧。组内 4,224 对预测中，局部重影排序与最佳实拍眼部相关度的排序仅 2,381 对同向。排序器明显偏好特定输出，无法可靠区分实际的眼睑形状与增强纹理。
+
+**三张翻拍**　直接换图各换入 M2 一张，仍输出 1、1、3 张。其单帧回放相关分别为 0.9683、0.9818、0.9412，细节强度为 3.33、2.47、2.59。回放保护均恢复旧候选。第一张眉眼边缘稍有变化，第二张眼下暗线仍在，第三张眼周反光和重影仍未解决。对照页将退出与换入的图并列，旧图不计为额外候选。无清晰原片，分数不代表真实概率。
+
+**设备和决策**　Windows 11 离线运行。直接换图六张输入，CPU 32.08 秒、Intel UHD 630 为 48.04 秒，15 张选图和顺序相同，通道最大偏差 2/255。回放保护用另一组含三张翻拍的六个样本，CPU 36.95 秒、核显 60.11 秒，13 张输出选图顺序相同，最大偏差 1/255。各命令均含加载，且部分时段有其他计算在运行。核显留下 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/kernel.errors.txt>)，尚无 RTX 4070 SUPER 验收。原生对比测试通过，CPU 审计与独立 ONNX Runtime 逐块重算的最大分差小于 0.00005。
+
+两种排序均保留在研究命令，未更改桌面默认行为或重新发布。下一步优先用训练集上真实生成的失败候选和配对实拍，训练区分同一路输出中哪些眼睑、鼻翼和唇缘更接近参考的模型。需按视频留出并对比原先未命中的样本，防止把生成器风格误当成清晰度。尚不能保证覆盖所有可能原像。
+
+[三张翻拍的换图对比](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/additional.html>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/judge.json>) · [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/controls.json>) · [直接替换](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/totals.json>) · [回放保护](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/guarded.json>) · [逐项回退上限](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/subsets.json>) · [眼部检查](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/eyes.json>) · [常规设备验证](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/device-judge.json>) · [保护规则验证](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/device-safe.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-deghost-selection-789/README.md>)
