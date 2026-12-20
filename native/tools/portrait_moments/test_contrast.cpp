@@ -50,6 +50,27 @@ static void checkReflectance() {
     }
     cv::Mat average;
     integral.convertTo(average, CV_8U);
+    {
+        auto checked=path;
+        std::vector<SharpView> output{{path[1],0.,1.6,.90,5}};
+        expectInvalid([&]{applyMotionDetail(average,path,-1,output,checked);});
+        expectInvalid([&]{applyMotionDetail(average,path,2,output,checked);});
+        require(applyMotionDetail(average,path,0,output,checked));
+        require(output.front().hypothesis==5);
+        require(std::abs(output.front().support-motionAgreement(average,checked))<1e-6);
+        require(cv::norm(checked[1],output.front().image,cv::NORM_INF)==0.);
+        const auto prior=output;
+        auto broken=path;
+        broken[0]=flat;
+        std::vector<SharpView> single{{path[1],.97,1.8,0.,1}};
+        require(!applyMotionDetail(average,broken,0,single,checked));
+        require(single.size()==1 && single.front().hypothesis==1);
+        require(cv::norm(checked[0],path[0],cv::NORM_INF)==0.);
+        output.push_back(prior.front());
+        expectInvalid([&]{applyMotionDetail(average,path,0,output,checked);});
+        broken[0]=flat.row(0);
+        expectInvalid([&]{applyMotionDetail(average,broken,0,single,checked);});
+    }
     require(motionAgreement(average, path) >= .90);
     std::reverse(path.begin(), path.end());
     require(motionAgreement(average, path) >= .90);

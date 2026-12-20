@@ -115,6 +115,10 @@ void preferCleanModes(const cv::Mat& raw, std::vector<SharpView>& views, const M
 std::array<cv::Mat,4> focusTrajectory(const cv::Mat& raw, const std::array<cv::Mat,4>& frames);
 void focusPortraits(const cv::Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
                     std::vector<cv::Mat>* audit = nullptr);
+bool applyMotionDetail(const cv::Mat& raw, const std::array<cv::Mat,4>& proposed, int branch,
+                       std::vector<SharpView>& views, std::array<cv::Mat,4>& accepted);
+void refineInMotion(const cv::Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
+                    ov::InferRequest& request, std::vector<cv::Mat>* audit = nullptr);
 void polishPortraits(const cv::Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
                       ov::InferRequest& request, std::vector<cv::Mat>* trials = nullptr);
 std::vector<SharpView> phaseModes(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,

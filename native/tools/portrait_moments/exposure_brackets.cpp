@@ -1145,6 +1145,95 @@ void polishPortraits(const Mat& raw, std::vector<SharpView>& views, const ModeTr
     }
 }
 
+// Test a group of predictions together. A time sample rejected by a
+// stationary blur check can still be part of a supported exposure. The
+// weighted sum must be rechecked after every change of the four images.
+bool applyMotionDetail(const Mat& raw, const Changes& proposed, int branch,
+                       std::vector<SharpView>& views, Changes& accepted) {
+    if (branch < 0 || branch > 1 || views.size() > 8)
+        throw std::invalid_argument("Invalid temporal detail selection.");
+    std::array<bool,12> slots{};
+    for (const auto& v : views) {
+        const int slot = (v.hypothesis/8)*4 + v.hypothesis%4;
+        if (v.hypothesis<0 || slot>=12 || slots[slot] || v.image.type()!=CV_8UC3 ||
+            v.image.size()!=raw.size() || (slot>=8 && v.hypothesis%8>=4))
+            throw std::invalid_argument("Invalid exposure slot.");
+        slots[slot]=true;
+    }
+    const double trial = motionAgreement(raw,proposed); // also validates all images
+    auto selection = views;
+    auto timeline = proposed;
+    const int first = 8*branch;
+    bool restored = false;
+    auto compatible = [&](const Mat& p, size_t skip) {
+        for (size_t j=0; j<selection.size(); ++j)
+            if (j!=skip && !differentShutterViews(p,selection[j].image)) return false;
+        return true;
+    };
+    auto detail = [](const Mat& p) { return contrast(band(gray(p),.65,2.2)(face)); };
+    for (size_t j=0; j<selection.size(); ++j) {
+        auto& v=selection[j];
+        if (v.hypothesis < first+4 || v.hypothesis >= first+8) continue;
+        const int i=v.hypothesis%4;
+        const double d=detail(proposed[i]);
+        if (d>=std::max(1.6,.90*v.detail) && d<=7.5 && compatible(proposed[i],j)) {
+            v.image=proposed[i];
+            v.detail=d;
+        } else {
+            // A rejected edit stays at the original position in the
+            // exposure, even if the other three edits are retained.
+            timeline[i]=v.image;
+            restored=true;
+        }
+    }
+    const double score=restored ? motionAgreement(raw,timeline) : trial;
+    if (!score) return false;
+    for (auto& v : selection) {
+        if (v.hypothesis < first+4 || v.hypothesis >= first+8) continue;
+        if (score+.01<v.support) return false;
+        v.support=score;
+    }
+    for (int i : {1,2,0,3}) {
+        if (selection.size()>=8 || slots[4*branch+i]) continue;
+        SharpView v{timeline[i]};
+        v.hypothesis=first+i;
+        if (!assessStructure(raw,v)) {
+            v.hypothesis+=4;
+            v.support=score;
+            v.detail=detail(v.image);
+        }
+        if (v.detail>=1.6 && v.detail<=7.5 && compatible(v.image,selection.size()))
+            selection.push_back(v);
+    }
+    views=std::move(selection);
+    accepted=timeline;
+    return true;
+}
+
+void refineInMotion(const Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
+                    ov::InferRequest& request, std::vector<Mat>* audit) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
+        throw std::invalid_argument("Expected a 512px aligned observation.");
+    for (const auto& p : bank.temporal)
+        if (p.size()!=raw.size() || p.type()!=CV_8UC3)
+            throw std::invalid_argument("Incomplete temporal branch.");
+    const Mat mask=portraitWindow(raw.size());
+    const Mat y=gray(raw,false), observation=y-smooth(y,9.);
+    if (audit) {
+        audit->clear();
+        for (const auto& v : views) audit->push_back(v.image);
+    }
+    for (int branch=0; branch<2; ++branch) {
+        Changes proposed, accepted;
+        for (int i=0; i<4; ++i) {
+            accepted[i]=bank.temporal[branch*4+i];
+            proposed[i]=polishPrediction(observation,accepted[i],mask,request);
+        }
+        applyMotionDetail(raw, proposed, branch, views, accepted);
+        if (audit) audit->insert(audit->end(),accepted.begin(),accepted.end());
+    }
+}
+
 std::vector<SharpView> phaseModes(const Mat& raw, const Changes& changes,
                                   ov::InferRequest& primary, ov::InferRequest& alternate,
                                   ov::InferRequest& modes, ModeTrace* trace, bool bankOnly) {

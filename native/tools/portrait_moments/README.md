@@ -579,3 +579,7 @@ PortraitMoments.exe --phase-optics CPU exposure.onnx spread.onnx gfpgan-v1.4-fp3
 使用与 `--phase-gallery` 相同的输入和模型接口。本次测试用已保留的 spread 权重。对眼周突出的紧凑亮斑，以外圈像素估计遮挡区域的亮度及颜色。若眼周同时出现深阴影和较亮像素，则试用最亮通道与灰度的混合、平方根曲线和减弱偏色。上述假设只影响部分生成引导，原始观测保留作姿态估计和回放检查。分支 0、1 不变，触发调整时 2 使用调整后的中性引导，3、4 使用调整后的表情引导。未触发时与同权重的 `--phase-gallery` 一致。
 
 `--phase-optics-audit` 依次写出各路引导及原稿，再写入正式候选。姿态不可靠时不使用 3、4。亮斑可能是眼镜的一部分，补色可能删除真实边缘，生成图也可能补出不存在的细节。该实验不能推断身份或给出真实长相的概率。
+
+### Joint exposure detail check
+
+Use `--phase-sequence DEVICE exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx detail.onnx INPUT OUTPUT_DIR [...]` for the experimental variant of `--phase-polish`. It applies the learned detail correction to ordered views, checks the resulting four-view exposure against the input again and rolls back a failed trajectory. Individually supported selections stay fixed. The audit form `--phase-sequence-audit` emits the original polish selections (count from `detail ... final=`), eight effective ordered views, then the new selections. Only the last block counts toward coverage. Agreement measures compatibility with the input. It cannot establish who was photographed.
