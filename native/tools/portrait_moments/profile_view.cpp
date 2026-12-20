@@ -221,6 +221,116 @@ SharpView lineView(const Mat& raw, const Mat& estimate) {
     return v;
 }
 
+namespace {
+struct Regions {
+    Mat fine, broad, high, middle;
+    explicit Regions(const Mat& y) {
+        fine = smooth(y,1.45)-smooth(y,5.8);
+        broad = smooth(y,3.4)-smooth(y,13.6);
+        const Mat low = smooth(y,3.);
+        high = y-low;
+        middle = low-smooth(y,11.);
+    }
+};
+
+Mat localAgreement(const Mat& a, const Mat& b) {
+    Mat denom;
+    cv::sqrt((pool(a.mul(a),27)+.4).mul(pool(b.mul(b),27)+.4),denom);
+    return pool(a.mul(b),27)/denom;
+}
+
+Mat featuresMask() {
+    const Vec4f sites[]{{190,234,54,32},{322,234,54,32},{256,303,46,52},{256,368,76,29}};
+    Mat weights(512,512,CV_32F);
+    for (int y=0;y<weights.rows;++y) {
+        auto row=weights.ptr<float>(y);
+        for (int x=0;x<weights.cols;++x) {
+            float distance=1.e6f;
+            for (const auto& s:sites) {
+                const float u=(x-s[0])/s[2], v=(y-s[1])/s[3];
+                distance=std::min(distance,u*u+v*v);
+            }
+            row[x]=std::exp(-distance);
+        }
+    }
+    return weights;
+}
+} // namespace
+
+// Transfer the finest generated detail around facial features. Wider strokes
+// require agreement with both observed lines and independent renderings.
+std::vector<SharpView> supportedDetails(const Mat& raw, const std::vector<SharpView>& original) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || original.size()>4)
+        throw std::invalid_argument("Expected a 512px BGR portrait and at most four candidates.");
+    for (const auto& v:original)
+        if (v.image.type()!=raw.type() || v.image.size()!=raw.size() || v.hypothesis<0 || v.hypothesis>=200)
+            throw std::invalid_argument("Invalid source view.");
+    if (original.size()<2) return original;
+    const auto tone=mean(raw(Rect(143,185,227,215)));
+    const double brightness=tone[0]*.114+tone[1]*.587+tone[2]*.299;
+    if (brightness>145. || (brightness<110. && tone[2]-tone[1]>26.)) return original;
+    const Mat base=lineEstimate(raw), y=gray(base);
+    Scalar meanValue, sd;
+    const Mat observed=smooth(y,.65)-smooth(y,2.2);
+    meanStdDev(observed(region),meanValue,sd);
+    if (sd[0]>=1.68) return original;
+    const Mat sites=featuresMask(), mask=window();
+    const Regions source(y);
+    std::vector<Regions> drafts;
+    for (const auto& v:original) drafts.emplace_back(gray(v.image));
+    auto options=original;
+    unsigned valid=0;
+    for (size_t i=0;i<drafts.size();++i) {
+        const auto& p=drafts[i];
+        const Mat agreement=limit(.3*localAgreement(source.fine,p.fine)+.7*localAgreement(source.broad,p.broad),0.,1.);
+        Mat votes=Mat::zeros(y.size(),CV_32F);
+        for (size_t j=0;j<drafts.size();++j)
+            if (i!=j) votes+=localAgreement(p.fine,drafts[j].fine);
+        Mat joint;
+        cv::sqrt(agreement.mul(limit(votes/double(drafts.size()-1),0.,1.)),joint);
+        const Mat w=limit(.17+.73*(.6*agreement+.4*joint)+.30*sites,0.,1.);
+        const Mat ratio=limit(strength(source.broad,27,.12)/strength(p.broad,27,.12),.65,1.25);
+        const Mat shape=.19*w.mul(ratio.mul(p.middle)-source.middle);
+        const Mat fine=(.13+.85*sites).mul(p.high-source.high);
+        SharpView proposal{add(base,mask,shape+fine,60.)};
+        proposal.hypothesis=200+original[i].hypothesis;
+        if (!assessStructure(raw,proposal) || proposal.detail<std::max(1.6,.75*original[i].detail) ||
+            proposal.replay<original[i].replay || proposal.support<original[i].support) continue;
+        valid|=1u<<i;
+        options[i]=proposal;
+    }
+
+    // A sample may become too similar to a different rendering after fusion.
+    // Test all substitutions together, retaining one view for every mode.
+    auto best=original;
+    double bestGain=.01;
+    int cache[4][4][4]{};
+    for (unsigned subset=valid;subset;subset=(subset-1)&valid) {
+        auto group=original;
+        double gain=0.;
+        bool ok=true;
+        for (size_t i=0;i<group.size() && ok;++i) {
+            const bool changed=(subset&(1u<<i))!=0;
+            if (changed) {
+                group[i]=options[i];
+                gain+=group[i].support+group[i].replay-original[i].support-original[i].replay;
+            }
+            for (size_t j=0;j<i && ok;++j) {
+                const int pair=(changed?2:0)+((subset&(1u<<j))?1:0);
+                if (!pair) continue;
+                auto& state=cache[i][j][pair];
+                if (!state) state=differentShutterViews(group[j].image,group[i].image)?1:-1;
+                ok=state>0;
+            }
+        }
+        if (ok && gain>bestGain) {
+            bestGain=gain;
+            best=group;
+        }
+    }
+    return best;
+}
+
 std::vector<SharpView> profileViews(const Mat& raw, const std::vector<SharpView>& original) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512, 512) || original.size()>4)
         throw std::invalid_argument("Expected an aligned BGR portrait and up to four estimates.");

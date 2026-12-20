@@ -76,6 +76,15 @@ static void checkReflectance() {
     lineSet.assign(2,SharpView{sample,.97,2.4,.96,101});
     retainLine(lineSet,replacement);
     require(lineSet.size()==2 && lineSet[0].hypothesis==101 && lineSet[1].hypothesis==101);
+    expectInvalid([&] { supportedDetails(flat.row(0),{}); });
+    expectInvalid([&] { supportedDetails(flat,{SharpView{}}); });
+    expectInvalid([&] { supportedDetails(flat,std::vector<SharpView>(5,SharpView{flat})); });
+    expectInvalid([&] { supportedDetails(flat,{SharpView{flat,.91,2.,.91,291}}); });
+    require(supportedDetails(flat,{}).empty());
+    const auto singleView=supportedDetails(sample,{replacement});
+    require(singleView.size()==1 && singleView.front().image.data==sample.data);
+    const auto unchanged=supportedDetails(flat,{SharpView{flat},SharpView{flat}});
+    require(unchanged.size()==2 && unchanged.front().image.data==flat.data);
     const auto line = lineEstimate(sample);
     require(line.size()==sample.size() && line.type()==sample.type());
     require(cv::norm(line, lineEstimate(sample), cv::NORM_INF)==0.);
