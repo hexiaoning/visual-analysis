@@ -18219,3 +18219,29 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备**　在本机 CPU 和 Intel UHD 630 上用三张翻拍和三组实拍比较，两个微调版本和诊断模式筛选结果一致，最大通道差为 2/255。结构微调六张共 13.04 秒和 30.41 秒，变化幅度微调共 7.91 秒和 16.67 秒。含加载开销，测试期间还有其他计算任务。设备日志显示 GPU 执行，工作目录同时出现 [CISA 诊断文件](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/kernel.errors.txt>)，未确认触发原因。已通过 TestContrast，未验收目标独显。
 
 [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/additional.html>) · [结构微调](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/phase.json>) · [变化幅度微调](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/spread.json>) · [开发评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/divexamined-pilot.json>) · [验证评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/divexamined-test.json>) · [补测评分](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/divexamined-extra.json>) · [开发筛选](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/coverage-screen.json>) · [验证筛选](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/coverage-held.json>) · [补测筛选](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/coverage-unseen.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/devices.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-structure-distillation-783/README.md>)
+
+## 第 784 轮　给原来的四时刻预测补充第二组外观
+
+**方法**　新增原生研究命令 `--phase-pair`。两个模型只接收同一张对齐的模糊输入及其运动估计，分别按正序、反序运行。第一组保留所有通过筛选的输出，第二组先独立检查单帧或四时刻联合回放，再排除与第一组重复的外观，选取彼此有差异的候选。两组最多共四张。沿用五官区配准后至少两个区域的变化达到 0.10 的检查。该检查仍可能把重影算作差异。
+
+训练仍用第 783 轮的 58 组实拍，另 12 组选择权重。重建的基线与上轮 spread.onnx 逐字节相同。误差加权模型从基线出发，对基线误差较大的时刻加权，用两个预测器中较好的误差计算主要损失，另保留每帧的重建和时刻间结构约束。幅度校准模型从误差加权模型出发，学习局部高频强度与时刻间变化强度的对数偏差。按各自的验证损失选取第 1,200 和 500 步。两种模型分别与同一基线组合。
+
+**实拍结果**　64 组 RB2V-Face 每组对照第 1、3、5、7 帧，数据在早期实验中使用过。逐帧允许复用候选，一对一要求为匹配的各帧分配不同候选并核对成对外观。分配和质量筛选均属自动评估，不能证明人眼看到的是相同外观。
+
+| 方案 | 输出数 | 逐帧 / 256 | 开发一对一 / 52 | 验证一对一 / 128 | 补测一对一 / 76 | 合计 / 256 | 外观对 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 基线 | 108 | 111 | 5 | 30 | 13 | 48 | 11 | 27 |
+| 基线与误差加权 | 112 | 112 | 6 | 31 | 13 | 50 | 13 | 27 |
+| 基线与幅度校准 | 110 | 111 | 5 | 31 | 13 | 49 | 12 | 27 |
+
+逐项核实两组中的基线输出与上一轮散列及顺序相同。误差加权为 rb-00009-0673 增加了第 7 帧匹配，为 rb-00008-0987 增加了第 1 帧的独立候选。后者原本由同一候选同时匹配第 1 和 3 帧。两张新增结果仍有横纹和拖影。rb-00008-0673 虽然首次在本轮基线对照中获得了候选，但四帧全未命中。幅度校准只改善了 rb-00008-0987。三种设置在四帧均可区分的 26 组中都只匹配了 13/104，没有一组完整覆盖。
+
+**偏差来源**　在 12 组选择权重用的样本上，分别取眼、鼻、口附近的 64 像素方块。实拍、基线、误差加权和幅度校准的逐帧局部变化强度中位数依次为 9.13、3.59、4.45 和 4.21 灰阶。另按去掉四周 4 像素后的整段计算，误差加权的时刻间均方根变化为 6.18，实拍为 10.20。把每个时刻与加权均值的差放大 1.5 倍可以提高至 9.27，但最近候选的高频绝对误差从 1.44 升到 1.60 灰阶。单独取正序或反序，误差分别为 1.63 和 1.67。
+
+**方向试验**　从模糊输入取 8 个轴向、3 个半径的对称位移差分，测量与第 7 帧减第 1 帧的局部绝对相关。12 组中基线端点均值为 0.397，按模型选局部方向为 0.400。假设事后知道清晰端点，每张图从 24 种方向和半径中挑一种的上限为 0.716，每个区域独立挑为 0.743。上限仅用于定位问题。
+
+在 64 组实拍中固定半径为 9 像素，先用模糊输入上三个尺度的梯度能量选最弱方向，再加入垂直轴和两条对角轴。选序记录完成后读取清晰参考。单方向平均相关由固定水平的 0.353 提到 0.422。两方向取较高相关从 0.543 提到 0.572，四方向从 0.620 提到 0.626，八方向为 0.664。多方向数值使用参考挑选，表示方向库的覆盖范围。还需验证这些方向能否生成同时保留曝光吻合度和五官细节的候选。
+
+**翻拍与设备**　两个补充模型对三张翻拍均未新增合格结果，保持 1、1、2 张。原片缺失，眼部阴影和反光仍难以辨认。六张输入的 CPU 与 Intel UHD 630 输出顺序和分支一致，最大通道差为 2/255。误差加权用时分别为 15.77 和 28.04 秒，幅度校准分别为 15.78 和 25.44 秒。包含启动开销，另有并行计算。GPU 日志显示三个网络均在 GPU.0 执行，目录中仍有 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/kernel.errors.txt>)。TestContrast 通过，未验收目标独显。保留研究入口，未更换桌面默认模型。
+
+[三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/additional.html>) · [方向和幅度诊断](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/orientation.json>) · [端点分析](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/axis.json>) · [单图方向比较](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/directions-eval.json>) · [误差加权](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/alternate.json>) · [幅度校准](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/amplitude.json>) · [局部测量](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/calibration-amplitude.json>) · [加权验证](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/graded-test.json>) · [校准验证](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/widegraded-test.json>) · [加权设备](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/devices-pair.json>) · [校准设备](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/devices-wide.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-multimode-exposure-784/README.md>)
