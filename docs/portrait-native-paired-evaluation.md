@@ -18636,3 +18636,28 @@ Windows 11 离线测试。三张翻拍加 rb-00010-0070 的轮廓修正共八张
 运动与光照分支的计数不能相加。前者有成组短曝光参考，但输出仍有模糊和重影。后者能生成较清晰外观，仅有三张无清晰原片的翻拍对照。二者都没有达到所有可能原像均有人眼匹配的目标。保留研究代码、对照页和复现资料，未打包发布。
 
 [三张翻拍的生成候选与回放](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/optical.html>) · [原始运动预测对照与 24 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/pilot.html>) · [另 40 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/held.html>) · [运动评测](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/scores.json>) · [只追加候选](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/supplement.json>) · [漏失原因](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/lost.json>) · [运动设备对照](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/devices.json>) · [光照与设备评测](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/optical.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-contour-focusing-795/README.md>)
+
+## 第 796 轮　整段曝光的细节预测与 120 组实拍核对
+
+原生研究程序 7aeaeb2 增加 `--phase-sequence`。每次只读取一张 512 × 512 对齐的模糊人像与六个本地模型。双分支分别提出四个时刻的预测，细节网络逐帧修正，再把这些时刻按运动轨迹合成回模糊图检查。原先能独立通过单帧检查的结果保留。依赖整段运动的替换必须保留原细节值的至少 90%，并通过局部差异检查。被拒绝的位置恢复原图后重新检查整段，若不合格或相关系数比原先下降超过 0.01，撤销该分支的修改。通过检查的其他时刻也可以补入，最多八个候选。
+
+使用 RB2V-Face 的真实长曝光做输入。短曝光 1、3、5、7 只用于评分。原 64 组按历史成绩抽取 24 组，另列剩余 40 组。额外 56 组取自早期实拍实验留下的对齐表，与原 64 组按输入散列排重，也与本次核对的训练表按样本编号排重。不同样本可能来自同一视频，三批都曾用于研究，不能当作全新盲测或 120 个不同身份。
+
+匹配数允许同一张候选覆盖多个参考。一对一分配另要求不同候选，并核查局部差异和方向。沿用原阈值，结构相似度相对输入下降不超过 0.02，边缘相关至少 0.10 并比输入提高至少 0.015，清晰度比值在 0.52 至 1.58 之间，特征余弦至少 0.55。原 64 组的原版候选已逐张核对散列并沿用原评分，额外 56 组的两版结果均重新评分。
+
+| 长曝光输入 | 匹配短曝光，原版 → 本轮 | 一对一，原版 → 本轮 | 无匹配组数，原版 → 本轮 |
+| --- | ---: | ---: | ---: |
+| 原 64 组 | 123 → 126 / 256 | 57 → 59 | 26 → 26 |
+| 额外 56 组 | 116 → 118 / 224 | 37 → 39 | 21 → 19 |
+| 合计 120 组 | 239 → 244 / 480 | 94 → 98 | 47 → 45 |
+| 其中四张参考两两可分的 50 组 | 58 → 60 / 200 | 25 → 27 | 31 → 29 |
+
+实拍的 196 张候选变为 197 张。36 组有改动，新增或替换 40 张。新命中 5 个参考，未失去原有匹配。额外组排除四区含镜像填充的 7 组后，两个新增匹配仍在。原组无填充且困难的 24 组仍为 35 / 96。允许复用候选时，四张参考均命中的组数从 36 增至 38。要求一对一并通过成对检查时，完整覆盖仍仅 2 组。
+
+按相同规则让原组真实短曝光照片互相匹配。自身 256 / 256 通过，同段其他时刻 99 / 768 通过，间隔 2、4、6 帧分别通过 88 / 384、10 / 256、1 / 128。自动评分对拍摄时刻和局部对齐敏感，不能解释为人眼相似率或身份概率。有限的四帧参考也无法验证所有可能原像。
+
+三张翻拍各入选 1、1、4 张。前两张像素不变，第三张替换一个时刻并补入一个时刻，眼部仍有重影。没有清晰原片，无法验证真实长相。保留实验入口，不改桌面默认算法，不发布安装包。
+
+Windows 11 原生构建通过 -CheckContrast。三张翻拍和一张实拍的 CPU 与 Intel UHD 630 的 GPU.0 均完成推理，8 张候选的顺序和检查类型一致，8 位像素最大差 1。四张合计耗时 CPU 28.73 秒，GPU 52.64 秒，含初始化且运行负载不同。GPU 编译留下 [CISA 错误记录](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/kernel.errors.txt>)，不能据此宣称设备兼容性已验收。未在 RTX 4070 SUPER 上实测。
+
+[三张翻拍与 24 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/pilot.html>) · [原组余下 40 组](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/held.html>) · [额外 56 组](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/reserve.html>) · [合并计数](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/combined.json>) · [原组分层评分](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/scores.json>) · [真值交叉检查](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/controls-summary.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/devices.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/README.md>)
