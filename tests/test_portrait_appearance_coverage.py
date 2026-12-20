@@ -21,6 +21,35 @@ class AppearanceCoverage(unittest.TestCase):
         self.assertTrue(result['complete'])
         self.assertEqual(result['pair_count'], 0)
 
+    def test_strict_reoptimizes_instead_of_dropping_shared_candidate(self):
+        self.distance[1]['b'] = .01
+        choices = {'a': [1, 2], 'b': [1]}
+        old = coverage.assign(choices, self.distance, [], [(1, 2)])
+        self.assertEqual(old['assignment'], {'a': 1, 'b': 1})
+        strict = coverage.assign(choices, self.distance, [], [(1, 2)], one_to_one=True)
+        self.assertEqual(strict['assignment'], {'a': 2, 'b': 1})
+        self.assertEqual(strict['consistent'], 0)
+
+    def test_strict_rejects_aliases_even_for_similar_references(self):
+        for eligible, pairs in (({'a': [1], 'b': [1]}, [(1, 2)]), (self.targets, [])):
+            result = coverage.assign(eligible, self.distance, [], pairs, one_to_one=True)
+            self.assertEqual(len(result['assignment']), 1)
+            self.assertEqual(len(result['independent']), 2)
+            self.assertFalse(result['complete'])
+
+    def test_strict_still_checks_preference_on_distinct_references(self):
+        self.distance[2]['a'] = .01
+        result = coverage.assign(self.targets, self.distance, self.pair, [(1, 2)], one_to_one=True)
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['consistent'], 0)
+
+    def test_strict_image_pipeline_does_not_reuse_an_output(self):
+        pic = np.random.default_rng(10).integers(0, 255, (512, 512, 3), dtype=np.uint8)
+        result = coverage.evaluate({'a': pic, 'b': pic.copy()}, {1: pic}, {'a': [1], 'b': [1]},
+                                   one_to_one=True)
+        self.assertEqual(len(result['assignment']), 1)
+        self.assertEqual(result['consistent'], 0)
+
     def test_two_copies_cannot_serve_different_looks(self):
         result = coverage.assign(self.targets, self.distance, self.pair, [])
         self.assertFalse(result['complete'])

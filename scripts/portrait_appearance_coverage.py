@@ -9,10 +9,13 @@ import portrait_shared_appearance as shared
 from portrait_shutter_detail import different
 
 
-def assign(eligible, distances, ref_pairs, candidate_pairs):
+def assign(eligible, distances, ref_pairs, candidate_pairs, *, one_to_one=False):
     """Find a single largest consistent assignment across up to four observations.
 
-    Reuse is allowed only for similar references. For each visibly different pair,
+    By default similar references may share a candidate. In one-to-one mode
+    every selected output must be distinct from all others. Re-optimize the
+    whole assignment rather than removing reused labels after the fact.
+    For each visibly different pair,
     insist on distinct outputs and that each output prefers its assigned reference.
     """
     if len(eligible) > 4 or len(distances) > 4:
@@ -42,6 +45,9 @@ def assign(eligible, distances, ref_pairs, candidate_pairs):
         selected = {a: x for a, x in zip(refs, picks) if x is not None}
         if len(selected) < len(best):
             continue
+        if one_to_one and any(tuple(sorted(pair)) not in allowed
+                              for pair in combinations(selected.values(), 2)):
+            continue
         tested = [(a, b) for a, b in pairs if a in selected and b in selected]
         if all((selected[a], selected[b]) in pairs[a, b] for a, b in tested):
             rank = len(selected), len(tested), -sum(distances[x][a] for a, x in selected.items())
@@ -52,7 +58,7 @@ def assign(eligible, distances, ref_pairs, candidate_pairs):
                 consistent=key[1], complete=bool(refs) and len(best) == len(refs))
 
 
-def evaluate(refs, pics, eligible):
+def evaluate(refs, pics, eligible, *, one_to_one=False):
     """Evaluate only supplied full-face outputs. Never splice evidence across faces."""
     if set(refs) != set(eligible) or not 1 <= len(refs) <= 4 or len(pics) > 4:
         raise ValueError("Invalid reference or candidate set")
@@ -73,4 +79,4 @@ def evaluate(refs, pics, eligible):
         target = features(pic)
         matrix[j] = {i: distance(target, field) for i, field in fields.items()}
     a, b = pairs(refs), pairs(pics)
-    return dict(assign(eligible, matrix, a, b), distances=matrix, ref_pairs=a, candidate_pairs=b)
+    return dict(assign(eligible, matrix, a, b, one_to_one=one_to_one), distances=matrix, ref_pairs=a, candidate_pairs=b)
