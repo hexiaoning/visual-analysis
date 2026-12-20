@@ -18491,3 +18491,47 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备**　原生测试通过。三张翻拍加一张侧脸，CPU 合计 37.30 秒，Intel UHD 630 合计 71.44 秒，包含加载与编译，运行中有并行实验。11 张结果的分支顺序一致，最大像素通道差异为 1/255。日志确认编码器和解码器均在选定设备运行，保留 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/kernel.errors.txt>)。未在 RTX 4070 SUPER 上验证。
 
 [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/screens.html>) · [实拍第一组](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/paired.html>) · [实拍第二组](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/more.html>) · [翻拍评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/review-probe.json>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/metrics.json>) · [曝光与点位诊断](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/calibration.json>) · [分项核验](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/gates.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/device.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-feature-layers-792/README.md>)
+
+## 第 793 轮　测量姿态后补充清晰人像
+
+**结论**　增加 17 张清晰图后，能分配到不同候选的参考从 17 张增至 18 张，仍然只覆盖原先命中的 39 张参考。实验未能证明单张模糊照片可覆盖所有可能的真实外观。
+
+**原生流程**　在 Windows 11 上离线运行 `--phase-anchored`。原生程序每次只取一张对齐的模糊人像作为观测。保留第 791 轮的运动预测和细节修正结果，用本地 GFPGAN 1.4 补充清晰假设。前者仍可能有重影或虚边。没有将原有运动预测全部计作清晰生成图。
+
+HR-noSA 在两个裁剪尺度下分别测量 98 个点。检查双眼间距、头部侧转、嘴和眼的方向、宽度，以及七个关键点的跨尺度偏移。偏移超过 13 像素或几何条件不满足时只生成无引导稿。其余增加两条引导，分别尝试较开眼睑与露齿、窄眼与收唇。位置和方向来自该输入测量。三张翻拍均允许引导，实拍 24 组中有 11 组跳过引导，包括第 792 轮在镜框和脸外画出错误轮廓的 rb-00010-0070。
+
+在原图低频和颜色上叠加生成细节，用模糊输入估计中频增益，依次尝试 σ 7、4.5、3.2，保留首个合格的版本。眼周很暗时先尝试重新曝光的生成原稿。新增图要求回放相关至少 0.90，四区均值至少 0.85，最低至少 0.75，细节强度 1.60 至 7.50。再与全部入选图进行双向比较，至少两个局部对齐后的残差达到 0.10，最多保留 8 张。该规则会把噪声、镜框和表情差异计入差异度，仍需目测。
+
+**三张翻拍**　前一列给出原有预测的数量，后面只列新增清晰候选及其分数。所有输出和未采用的原稿可在对比页中查看。清晰度为局部高频强度，吻合度为模糊回放相关，两者都不是原貌概率。
+
+| 输入 | 原有预测数 | 新增清晰图数 | 新增图清晰度 | 新增图吻合度 |
+| --- | ---: | ---: | --- | --- |
+| 蓝帽 | 1 | 1 | 4.72 | 0.947 |
+| 暗部偏红 | 1 | 2 | 4.13、3.39 | 0.930、0.916 |
+| 眼部反光 | 3 | 2 | 3.85、3.85 | 0.942、0.927 |
+
+第二张新增结果的眼睛开合和露齿程度不同，暗部颜色受重新曝光影响。第三张分别呈现张口和微笑，仍可看到推测的镜框断裂。第三张的原有预测中还有单帧回放仅 0.565 的结果，参与运动合成时整段分数 0.995，不能用后者代替单张的可信程度。三个输入缺少清晰原片，无法核验真实五官。
+
+**实拍对照**　沿用第 792 轮从第 791 轮 64 组中分层抽取的 24 组 RB2V-Face 素材，原方法命中与未命中各 12 组。每组先固定单张长曝光输入的预测，再评分 4 张短曝光参考。训练 58 组、验证 12 组，与这里的测试组分开。该批测试样本被反复用于方法比较，且按旧方法结果分层，不能推断在新照片上的成功率。
+
+| 方法 | 候选数 | 一对一命中 / 96 | 允许同一候选复用 / 96 | 零命中组 / 24 |
+| --- | ---: | ---: | ---: | ---: |
+| 第 791 轮运动预测 | 44 | 17 | 39 | 12 |
+| 第 792 轮生成图 | 61 | 0 | 0 | 24 |
+| 这次只看新增清晰候选 | 17 | 2 | 2 | 22 |
+| 原预测与这次全部入选结果合计 | 61 | 18 | 39 | 12 |
+
+严格匹配要求每个短曝光参考分配给不同候选。唯一增加分配的组是 rb-00008-0063。新增候选只覆盖原有预测已能匹配的参考。双眼梯度相关的最佳值取平均后从 0.5936 升至 0.5981，6 张参考增加超过 0.01。没有一组全部严格命中。以上是算法指标，没有开展人眼等同判断。
+
+**逐项核验**　50 张生成稿有 6 张未通过回放或细节检查。余下 44 张中保留 17 张，去重排除 27 张。下表每张候选对比 4 张参考。相对模糊输入，结构相似度下降不超过 0.02，边缘分至少 0.10 且增加至少 0.015，清晰度比值为 0.52 至 1.58，三项通过再检查人脸向量余弦至少 0.55。
+
+| 新生成图 | 比较次数 | 结构通过 | 边缘通过 | 清晰度通过 | 三项同时通过 | 全通过 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 入选 | 68 | 8 | 2 | 65 | 2 | 2 |
+| 去重排除 | 108 | 23 | 11 | 108 | 7 | 4 |
+
+被排除图的 4 次命中都与现有覆盖重复。入选的 6 张无引导图贡献了全部新增图命中，11 张带眼口引导的图在 44 次比较中没有一次边缘通过。当前证据支持保留运动预测，并将清晰补图仅作为实验展示。后续需先改善五官轮廓的实拍一致性，放宽去重无法解决未命中组。
+
+**设备与交付**　原生构建与对比测试通过。使用三张翻拍和一张实拍侧脸，常规模式与审计模式在 CPU 选出的文件散列相同。CPU 用时 64.31 秒，Intel UHD 630 用时 134.25 秒，含加载与编译，期间有其他磁盘任务。日志确认点位、编码、解码、预测和筛选模型均在指定设备运行。核显产生了 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/kernel.errors.txt>)，进程正常退出。两端 12 张结果分支顺序一致，通道最大差为 2/255。未在 RTX 4070 SUPER 验收。研究工具的改动未切换桌面应用的默认方案，未打包或发布。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/screens.html>) · [实拍第一组](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/paired.html>) · [实拍第二组](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/more.html>) · [翻拍评分](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/review-probe.json>) · [姿态检查](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/poses.json>) · [分项核验](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/gates.json>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/metrics.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/device.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-anchored-ensemble-793/README.md>)
