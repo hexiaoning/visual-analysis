@@ -176,15 +176,10 @@ cv::Mat refineProfiles(const cv::Mat& raw, const cv::Mat& view, float amount) {
     return addLight(view, amount*(delta+.40*a.mul(support)), 33.f);
 }
 
-Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request) {
-    if (raw.type() != CV_8UC3 || raw.size() != cv::Size(512, 512))
-        throw std::invalid_argument("Expected a 512x512 BGR exposure.");
+static Changes inferPlane(const cv::Mat& plane, ov::InferRequest& request, bool scaled) {
     auto input = request.get_input_tensor();
     if (input.get_shape() != ov::Shape{1, 1, 192, 192} || input.get_element_type() != ov::element::f32)
         throw std::invalid_argument("Invalid exposure input tensor.");
-    cv::Mat thumb;
-    cv::resize(raw, thumb, {192, 192}, 0, 0, cv::INTER_AREA);
-    cv::Mat plane = gray(thumb)/255.;
     std::array<Changes, 4> views;
     for (int view = 0; view < 4; ++view) {
         cv::Mat target(192, 192, CV_32F, input.data<float>());
@@ -205,18 +200,18 @@ Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request) {
         }
     }
     // A single exposure cannot determine the arrow of time. Align all four
-    // decodes to a shared direction, fixing the first to break the symmetry.
+    // decodes to a shared direction, fixing one decode to break the symmetry (last on the compressed grid).
     double best = -1.;
     int winner = 0;
     for (int mask = 0; mask < 8; ++mask) {
         double score = 0.;
         for (int i = 0; i < 2; ++i)
-            for (int y = 52; y < 158; y += 2)
-                for (int x = 40; x < 152; x += 2) {
+            for (int y = scaled ? 60 : 52; y < (scaled ? 148 : 158); y += scaled ? 1 : 2)
+                for (int x = scaled ? 51 : 40; x < (scaled ? 141 : 152); x += scaled ? 1 : 2) {
                     double d = 0.;
                     for (int j = 0; j < 4; ++j) {
                         const auto& v = views[j];
-                        d += ((mask & (8 >> j)) ? -1. : 1.) *
+                        d += ((mask & (scaled ? 1 << j : 8 >> j)) ? -1. : 1.) *
                              (v[i].at<float>(y,x)-v[3-i].at<float>(y,x));
                     }
                     score += d*d;
@@ -227,10 +222,66 @@ Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request) {
     for (int i = 0; i < 4; ++i) {
         cv::Mat sum = cv::Mat::zeros(plane.size(), CV_32F);
         for (int j = 0; j < 4; ++j)
-            sum += views[j][winner & (8 >> j) ? 3-i : i];
+            sum += views[j][winner & (scaled ? 1 << j : 8 >> j) ? 3-i : i];
         v[i] = 255.*(.25*sum-plane);
     }
     return v;
+}
+
+Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request) {
+    if (raw.type() != CV_8UC3 || raw.size() != cv::Size(512, 512))
+        throw std::invalid_argument("Expected a 512x512 BGR exposure.");
+    cv::Mat thumb;
+    cv::resize(raw, thumb, {192, 192}, 0, 0, cv::INTER_AREA);
+    cv::Mat plane = gray(thumb)/255.;
+    return inferPlane(plane,request,false);
+}
+
+cv::Mat componentExposure(const cv::Mat& raw, ov::InferRequest& request, bool compressed) {
+    using namespace cv;
+    if (raw.type() != CV_8UC3 || raw.size() != Size(512, 512))
+        throw std::invalid_argument("Expected a 512x512 BGR exposure.");
+    const Mat y = gray(raw), sm = smooth(y, 2.3);
+    Mat dx, dy;
+    Sobel(sm,dx,-1,1,0,3,.125);
+    Sobel(sm,dy,-1,0,1,3,.125);
+    double cross = 0., difference = 0.;
+    for (int j = 186; j < 411; ++j) {
+        for (int i = 130; i < 382; ++i) {
+            const double x = dx.at<float>(j,i), v = dy.at<float>(j,i);
+            const double weight = 1./std::sqrt(1.+x*x+v*v);
+            cross += 2.*x*v*weight;
+            difference += (x*x-v*v)*weight;
+        }
+    }
+    const double angle = .5*(std::atan2(cross,difference)+CV_PI);
+    const double u = compressed ? .39 : .56, v = compressed ? .68 : .96;
+    const double x = std::cos(angle), z = std::sin(angle);
+    const double a = .375*(v+(u-v)*x*x), b = .375*(u-v)*x*z, c = .375*(v+(u-v)*z*z);
+    const Matx23d affine(a,b,95.5-255.5*(a+b), b,c,95.5-255.5*(b+c));
+
+    // Contrast compensation must also be undone in the residual, otherwise
+    // shadows darken with every change of scale.
+    const Mat low = smooth(y,.52/(u*.375)), high = low-smooth(low,23.);
+    Mat strength;
+    cv::sqrt(pool(high.mul(high),51)+16.,strength);
+    const Mat gain = 1. + (compressed ? 1.2 : 1.6)*cv::min(1.,cv::max(.5,18./strength));
+    Mat plane;
+    warpAffine(low+high.mul(gain-1.),plane,affine,Size(192,192),INTER_CUBIC,BORDER_REFLECT_101);
+    const auto steps = inferPlane(plane/255.,request,true);
+    auto restore = [&](const Mat& field) -> Mat {
+        Mat full;
+        warpAffine(field,full,affine,y.size(),INTER_CUBIC|WARP_INVERSE_MAP,BORDER_REFLECT_101);
+        return full/gain;
+    };
+    const Mat middle = restore(.5*(steps[1]+steps[2]));
+    const Mat drift = restore(.5*(steps[3]-steps[0]));
+    const Mat base = y+1.55*middle, mid = smooth(base,2.55);
+    const Mat detail = smooth(base,.8)-mid, broad = mid-smooth(base,6.4);
+    Mat ratio;
+    cv::sqrt((pool(broad.mul(broad),29)+.60)/(pool(detail.mul(detail),29)+.20),ratio);
+    const Mat boost = cv::max(.05,cv::min(1.9,.62*ratio-.28));
+    return addLight(raw,1.55*middle+boost.mul(detail)+.32*broad-.95*drift,60.f);
 }
 
 cv::Mat middleView(const cv::Mat& raw, const Changes& v) {

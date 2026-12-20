@@ -19,6 +19,7 @@ std::array<MotionAxis, 4> motionAxes(const cv::Mat& raw);
 std::vector<cv::Mat> transportExposure(const cv::Mat& raw, const std::vector<cv::Mat>& views);
 
 // Each map is a signed change in brightness relative to the single observation.
+cv::Mat componentExposure(const cv::Mat& raw, ov::InferRequest& request, bool compressed);
 Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request);
 std::vector<cv::Mat> curvedExposure(const cv::Mat& raw, const Changes& changes);
 std::vector<cv::Mat> bracketViews(const cv::Mat& raw, const Changes& changes);

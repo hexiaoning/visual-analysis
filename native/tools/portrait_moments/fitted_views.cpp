@@ -1,3 +1,4 @@
+#include "exposure_contrast.h"
 #include "structure_bank.h"
 #include "gradient_correction.h"
 #include "sharp_views.h"
@@ -795,6 +796,113 @@ std::vector<SharpView> SharpGenerator::directional(const Mat& raw) {
     return result;
 }
 
+
+namespace {
+Mat accentLines(const Mat& phase) {
+    bool ignored;
+    const Mat input = normalizedInput(phase,ignored), y = luma(cast(input,CV_32F));
+    const Mat dark = smooth(y,6.)-smooth(y,1.15);
+    Mat spread;
+    cv::sqrt(boxAverage(dark.mul(dark),29)+7.,spread);
+    const Mat line = cv::min(26.,cv::max(0.,dark-1.1*spread));
+    const Mat correction = .75*band(y,3.,10.)-.76*dark-1.7*line;
+    return cast(cast(input,CV_32F)+color(cv::min(23.,cv::max(-34.,correction))),CV_8U);
+}
+
+struct Ridge { double row, width, confidence; };
+
+std::vector<Ridge> eyeRidges(const Mat& y) {
+    const Mat dark = cv::max(0.,cv::min(55.,smooth(y,8.)-smooth(y,1.3)-1.));
+    Mat power;
+    blur(dark.mul(dark),power,{29,1});
+    std::vector<Ridge> result;
+    for (int i = 0; i < y.cols; ++i) {
+        double total = .0001, position = 0., variance = 0.;
+        for (int j = 212; j < 268; ++j) {
+            const double offset = (j-241.)/15.;
+            const double mass = power.at<float>(j,i)*std::exp(-.5*offset*offset);
+            total += mass;
+            position += mass*j;
+            variance += mass*j*j;
+        }
+        position /= total;
+        result.push_back({position,std::sqrt(std::max(0.,variance/total-position*position)),total/(total+95.)});
+    }
+    return result;
+}
+
+// A narrow eyelid hypothesis. Keep the correction local so a single
+// unreliable eye measurement cannot translate the nose or mouth.
+Mat ridgeProjection(const Mat& phase,const Mat& draft) {
+    const Mat y = luma(cast(phase,CV_32F)), z = luma(cast(draft,CV_32F));
+    const auto src = eyeRidges(y), dst = eyeRidges(z);
+    Mat offset = Mat::zeros(y.size(),CV_32F), mapX(y.size(),CV_32F), mapY(y.size(),CV_32F);
+    for (int j = 0; j < y.rows; ++j) {
+        for (int i = 0; i < y.cols; ++i) {
+            mapX.at<float>(j,i) = static_cast<float>(i);
+            mapY.at<float>(j,i) = static_cast<float>(j);
+            if (j < 207 || j > 273) continue;
+            const double w = easing((60.-std::min(std::abs(i-192),std::abs(i-320)))/26.)*
+                             easing((33.-std::abs(j-240))/15.)*std::sqrt(src[i].confidence*dst[i].confidence);
+            const double scale = std::clamp(dst[i].width/3.5,1.18,2.6);
+            const double diff = std::clamp(dst[i].row-src[i].row,-9.,9.)+(scale-1.)*(j-src[i].row);
+            offset.at<float>(j,i) = static_cast<float>(w*std::clamp(diff,-12.,12.));
+        }
+    }
+    Mat aligned;
+    remap(z,aligned,mapX,mapY+smooth(offset,3.),INTER_CUBIC,BORDER_REFLECT_101);
+    const Mat a = band(y,1.3,8.), b = band(aligned,1.3,8.);
+    const Mat p = boxAverage(a.mul(a),35), q = boxAverage(b.mul(b),35);
+    Mat norm, scale;
+    cv::sqrt((p+1.2).mul(q+1.2),norm);
+    const Mat confidence = cv::min(1.,cv::max(0.,boxAverage(a.mul(b),35)/norm));
+    cv::pow((p+2.)/(q+2.),.32,scale);
+    scale = cv::min(1.21,cv::max(.36,scale));
+    const Mat coarse = scale.mul(band(aligned,3.3,12.))-band(y,3.3,12.);
+    const Mat fine = scale.mul(aligned-smooth(aligned,3.3))-(y-smooth(y,3.3));
+    Mat delta = Mat::zeros(y.size(),CV_32F);
+    for (int j = 0; j < y.rows; ++j) {
+        for (int i = 0; i < y.cols; ++i) {
+            const double gate = easing((1.31-std::hypot((j-305.)/126.,(i-256.)/149.))/.38)*easing((j-188.)/41.);
+            const double w = confidence.at<float>(j,i);
+            const double amount = (.55+.45*w)*fine.at<float>(j,i)+.71*gate*(.20+.8*w)*coarse.at<float>(j,i);
+            delta.at<float>(j,i) = static_cast<float>(gate*.44*std::clamp(amount,-40.,40.));
+        }
+    }
+    return cast(cast(phase,CV_32F)+color(delta),CV_8U);
+}
+}
+
+std::vector<SharpView> selectComponents(const Mat& raw, std::vector<SharpView> primary,
+                                        const Mat& exposure, const Mat& refined) {
+    requireFace(raw);
+    requireFace(exposure);
+    requireFace(refined);
+    SharpView plain{exposure}, fine{refined};
+    plain.hypothesis = 81;
+    fine.hypothesis = 82;
+    const bool usable = assessStructure(raw,plain);
+    const bool supported = assessStructure(raw,fine) && fine.replay >= .96;
+    if (!usable && !supported) return primary;
+    const auto& choice = supported && (!usable || fine.detail > 1.10*plain.detail) ? fine : plain;
+    if (choice.detail < 1.6) return primary;
+    for (const auto& v : primary)
+        if (!differentShutterViews(v.image,choice.image)) return primary;
+    primary.push_back(choice);
+    return primary;
+}
+
+std::vector<SharpView> SharpGenerator::components(const Mat& raw, ov::InferRequest& motion) {
+    requireFace(raw);
+    auto primary = reflectance(raw);
+    // Colour-clipped or overexposed captures need the lighting correction
+    // above. A raw-colour alternative here can undo that correction.
+    if (tinted(raw) || mean(luma(cast(raw,CV_32F))(toneRegion))[0] > 145.) return primary;
+    const Mat phase = componentExposure(raw,motion,false);
+    const Mat strong = componentExposure(raw,motion,true);
+    const Mat draft = decode(encode(accentLines(phase)));
+    return selectComponents(raw,std::move(primary),strong,ridgeProjection(phase,draft));
+}
 
 std::vector<SharpView> SharpGenerator::motion(const Mat& raw, const Mat& combined, const Mat& guide) {
     requireFace(raw);

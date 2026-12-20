@@ -59,6 +59,12 @@ static void checkReflectance() {
     const auto result = selectReflectance(sample, {sample,sample});
     require(result.size() == 1 && result.front().hypothesis == 61);
     require(cv::norm(sample, before, cv::NORM_INF) == 0.);
+    require(selectComponents(flat,{},flat,flat).empty());
+    expectInvalid([&] { selectComponents(flat,{},flat,cv::Mat()); });
+    const auto single = selectComponents(sample,{},sample,sample);
+    require(single.size() == 1 && single[0].hypothesis == 81);
+    require(selectComponents(sample,single,sample,sample).size() == 1);
+    require(cv::norm(sample,before,cv::NORM_INF) == 0.);
 }
 
 static void checkMotionGuide() {

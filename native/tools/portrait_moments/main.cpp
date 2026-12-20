@@ -590,20 +590,30 @@ int reflectanceViews(int argc, wchar_t** argv) {
         }
         return 0;
     }
-    if (argc < 6 || argc % 2 != 0)
-        throw std::invalid_argument("Use --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
+    const bool components = std::wstring_view(argv[1]) == L"--component-views";
+    const int first = components ? 5 : 4;
+    if (argc < first+2 || (argc-first) % 2 != 0)
+        throw std::invalid_argument(components ? "Use --component-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]" :
+                                    "Use --reflectance-views or --directional-views CPU|GPU gfpgan.onnx aligned.png output [aligned2.png output2 ...]");
     const std::wstring_view target(argv[2]);
     if (target != L"CPU" && target != L"GPU")
         throw std::invalid_argument("Expected CPU or GPU.");
     const std::string device = target == L"CPU" ? "CPU" : "GPU";
     cv::setNumThreads(1);
     ov::Core core;
-    portrait_moments::SharpGenerator generator(core, argv[3], device);
-    for (int i = 4; i < argc; i += 2) {
+    ov::InferRequest motion;
+    if (components) {
+        auto exposure = compilePortraitGraph(core, device, argv[3], {1,1,192,192}, {1,4,192,192});
+        motion = exposure.create_infer_request();
+        std::cout << "exposure device=" << exposure.get_property(ov::execution_devices).front() << std::endl;
+    }
+    portrait_moments::SharpGenerator generator(core, argv[first-1], device);
+    for (int i = first; i < argc; i += 2) {
         if (fs::exists(argv[i + 1])) throw std::invalid_argument("Use a new output directory.");
         const auto input = readPortrait(argv[i]);
-        const auto views = directional ? generator.directional(input) : generator.reflectance(input);
-        std::cout << (i - 4) / 2 << " views " << views.size();
+        const auto views = components ? generator.components(input,motion) :
+                           directional ? generator.directional(input) : generator.reflectance(input);
+        std::cout << (i - first) / 2 << " views " << views.size();
         for (const auto& view : views)
             std::cout << ' ' << view.hypothesis << ' ' << view.replay << ' ' << view.support << ' ' << view.detail;
         std::cout << std::endl;
@@ -869,7 +879,8 @@ int wmain(int argc, wchar_t** argv) {
             return motionGuides(argc, argv);
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--reflectance-views" ||
                          std::wstring_view(argv[1]) == L"--directional-views" ||
-                         std::wstring_view(argv[1]) == L"--directional-score"))
+                         std::wstring_view(argv[1]) == L"--directional-score" ||
+                         std::wstring_view(argv[1]) == L"--component-views"))
             return reflectanceViews(argc, argv);
         if (argc > 1 && std::wstring_view(argv[1]) == L"--fit-structures") {
             if (argc != 4)
