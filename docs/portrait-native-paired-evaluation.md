@@ -17510,3 +17510,36 @@ Windows 上重新编译提交版本和有其他未提交修改的本地 portrait
 修正前后这 16 帧均未满足直接生成的综合条件。最后一组为大侧脸，生成后关键点误差大幅上升。未能区分模型的关键点定位偏差和实际五官误差。边界修正单独提交为 2ab0fd9，仅用于避免在画面外引入重复五官。没有证据表明它提高人像召回。未做完整应用验收、GPU 对照或发布。
 
 [三张翻拍与候选回放](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-756/cases.html>) · [40 帧实拍及目视模式](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-756/paired.html>) · [边界修正前后](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-756/boundary.html>) · [评测统计](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-756/summary.json>) · [翻拍拟合](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-756/fitted.json>) · [裁剪核验](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-756/native-check.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-contour-transport-756/README.md>)
+
+## 第 757 轮　把双条件清晰生成移入 Windows 原生研究工具，实测第二张的增量
+
+**输入和复核**　使用第 756 轮同一批五段录像的 10 张对齐长曝光、40 帧短曝光参照和三张没有原片的现场翻拍。用于保持前后可比的历史裁剪包含上一轮发现的四张边界镜像。业务代码中的裁剪修复仍然保留。实验生成脚本逐张处理，不允许读取清晰目录。短曝光在独立评分进程中读取，按像素散列复核。13 张输入的原生曝光估计、13 张 A 路生成图和三张翻拍的两路拟合结果都与前次文件散列相同。B 路也对全部实拍重新生成。没有增加独立受试人群。
+
+**原生入口**　研究工具 PortraitMoments 的 `--fitted-views` 接受同一组离线曝光模型、GFPGAN v1.4 FP32 模型及单张 512×512 BGR 对齐照片。第一路调整亮度、色偏和频带。第二路使用该图估计出的末端曝光状态，按 0.86 与 0.14 混合末端和输入，调整色彩，翻转生成再翻回。各路独立用三个尺度的标准化带通图估计位移。每步在邻域内加权解二维法方程，限制位移总长不超过 17 像素。按原始输入拟合低频亮度。回放、局部支持、细节和双向差异检验均在整个候选上运行。若两路均通过但外观过近则保留 A，允许没有合格结果。未将此入口设为桌面应用默认路径。
+
+**40 帧参照的自动核对**　每个输入固定参照第 1、3、5、7 帧短曝光。生成器与拟合用离线参考实现评测。原生基础候选直接取可执行程序的结果。逐帧只看有没有任何候选过线。联合分配还要求不同外观不能共用同一候选。采用既有外观向量、结构相似性、边缘和清晰度联合门槛。表中各格按逐帧 / 联合排列。两个子集来自相同录像，不能视为独立泛化验收。
+
+|方法|前五张，共 20 帧|后五张，共 20 帧|全部 40 帧|
+|---|---|---|---|
+|原生曝光基线|10 / 9|16 / 9|26 / 18|
+|明暗和几何拟合的清晰人像 A+B，筛选前后|0 / 0|0 / 0|0 / 0|
+|保守纹理修正 A+B，筛选前|10 / 9|14 / 7|24 / 16|
+|保守纹理修正，静态筛选|8 / 8|7 / 4|15 / 12|
+|保守纹理修正，运动回放|10 / 9|14 / 7|24 / 16|
+
+**清晰生成的限度**　允许 4 像素对齐修正时，清晰两路仍为 0 / 0。即使把未经筛选的清晰结果附加给原生基线，逐帧和联合命中均未增加。第二路在 9 帧上同时改善特征余弦、局部平移修正后的五官相对误差和双频外观距离，但其中 8 帧对应候选未入选。相对改善不足以推断真实外观。目视评测页已验证 40 道题、五种来源、多选、跳过、返回及恢复机制。此处尚无人工盲评数据。
+
+**只借用纹理**　另将每路生成结果对齐到原生曝光估计，按不同模糊尺度预测观测误差，只注入受局部对比、可见频带和方向约束的残差。B 在 A 未命中时多覆盖 9 帧。静态回放误拒了全部这 9 帧。以 rb-00008-0163 的 B 为例，静态相关 0.847。随后在有两个原生曝光候选时由它们估计位移，沿估计轨迹取 7 点积分，再执行同一门槛。该 B 的相关升至 0.924，反向对照为 0.743。正向回放保留 16 张候选，找回 9 帧，联合增加 4 帧。它是在观察失误后增加的诊断，尚需新样本验证。即使合并原生基线和未经筛选的纹理修正，结果也仅为 27 / 18。两种新策略都未证明优于现有路径，不替换正式版。
+
+**Windows 原生复测**　离线三图同批运行。CPU 和本机 Intel UHD 630 的 GPU.0 均返回 0，曝光、编码、解码三处设备记录均符合各自请求。CPU 批次耗时 136 秒，GPU 批次 220 秒，包含模型编译并受同时运行的任务影响，不代表目标独显的速度。GPU 运行期间产生两条 CISA 内核输入布局错误记录，标准错误流为空。仍需调查驱动兼容性，不能据此宣称无错误或已在目标独显验收。两种设备和独立参考结果的入选分支均为 A、A、A+B。对照参考实现，单幅 8 位三通道平均绝对偏差最大 0.182，GPU 各图的第 99 百分位偏差不超过 1。
+
+|翻拍与分支|CPU 细节响应|CPU 模糊回放相关|目视风险|
+|---|---|---|---|
+|戴帽 A|4.91|0.993|牙齿细节无法核实|
+|浅色上衣 A|4.66|0.977|眼部不自然，疑似补画耳饰|
+|深色外套 A|5.40|0.961|镜框和嘴型无法核实|
+|深色外套 B|5.93|0.959|镜片、嘴部和脸侧纹理可疑|
+
+没有三人的清晰原片。细节响应是带通亮度标准差，噪声也会抬高分数。回放接近只能说明低频轮廓可以解释部分输入，无法给出外观正确概率。当前也不能保证覆盖每一种可能的原貌。
+
+[Windows 原生翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/cases.html>) · [40 帧实拍与目视模式](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/paired.html>) · [运动回放及反向对照](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/movement.html>) · [评测统计](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/summary.json>) · [候选增量](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/tradeoffs.json>) · [运动筛选](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/path-report.json>) · [CPU 核验](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/cpucheck.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/gpu.json>) · [GPU 核验](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/gpucheck.json>) · [内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/kernel.errors.txt>) · [归档](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/receipt.json>) · [清理](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/README.md>)
