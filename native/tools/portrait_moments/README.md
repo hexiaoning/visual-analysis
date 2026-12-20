@@ -583,3 +583,13 @@ PortraitMoments.exe --phase-optics CPU exposure.onnx spread.onnx gfpgan-v1.4-fp3
 ### Joint exposure detail check
 
 Use `--phase-sequence DEVICE exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx detail.onnx INPUT OUTPUT_DIR [...]` for the experimental variant of `--phase-polish`. It applies the learned detail correction to ordered views, checks the resulting four-view exposure against the input again and rolls back a failed trajectory. Individually supported selections stay fixed. The audit form `--phase-sequence-audit` emits the original polish selections (count from `detail ... final=`), eight effective ordered views, then the new selections. Only the last block counts toward coverage. Agreement measures compatibility with the input. It cannot establish who was photographed.
+
+### 对局部运动作出不同预测
+
+```powershell
+PortraitMoments.exe --phase-local CPU exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx detail.onnx transport.onnx aligned.png output
+```
+
+设备可选 CPU 或 GPU。用单张对齐的 512 × 512 BGR 照片，先按 `--phase-sequence` 选择保留项，再用局部滤波模型分别预测四个曝光时刻。对无法按单帧检验的预测，先验证整段回放，若原检查失败，再检查合成曝光的位置、两种尺度上的五官局部吻合，以及相邻时刻位移的连贯性。分支 3 为新结果，与所有已保留候选逐对检查差异。合计至多八张。joint=1 只表示合成的曝光通过整段检查。清晰度和回放吻合度均不能用作原貌概率。
+
+`--phase-local-audit` 在正式输出前附加四张未经筛选的预测以供检查。这四张图可能含重影和重复。入口仅供研究。

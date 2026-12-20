@@ -511,12 +511,13 @@ static void validateMotion(const Mat& raw, const Changes& changes) {
 
 static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames, bool useMotion,
                                            const std::vector<SharpView>& retained = {}, PhaseTrace* trace = nullptr,
-                                           bool recall = false) {
+                                           bool recall = false, bool adjacent = false) {
     // A middle view may resemble both endpoints even when the endpoints
     // themselves are distinct. Select the entire compatible set at once.
     if (trace) *trace = PhaseTrace{};
     double joint = useMotion ? motionAgreement(raw, frames) : 0.;
     if (!joint && recall) joint = burstAgreement(raw, frames);
+    if (!joint && adjacent) joint = adjacentAgreement(raw, frames);
     const auto different = recall ? differentBurstViews : differentShutterViews;
     std::vector<SharpView> pool;
     for (int i : {1, 2, 0, 3}) {
@@ -1231,6 +1232,79 @@ void refineInMotion(const Mat& raw, std::vector<SharpView>& views, const ModeTra
         }
         applyMotionDetail(raw, proposed, branch, views, accepted);
         if (audit) audit->insert(audit->end(),accepted.begin(),accepted.end());
+    }
+}
+
+// When the ends of an exposure have moved far apart, compare consecutive
+// predictions to one another, but still compare their integral to the input.
+// Estimate translation once on the face, then constrain local deviations.
+double adjacentAgreement(const Mat& raw, const Changes& frames) {
+    auto planes = [](const Mat& p) {
+        if (p.type()!=CV_8UC3 || p.size()!=Size(512,512))
+            throw std::invalid_argument("Expected an aligned 512px BGR portrait.");
+        const Mat y=gray(p,false);
+        return Pair{band(y,4.,16.),band(y,2.,10.)};
+    };
+    const auto input=planes(raw);
+    std::array<Pair,4> path;
+    for (int i=0; i<4; ++i) path[i]=planes(frames[i]);
+    Pair integrated;
+    for (int i=0; i<2; ++i)
+        integrated[i]=(path[0][i]+2.*path[1][i]+2.*path[2][i]+path[3][i])/6.;
+    auto compare = [](const Mat& reference, const Mat& target, Rect r, Point& offset, int pad) {
+        Mat a=reference(r), b=target(r+offset+Size(pad*2,pad*2)-Point(pad,pad));
+        if (contrast(a)<.5 || contrast(b)<.5) return -1.;
+        Point best;
+        double value=match(a,b,best);
+        offset+=best-Point(pad,pad);
+        return value;
+    };
+    auto check = [&](const Pair& a, const Pair& b, bool integral, std::array<Point,5>& offsets) {
+        Point shift;
+        if (compare(a[0],b[0],face,shift,integral ? 8 : 23)<(integral ? .90 : .76)) return 0.;
+        offsets[4]=shift;
+        double broad=0., narrow=0.;
+        for (int i=0; i<4; ++i) {
+            Point d=shift;
+            const double c=compare(a[0],b[0],regions[i],d,integral ? 0 : 8);
+            const double f=compare(a[1],b[1],regions[i],d,0);
+            if (c<(integral ? .80 : .55) || f<(integral ? .54 : .32)) return 0.;
+            offsets[i]=d;
+            broad+=c;
+            narrow+=f;
+        }
+        if (narrow<4*(integral ? .72 : .60) || broad<4*(integral ? .90 : .78)) return 0.;
+        return broad/4.;
+    };
+    std::array<Point,5> shift;
+    const double score=check(input,integrated,true,shift);
+    if (!score) return 0.;
+    std::array<bool,5> bends{};
+    for (int i=1; i<4; ++i) {
+        const auto previous=shift;
+        if (!check(path[i-1],path[i],false,shift)) return 0.;
+        if (i>1)
+            for (int j=0; j<5; ++j)
+                if (norm(shift[j]-previous[j])>6.) bends[j]=true;
+    }
+    if (bends.back() || std::count(bends.begin(),bends.end(),true)>1) return 0.;
+    return score;
+}
+
+void appendLocalMotion(const Mat& raw, const Changes& changes, ov::InferRequest& request,
+                       std::vector<SharpView>& views, std::vector<Mat>* audit) {
+    validateMotion(raw,changes);
+    const auto mask=portraitWindow(raw.size());
+    auto frames=predictPhases(raw,changes,request);
+    for (auto& p : frames) {
+        const Mat delta=mask.mul(cv::max(-68.,cv::min(68.,p)));
+        p=phaseContours(addLuma(raw,delta),mask);
+        if (audit) audit->push_back(p);
+    }
+    for (auto v : selectMotion(raw,frames,true,views,nullptr,false,true)) {
+        if (views.size()>=8) break;
+        v.hypothesis+=24;
+        views.push_back(v);
     }
 }
 

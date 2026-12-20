@@ -852,7 +852,9 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool auditFocus = std::wstring_view(argv[1]) == L"--phase-focus-audit";
     const bool focus = auditFocus || std::wstring_view(argv[1]) == L"--phase-focus";
     const bool inspectSequence = std::wstring_view(argv[1]) == L"--phase-sequence-audit";
-    const bool sequence = inspectSequence || std::wstring_view(argv[1]) == L"--phase-sequence";
+    const bool inspectLocal = std::wstring_view(argv[1]) == L"--phase-local-audit";
+    const bool localMotion = inspectLocal || std::wstring_view(argv[1]) == L"--phase-local";
+    const bool sequence = localMotion || inspectSequence || std::wstring_view(argv[1]) == L"--phase-sequence";
     const bool polish = sequence || focus || anchored || polishAudit || std::wstring_view(argv[1]) == L"--phase-polish";
     const bool ranked = polish || auditRank || std::wstring_view(argv[1]) == L"--phase-ranked";
     const bool auditClean = auditRank || std::wstring_view(argv[1]) == L"--phase-clean-audit";
@@ -870,12 +872,13 @@ int phaseMode(int argc, wchar_t** argv) {
     using portrait_moments::PhaseMode;
     const auto mode = lighting ? PhaseMode::Lights : reflected ? PhaseMode::Reflected :
                       supplement ? PhaseMode::Supplement : PhaseMode::Direct;
-    const int first = anchored ? 11 : polish ? 9 : clean ? 8 : (refineAxes || modes || gallery) ? 7 : (conditioned || portraits || pair) ? 6 : 5;
+    const int first = anchored ? 11 : localMotion ? 10 : polish ? 9 : clean ? 8 : (refineAxes || modes || gallery) ? 7 : (conditioned || portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
                                     "--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
+                                    "--phase-local|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
                                     "--phase-sequence|--phase-sequence-audit|--phase-focus|--phase-focus-audit|--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
                                     "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
                                     "--phase-bank|--phase-modes|--phase-modes-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx image output or "
@@ -891,6 +894,12 @@ int phaseMode(int argc, wchar_t** argv) {
     auto exposure = compilePortraitGraph(core, device, argv[3], {1,1,192,192}, {1,4,192,192});
     auto phase = compilePortraitGraph(core, device, argv[4], {1,5,512,512}, {1,4,512,512});
     auto motion = exposure.create_infer_request(), correction = phase.create_infer_request();
+    ov::CompiledModel localGraph;
+    ov::InferRequest localRequest;
+    if (localMotion) {
+        localGraph = compilePortraitGraph(core, device, argv[9], {1,5,512,512}, {1,4,512,512});
+        localRequest = localGraph.create_infer_request();
+    }
     ov::CompiledModel detailGraph;
     ov::InferRequest detailRequest;
     if (polish) {
@@ -970,6 +979,13 @@ int phaseMode(int argc, wchar_t** argv) {
             if (focus) portrait_moments::focusPortraits(raw, views, bank, auditFocus ? &diagnostics : nullptr);
             if (sequence) portrait_moments::refineInMotion(raw, views, bank, detailRequest,
                                                              inspectSequence ? &diagnostics : nullptr);
+        }
+        if (localMotion) {
+            const auto count = views.size();
+            portrait_moments::appendLocalMotion(raw, changes, localRequest, views,
+                                                inspectLocal ? &diagnostics : nullptr);
+            std::cout << "local device=" << localGraph.get_property(ov::execution_devices).front()
+                      << " previous=" << count << " final=" << views.size() << '\n';
         }
         if (conditioned)
             views = generator->conditioned(raw, trace, inspectConditioned ? &diagnostics : nullptr,
@@ -1085,6 +1101,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-local" || std::wstring_view(argv[1]) == L"--phase-local-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-sequence" || std::wstring_view(argv[1]) == L"--phase-sequence-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-focus" || std::wstring_view(argv[1]) == L"--phase-focus-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-polish" || std::wstring_view(argv[1]) == L"--phase-polish-audit" ||

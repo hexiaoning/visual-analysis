@@ -52,6 +52,16 @@ static void checkReflectance() {
     integral.convertTo(average, CV_8U);
     {
         auto checked=path;
+        require(adjacentAgreement(average,path)>=.90);
+        auto reversed=path;
+        std::reverse(reversed.begin(),reversed.end());
+        require(adjacentAgreement(average,reversed)>=.90);
+        std::swap(reversed[0],reversed[1]);
+        require(adjacentAgreement(average,reversed)==0.);
+        reversed[1]=flat;
+        require(adjacentAgreement(average,reversed)==0.);
+        reversed[1]=flat.row(0);
+        expectInvalid([&]{adjacentAgreement(average,reversed);});
         std::vector<SharpView> output{{path[1],0.,1.6,.90,5}};
         expectInvalid([&]{applyMotionDetail(average,path,-1,output,checked);});
         expectInvalid([&]{applyMotionDetail(average,path,2,output,checked);});
