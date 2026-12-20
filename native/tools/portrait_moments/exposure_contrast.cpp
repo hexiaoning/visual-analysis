@@ -237,7 +237,12 @@ Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request) {
     return inferPlane(plane,request,false);
 }
 
-cv::Mat componentExposure(const cv::Mat& raw, ov::InferRequest& request, bool compressed) {
+namespace {
+struct ComponentFields {
+    cv::Mat correction, drift;
+};
+
+ComponentFields computeComponent(const cv::Mat& raw, ov::InferRequest& request, bool compressed) {
     using namespace cv;
     if (raw.type() != CV_8UC3 || raw.size() != Size(512, 512))
         throw std::invalid_argument("Expected a 512x512 BGR exposure.");
@@ -281,7 +286,19 @@ cv::Mat componentExposure(const cv::Mat& raw, ov::InferRequest& request, bool co
     Mat ratio;
     cv::sqrt((pool(broad.mul(broad),29)+.60)/(pool(detail.mul(detail),29)+.20),ratio);
     const Mat boost = cv::max(.05,cv::min(1.9,.62*ratio-.28));
-    return addLight(raw,1.55*middle+boost.mul(detail)+.32*broad-.95*drift,60.f);
+    const Mat correction = 1.55*middle+boost.mul(detail)+.32*broad;
+    return {correction,drift};
+}
+} // namespace
+
+cv::Mat componentExposure(const cv::Mat& raw, ov::InferRequest& request, bool compressed) {
+    const auto fields = computeComponent(raw,request,compressed);
+    return addLight(raw,fields.correction-.95*fields.drift,60.f);
+}
+
+ComponentTrack componentTrack(const cv::Mat& raw, ov::InferRequest& request) {
+    const auto fields = computeComponent(raw,request,true);
+    return {addLight(raw,fields.correction,60.f),fields.drift};
 }
 
 cv::Mat middleView(const cv::Mat& raw, const Changes& v) {

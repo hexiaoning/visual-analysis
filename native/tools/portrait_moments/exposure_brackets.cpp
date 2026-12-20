@@ -389,6 +389,61 @@ std::vector<Mat> curvedExposure(const Mat& raw, const Changes& changes) {
     return views;
 }
 
+// Estimate and scale the odd part of motion separately for each axis.
+// Only the sign relative to the other track matters under exposure reversal.
+static Mat componentVelocity(const Mat& view, const Mat& drift) {
+    const Mat texture = band(view,.8,4.);
+    const Mat edge = band(drift,.8,4.);
+    auto energy = [](const Mat& field) {
+        Mat result;
+        blur(field.mul(field),result,{39,39});
+        cv::sqrt(result+.45,result);
+        return result;
+    };
+    const Mat ratio = energy(texture)/energy(edge);
+    const Mat gain = cv::min(3.2,cv::max(.45,.55*ratio));
+    // Preserve elongated edges where their direction is well constrained.
+    const Mat delta = gain.mul(.72*drift+.95*edge);
+    return cv::min(32.,cv::max(-32.,delta));
+}
+
+std::vector<Mat> exposureStates(const Mat& raw, const Changes& changes, const ComponentTrack& track) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || track.middle.type()!=CV_8UC3 ||
+        track.middle.size()!=raw.size() || track.drift.type()!=CV_32F || track.drift.size()!=raw.size() ||
+        !checkRange(track.drift,true,nullptr,-1024.,1024.))
+        throw std::invalid_argument("Invalid exposure track.");
+    const auto original = curvedExposure(raw,changes);
+    std::vector<Mat> result;
+    auto append = [&](const Mat& candidate) {
+        if (result.size()>=4) return;
+        for (const auto& p : result)
+            if (!differentShutterViews(p,candidate)) return;
+        result.push_back(candidate);
+    };
+    for (const auto& view : original) append(view);
+    if (result.size()==4) return result;
+    const Mat y = gray(track.middle,false);
+    const Mat normal = motion(changes,y);
+    Mat scaled = componentVelocity(y,track.drift);
+    if (scaled(face).dot(normal(face)) < 0.) scaled = -scaled;
+    // Two motion estimates can agree on coarse movement and differ on
+    // whether individual facial features are changing. Test the residual
+    // as well as the consensus, without access to any short exposure.
+    const std::array<Mat,3> fields{.60*normal+.40*scaled, scaled-.55*normal, scaled};
+    for (const Mat& field : fields) {
+        if (result.size()==4 || rms(field(face)) < .40) continue;
+        for (double scale : {1.,1.40,1.95,2.70,3.75}) {
+            const Pair pair = endpoints(track.middle,field,scale);
+            if (!differentShutterViews(pair[0],pair[1])) continue;
+            if (!supported(raw,track.middle,pair,endpoints(track.middle,field,scale/3.))) break;
+            for (const Mat& candidate : pair)
+                if (preservesFeatures(y,candidate)) append(candidate);
+            break;
+        }
+    }
+    return result;
+}
+
 std::vector<cv::Mat> bracketViews(const cv::Mat &raw, const Changes &changes) {
     auto mid = fuseContrast(raw, changes, middleView(raw, changes));
     auto y = gray(mid, false);

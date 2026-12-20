@@ -18,6 +18,13 @@ struct MotionAxis {
 std::array<MotionAxis, 4> motionAxes(const cv::Mat& raw);
 std::vector<cv::Mat> transportExposure(const cv::Mat& raw, const std::vector<cv::Mat>& views);
 
+struct ComponentTrack {
+    cv::Mat middle;  // contrast-adjusted exposure centre, BGR8
+    cv::Mat drift;   // half the signed difference of the two extreme times, float luma
+};
+ComponentTrack componentTrack(const cv::Mat& raw, ov::InferRequest& request);
+std::vector<cv::Mat> exposureStates(const cv::Mat& raw, const Changes& changes, const ComponentTrack& track);
+
 // Each map is a signed change in brightness relative to the single observation.
 cv::Mat componentExposure(const cv::Mat& raw, ov::InferRequest& request, bool compressed);
 Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request);

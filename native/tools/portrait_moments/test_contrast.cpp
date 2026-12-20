@@ -219,6 +219,15 @@ int main() {
         for (auto& field : offsets)
             field = cv::Mat::zeros(192, 192, CV_32F);
         cv::Mat flat(512, 512, CV_8UC3, cv::Scalar(41, 90, 170));
+        {
+            ComponentTrack track{flat.clone(), cv::Mat::zeros(flat.size(), CV_32F)};
+            const auto views = exposureStates(flat,offsets,track);
+            require(views.size() == 1 && cv::norm(views[0],flat,cv::NORM_INF)==0.);
+            expectInvalid([&] { exposureStates(flat,offsets,{flat,track.drift.row(0)}); });
+            expectInvalid([&] { exposureStates(flat,offsets,{flat,flat}); });
+            track.drift.at<float>(90,120) = std::numeric_limits<float>::quiet_NaN();
+            expectInvalid([&] { exposureStates(flat,offsets,track); });
+        }
 
         {
             expectInvalid([&] { localAppearanceResiduals(flat, flat.col(0)); });

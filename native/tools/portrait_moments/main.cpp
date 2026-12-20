@@ -823,7 +823,9 @@ void contrast(const std::string& device, wchar_t** argv, int argc, bool brackets
         const auto raw = readPortrait(argv[arg]);
         const auto changes = portrait_moments::inferChanges(raw, request);
         std::vector<cv::Mat> result;
-        if (std::wstring_view(argv[1]) == L"--exposure-curved") {
+        if (std::wstring_view(argv[1]) == L"--exposure-states") {
+            result = portrait_moments::exposureStates(raw, changes, portrait_moments::componentTrack(raw,request));
+        } else if (std::wstring_view(argv[1]) == L"--exposure-curved") {
             result = portrait_moments::curvedExposure(raw, changes);
         } else if (brackets) {
             result = portrait_moments::bracketViews(raw, changes);
@@ -941,6 +943,7 @@ int wmain(int argc, wchar_t** argv) {
         const bool paired = argc > 1 && std::wstring_view(argv[1]) == L"--refine-exposure-pairs";
         const bool brackets = argc > 1 && (std::wstring_view(argv[1]) == L"--exposure-brackets" ||
                                            std::wstring_view(argv[1]) == L"--exposure-curved" ||
+                                           std::wstring_view(argv[1]) == L"--exposure-states" ||
                                            std::wstring_view(argv[1]) == L"--exposure-transport" ||
                                            std::wstring_view(argv[1]) == L"--exposure-calibrated");
         const bool adjust = brackets || (argc > 1 && std::wstring_view(argv[1]) == L"--exposure-contrast");
@@ -949,7 +952,7 @@ int wmain(int argc, wchar_t** argv) {
             throw std::invalid_argument("Use PortraitMoments.exe CPU|GPU graph.onnx portrait.png output [moment ...]\n"
                                         "or PortraitMoments.exe --exposure-detail|--fitted-views|--level-views|--shutter-views|--edge-views|--light-views|--gradient-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
                                     "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected|--sharp-color|--sharp-screen-color|--sharp-evidence CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx aligned.png output\n"
-                                        "or PortraitMoments.exe --exposure-contrast|--exposure-brackets|--exposure-calibrated|--exposure-transport|--exposure-curved CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
+                                        "or PortraitMoments.exe --exposure-contrast|--exposure-brackets|--exposure-calibrated|--exposure-transport|--exposure-curved|--exposure-states CPU|GPU exposure.onnx portrait.png output [portrait2.png output2 ...]\n"
                                         "or PortraitMoments.exe --refine-sequence CPU|GPU sequence.onnx refinement.onnx "
                                         "[--additional-refinement graph.onnx ...] [--positions 1,3,5,7] "
                                         "portrait.png output [portrait2.png output2 ...]\n"
