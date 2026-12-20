@@ -432,6 +432,10 @@ int main() {
         std::vector<SharpView> emptyViews;
         std::array<std::array<float,4>,12> scores{};
         expectInvalid([&] { preferCleanModes(flat, emptyViews, {}, unused, scores); });
+        expectInvalid([&] { polishPortraits(flat, emptyViews, {}, unused); });
+        expectInvalid([&] { polishPortraits(flat.row(0), emptyViews, {}, unused); });
+        std::vector<SharpView> duplicates{{flat},{flat}};
+        expectInvalid([&] { polishPortraits(flat, duplicates, {}, unused); });
         require(compatibleSet({}, {}).empty());
         require(compatibleSet({0, 0}, {.4, .8}) == std::vector<int>{1});
         require(compatibleSet({0, 0}, {.4, .8}, 1) == std::vector<int>{0});

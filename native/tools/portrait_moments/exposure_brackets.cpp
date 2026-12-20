@@ -952,6 +952,76 @@ void preferCleanModes(const Mat& raw, std::vector<SharpView>& views, const ModeT
     }
 }
 
+static Mat polishPrediction(const Mat& observation, const Mat& draft, const Mat& mask,
+                             ov::InferRequest& request) {
+    auto input = request.get_input_tensor();
+    if (input.get_shape() != ov::Shape{1,2,512,512} || input.get_element_type() != ov::element::f32 ||
+        !input.is_continuous())
+        throw std::invalid_argument("Expected two 512px detail planes.");
+    const Mat y = gray(draft, false);
+    const Mat high = y - smooth(y, 9.);
+    Mat first(y.size(), CV_32F, input.data<float>());
+    Mat second(y.size(), CV_32F, input.data<float>() + y.total());
+    observation.convertTo(first, CV_32F, 1./24.);
+    high.convertTo(second, CV_32F, 1./24.);
+    request.infer();
+    auto output = request.get_output_tensor();
+    if (output.get_shape() != ov::Shape{1,1,512,512} || output.get_element_type() != ov::element::f32 ||
+        !output.is_continuous())
+        throw std::runtime_error("Expected one 512px detail result.");
+    Mat plane(y.size(), CV_32F, output.data<float>());
+    if (!checkRange(plane, true, nullptr, -80., 80.))
+        throw std::runtime_error("Invalid detail result.");
+    const Mat change = 24.*plane - high;
+    return addLuma(draft, mask.mul(cv::max(-22., cv::min(22., change))));
+}
+
+void polishPortraits(const Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
+                      ov::InferRequest& request, std::vector<Mat>* trials) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || views.size()>8)
+        throw std::invalid_argument("Expected one aligned portrait and up to eight views.");
+    std::array<bool,12> used{};
+    for (const auto& v : views) {
+        const int n = v.hypothesis/8*4 + v.hypothesis%4;
+        if (v.hypothesis < 0 || n >= 12 || used[n] || v.image.type()!=CV_8UC3 || v.image.size()!=raw.size())
+            throw std::invalid_argument("Invalid portrait selection.");
+        used[n] = true;
+    }
+    for (const auto& v : bank.residual.views)
+        if (v.image.type()!=CV_8UC3 || v.image.size()!=raw.size())
+            throw std::invalid_argument("Missing unordered prediction.");
+    if (trials) trials->clear();
+    const Mat mask = portraitWindow(raw.size());
+    const Mat y = gray(raw,false);
+    const Mat observation = y - smooth(y,9.);
+    auto distinctFromRest = [&](const Mat& picture, size_t skip) {
+        for (size_t j = 0; j < views.size(); ++j)
+            if (j != skip && !differentShutterViews(picture,views[j].image)) return false;
+        return true;
+    };
+    // A correction never inherits the replay of the old motion sequence.
+    // Failed checks leave the old pixels and their original evidence intact.
+    for (size_t i = 0; i < views.size(); ++i) {
+        auto& old = views[i];
+        SharpView v{polishPrediction(observation, old.image, mask, request)};
+        if (trials) trials->push_back(v.image);
+        if (!assessStructure(raw,v) || v.detail < std::max(1.6,.90*old.detail)) continue;
+        if (old.hypothesis%8 < 4 && v.replay + .02 < old.replay) continue;
+        if (!distinctFromRest(v.image,i)) continue;
+        v.hypothesis = old.hypothesis/8*8 + old.hypothesis%4;
+        old = v;
+    }
+    // Revisit individual residual modes, including cases with no initial hit.
+    for (size_t j = 0; j < 4 && views.size() < 8; ++j) {
+        if (used[8+j]) continue;
+        SharpView v{polishPrediction(observation,bank.residual.views[j].image,mask,request)};
+        if (assessStructure(raw,v) && v.detail >= 1.6 && distinctFromRest(v.image,views.size())) {
+            v.hypothesis = 16 + static_cast<int>(j);
+            views.push_back(v);
+        }
+    }
+}
+
 std::vector<SharpView> phaseModes(const Mat& raw, const Changes& changes,
                                   ov::InferRequest& primary, ov::InferRequest& alternate,
                                   ov::InferRequest& modes, ModeTrace* trace, bool bankOnly) {

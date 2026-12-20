@@ -501,3 +501,14 @@ PortraitMoments.exe --phase-ranked-audit CPU exposure.onnx spread.onnx alternate
 三条研究命令均支持 CPU 和 GPU。第一条仅导出单张输入的十二张原始预测供构造训练对，跳过选择和回放。后两条使用第 790 轮双通道评分器。每块输入为候选及其对应观测的高通亮度，批次顺序为左图眼区、右图眼区、鼻、口，形状为 4 × 2 × 64 × 64。推理不接收实拍参考。排序分用于同输入下的相对比较，不能作为身份概率。
 
 替换沿用局部重影实验的差异、细节和排序增量规则。常规模式只写选中图，审计模式额外保留全部预测，日志格式与 `--phase-clean-audit` 相同。旧单通道评分器只能用于原有命令，模型不可混用。
+
+### 用观测和初选图共同预测细节修正量
+
+```powershell
+PortraitMoments.exe --phase-polish CPU exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx detail.onnx aligned.png output
+PortraitMoments.exe --phase-polish-audit CPU exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx detail.onnx aligned.png audit
+```
+
+两条命令都可将 CPU 换为 GPU。第 791 轮的研究模型以原输入和单张初选图为两个通道，分别减去 σ 为 9 的高斯低频并除以 24，输入 1 × 2 × 512 × 512，输出 1 × 1 × 512 × 512 的修正后亮度高频。按原比例计算与初选图的亮度差，截断在 ±22 内，以椭圆窗口叠加到原色图。
+
+每次修正后单独核对模糊回放、细节强度和与其余图的差异。未通过则保留原图。再尝试从未使用的无序预测里补充通过检查的图，合计最多八张。常规模式仅输出最终选中图。审计模式按顺序保存 N 张初选、N 张修正试验和 K 张最终图。N 与 K 见日志 initial 和 final。各分数只描述观测支持和局部细节，无法证明身份。
