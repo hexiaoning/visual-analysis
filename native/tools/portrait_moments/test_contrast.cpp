@@ -1,3 +1,4 @@
+#include "../../src/portrait_crop.h"
 #include "exposure_contrast.h"
 #include "sharp_views.h"
 
@@ -26,9 +27,47 @@ void expectInvalid(Fn fn) {
 }
 }
 
+static void checkPortraitCrop() {
+    using visual::portrait_crop::aligned;
+    const auto check = [](bool ok, const char* name) {
+        if (!ok)
+            throw std::runtime_error(name);
+    };
+    cv::Mat source(256, 320, CV_8UC3);
+    cv::RNG(441).fill(source, cv::RNG::UNIFORM, 0, 256);
+    const auto fit = cv::Matx23f(1.25f, 0.f, -28.5f, 0.f, 1.25f, -21.75f);
+    const cv::Size size(302, 258);
+    for (const int flag : {cv::INTER_LINEAR, cv::INTER_CUBIC}) {
+        cv::Mat expected;
+        cv::warpAffine(source, expected, fit, size, flag, cv::BORDER_REFLECT_101);
+        check(cv::norm(expected, aligned(source, fit, size, flag), cv::NORM_INF) == 0., "Cropped interior changed");
+    }
+    // The only bright object in this image must not reappear above the frame.
+    const cv::Matx23d top(1., 0., 0., 0., 1., 96.);
+    cv::Mat marker(256, 320, CV_8UC3, cv::Scalar(25, 58, 90));
+    cv::circle(marker, {151, 63}, 10, {240, 240, 240}, -1);
+    const auto extended = aligned(marker, top, {320, 352});
+    check(cv::norm(marker, extended.rowRange(96, 352), cv::NORM_INF) == 0., "Visible area changed");
+    double maximum = 0.;
+    cv::minMaxLoc(extended.rowRange(0, 96).reshape(1), nullptr, &maximum);
+    check(maximum < 125., "Reflected mark in padding");
+    const auto rotation = cv::getRotationMatrix2D({160.f, 128.f}, -17., .86);
+    cv::Mat expected;
+    cv::warpAffine(source, expected, rotation, {321, 257}, cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+    cv::Mat support(source.size(), CV_8U, cv::Scalar(255)), valid;
+    cv::warpAffine(support, valid, rotation, expected.size(), cv::INTER_LINEAR);
+    check(cv::norm(expected, aligned(source, rotation, expected.size()), cv::NORM_INF, valid == 255) == 0., "Rotated support changed");
+    const cv::Mat uniform(source.size(), CV_8UC3, cv::Scalar(21, 47, 103));
+    const auto filled = aligned(uniform, rotation, expected.size());
+    check(cv::norm(filled, cv::Mat(filled.size(), filled.type(), cv::Scalar(21, 47, 103)), cv::NORM_INF) == 0., "Constant color changed");
+    expectInvalid([&] { aligned(source, cv::Matx23d::zeros(), size); });
+    expectInvalid([&] { aligned(source, cv::Matx23d(1., 0., 500., 0., 1., 0.), size); });
+}
+
 int main() {
     try {
         cv::setNumThreads(1);
+        checkPortraitCrop();
         Changes offsets;
         for (auto& field : offsets)
             field = cv::Mat::zeros(192, 192, CV_32F);

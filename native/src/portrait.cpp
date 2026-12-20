@@ -1,4 +1,5 @@
 #include "portrait.h"
+#include "portrait_crop.h"
 #include "block_portrait.h"
 #include "model_session.h"
 #include "vision_models.h"
@@ -150,9 +151,7 @@ std::vector<Face> align(Inference& detector, const cv::Mat& pixels, std::optiona
         if (!reliable) {
             continue;
         }
-        cv::Mat crop;
-        cv::warpAffine(pixels, crop, matrix, {portraitSize, portraitSize},
-                       cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+        auto crop = portrait_crop::aligned(pixels, matrix, {portraitSize, portraitSize});
         faces.push_back({std::move(crop), std::move(matrix), detection.score, detection.box});
     }
     return faces;
@@ -622,15 +621,12 @@ std::optional<ScreenPortraitResult> restoreMoirePortrait(
     const double scale = 512. / std::max(source.cols, source.rows);
     const double x = 256. - .5*scale*source.cols, y = 256. - .5*scale*source.rows;
     const cv::Matx23d scene(scale, 0., x, 0., scale, y);
-    cv::Mat view;
-    cv::warpAffine(source, view, scene, {512, 512}, cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+    const auto view = portrait_crop::aligned(source, scene, {512, 512});
     const auto corrected = screenModelImage(models / L"esdnet-tip-512.onnx", view, false, preferGpu);
     if (cancel)
         throw std::runtime_error("Screen portrait restoration canceled");
     const cv::Matx33d sceneToSource(1./scale, 0., -x/scale, 0., 1./scale, -y/scale, 0., 0., 1.);
-    cv::Mat aligned;
-    cv::warpAffine(corrected, aligned, sourceToAligned*sceneToSource, {512, 512},
-                   cv::INTER_CUBIC, cv::BORDER_REFLECT_101);
+    const auto aligned = portrait_crop::aligned(corrected, sourceToAligned*sceneToSource, {512, 512}, cv::INTER_CUBIC);
     const auto secondFace = centeredScreenAlignment(aligned, models);
     if (cancel)
         throw std::runtime_error("Screen portrait restoration canceled");
@@ -639,8 +635,7 @@ std::optional<ScreenPortraitResult> restoreMoirePortrait(
     const auto& m = *secondFace;
     const auto stage = cv::getRotationMatrix2D_(cv::Point2f(256.f, 256.f), 5., .91);
     const auto alignment = stage * cv::Matx33d(m(0, 0), m(0, 1), m(0, 2), m(1, 0), m(1, 1), m(1, 2), 0., 0., 1.);
-    cv::Mat generatorInput;
-    cv::warpAffine(aligned, generatorInput, alignment, {512, 512}, cv::INTER_CUBIC, cv::BORDER_REFLECT_101);
+    const auto generatorInput = portrait_crop::aligned(aligned, alignment, {512, 512}, cv::INTER_CUBIC);
     const auto generated = screenModelImage(models / L"gfpgan-v1.4-fp32.onnx", generatorInput, true, preferGpu);
     cv::Matx23d inverse;
     cv::invertAffineTransform(alignment, inverse);
@@ -679,10 +674,9 @@ PortraitMotionResult restorePortraitMotion(const cv::Mat& source, const std::fil
     const int top = cvRound(center[1]) - side / 2;
     const cv::Matx23d toContext(1., 0., -left, 0., 1., -top);
     cv::Mat region, patch, aligned;
-    cv::warpAffine(source, region, toContext, {side, side}, cv::INTER_NEAREST, cv::BORDER_REFLECT_101);
+    cv::warpAffine(source, region, toContext, {side, side}, cv::INTER_NEAREST, cv::BORDER_REPLICATE);
     cv::resize(region, patch, {modelSize, modelSize}, 0., 0., cv::INTER_AREA);
-    cv::warpAffine(source, aligned, affine, {portraitSize, portraitSize}, cv::INTER_LINEAR,
-                   cv::BORDER_REFLECT_101);
+    aligned = portrait_crop::aligned(source, affine, {portraitSize, portraitSize});
 
     // Keep motion inference in the original shooting orientation. Only transport
     // the model's residual to the face coordinates.
