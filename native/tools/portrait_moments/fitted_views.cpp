@@ -1049,6 +1049,27 @@ std::vector<SharpView> SharpGenerator::visibleLid(const Mat& raw) {
     return views;
 }
 
+// Replace only one appearance. Multiple collisions could merge two distinct
+// interpretations. Keep the established local regression for its own mode.
+void retainLine(std::vector<SharpView>& views, const SharpView& line) {
+    if (views.size()>4) throw std::invalid_argument("Too many portrait candidates.");
+    if (line.image.empty()) return;
+    requireFace(line.image);
+    SharpView* overlap=nullptr;
+    for (auto& v:views) {
+        requireFace(v.image);
+        if (differentShutterViews(v.image,line.image)) continue;
+        if (overlap) return;
+        overlap=&v;
+    }
+    if (!overlap) {
+        if (views.size()<4) views.push_back(line);
+    } else if (overlap->hypothesis!=121 && line.detail>overlap->detail &&
+               line.replay>=overlap->replay-.02 && line.support>=overlap->support-.02) {
+        *overlap=line;
+    }
+}
+
 std::vector<SharpView> SharpGenerator::lids(const Mat& raw, ov::InferRequest& motion) {
     auto views = reframed(raw,motion);
     if (views.size()==4) return views;
@@ -1056,10 +1077,7 @@ std::vector<SharpView> SharpGenerator::lids(const Mat& raw, ov::InferRequest& mo
     const auto tone=mean(raw(toneRegion));
     // Direct contrast transfer can amplify screen patterns and clipping.
     if (!tinted(raw) && tone[0]*.114+tone[1]*.587+tone[2]*.299<=145.) {
-        SharpView line = lineView(raw,estimate);
-        if (!line.image.empty() && std::all_of(views.begin(),views.end(),[&](const SharpView& v) {
-            return differentShutterViews(v.image,line.image);
-        })) views.push_back(line);
+        retainLine(views,lineView(raw,estimate));
     }
     if (views.size()<4)
         appendAlignedView(raw,decode(encode(narrowGuide(raw,estimate))),142,views);

@@ -37,6 +37,7 @@ std::vector<SharpView> profileViews(const cv::Mat& raw, const std::vector<SharpV
 void appendAlignedView(const cv::Mat& raw, const cv::Mat& draft, int id, std::vector<SharpView>& result);
 cv::Mat lineEstimate(const cv::Mat& raw);
 SharpView lineView(const cv::Mat& raw, const cv::Mat& estimate);
+void retainLine(std::vector<SharpView>& views, const SharpView& line);
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);

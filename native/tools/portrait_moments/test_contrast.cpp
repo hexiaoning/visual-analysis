@@ -59,6 +59,23 @@ static void checkReflectance() {
     expectInvalid([&] { lineEstimate(flat.row(1)); });
     expectInvalid([&] { lineView(flat, cv::Mat()); });
     require(lineView(flat, lineEstimate(flat)).image.empty());
+    SharpView replacement{sample,.96,2.7,.95,141};
+    std::vector<SharpView> lineSet;
+    retainLine(lineSet,replacement);
+    require(lineSet.size()==1 && lineSet.front().hypothesis==141);
+    for (const SharpView& saved : std::vector<SharpView>{
+        {sample,.96,2.6,.95,121}, {sample,.96,2.8,.95,101},
+        {sample,.99,2.6,.95,101}, {sample,.96,2.6,.98,101}}) {
+        lineSet={saved};
+        retainLine(lineSet,replacement);
+        require(lineSet.size()==1 && lineSet.front().hypothesis==saved.hypothesis);
+    }
+    lineSet={SharpView{sample,.97,2.4,.96,101}};
+    retainLine(lineSet,replacement);
+    require(lineSet.size()==1 && lineSet.front().hypothesis==141);
+    lineSet.assign(2,SharpView{sample,.97,2.4,.96,101});
+    retainLine(lineSet,replacement);
+    require(lineSet.size()==2 && lineSet[0].hypothesis==101 && lineSet[1].hypothesis==101);
     const auto line = lineEstimate(sample);
     require(line.size()==sample.size() && line.type()==sample.type());
     require(cv::norm(line, lineEstimate(sample), cv::NORM_INF)==0.);
