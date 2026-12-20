@@ -17921,3 +17921,32 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **运行与归档**　Windows 本机 TestContrast 通过。6 组包含 3 张翻拍和 3 组实拍，CPU 复跑 8 张输出与全量运行散列相同。CPU 和 Intel UHD 630 在此次负载下分别花费 16.3 和 24.7 秒，含模型加载。日志报告 CPU 和 GPU.0，8 张图的单通道绝对差最大为 1。核显同时写出 CISA 内核头诊断，未在目标独显上复测。两份对照页的 400 张预览全部解码，切换按钮及滑杆经脚本检查，未做浏览器版面验收。清理 450 个文件，按逻辑长度共 90,797,579 字节。保留复现文档、对照页和校验记录。
 
 [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/screens.html>) · [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/paired.html>) · [逐组得失](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/audit-results.json>) · [旧版评分](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/results-curve.json>) · [新版评分](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/results-states.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-state-ensemble-770/README.md>)
+
+## 第 771 轮　让清晰候选共享风格，分开拟合眼睑与嘴形
+
+**目标**　第 770 轮的两张运动估计有时能分别命中不同的实拍帧，但仍保留重影。这里以 3 张用户翻拍和 12 组历史 RB2V-Face 实拍作对照。实拍包括 5 组运动对照、3 组历史漏例和 4 组其他录像片段，按上一轮的表现挑选，不能推断总体准确率。全部 15 组只输入单张对齐图，复跑的 25 张运动估计与上轮 PNG 的 SHA-256 全部一致。
+
+**Windows 原生实现**　c9402fd 增加离线研究命令 `--trajectory-views`。用第 665 轮曝光模型估计同次曝光中可能不同的外观。若仅有一张、明显偏红暗或过亮，使用对数光照与抑制反光的两个解释。GFPGAN 1.4 分别编码各图，16 层风格向量的前 4、中间 6、末 6 层分别按 72%、22%、86% 向组均值收缩，保留每张图的空间条件。用每张图的配准位移和全组平滑位移分别按 0.68、0.22 校正生成细节。按 10、6、3.6 像素尺度逐步改正低频轮廓。d703000 对尚未入选的分支再用原图的低频亮度、部分运动差和生成细节尝试补选。原先已入选的图全部保留，逐张核对了输出顺序和文件摘要。
+
+**筛选**　新命令要求单图模糊回放相关至少 0.90，四区平均相关至少 0.85，每区至少 0.75，细节标准差 1.6 至 7.5。第二张起与每张已选图双向检查，局部对齐后至少两区残差达到 0.10。每组至多四张。输出编号为生成分支，无法据此确定运动的先后顺序或真实外观概率。
+
+**实拍复核**　每组用实拍短曝光第 1、3、5、7 帧核对，共 48 张。沿用上轮逐帧评分与严格一对一分配。下面将所有路径都限制到相同的单图回放、区域支持、1.60 至 7.50 细节区间。试验组合从合格图中先选全脸局部融合，再选原生共享风格，最后选眼部优先，均需与已选图逐对通过差异检查。只用低清输入和生成图筛选，选好后才查原片评分。该组合仅在研究脚本验证。
+
+| 相同单图筛选条件 | 输出数 | 逐帧通过 | 严格一对一 | 同时区分的外观对 | 无输出组 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 770 轮运动估计 | 6 | 9 | 3 | 0 | 6 |
+| 共享风格 | 12 | 5 | 3 | 0 | 2 |
+| 共享风格加补选 | 22 | 11 | 6 | 1 | 0 |
+| 全脸局部融合 | 9 | 12 | 6 | 0 | 3 |
+| 眼部优先 | 8 | 11 | 4 | 0 | 5 |
+| 三路组合 | 23 | 19 | 10 | 2 | 0 |
+
+**只比较原始输出时结论不同**　第 770 轮原生运动估计有 21 张，其中有些是利用整组曝光来解释输入，单独回放偏弱。未经本轮追加的单图筛选，原先能匹配 27 帧，严格分配 13 帧，覆盖 4 个外观对。全脸局部融合在用光流对齐后，按两个尺度的局部相关、梯度夹角和能量比传递细节，去掉局部偏置。眼部优先进一步收紧非眼部区域的增益。二者在追加单图筛选前分别通过 21 和 27 帧，严格分配 12 和 13 帧，各有 11 张候选达不到 0.90 回放、区域支持或 0.85 至 7.5 细节要求。若组合时把眼部优先排第一并用 0.85 下限，可通过 24 帧，严格分配仍为 10。同顺序下限改回 1.6 后为 19 和 9。所有组合都没解决四组共同漏例。正式应用未改默认算法。
+
+**眼部核对**　以两眼各 86×48 区域计算 1.25 像素尺度的梯度，允许每只眼在正负 5 像素内平移。以两眼平均梯度方向相关性选出一张最接近参照的整脸，再看眼部梯度强度与实拍之比。该步骤只用于事后诊断。48 张参照中，眼部优先试验在 46 张上的强度比更靠近 1，方向相关从平均 0.637 到 0.640，30 张改善，目视仍偏糊。原生共享风格加补选的强度比平均 1.31，方向相关降至 0.612。细节更重也会改变眼形。
+
+**目视复核**　rb-00008-0937 的两张原生输出分别匹配到第 1 和第 5 帧，轮廓比旧版清楚，但眼角、鼻孔和发际线仍偏离实拍。rb-00008-0063 的全脸融合与补选图分别匹配第 3 和第 7 帧，补选图远侧眼睛失真。rb-00010-0106 的重影被画成错位的镜框。自动得分不能证明人眼所见相同。三张翻拍只用各自单张对齐图，分别保留 1、2、2 张，两个多候选组的两眼差异均超过 0.10。第二张暗眼区的细节仍不可靠，第三张出现带镜框与弱化反光两种解释。无清晰真值可验证。
+
+**设备及归档**　Windows 上三次构建的 TestContrast 均通过。第二张翻拍、rb-00008-0937、rb-00010-0000 共六张输出，CPU 复跑文件摘要与全量相同。曝光、编码、解码分别报告 CPU 和 GPU.0，含加载用时 45.8 和 67.5 秒，Intel UHD 630 同时写出 CISA 内核头诊断，分支一致，最大通道差为 3。计时有其他并发负载，未在目标独显上复测。两份对照页共 183 张内嵌预览，逐张验证解码，并用脚本测试图像切换和分界线，未做浏览器版面验收。已删除本轮 378 个临时文件，共 81,770,175 字节。
+
+[三张翻拍和模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/screens.html>) · [实拍原图与各路线对照](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/paired.html>) · [组合结果索引](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/samples.md>) · [统一筛选](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/strict-gate.json>) · [组合分配](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/minimum.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-sharp-trajectory-771/README.md>)
