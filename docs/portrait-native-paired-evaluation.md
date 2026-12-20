@@ -17847,3 +17847,26 @@ Windows 原生研究命令 `--reflectance-views`（f53f633）对每张对齐的�
 **清理**　两页文档已内嵌 106 幅对照图。按散列核验后移除 136 张独立 PNG、18 个构建文件和 106 个已归档脚本，共 260 项、47,396,705 字节。未新增模型副本。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/screens.html>) · [十五组实拍](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/paired.html>) · [清晰原片筛选诊断](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/truegate.json>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/verdict.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/runCPU.json>) · [核显](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/runGPU.json>) · [方向回放诊断](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/lines.json>) · [设备比较](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/paired-devices.json>) · [归档校验](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-color-ambiguity-767/README.md>)
+
+## 第 768 轮　用运动方向回放补选单图候选
+
+Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--directional-score`。正式程序的默认流程保持不变。先对单张输入做第 767 轮的两次 GFPGAN 推理，原有筛选通过的图仍优先保留。仅对尚未入选的生成稿尝试反投影，每个分支最多提供一个结果。
+
+**方向拟合**　在 128×128 的亮度带通图上粗搜直线模糊核的方向和长度，允许平移，再局部细搜。将模糊核映射到 512×512。以输入的低频亮度和生成稿的中高频为起点，沿居中的模糊核回投四次残差。生成时不使用搜索所得的平移。评估时重估方向和长度，细化平移，再对回放结果检查整体相关（至少 0.90）、双眼鼻口四区最低和平均相关（至少 0.75 和 0.85）。清晰稿的带通细节标准差范围仍为 0.85 至 7.50。第二张还必须通过双向差异检查，且至少两处局部残差达到 0.10。
+
+**评测**　沿用第 767 轮的 3 张单图翻拍、9 组历史漏例和另外 6 组 RB2V-Face 长曝光样本。生成进程仅使用单张输入与本地模型，冻结 CPU 输出和散列后才在独立评测进程加载短曝光原片。每组以第 1、3、5、7 帧为参照，复用之前的结构相似性、局部边缘、清晰度比和人脸特征四项标准。联合计数要求不同的候选分别对应更接近自己的不同原片。样本重复使用，属于开发集复测，自动命中不等于人眼认可。另用 60 个真实配对和 60 个固定跨拍摄错配单独检查回放筛选。
+
+**结果**　原有 20 张 CPU 候选与第 767 轮的 PNG 散列全部相同。三张翻拍仍分别入选 1、2、2 张，无原片可以核实。9 组历史漏例和另外 6 组实拍各有 5 组多选出一张，但对实拍外观的命中没有增加。
+
+| 实拍样本 | 原候选数 | 补选后 | 原逐帧命中 | 补选后逐帧命中 | 补选后联合命中 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 9 组历史漏例 | 9 | 14 | 0/36 | 0/36 | 0/36 |
+| 6 组追加样本 | 6 | 11 | 1/24 | 1/24 | 1/24 |
+
+唯一命中仍是 rb-00008-0911 的第 5 帧，来自分支 61。在出现第二张候选的 10 组共 40 次比较中，分支 72 相比第一张的平均结构相似性从 0.8271 降至 0.7936，局部边缘分从 0.1382 降至 0.0686。40 次中仅 3 次边缘分提高，30 次低于绝对阈值 0.10。反投影能压低回放误差，无法保证新增五官边缘接近真实原片。
+
+**单独检查筛选**　相同 60 张真实短曝光，静态检查通过 3 张，方向回放通过 25 张。60 个跨拍摄错配均未通过。120 个判定与上一轮离线诊断一致。错配来自不同拍摄，不能代表同一人相近表情的区分难度。真实原片通过率与生成结果命中率需要分别统计。本轮不建议将补选作为正式默认值。
+
+**设备与验证**　原生 TestContrast 通过，含已知运动模糊和平移、镜像错配、常量和非法输入。CPU 与 Intel 核显均记录编码器和解码器的实际设备。翻拍 2、翻拍 3、rb-00009-0414 三组从启动到第三组报出结果，CPU 用时 55.25 秒，核显 214.83 秒，入选分支一致，共 5 张图，各通道最大绝对差为 1 级。这三组没有入选分支 72，未验证该分支在核显上入选时的逐像素差异。计时含加载和并发负载，只描述本机这次运行。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/screens.html>) · [十五组实拍](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/paired.html>) · [回放筛选正反例](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/native-replay.json>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/verdict.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/runCPU.json>) · [核显](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/runGPU.json>) · [设备比较](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/paired-devices.json>) · [归档校验](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/README.md>)
