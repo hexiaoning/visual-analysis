@@ -49,6 +49,7 @@ class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
     std::vector<SharpView> trajectory(const cv::Mat& raw, ov::InferRequest& motion, bool combine = false);
+    std::vector<SharpView> phaseLighting(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
     std::vector<SharpView> visibleLid(const cv::Mat& raw);
     std::vector<SharpView> lids(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> reframed(const cv::Mat& raw, ov::InferRequest& motion);
@@ -73,7 +74,7 @@ class SharpGenerator {
 };
 
 std::vector<SharpView> phaseViews(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
-                                  ov::InferRequest& request, SharpGenerator* generator = nullptr);
+                                  ov::InferRequest& request, SharpGenerator* generator = nullptr, bool lighting = false);
 cv::Mat colorPortrait(const cv::Mat& guide, const cv::Mat& draft);
 std::vector<SharpView> colorViews(const cv::Mat& raw, const std::vector<cv::Mat>& guides,
                                   const std::vector<cv::Mat>& drafts, ov::InferRequest& landmarks);

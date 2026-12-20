@@ -830,11 +830,12 @@ int sharpViews(int argc, wchar_t** argv) {
 }
 
 int phaseMode(int argc, wchar_t** argv) {
-    const bool portraits = std::wstring_view(argv[1]) == L"--phase-portraits";
+    const bool lighting = std::wstring_view(argv[1]) == L"--phase-lights";
+    const bool portraits = lighting || std::wstring_view(argv[1]) == L"--phase-portraits";
     const int first = portraits ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views CPU|GPU exposure.onnx phase.onnx image output or "
-                                    "--phase-portraits CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
+                                    "--phase-portraits|--phase-lights CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
     const std::wstring_view requested(argv[2]);
     if (requested != L"CPU" && requested != L"GPU")
         throw std::invalid_argument("Expected CPU or GPU.");
@@ -850,13 +851,14 @@ int phaseMode(int argc, wchar_t** argv) {
     for (int i = first; i < argc; i += 2) {
         const auto raw = readPortrait(argv[i]);
         const auto changes = portrait_moments::inferChanges(raw, motion);
-        const auto views = portrait_moments::phaseViews(raw, changes, correction, generator.get());
+        const auto views = portrait_moments::phaseViews(raw, changes, correction, generator.get(), lighting);
         publishPortraits(argv[i+1], views.size(), [&](const fs::path& path, std::size_t n) {
             writeImage(path, views[n].image);
         });
         for (const auto& v : views) {
             const bool joint = !portraits && v.hypothesis >= 4;
-            const int index = portraits ? (v.hypothesis - 91) * 3 : v.hypothesis % 4;
+            const int index = portraits ? ((v.hypothesis - 91) % 2) * 3 : v.hypothesis % 4;
+            if (lighting) std::cout << "guide=" << (v.hypothesis < 93 ? "log" : "diffuse") << ' ';
             std::cout << "phase=" << index << " joint=" << joint << " agreement="
                       << (joint ? v.support : v.replay) << " detail=" << v.detail << '\n';
         }
@@ -940,7 +942,8 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 
 int wmain(int argc, wchar_t** argv) {
     try {
-        if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits"))
+        if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-lights"))
             return phaseMode(argc, argv);
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--motion-guide" || std::wstring_view(argv[1]) == L"--motion-views"))
             return motionGuides(argc, argv);

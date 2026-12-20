@@ -841,6 +841,21 @@ std::vector<SharpView> SharpGenerator::trajectory(const Mat& raw, ov::InferReque
     return renders;
 }
 
+// A reflection can stay fixed across the exposure. Cross each estimated
+// position with both illumination guides before testing or deduplicating.
+std::vector<SharpView> SharpGenerator::phaseLighting(const Mat& raw, const Mat& first, const Mat& last) {
+    requireFace(raw);
+    requireFace(first);
+    requireFace(last);
+    std::vector<Mat> drafts;
+    const std::vector<Mat> states{first, last, first, last};
+    for (size_t i = 0; i < states.size(); ++i) {
+        const Mat guide = i < 2 ? logCondition(states[i]) : diffuseCondition(states[i]);
+        drafts.push_back(decode(encode(guide)));
+    }
+    return finishTrajectory(raw, states, drafts);
+}
+
 std::vector<SharpView> finishTrajectory(const Mat& raw, const std::vector<Mat>& states,
                                         const std::vector<Mat>& drafts) {
     requireFace(raw);

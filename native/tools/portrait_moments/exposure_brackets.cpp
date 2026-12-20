@@ -553,14 +553,18 @@ static Mat phaseContours(const Mat& frame, const Mat& mask) {
 }
 
 std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::InferRequest& request,
-                                  SharpGenerator* generator) {
+                                  SharpGenerator* generator, bool lighting) {
     validateMotion(raw, changes);
+    if (lighting && !generator)
+        throw std::invalid_argument("Lighting hypotheses need a portrait generator.");
     const auto prediction = predictPhases(raw, changes, request);
     const Mat mask = portraitWindow(raw.size());
     std::array<Mat, 4> frames;
     for (int i = 0; i < 4; ++i)
         frames[i] = addLuma(raw, mask.mul(cv::max(-68., cv::min(68., prediction[i]))));
     if (generator) {
+        if (lighting)
+            return generator->phaseLighting(raw, frames.front(), frames.back());
         // Use the predicted displacement, not a second input photo, to
         // condition two independent generative decodes. Recheck against raw.
         const std::vector<Mat> endpoints{frames.front(), frames.back()};

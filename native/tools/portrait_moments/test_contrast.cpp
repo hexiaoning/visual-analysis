@@ -528,6 +528,7 @@ int main() {
         require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         ov::InferRequest noPhase;
+        expectInvalid([&] { phaseViews(flat, offsets, noPhase, nullptr, true); });
         expectInvalid([&] { phaseViews(flat.col(0), offsets, noPhase); });
         require(motionViews(flat, offsets, true).empty());
         expectInvalid([&] { motionViews(flat.row(0), offsets, true); });
