@@ -291,6 +291,12 @@ ComponentFields computeComponent(const cv::Mat& raw, ov::InferRequest& request, 
 }
 } // namespace
 
+std::array<cv::Mat,2> componentPair(const cv::Mat& raw, ov::InferRequest& request) {
+    const auto fields = computeComponent(raw,request,true);
+    return {addLight(raw,fields.correction-.95*fields.drift,60.f),
+            addLight(raw,fields.correction+.95*fields.drift,60.f)};
+}
+
 cv::Mat componentExposure(const cv::Mat& raw, ov::InferRequest& request, bool compressed) {
     const auto fields = computeComponent(raw,request,compressed);
     return addLight(raw,fields.correction-.95*fields.drift,60.f);

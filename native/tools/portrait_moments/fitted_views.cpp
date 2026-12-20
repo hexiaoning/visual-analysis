@@ -1146,6 +1146,46 @@ std::vector<SharpView> selectComponents(const Mat& raw, std::vector<SharpView> p
     return primary;
 }
 
+// Only a single near-duplicate may be replaced. A proposal that overlaps
+// two previously separated appearances cannot stand in for both of them.
+std::vector<SharpView> mergeComponent(const Mat& raw, std::vector<SharpView> existing,
+                                      SharpView proposed) {
+    requireFace(raw);
+    if (existing.size()>4) throw std::invalid_argument("Too many prior views.");
+    for (const auto& v : existing) requireFace(v.image);
+    if (!assessStructure(raw,proposed) || proposed.detail < 1.60) return existing;
+    auto conflict = existing.end();
+    for (auto it=existing.begin(); it!=existing.end(); ++it) {
+        if (differentShutterViews(it->image,proposed.image)) continue;
+        if (conflict!=existing.end()) return existing;
+        conflict=it;
+    }
+    if (conflict==existing.end()) {
+        if (existing.size()<4) existing.push_back(proposed);
+    } else if (proposed.replay>=.97 && proposed.support>=.95 &&
+               proposed.replay >= conflict->replay+.015 &&
+               proposed.support > conflict->support &&
+               proposed.detail >= .55*conflict->detail) {
+        *conflict=proposed;
+    }
+    return existing;
+}
+
+std::vector<SharpView> SharpGenerator::combinedRecall(const Mat& raw, ov::InferRequest& motion) {
+    auto selected = trajectory(raw,motion,true);
+    if (tinted(raw) || mean(luma(cast(raw,CV_32F))(toneRegion))[0] > 145.) return selected;
+    const auto ends = componentPair(raw,motion);
+    const Mat phase = componentExposure(raw,motion,false);
+    const Mat draft = decode(encode(accentLines(phase)));
+    auto choices = selectComponents(raw,{},ends[0],ridgeProjection(phase,draft));
+    if (!choices.empty()) selected=mergeComponent(raw,std::move(selected),choices.front());
+    // Time reversal leaves the observation unchanged. Test the opposite
+    // end as well, without giving it a separate slot for minor changes.
+    SharpView reverse{ends[1]};
+    reverse.hypothesis=83;
+    return mergeComponent(raw,std::move(selected),reverse);
+}
+
 std::vector<SharpView> SharpGenerator::components(const Mat& raw, ov::InferRequest& motion) {
     requireFace(raw);
     auto primary = reflectance(raw);

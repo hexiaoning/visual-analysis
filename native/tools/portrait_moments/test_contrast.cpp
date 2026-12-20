@@ -83,7 +83,16 @@ static void checkReflectance() {
     require(selectComponents(sample,conflict,sample,sample)[0].hypothesis == 61);
     conflict.front().replay -= .02;
     require(selectComponents(sample,conflict,sample,sample)[0].hypothesis == 81);
+    require(mergeComponent(sample,conflict,single.front())[0].hypothesis == 61);
+    conflict.front().support -= .05;
+    require(mergeComponent(sample,conflict,single.front())[0].hypothesis == 81);
+    const auto keep = mergeComponent(sample,{conflict.front(),conflict.front()},single.front());
+    require(keep.size()==2 && keep[0].hypothesis==61 && keep[1].hypothesis==61);
+    expectInvalid([&] { mergeComponent(sample,std::vector<SharpView>(5),single.front()); });
+    expectInvalid([&] { mergeComponent(sample,{},{}); });
+    require(mergeComponent(flat,{},SharpView{flat}).empty());
     conflict.front().detail = 2.1*single.front().detail;
+    require(mergeComponent(sample,conflict,single.front())[0].hypothesis == 61);
     require(selectComponents(sample,conflict,sample,sample)[0].hypothesis == 61);
     require(cv::norm(sample,before,cv::NORM_INF) == 0.);
 }

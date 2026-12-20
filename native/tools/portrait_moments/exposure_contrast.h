@@ -26,6 +26,7 @@ ComponentTrack componentTrack(const cv::Mat& raw, ov::InferRequest& request);
 std::vector<cv::Mat> exposureStates(const cv::Mat& raw, const Changes& changes, const ComponentTrack& track);
 
 // Each map is a signed change in brightness relative to the single observation.
+std::array<cv::Mat,2> componentPair(const cv::Mat& raw, ov::InferRequest& request);
 cv::Mat componentExposure(const cv::Mat& raw, ov::InferRequest& request, bool compressed);
 Changes inferChanges(const cv::Mat& raw, ov::InferRequest& request);
 std::vector<cv::Mat> curvedExposure(const cv::Mat& raw, const Changes& changes);

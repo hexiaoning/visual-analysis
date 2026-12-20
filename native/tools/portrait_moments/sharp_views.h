@@ -31,10 +31,13 @@ std::vector<SharpView> finishTrajectory(const cv::Mat& raw, const std::vector<cv
                                         const std::vector<cv::Mat>& drafts);
 std::vector<SharpView> combineTrajectory(const cv::Mat& raw, const std::vector<cv::Mat>& states,
                                          const std::vector<SharpView>& renders);
+std::vector<SharpView> mergeComponent(const cv::Mat& raw, std::vector<SharpView> existing,
+                                      SharpView proposed);
 class SharpGenerator {
   public:
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
     std::vector<SharpView> trajectory(const cv::Mat& raw, ov::InferRequest& motion, bool combine = false);
+    std::vector<SharpView> combinedRecall(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> components(const cv::Mat& raw, ov::InferRequest& motion);
     std::vector<SharpView> directional(const cv::Mat& raw);
     std::vector<SharpView> reflectance(const cv::Mat& raw);
