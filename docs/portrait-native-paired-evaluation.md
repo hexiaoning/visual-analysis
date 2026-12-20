@@ -17543,3 +17543,40 @@ Windows 上重新编译提交版本和有其他未提交修改的本地 portrait
 没有三人的清晰原片。细节响应是带通亮度标准差，噪声也会抬高分数。回放接近只能说明低频轮廓可以解释部分输入，无法给出外观正确概率。当前也不能保证覆盖每一种可能的原貌。
 
 [Windows 原生翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/cases.html>) · [40 帧实拍与目视模式](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/paired.html>) · [运动回放及反向对照](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/movement.html>) · [评测统计](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/summary.json>) · [候选增量](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/tradeoffs.json>) · [运动筛选](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/path-report.json>) · [CPU 核验](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/cpucheck.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/gpu.json>) · [GPU 核验](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/gpucheck.json>) · [内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/kernel.errors.txt>) · [归档](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/receipt.json>) · [清理](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-dual-fitted-757/README.md>)
+
+## 第 758 轮　从实拍配对学习细节强度，核对单图多候选的实际增量
+
+**范围**　研究工具新增 `--level-views`，没有更改桌面应用默认路径。使用 RB2V-Face 的 70 张训练长曝光与 280 帧对应短曝光。测量另外 5 段录像中的 46 张长曝光和 184 帧短曝光。每张推理仅使用本张对齐输入。三个现场翻拍没有清晰原照，单独报告。测试和训练的录像编号不相交。测试来自历史样本，沿用历史裁剪，含第 756 轮记录的边界镜像问题。没有新人物盲测。
+
+**训练**　每个训练输入取 182 处局部统计，共 12,740 行。目标为四帧短曝光在对应窗口的对数强度中位数，不给模型提供参考图的身份或相貌。四个相邻亮度频带用 0.70、1.65、3.80、8.60 像素高斯滤波逐级求差。局部能量、梯度各向异性、亮度和频带间相关构成 21 项观测，另加入平方项和常数，使用四次稳健重加权回归。轮流留出一段训练录像验证，相比直接取模糊图能量，四个频带的平均绝对对数误差分别从 0.228、0.418、0.484、0.315 降至 0.186、0.262、0.269、0.204。该指标只测局部强度。
+
+**生成**　用第 757 轮双条件生成器生成草图，估计到实拍输入的平滑位移。对每个亮度频带按预测强度限制细节增益，保留输入低频，仅对过暗且明显偏红的区域统计触发全图亮度校正。三张翻拍均复查两路。46 张实拍统一只评清晰分支 A，另检查原生曝光候选，以及轻度修正与清晰分支并用的效果。实拍大样本中，原生曝光由 Windows 可执行程序生成，学习细节与合并方案由离线参考实现评测。没有把参考实现的结果当作完整客户端验收。
+
+**实拍结果**　每张固定使用第 1、3、5、7 帧短曝光作为真实参照。沿用特征余弦 ≥ 0.55、结构相似度较输入下降不超过 0.02、边缘相关 ≥ 0.10 且较输入增加至少 0.015、清晰度比 0.52 至 1.58 的联合门槛。每格为逐帧命中数 / 联合命中数。联合分配要求面对不同外观时使用不同且更接近对应参照的候选。同一结果可以解释相似帧。
+
+|方法|复查 40 帧|追加 40 帧|扩展 104 帧|总计 184 帧|四帧均联合命中的输入|零命中的输入|
+|---|---|---|---|---|---|---|
+|原生曝光基线|26 / 18|24 / 19|60 / 46|110 / 83|8|14|
+|仅清晰分支 A|4 / 4|4 / 4|16 / 14|24 / 22|0|29|
+|基线加清晰分支 A|26 / 19|24 / 19|60 / 46|110 / 84|8|14|
+|仅对弱细节做替换|26 / 18|25 / 20|60 / 46|111 / 84|8|13|
+|替换后再补充不同的清晰候选|26 / 19|25 / 20|60 / 46|111 / 85|8|13|
+
+**筛选与反例**　前 10 张复查用于分析。追加 10 张为相同录像的其他时刻，频谱、分频修正和清晰 A 的 103 份输入记录、参数、代码及结果索引已在本轮读取其清晰参照前锁定。最初对这 20 张统一轻度修正能覆盖 45 / 34 帧，经过静态筛选剩 28 / 22 帧。第 757 轮的七点运动回放保住了 45 / 34 帧，仍低于原生 50 / 37。更大幅度修正未经筛选也只有 34 / 27 帧。清晰 A 在复查组从上一轮未命中提升至 4 / 4 帧，单用清晰 A 仍会漏掉大量参考外观。
+
+看到追加组的失误后才加入弱细节规则。当输入细节响应低于既有门槛 0.85 且有两张原生曝光候选时，逐一尝试由原生端点引导的轻度分频修正。只替换通过运动回放的候选，整组仍须双向可区分。最后清晰 A 需要通过静态回放且与组内每张都可区分。共替换 17 组，追加 4 张清晰候选。新增逐帧命中为 rb-00007-0884 的第 3 帧。rb-00009-0622 的清晰分支为第 3 帧提供不同外观，联合命中从 2 帧增到 3 帧。剩余 26 张先固定替换规则并记录选图，再测清晰参考，结果与基线持平。前两组各一帧的增量没有在扩展组重复出现。没有依据宣布泛化改善或外观已覆盖。
+
+**运动长度的反例**　复查组中两张图的首尾短曝光全脸带通匹配横向相差 39 与 37 像素，原生两张候选只相差 3 与 2 像素。沿局部方向对数频谱搜索周期性衰减，并用正则化反卷积估计不同运动时刻。两个例子得到约 40 和 26 像素的水平分量。与原生轴估计相比，近似首尾位移误差中位数在复查组从 6.57 降到 4.52 像素，追加组从 5.85 升到 8.57。出现重影，最终没有新增联合命中。位移估计来自图像匹配，不能当作已知物理轨迹。
+
+**Windows 实测**　原生单元测试通过。三张 512×512 翻拍在 CPU、Intel UHD 630 的 GPU.0 和独立参考实现均保留 A、A、A+B。CPU 批次 43.58 秒，GPU 批次 59.54 秒，含模型加载，主机负载有变化。曝光模型、编码器、解码器均有设备日志，原生几何和分频后处理在 CPU。两设备对照独立实现，单图 8 位通道平均绝对偏差最大约 0.0472，99 分位不超过 1。GPU 进程退出码为 0，运行期仍有两条 CISA 内核输入布局诊断。未在目标独显复核。
+
+|翻拍与候选|GPU 细节响应|模糊回放相关度|目视局限|
+|---|---|---|---|
+|戴帽 A|3.25|0.993|牙齿与眼角细节无法验证|
+|浅色上衣 A|3.29|0.962|亮度校正后颜色不可靠，眼区仍有不自然纹理|
+|深色外套 A|2.99|0.972|镜片反光与嘴型无法核实|
+|深色外套 B|3.29|0.976|镜框、牙齿和脸侧细节与 A 有差异|
+
+细节响应为带通亮度标准差，噪声也会抬高数值。回放相关度衡量再模糊后轮廓的吻合程度，不能解释为真实人像的概率。目视页包含 184 个随机题目，可多选、留空、跳过、返回和继续，按四种方法分别计数。已测试交互与计数，尚无人工盲评结论。
+
+[原生 CPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/CPU.html>) · [原生 GPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/GPU.html>) · [实拍与目视](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/paired.html>) · [原图位移](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/shift.html>) · [参考实现翻拍](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/cases.html>) · [70 组训练记录](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/levels.json>) · [核验分组](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/frozen.json>) · [变体统计](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/summary.json>) · [分组结果](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/totals.json>) · [合并结果](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/union.json>) · [GPU 诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/kernel.errors.txt>) · [归档](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/receipt.json>) · [清理](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-sweep-758/README.md>)
