@@ -1,3 +1,4 @@
+#include "structure_bank.h"
 #include "gradient_correction.h"
 #include "sharp_views.h"
 #include "level_model.h"
@@ -372,6 +373,12 @@ Mat project(const Mat& raw, const Mat& draft, const std::array<Mat,4>* levels) {
 }
 
 } // namespace
+
+bool assessStructure(const Mat& raw, SharpView& view) {
+    requireFace(raw);
+    requireFace(view.image);
+    return assess(raw, view) && view.detail <= 7.5;
+}
 
 cv::Mat edgePortrait(const Mat& raw, const Mat& shutter, const Mat& draft, bool conservative) {
     requireFace(raw);

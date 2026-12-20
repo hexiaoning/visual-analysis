@@ -2,6 +2,7 @@
 #include "exposure_contrast.h"
 #include "gradient_correction.h"
 #include "sharp_views.h"
+#include "structure_bank.h"
 
 #include <algorithm>
 #include <cmath>
@@ -337,6 +338,11 @@ int main() {
         require(!changedRegions(flat, flat, distances));
         const auto single = bracketViews(flat, offsets);
         const auto staticViews = curvedExposure(flat, offsets);
+        SharpView flatView{flat};
+        require(!assessStructure(flat, flatView));
+        expectInvalid([&] { assessStructure(flat.row(0), flatView); });
+        expectInvalid([&] { SharpView invalid; assessStructure(flat, invalid); });
+        expectInvalid([&] { StructureBank invalid(std::filesystem::path{}); });
         require(staticViews.size() == 1 && cv::norm(staticViews.front(), flat, cv::NORM_INF) == 0.);
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         const auto unchanged = middleView(flat, offsets);

@@ -10,6 +10,7 @@
 #include "exposure_quantiles.h"
 #include "exposure_contrast.h"
 #include "sharp_views.h"
+#include "structure_bank.h"
 #include "../portrait_candidates/short_exposure.h"
 
 #include <algorithm>
@@ -579,7 +580,10 @@ int sharpViews(int argc, wchar_t** argv) {
     const std::wstring_view mode(argv[1]);
     const bool edges = mode == L"--edge-views";
     const bool lighting = mode == L"--light-views";
-    const bool gradients = mode == L"--gradient-views";
+    const bool structures = mode == L"--structure-views";
+    const bool gradients = structures || mode == L"--gradient-views";
+    if (structures && (argc < 8 || argc % 2 != 0))
+        throw std::invalid_argument("Use --structure-views CPU|GPU exposure.onnx gfpgan.onnx bank.bin aligned.png output [aligned2.png output2 ...]");
     const bool shutter = gradients || lighting || edges || mode == L"--shutter-views";
     const bool levelViews = shutter || mode == L"--level-views";
     const bool fitted = levelViews || mode == L"--fitted-views";
@@ -590,7 +594,7 @@ int sharpViews(int argc, wchar_t** argv) {
     const bool projected = color || evidence || mode == L"--sharp-projected" || mode == L"--sharp-screen-projected";
     const bool calibrated = mode == L"--sharp-screen-calibrated";
     const bool cover = calibrated || mode == L"--sharp-cover" || mode == L"--sharp-screen-cover";
-    const int first = (detail || fitted) ? 5 : 6;
+    const int first = (detail || fitted) && !structures ? 5 : 6;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --exposure-detail|--fitted-views|--level-views|--shutter-views|--edge-views|--light-views|--gradient-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output [aligned2.png output2 ...]\n"
                                     "or --sharp-views|--sharp-screen|--sharp-cover|--sharp-screen-cover|--sharp-screen-calibrated|--sharp-projected|--sharp-screen-projected|--sharp-color|--sharp-screen-color|--sharp-evidence CPU|GPU exposure.onnx gfpgan.onnx landmarks.onnx "
@@ -604,6 +608,9 @@ int sharpViews(int argc, wchar_t** argv) {
             throw std::invalid_argument("Use a new output directory.");
     cv::setNumThreads(1);
     ov::Core core;
+    std::optional<portrait_moments::StructureBank> bank;
+    if (structures)
+        bank.emplace(argv[5]);
     auto exposure = compilePortraitGraph(core, device, argv[3], {1, 1, 192, 192}, {1, 4, 192, 192});
     auto motion = exposure.create_infer_request();
     std::cout << "exposure device=" << exposure.get_property(ov::execution_devices).front() << '\n';
@@ -632,6 +639,8 @@ int sharpViews(int argc, wchar_t** argv) {
         std::vector<portrait_moments::SharpView> selected;
         if (gradients) {
             selected = generator.gradients(raw, views);
+            if (bank)
+                selected = bank->expand(raw, selected);
         } else if (lighting) {
             selected = generator.lighting(raw, views);
         } else if (edges) {
@@ -762,6 +771,15 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 
 int wmain(int argc, wchar_t** argv) {
     try {
+        if (argc > 1 && std::wstring_view(argv[1]) == L"--fit-structures") {
+            if (argc != 4)
+                throw std::invalid_argument("Use --fit-structures paired-directory new-bank.bin");
+            cv::setNumThreads(1);
+            portrait_moments::StructureBank::fit(argv[2], argv[3], readPortrait);
+            return 0;
+        }
+        if (argc > 1 && std::wstring_view(argv[1]) == L"--structure-views")
+            return sharpViews(argc, argv);
         if (argc > 1 && std::wstring_view(argv[1]) == L"--appearance-residuals") {
             if (argc < 4 || argc % 2 != 0)
                 throw std::invalid_argument("Expected pairs of aligned portraits.");
