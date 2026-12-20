@@ -841,6 +841,100 @@ std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
     return phasePairCore(raw, changes, primary, alternate, recall, nullptr, nullptr);
 }
 
+static std::array<float,4> edgeScores(const Mat& picture, ov::InferRequest& request) {
+    auto input = request.get_input_tensor();
+    if (input.get_shape() != ov::Shape{4,1,64,64} || input.get_element_type() != ov::element::f32 ||
+        !input.is_continuous())
+        throw std::invalid_argument("Expected four 64x64 judge patches.");
+    const Mat y = gray(picture, false);
+    const Mat high = y - smooth(y, 9.);
+    for (int j = 0; j < 4; ++j) {
+        const Rect r = regions[j];
+        const Rect patch(r.x + r.width/2 - 32, r.y + r.height/2 - 32, 64, 64);
+        Mat target(64, 64, CV_32F, input.data<float>() + j*4096);
+        high(patch).convertTo(target, CV_32F, 1./24.);
+    }
+    request.infer();
+    auto output = request.get_output_tensor();
+    if (output.get_shape() != ov::Shape{4,1,1,1} || output.get_element_type() != ov::element::f32 ||
+        !output.is_continuous())
+        throw std::runtime_error("Expected one score per face region.");
+    std::array<float,4> scores;
+    std::copy_n(output.data<float>(), 4, scores.begin());
+    return scores;
+}
+
+// Require broad improvement. Scores are pairwise ranking signals, not probabilities.
+double contourAdvantage(const std::array<float,4>& old, const std::array<float,4>& candidate,
+                        double oldDetail, double newDetail) {
+    if (!std::isfinite(oldDetail) || !std::isfinite(newDetail))
+        throw std::invalid_argument("Non-finite detail.");
+    int better = 0;
+    double gain = 0.;
+    for (int i = 0; i < 4; ++i) {
+        if (!std::isfinite(old[i]) || !std::isfinite(candidate[i]))
+            throw std::invalid_argument("Non-finite patch score.");
+        const double delta = static_cast<double>(candidate[i]) - old[i];
+        better += delta > 0.;
+        gain += std::clamp(delta, -2., 2.);
+    }
+    return better >= 3 && gain > .8 && newDetail >= .90*oldDetail ? gain/4. : 0.;
+}
+
+void preferCleanModes(const Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
+                      ov::InferRequest& judge, std::array<std::array<float,4>,12>& scores) {
+    if (views.size() > 8 || raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
+        throw std::invalid_argument("Invalid portrait or selection size.");
+    auto id = [](const SharpView& v) { return v.hypothesis / 8 * 4 + v.hypothesis % 4; };
+    std::array<bool,12> present{};
+    for (const auto& v : views) {
+        const int n = id(v);
+        if (v.hypothesis < 0 || n >= 12 || present[n])
+            throw std::invalid_argument("Invalid portrait slot.");
+        present[n] = true;
+    }
+    struct Swap { size_t slot; SharpView view; double gain; };
+    std::vector<Swap> swaps;
+    for (int n = 0; n < 12; ++n) {
+        const Mat& picture = n < 8 ? bank.temporal[n] : bank.residual.views[n-8].image;
+        if (picture.type()!=CV_8UC3 || picture.size()!=raw.size())
+            throw std::invalid_argument("Incomplete prediction bank.");
+        scores[n] = edgeScores(picture, judge);
+        for (float value : scores[n])
+            if (!std::isfinite(value)) throw std::runtime_error("Invalid judge output.");
+    }
+    // A single proposal must stand on its own and may replace just one
+    // overlapping selection. It must not straddle two distinct expressions.
+    for (int n = 0; n < 12; ++n) {
+        if (present[n]) continue;
+        SharpView v{n < 8 ? bank.temporal[n] : bank.residual.views[n-8].image};
+        v.hypothesis = 8*(n/4) + n%4;
+        if (!assessStructure(raw, v) || v.detail < 1.6 || v.detail > 7.5) continue;
+        size_t slot = 0, conflicts = 0;
+        for (size_t j = 0; j < views.size(); ++j) {
+            if (!differentShutterViews(views[j].image, v.image)) {
+                slot = j;
+                if (++conflicts > 1) break;
+            }
+        }
+        if (conflicts != 1) continue;
+        const auto& prev = views[slot];
+        const auto gain = contourAdvantage(scores[id(prev)], scores[n], prev.detail, v.detail);
+        if (gain > 0.) swaps.push_back({slot, v, gain});
+    }
+    std::stable_sort(swaps.begin(), swaps.end(), [](const Swap& a, const Swap& b) { return a.gain > b.gain; });
+    std::vector<bool> changed(views.size());
+    for (const auto& s : swaps) {
+        if (changed[s.slot]) continue;
+        bool ok = true;
+        for (size_t i = 0; i < views.size(); ++i)
+            if (changed[i] && !differentShutterViews(views[i].image, s.view.image)) ok = false;
+        if (!ok) continue;
+        views[s.slot] = s.view;
+        changed[s.slot] = true;
+    }
+}
+
 std::vector<SharpView> phaseModes(const Mat& raw, const Changes& changes,
                                   ov::InferRequest& primary, ov::InferRequest& alternate,
                                   ov::InferRequest& modes, ModeTrace* trace) {

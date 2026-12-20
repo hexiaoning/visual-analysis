@@ -95,6 +95,10 @@ struct ModeTrace {
     std::array<cv::Mat, 8> temporal;
     PhaseTrace residual;
 };
+double contourAdvantage(const std::array<float,4>& old, const std::array<float,4>& candidate,
+                        double oldDetail, double newDetail);
+void preferCleanModes(const cv::Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
+                      ov::InferRequest& judge, std::array<std::array<float,4>,12>& scores);
 std::vector<SharpView> phaseModes(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                   ov::InferRequest& primary, ov::InferRequest& alternate,
                                   ov::InferRequest& modes, ModeTrace* trace = nullptr);

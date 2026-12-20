@@ -478,3 +478,12 @@ PortraitMoments.exe --phase-modes-audit CPU exposure.onnx spread.onnx alternate.
 两条研究命令均支持 GPU。输入为单张对齐的 512 像素 BGR 人像。先按 `--phase-pair` 选出最多四张，再用额外的 ONNX 网络接收模糊原图和第二个时序模型的四个浮点亮度预测。它学习四个不固定顺序的局部变化。每个新增候选单独核验回放和结构，排除与旧结果或同批结果重复的外观。最多共八张，不替换旧结果。
 
 普通命令只保存选中图。审计命令固定导出十二张内部预测，1 到 4、5 到 8 为两个网络的时间预测，9 到 12 为外观预测，含未通过检查的图片。日志中 `branch=2` 的 `phase` 仅为从零开始的输出编号，`audit` 逐个报告这些预测排除旧图重复后的资格和组内入选次序。只能用单图回放检查这四张，不能把它们当作一个运动过程，也不能把回放相关度解释为真实概率。训练和评分复现见第 788 轮记录。
+
+### 局部重影排序
+
+```powershell
+PortraitMoments.exe --phase-clean CPU exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx aligned.png output
+PortraitMoments.exe --phase-clean-audit CPU exposure.onnx spread.onnx alternate.onnx modes.onnx judge.onnx aligned.png audit
+```
+
+这两条研究命令支持 CPU 和 GPU。四块 64 × 64 的高通亮度用于比较左右眼、鼻、口的重影。只在原十二张预测内换图，替换图须独立通过回放，仅与一张原候选重叠，且与所有其余入选图均有明显差异。至少三个局部分数上升，把每处增量截断至 ±2 后均值须高于 0.2，细节强度至少保留九成。按增量依次接受彼此兼容的替换。排序分仅反映学习到的局部偏好，不能辨认身份。审计命令额外导出所有十二张原始预测，`patch` 记录各区域排序分，`initial` 是替换前无序分支的资格，`branch` 行记录最终保留图。

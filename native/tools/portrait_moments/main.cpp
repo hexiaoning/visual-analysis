@@ -834,8 +834,10 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool axes = refineAxes || std::wstring_view(argv[1]) == L"--phase-axes";
     const bool recall = std::wstring_view(argv[1]) == L"--phase-recall";
     const bool cover = std::wstring_view(argv[1]) == L"--phase-cover";
-    const bool auditModes = std::wstring_view(argv[1]) == L"--phase-modes-audit";
-    const bool modes = auditModes || std::wstring_view(argv[1]) == L"--phase-modes";
+    const bool auditClean = std::wstring_view(argv[1]) == L"--phase-clean-audit";
+    const bool clean = auditClean || std::wstring_view(argv[1]) == L"--phase-clean";
+    const bool auditModes = auditClean || std::wstring_view(argv[1]) == L"--phase-modes-audit";
+    const bool modes = clean || auditModes || std::wstring_view(argv[1]) == L"--phase-modes";
     const bool pair = modes || axes || recall || cover || std::wstring_view(argv[1]) == L"--phase-pair";
     const bool audit = auditModes || std::wstring_view(argv[1]) == L"--phase-audit";
     const bool scales = std::wstring_view(argv[1]) == L"--phase-scales";
@@ -846,9 +848,10 @@ int phaseMode(int argc, wchar_t** argv) {
     using portrait_moments::PhaseMode;
     const auto mode = lighting ? PhaseMode::Lights : reflected ? PhaseMode::Reflected :
                       supplement ? PhaseMode::Supplement : PhaseMode::Direct;
-    const int first = (refineAxes || modes) ? 7 : (portraits || pair) ? 6 : 5;
+    const int first = clean ? 8 : (refineAxes || modes) ? 7 : (portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
+                                    "--phase-clean|--phase-clean-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
                                     "--phase-modes|--phase-modes-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx image output or "
                                     "--phase-axes-net CPU|GPU exposure.onnx phase.onnx alternate.onnx oriented.onnx image output or "
                                     "--phase-pair|--phase-cover|--phase-recall|--phase-axes CPU|GPU exposure.onnx phase.onnx alternate.onnx image output or "
@@ -862,6 +865,12 @@ int phaseMode(int argc, wchar_t** argv) {
     auto exposure = compilePortraitGraph(core, device, argv[3], {1,1,192,192}, {1,4,192,192});
     auto phase = compilePortraitGraph(core, device, argv[4], {1,5,512,512}, {1,4,512,512});
     auto motion = exposure.create_infer_request(), correction = phase.create_infer_request();
+    ov::CompiledModel evaluator;
+    ov::InferRequest judge;
+    if (clean) {
+        evaluator = compilePortraitGraph(core, device, argv[7], {4,1,64,64}, {4,1,1,1});
+        judge = evaluator.create_infer_request();
+    }
     ov::CompiledModel refinement;
     ov::InferRequest third;
     if (refineAxes || modes) {
@@ -882,12 +891,24 @@ int phaseMode(int argc, wchar_t** argv) {
         const auto changes = portrait_moments::inferChanges(raw, motion);
         portrait_moments::ModeTrace bank;
         auto& trace = bank.residual;
-        auto views = modes ? portrait_moments::phaseModes(raw, changes, correction, second, third, auditModes ? &bank : nullptr)
+        auto views = modes ? portrait_moments::phaseModes(raw, changes, correction, second, third, (clean || auditModes) ? &bank : nullptr)
                            : cover ? portrait_moments::phaseCover(raw, changes, correction, second)
                            : pair ? portrait_moments::phasePair(raw, changes, correction, second, recall)
                                  : scales ? portrait_moments::phaseScales(raw, changes, motion, correction)
                                   : portrait_moments::phaseViews(raw, changes, correction, generator.get(), mode, audit ? &trace : nullptr);
         if (axes) views = portrait_moments::extendMotionAxes(raw, std::move(views), refineAxes ? &third : nullptr);
+        if (clean) {
+            std::array<std::array<float,4>,12> scores{};
+            portrait_moments::preferCleanModes(raw, views, bank, judge, scores);
+            if (auditClean) {
+                for (size_t n = 0; n < scores.size(); ++n) {
+                    std::cout << "patch=" << n;
+                    for (float value : scores[n]) std::cout << ' ' << value;
+                    std::cout << '\n';
+                }
+            }
+            std::cout << "judge device=" << evaluator.get_property(ov::execution_devices).front() << '\n';
+        }
         const auto offset = auditModes ? bank.temporal.size() : 0;
         publishPortraits(argv[i+1], audit ? offset + trace.views.size() : views.size(), [&](const fs::path& path, std::size_t n) {
             if (n < offset) writeImage(path, bank.temporal[n]);
@@ -897,7 +918,7 @@ int phaseMode(int argc, wchar_t** argv) {
             for (size_t n = 0; n < trace.views.size(); ++n) {
                 const auto& v = trace.views[n];
                 const bool joint = v.hypothesis >= 4;
-                std::cout << "audit=" << n << " eligible=" << trace.eligible[n] << " rank=" << trace.rank[n]
+                std::cout << (auditClean ? "initial=" : "audit=") << n << " eligible=" << trace.eligible[n] << " rank=" << trace.rank[n]
                           << " joint=" << joint << " agreement=" << (joint ? v.support : v.replay)
                           << " detail=" << v.detail << '\n';
             }
@@ -996,6 +1017,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-clean" || std::wstring_view(argv[1]) == L"--phase-clean-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-modes" || std::wstring_view(argv[1]) == L"--phase-modes-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-cover" ||
                          std::wstring_view(argv[1]) == L"--phase-recall" ||

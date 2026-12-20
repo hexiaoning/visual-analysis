@@ -422,6 +422,16 @@ int main() {
         expectInvalid([&] { exposureDetail(flat, {flat, flat}, {flat}); });
         require(exposureDetail(flat, {flat}, {flat}).empty());
         ov::InferRequest unused;
+        const std::array<float,4> zeroScores{};
+        require(contourAdvantage(zeroScores, {1,1,1,-1}, 2., 1.8) == .5);
+        require(!contourAdvantage(zeroScores, {10,10,0,0}, 2., 2.));
+        require(!contourAdvantage(zeroScores, {1,1,1,1}, 2., 1.79));
+        require(!contourAdvantage(zeroScores, {.1f,.1f,.1f,.1f}, 2., 2.));
+        require(!contourAdvantage(zeroScores, {99,.1f,.1f,-2}, 2., 2.));
+        expectInvalid([&] { contourAdvantage(zeroScores, {NAN,0,0,0}, 2., 2.); });
+        std::vector<SharpView> emptyViews;
+        std::array<std::array<float,4>,12> scores{};
+        expectInvalid([&] { preferCleanModes(flat, emptyViews, {}, unused, scores); });
         require(compatibleSet({}, {}).empty());
         require(compatibleSet({0, 0}, {.4, .8}) == std::vector<int>{1});
         require(compatibleSet({0, 0}, {.4, .8}, 1) == std::vector<int>{0});
