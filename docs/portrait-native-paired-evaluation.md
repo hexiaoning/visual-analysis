@@ -17785,3 +17785,31 @@ Windows 原生研究工具新增 `--fit-structures` 和 `--structure-views`，�
 **保留范围**　复现源码和对照图已嵌入本机文档。本轮已删除 648 项共 405,838,383 字节，包括特征库、临时训练数组、构建文件、散图及已归档的实验脚本。复跑需由有权限使用的训练数据重建特征库。
 
 [原生新增匹配与真实短曝光](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/gains.html>) · [三张翻拍的独立亮度实验](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/screens.html>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/nativegrade.json>) · [逐帧比对](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/fullcheck.json>) · [建库](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/bankcheck.json>) · [原有结果校验](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/anchors.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/CPU.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/GPU.json>) · [核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/kernel.errors.txt>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-feature-regression-765/README.md>)
+
+## 第 766 轮　按运动方向缩放后生成五官细节
+
+仅复核第 765 轮逐帧零命中的 9 张 RB2V-Face 长曝光和 3 张翻拍。9 张来自 3 段录像，含同一人重复出现，已用于开发。为诊断拖影查阅了 36 张短曝光。生成时每次只读一张已对齐的 512×512 输入和两份固定模型。原生工具不接收样本编号、参照或其他人像，不使用上轮训练库。评测与选片分开。下表为开发实验，不能与上轮分数相加。
+
+**单图处理**　从面部三个尺度的亮度梯度协方差取最弱方向。沿该方向分别压缩到 0.18 和 0.30，垂直方向取 0.61。先沿运动方向抗混叠，用 [NAFNet-GoPro-width32](https://huggingface.co/mlboydaisuke/NAFNet-GoPro-width32-OpenVINO/tree/559d731252571b5c636dc00d7f0034caaf37669e) 去拖影，只把预测的差量映射回输入坐标。用两路结果按 0.38 与 0.62 合成引导图，归一化曝光后送入已有的 GFPGAN 1.4。按局部对比度和面部位置限制生成的亮度改动。融合图通过支持检查时优先保留，方向去拖影图还要与已选图明显不同才能并列。每张图要求局部相关最低 0.75、平均 0.85，回放相关至少 0.90，带通细节标准差在 0.85 至 7.50 之间。
+
+**固定评测标准**　按第 1、3、5、7 张实拍逐一核对。SSIM 相对输入下降不超过 0.02，边缘一致性至少 0.10 且比原图高 0.015，清晰度比 0.52 至 1.58，特征余弦至少 0.55。前面三项通过后才计算特征余弦。各行对同一组的不同变体重复打分，比较次数不同。
+
+| 开发试验 | 候选与参照比对次数 | 通过前三项 | 通过全部 | 至少命中一次的组数 |
+| --- | ---: | ---: | ---: | ---: |
+| 常规去拖影，两个输入尺度及细节校正 | 216 | 4 | 0 | 0 |
+| 匀速直线反卷积 | 324 | 0 | 0 | 0 |
+| 用两端导数估计细节 | 324 | 3 | 0 | 0 |
+| 方向缩放与残差回贴 | 144 | 38 | 2 | 1 |
+| 方向缩放引导生成及两种融合 | 108 | 13 | 2 | 1 |
+
+方向缩放的两次通过均为 rb-00009-0414 的第 5 帧。引导生成后的两次通过均为该组第 3 帧。两种做法在这一组未达到双图差异要求。匀速反卷积产生明显重复条纹。实拍佩戴眼镜的四组仍未通过全部检查。
+
+**原生输出**　Windows 11 离线工具提交 3a31729 的 `--motion-views` 在 9 组中各输出一张融合人像。重新读取原生 PNG 评分，只有 rb-00009-0414 第 3 帧通过，SSIM 为 0.9252，边缘一致性为 0.4570，清晰度比为 0.7341，特征余弦为 0.5730。实拍闭眼，生成图仍能看见部分眼睛。即使本组自动通过，也不能据此断言在人眼看来与原人像相同。其余 8 组没有命中。未替换桌面默认算法，未合并进第 765 轮的候选集合。
+
+**翻拍**　三张输入分别输出 1、1、2 张。第二张眼部过暗。第三张的融合图画出了未经证实的眼镜，第二个输出保留拖影。它能通过带通细节和差异测试，但肉眼看仍模糊，不能视为另一个清晰版本。这暴露了现有筛选让屏幕纹理通过的问题。三张都没有对应的真实清晰原片，回放相关不能解释成概率。
+
+**设备**　CPU 运行 12 个输入共约 387.6 秒。Intel UHD 630 用 3 个输入共约 278.6 秒。均包含加载、编译和输出，存在并发负载，不能直接按总时间比较设备。NAFNet、GFPGAN 编码器和解码器均有指定设备的执行记录，几何变换和筛选仍由 CPU 完成。两端共同测试的 4 张图分支顺序一致，逐图平均绝对通道差最大 0.000428，单通道最大差 1（0 至 255）。核显留下 CISA 诊断，程序返回零。目标独显未测。单元测试、异常参数和已有输出保护验证通过。
+
+**本轮清理**　对照图片已嵌入本机文档。核验散列后删除 547 项共 298,906,782 字节，含 2 份新下载的模型、395 张 PNG、36 个构建文件和 114 份已归档的脚本。复跑需要重新准备模型和实验依赖。
+
+[九组漏例与实拍短曝光](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/paired.html>) · [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/screens.html>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/final.json>) · [各方法统计](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/analysis.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/runCPU.json>) · [核显](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/runGPU.json>) · [逐图差异](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/agreement.json>) · [核显编译日志](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/kernel.errors.txt>) · [命令检查](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/probe.json>) · [归档核验](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-inverse-766/README.md>)
