@@ -18418,3 +18418,30 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 研究命令已保存，桌面默认流程未修改，未打包发布。下一步优先对整脸执行局部修正并与未修正图逐一比较，重点关注眼睑、嘴角、侧脸背景和原先零命中的输入。尚未验证人眼等效，更无法保证覆盖所有可能原像。
 
 [三张翻拍及模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/additional.html>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/judge.json>) · [训练目标](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/targets.json>) · [直接替换](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/totals.json>) · [回放保护模拟](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/guarded.json>) · [逐项回退上限](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/subsets.json>) · [眼部检查](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/eyes.json>) · [输入对照](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/controls.json>) · [局部修正实验](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/detail.json>) · [常规设备验证](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/device-judge.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-paired-ranking-790/README.md>)
+
+## 第 791 轮　从局部训练到整张人像的细节修正
+
+**输入和参照**　使用 RB2V-Face 的 70 组训练素材重建 840 张原生预测，逐张核对第 790 轮的文件散列。每张图在四张实拍中选出一张四处梯度平均得分最高的参照，允许眼、鼻、口各自小幅对齐。58 组提供 2,784 对训练小块，12 组提供 576 对检查小块。训练时以模糊图和候选的高频亮度共同预测细节，扣除修正量的 11 × 11 局部均值。单张推理只读取该模糊图和固定模型，候选全部由输入计算产生。评测用的实拍仅在输出后计算指标。
+
+**原生程序**　新增 `--phase-polish` 和 `--phase-polish-audit`。整张对齐人像一次通过细节网络，亮度改动最多 22 级，向脸外渐隐。修正结果必须自行通过模糊回放，整体相关至少 0.90，四处均值至少 0.85、最低至少 0.75。细节强度范围 1.6 到 7.5，替换时至少保留原值的九成。原本独立通过的图，回放相关最多下降 0.02。原本依赖合成曝光的图，修正后也必须独立通过。与每张已选图逐对复核，至少两处局部残差差异达到 0.10，并通过分频检查。失败时保留原图。最后尝试从未采用的四个无序预测中补图，最终总数不超过八张。
+
+**实拍检查**　另用 64 组、每组四张实拍检查。严格匹配要求同组内不同参考分配不同的合格候选，逐帧命中允许同一候选重复匹配。两者都是自动外观检查。每组选择仅使用一张输入。分组与前轮相同，已重复用于研究，不能代表未见数据的正式验收。
+
+| 选择方式 | 严格匹配 / 256 | 逐帧命中 / 256 | 零命中组 | 四帧严格匹配组 | 方向、差异均通过的参考对 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 第 790 轮初选 | 55 | 116 | 27 | 2 | 18 |
+| 不筛选，全部换成修正图 | 56 | 132 | 24 | 1 | 16 |
+| 经筛选，不再补图 | 57 | 123 | 26 | 2 | 19 |
+| 最终输出 | 57 | 123 | 26 | 2 | 19 |
+
+开发组严格匹配 8 → 9，验证组 33 → 35，补测组 14 → 13。5 组各增一张，3 组各失一张。允许复用时，15 帧新增，8 帧丢失，4 组从无到有、3 组失去全部匹配。排除含镜像填充的五官区域后，58 组严格匹配从 49 增至 50。再限定每组四张参考两两都明显不同的 24 组，严格匹配从 14/96 增至 15/96。直接套用所有修正虽可提高逐帧命中，但这 24 组的严格匹配反而降到 12/96。
+
+**修正幅度**　初选 118 张，接受 67 次替换。拒绝的 51 次中有 45 次未满足整体或局部回放门槛。只新增一张候选，未多命中任何实拍。对原有位置统计，平均细节强度由 1.797 增至 1.940，但在脸部中央区域，修正试验相对初选的每通道平均绝对改动仅 0.88/255。118 对修正前后图没有一对通过同时保留所需的局部差异检查。对每帧实拍取最接近它的候选，双眼梯度相关均值从 0.6106 升至 0.6111，增加超过 0.01 的有 37 帧，下降超过 0.01 的有 30 帧。细节能量上升仍可能源于噪声或重影。
+
+**三张翻拍**　保持 1、1、3 张，依次接受 1、1、2 次修正。首张右侧眼睑不清，第二张黑色眼周没有分解出可信的眼睛，第三张仍有明显反光和线状重影。平均每通道改动分别为 1.12、1.39、1.26 级，三张中也没有一对修正前后图足够不同。对照页中的修正前后图不能当成两种独立外观。这三张没有清晰参照，分数无法衡量本人长相的真实性。
+
+**原生复核**　Windows 11 离线、六组常规输入，CPU 合计 34.89 秒，Intel UHD 630 合计 65.75 秒，包含加载和首次编译，测试时还有并行研究任务。各网络的执行设备均已从日志核对。15 张输出选择和顺序一致，像素通道最大偏差 2/255。GPU 留下 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/kernel.errors.txt>)，没有在目标 RTX 4070 SUPER 上验证。CPU 审计模式与独立 ONNX Runtime 复算对比，单张最大平均像素偏差低于 0.000008。原生对比测试通过。
+
+仅提交研究工具和评测记录，桌面默认流程未改，未打包发布。下一步应直接改变候选的眼睑、口型等结构，再联合检验同一输入下的多种外观，单靠亮度修正不能解决这个问题。现有证据没有证明能覆盖所有可能原像。
+
+[三张翻拍及模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/additional.html>) · [细节训练](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/detail.json>) · [四种输出统计](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/totals.json>) · [眼部与亮度变化](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/effects.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/device-polish.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-face-detail-791/README.md>)
