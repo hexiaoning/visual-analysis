@@ -18296,3 +18296,27 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **实机**　Windows 11 重新完整构建，原生 TestContrast 通过。六张输入、13 个输出，CPU 与 Intel GPU 的分支和时刻完全相同，最大像素通道差为 2。三组模型均记录 GPU.0，同时出现 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/kernel.errors.txt>)。本次整批含初始化 CPU 31.16 秒，GPU 42.10 秒，存在并发读盘，不能据此声称加速。未在 RTX 4070 SUPER 上测试。
 
 [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/additional.html>) · [数量对照](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/prefix.json>) · [原片筛选](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/burstcheck.json>) · [单独改动的结果](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/burstlimits.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/devices-more.json>) · [复现脚本](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-burst-consistency-786/README.md>)
+
+## 第 787 轮　逐一核对两个网络的全部预测，按外观全局选图
+
+**实际单图模式**　Windows 原生研究工具新增 `--phase-cover`。输入仍是一张对齐的模糊图。沿用第 784 轮两份权重和既有回放门槛，先从两个网络各取四个时刻。保留通过单帧或匀速整段回放、细节强度 1.6 到 7.5 的预测。枚举最多 255 个非空组合，要求入选图两两通过原来的严格差异检查，包括局部配准后至少两处五官区域残差达到 0.10。先最大化张数，再最小化所有合格预测到最近入选图的距离之和。距离在眼、鼻、口四个区域计算，允许两像素微调，两个频段的相关性损失分别占 55% 和 45%。直接选取网络预测的成品，不混合五官。旧版对照取第 784 轮的顺序选图，第 786 轮对有参考的 64 组未改变其候选。
+
+**评测设计**　用独立的 `--phase-audit` 逐个保存内部结果，再用新命令从单图单独跑一次。对照每个选中时刻的像素文件散列、资格、回放类型、细节和吻合指标。两轮推理均不传参考帧。64 组 RB2V-Face 共 512 张内部预测按第 1、3、5、7 帧的 256 张短曝光参考复测，三张翻拍单列。素材此前已多次使用。旧候选逐文件校验后复用既有评分，其余重新评分。
+
+严格匹配要求同组候选不复用，所有分配的输出均可区分，实拍差异明显时双方还须分别更像分配给自己的参考。逐帧匹配允许复用。只在事后核验中用参考搜索最佳分配，同时测全部预测、符合回放条件的预测、满足实际去重的组合和最大张数组合。上限只适用于本批固定预测和自动评分，不能代表人眼确认的覆盖。
+
+**实测结果**　两种自动策略严格匹配均为 50/256。全局选图多保留 11 张，在四组各多匹配一帧，另四组各少一帧。逐帧匹配和匹配外观对都减少，保留旧默认设置。没有一组能严格覆盖四个时刻。
+
+| 方式 | 输出 | 逐帧匹配 | 开发严格 | 验证严格 | 补测严格 | 严格合计 | 外观对 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 双网络顺序选图 | 112 | 112 | 6 | 31 | 13 | 50 | 13 | 27 |
+| 双网络全局选图 | 123 | 106 | 7 | 29 | 14 | 50 | 12 | 27 |
+| 事后检查全部预测 | 512 | 144 | 8 | 37 | 15 | 60 | 20 | 24 |
+
+**未命中的来源**　按顺序增加约束。256 张参考里，63 张没有预测通过图像质量初筛，另 49 张有预测通过初筛但全部未通过人脸特征门槛。其余 144 张至少有一次单独匹配。禁止同组重复指派同一张图后剩 142 张，再要求分配的图彼此能区分，剩 60 张。追加对参考的相对偏好、回放和严格去重条件，最优分配仍为 60 张。504/512 张通过回放和细节检查。强制选出最大张数组合后事后上限为 59，实际自动挑选为 50。26 组实拍四帧两两可区分的子集中，全部预测的严格上限为 18/104，两种自动策略均为 13/104。上述损失依赖检查顺序。单靠排序解决不了没有生成的外观。
+
+**输入边界复查**　根据原始 448 像素画面和历史仿射矩阵重新生成对齐输入，64 组像素散列全部吻合。用同一矩阵投影原图有效区域，6 组至少一个五官区域含画面外镜像填充，其中 4 组最大占比超过 10%。开发组新增命中 rb-00009-0201 在眼部截断，其中一侧眼区约 48.6% 是填充。对四区都无填充的 58 组，顺序选图、全局选图、全部预测严格匹配分别为 45、44、53，分母 232。后续生成与评分应单独追踪画面外的部分。图文对照已标注比例，原始全图可展开查看。
+
+**翻拍和设备**　蓝帽选两张，鼻口位置有变化，眼部仍模糊。暗部偏红的翻拍只留一张，眼周细节缺失。第三张留三张但仍有重影，无法确认有三种真实的五官外观。没有清晰原片可用于验证。Windows 11 上六张输入同时用 CPU 和 Intel UHD 630 复测。两次审计的 48 张内部预测资格、排序和回放类型一致，全局选出的 15 张时刻和分支也一致，最大通道差均为 2/255。运行记录显示 GPU.0，仍出现 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/kernel.errors.txt>)，目标独显未测。
+
+[三张翻拍与未选预测](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/additional.html>) · [全局与顺序选图](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/combined.json>) · [分步损失](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/attrition.json>) · [填充范围](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/padding.json>) · [GPU 全部预测](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/gpuaudit.json>) · [GPU 最终输出](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/covergpu.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/README.md>)
