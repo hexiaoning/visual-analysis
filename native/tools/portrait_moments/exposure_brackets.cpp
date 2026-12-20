@@ -424,6 +424,83 @@ double motionAgreement(const Mat& raw, const std::array<Mat, 4>& views) {
     return joint / 4.;
 }
 
+// Nonlinear motion can violate the straight-line test. Fit one small
+// registration error for the integrated exposure, then check each frame
+// separately. A good mean alone can hide an unrelated endpoint.
+static double burstAgreement(const Mat& raw, const Changes& frames) {
+    const Mat y = gray(raw, false);
+    const Mat ref = band(y, 4., 16.), texture = band(y, 2., 10.);
+    Mat average = Mat::zeros(y.size(), CV_32F);
+    for (int i = 0; i < 4; ++i)
+        average += gray(frames[i], false) * (i == 0 || i == 3 ? 1./6. : 1./3.);
+    auto check = [&](const Mat& image, bool integrated) {
+        const Mat coarse = band(image, 4., 16.), fine = band(image, 2., 10.);
+        Point pos;
+        const int radius = integrated ? 8 : 32;
+        const Point origin(radius, radius);
+        const auto expanded = face + Size(2*radius, 2*radius) - origin;
+        if (match(ref(face), coarse(expanded), pos) < (integrated ? .86 : .64)) return 0.;
+        const Point center = pos - origin;
+        const int slack = integrated ? 0 : 8;
+        double broad = 0., narrow = 0.;
+        for (Rect r : regions) {
+            const Point start = center - Point(slack, slack);
+            const Mat area = coarse(r + start + Size(2*slack, 2*slack));
+            if (std::min({contrast(ref(r)), contrast(texture(r)), contrast(area)}) < .5) return 0.;
+            const double a = match(ref(r), area, pos);
+            const Mat patch = fine(r + start + pos);
+            if (a < (integrated ? .78 : .54) || contrast(patch) < .5) return 0.;
+            const double b = match(texture(r), patch, pos);
+            if (b < (integrated ? .50 : .30)) return 0.;
+            broad += a;
+            narrow += b;
+        }
+        if (broad < 4*(integrated ? .90 : .76) || narrow < 4*(integrated ? .72 : .56)) return 0.;
+        return broad / 4.;
+    };
+    const double score = check(average, true);
+    if (!score) return 0.;
+    for (const Mat& frame : frames)
+        if (!check(gray(frame, false), false)) return 0.;
+    return score;
+}
+
+// Reject a double exposure made solely from shifted copies. Search on a
+// sparse grid, then confirm the best explanation on the full face crop.
+static bool doubleImage(const Mat& src, const Mat& dst) {
+    double best = 1.e30;
+    Point offset;
+    bool symmetric = false;
+    for (int j = -28; j <= 28; ++j) {
+        for (int i = -28; i <= 28; ++i) {
+            double one = 0., two = 0.;
+            for (int y = face.y; y < face.br().y; y += 12) {
+                const auto* a = src.ptr<float>(y);
+                const auto* plus = src.ptr<float>(y+j);
+                const auto* minus = src.ptr<float>(y-j);
+                const auto* b = dst.ptr<float>(y);
+                for (int x = face.x; x < face.br().x; x += 12) {
+                    const double d = 2.*b[x] - plus[x+i];
+                    one += (d-a[x])*(d-a[x]);
+                    two += (d-minus[x-i])*(d-minus[x-i]);
+                }
+            }
+            if (std::min(one, two) < best) {
+                best = std::min(one, two);
+                offset = Point(i, j);
+                symmetric = two < one;
+            }
+        }
+    }
+    return rms(dst(face) - .5*(src(face + offset) + src(symmetric ? face - offset : face))) < 2.;
+}
+
+static bool differentBurstViews(const Mat& a, const Mat& b) {
+    if (!distinct({a, b}) || !differentAfterAlignment(a, b)) return false;
+    const Mat x = gray(a, false), y = gray(b, false);
+    return !doubleImage(x, y) && !doubleImage(y, x);
+}
+
 static void validateMotion(const Mat& raw, const Changes& changes) {
     if (raw.type() != CV_8UC3 || raw.size() != Size(512, 512))
         throw std::invalid_argument("Invalid exposure image.");
@@ -433,11 +510,14 @@ static void validateMotion(const Mat& raw, const Changes& changes) {
 }
 
 static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames, bool useMotion,
-                                           const std::vector<SharpView>& retained = {}, PhaseTrace* trace = nullptr) {
+                                           const std::vector<SharpView>& retained = {}, PhaseTrace* trace = nullptr,
+                                           bool recall = false) {
     // A middle view may resemble both endpoints even when the endpoints
     // themselves are distinct. Select the entire compatible set at once.
     if (trace) *trace = PhaseTrace{};
-    const double joint = useMotion ? motionAgreement(raw, frames) : 0.;
+    double joint = useMotion ? motionAgreement(raw, frames) : 0.;
+    if (!joint && recall) joint = burstAgreement(raw, frames);
+    const auto different = recall ? differentBurstViews : differentShutterViews;
     std::vector<SharpView> pool;
     for (int i : {1, 2, 0, 3}) {
         SharpView view{frames[i]};
@@ -460,7 +540,7 @@ static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames
     // different expression and then itself be removed.
     std::erase_if(pool, [&](const SharpView& item) {
         return std::any_of(retained.begin(), retained.end(), [&](const SharpView& old) {
-            return !differentShutterViews(item.image, old.image);
+            return !different(item.image, old.image);
         });
     });
     if (trace) {
@@ -477,7 +557,7 @@ static std::vector<SharpView> selectMotion(const Mat& raw, const Changes& frames
         // Prefer individually supported views when the set size is tied.
         quality.push_back(v.hypothesis < 4 ? 1. + v.replay : v.support);
         for (size_t j = 0; j < i; ++j) {
-            if (!differentShutterViews(v.image, pool[j].image)) continue;
+            if (!different(v.image, pool[j].image)) continue;
             edges[i] |= 1u << j;
             edges[j] |= 1u << i;
         }
@@ -636,20 +716,35 @@ std::vector<SharpView> phaseViews(const Mat& raw, const Changes& changes, ov::In
 // Validate its trajectory independently, then remove cross-branch repeats
 // before selection, so they cannot displace a complementary view.
 std::vector<SharpView> phasePair(const Mat& raw, const Changes& changes,
-                                 ov::InferRequest& primary, ov::InferRequest& alternate) {
-    auto result = phaseViews(raw, changes, primary);
-    if (result.size() == 4) return result;
-    const auto prediction = predictPhases(raw, changes, alternate);
+                                 ov::InferRequest& primary, ov::InferRequest& alternate, bool recall) {
+    validateMotion(raw, changes);
     const auto mask = portraitWindow(raw.size());
-    Changes frames;
-    for (int i = 0; i < 4; ++i) {
-        const Mat delta = mask.mul(cv::max(-68., cv::min(68., prediction[i])));
-        frames[i] = phaseContours(addLuma(raw, delta), mask);
-    }
-    for (auto v : selectMotion(raw, frames, true, result)) {
-        v.hypothesis += 8;
-        result.push_back(v);
-        if (result.size() == 4) break;
+    auto render = [&](ov::InferRequest& request) {
+        const auto prediction = predictPhases(raw, changes, request);
+        Changes frames;
+        for (int i = 0; i < 4; ++i) {
+            const Mat delta = mask.mul(cv::max(-68., cv::min(68., prediction[i])));
+            frames[i] = phaseContours(addLuma(raw, delta), mask);
+        }
+        return frames;
+    };
+    const auto first = render(primary);
+    auto result = selectMotion(raw, first, true);
+    if (result.size() == 4 && !recall) return result;
+    const auto second = render(alternate);
+    auto append = [&](const Changes& frames, int branch, bool extra) {
+        if (!extra && result.size() == 4) return;
+        for (auto v : selectMotion(raw, frames, true, result, nullptr, extra)) {
+            v.hypothesis += branch * 8;
+            result.push_back(v);
+            if (!extra && result.size() == 4) break;
+        }
+    };
+    append(second, 1, false);
+    if (recall) {
+        // Freeze the original prefix and reuse exactly the same predictions.
+        append(first, 2, true);
+        append(second, 3, true);
     }
     return result;
 }

@@ -529,6 +529,7 @@ int main() {
         require(single.size() == 1 && cv::norm(single.front(), flat, cv::NORM_INF) == 0.);
         ov::InferRequest noPhase;
         expectInvalid([&] { phasePair(flat.row(0), offsets, noPhase, noPhase); });
+        expectInvalid([&] { phasePair(flat.row(0), offsets, noPhase, noPhase, true); });
         expectInvalid([&] { extendMotionAxes(flat.row(0), {}); });
         expectInvalid([&] { extendMotionAxes(flat, {SharpView{}}); });
         expectInvalid([&] { extendMotionAxes(flat, std::vector<SharpView>(5)); });

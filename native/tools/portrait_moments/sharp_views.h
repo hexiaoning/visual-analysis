@@ -88,7 +88,7 @@ int weakestPortraitAxis(const cv::Mat& raw);
 std::vector<SharpView> extendMotionAxes(const cv::Mat& raw, std::vector<SharpView> retained,
                                         ov::InferRequest* refinement = nullptr);
 std::vector<SharpView> phasePair(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
-                                 ov::InferRequest& primary, ov::InferRequest& alternate);
+                                 ov::InferRequest& primary, ov::InferRequest& alternate, bool recall = false);
 std::vector<SharpView> phaseScales(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,
                                    ov::InferRequest& exposure, ov::InferRequest& correction);
 std::vector<SharpView> phaseViews(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes,

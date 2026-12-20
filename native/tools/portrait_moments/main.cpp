@@ -832,7 +832,8 @@ int sharpViews(int argc, wchar_t** argv) {
 int phaseMode(int argc, wchar_t** argv) {
     const bool refineAxes = std::wstring_view(argv[1]) == L"--phase-axes-net";
     const bool axes = refineAxes || std::wstring_view(argv[1]) == L"--phase-axes";
-    const bool pair = axes || std::wstring_view(argv[1]) == L"--phase-pair";
+    const bool recall = std::wstring_view(argv[1]) == L"--phase-recall";
+    const bool pair = axes || recall || std::wstring_view(argv[1]) == L"--phase-pair";
     const bool audit = std::wstring_view(argv[1]) == L"--phase-audit";
     const bool scales = std::wstring_view(argv[1]) == L"--phase-scales";
     const bool lighting = std::wstring_view(argv[1]) == L"--phase-lights";
@@ -846,7 +847,7 @@ int phaseMode(int argc, wchar_t** argv) {
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
                                     "--phase-axes-net CPU|GPU exposure.onnx phase.onnx alternate.onnx oriented.onnx image output or "
-                                    "--phase-pair|--phase-axes CPU|GPU exposure.onnx phase.onnx alternate.onnx image output or "
+                                    "--phase-pair|--phase-recall|--phase-axes CPU|GPU exposure.onnx phase.onnx alternate.onnx image output or "
                                     "--phase-portraits|--phase-lights|--phase-reflected|--phase-supplement CPU|GPU exposure.onnx phase.onnx gfpgan.onnx image output.");
     const std::wstring_view requested(argv[2]);
     if (requested != L"CPU" && requested != L"GPU")
@@ -876,7 +877,7 @@ int phaseMode(int argc, wchar_t** argv) {
         const auto raw = readPortrait(argv[i]);
         const auto changes = portrait_moments::inferChanges(raw, motion);
         portrait_moments::PhaseTrace trace;
-        auto views = pair ? portrait_moments::phasePair(raw, changes, correction, second)
+        auto views = pair ? portrait_moments::phasePair(raw, changes, correction, second, recall)
                                  : scales ? portrait_moments::phaseScales(raw, changes, motion, correction)
                                   : portrait_moments::phaseViews(raw, changes, correction, generator.get(), mode, audit ? &trace : nullptr);
         if (axes) views = portrait_moments::extendMotionAxes(raw, std::move(views), refineAxes ? &third : nullptr);
@@ -986,6 +987,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-recall" ||
                          std::wstring_view(argv[1]) == L"--phase-axes" || std::wstring_view(argv[1]) == L"--phase-axes-net" ||
                          std::wstring_view(argv[1]) == L"--phase-audit" || std::wstring_view(argv[1]) == L"--phase-pair" ||
                          std::wstring_view(argv[1]) == L"--phase-reflected" ||
