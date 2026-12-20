@@ -18043,3 +18043,21 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **原生核验**　Windows 原生检查通过。9 组实拍和 3 张翻拍的 CPU 结果由原生第一阶段输出和新增步骤串联验证。另以 rb-00008-0156、rb-00009-0537、rb-00008-0063 及第三张翻拍完整复测。CPU 端到端输出与分步运行逐文件相同。Intel UHD 630 上确认曝光、编码与解码使用 GPU，12 张候选的顺序和编号与 CPU 一致，最大单通道差 3 级。含加载的批处理约为 CPU 100 秒、GPU 170 秒，未测目标独显。本轮为研究命令，未更改正式程序。
 
 [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/paired.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/screens.html>) · [逐帧评分](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/graded.json>) · [不同外观检查](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/pairs.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-contrast-scale-776/README.md>)
+
+## 第 777 轮　保留不同的眼睑和口鼻形态
+
+**问题**　上轮在 4 组低对比度人像上检查了 35 对可分别匹配不同实拍的试验稿，没有一对同时满足输出之间的差异要求。本轮保持相同门槛，用单张模糊图生成，再用同一曝光对应的第 1、3、5、7 帧核对。
+
+**试验**　在 11 张初始候选上各测试 8 种处理，包括运动位移、位移与剩余明暗变化、直接使用两端亮度差，以及分别保留上半脸或下半脸。大幅度运动版本均未通过单图约束。根据脸部平均位移将运动幅度压低后，又测试 66 张，抬头组出现 24 对通过差异与实拍配对检查的组合。分区保留在同组出现 3 对。其他三组均未出现这样的组合。多对组合可以复用同一张图，不能当成不同长相的数量。试验配对使用了实拍答案，不能用来决定单图输出。
+
+**原生方法**　选用不需要额外运动推理的分区保留。运行 `--regional-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output`，输入为一张 512×512 对齐图。沿用 `--supported-views` 的筛选结果。若某个合格的全脸修正未能入选，分别试保留原候选的上半脸或下半脸，沿鼻梁平滑过渡。要求细节至少 1.60 且不低于原来的 75%，回放和分区平均支持度都不下降，两者之和改善超过 0.01。逐个替换时复核与其余每张图的差异，保持原候选数，最多四张。设备推理和选择都不读清晰参考图。
+
+**对照**　9 组共 27 张输出。逐帧命中从 11/36 到 12/36，严格一对一从 6/36 到 7/36，不同外观配对从 1 对到 2 对。5 组依旧零命中，没有一组实现 4 帧各有不同候选通过。变化集中在用于选方法的 4 组中的一组，另 5 组维持 4/20。无法推断对新人物也有提升。
+
+抬头组 rb-00009-0673 的第 3 张候选保留原有眼部并修正鼻嘴。回放相关 0.909 → 0.932，分区平均支持度 0.897 → 0.934，细节 2.49 → 2.32。候选 3、1、2 分别通过第 1、3、5 帧，其中第 1 和第 5 帧构成一对可区分的外观。第 7 帧仍未命中。候选的鼻孔朝向和眼睑弧度与实拍仍有偏差。自动匹配无法代替人眼验收，也不能证明候选是真实原貌。
+
+三张翻拍实际输出与上轮逐文件相同，分别为 1、2、4 张，没有清晰原片可供核实。研究工具未接入桌面发行版。
+
+**设备核对**　Windows 原生测试通过。抬头和低头两组共 7 张图片，完整 CPU 命令与分段验证输出逐文件一致。Intel UHD 630 运行日志确认曝光、编码、解码使用 GPU，两组候选顺序和编号与 CPU 一致，单通道最大差 2 级。两图合计含加载 CPU 约 109 秒，GPU 约 123 秒。设备同时运行了其他计算，未测试目标独显。GPU 工作目录生成了与上轮内容相同的 [CISA 内核错误日志](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/kernel.errors.txt>)，进程正常退出，以上对照不能排除其他输入存在驱动问题。
+
+[实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/paired.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/screens.html>) · [逐帧核验](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/graded.json>) · [分区与大幅位移](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/audit-track.json>) · [短幅位移](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/audit-short.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/README.md>)
