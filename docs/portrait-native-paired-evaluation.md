@@ -18061,3 +18061,27 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备核对**　Windows 原生测试通过。抬头和低头两组共 7 张图片，完整 CPU 命令与分段验证输出逐文件一致。Intel UHD 630 运行日志确认曝光、编码、解码使用 GPU，两组候选顺序和编号与 CPU 一致，单通道最大差 2 级。两图合计含加载 CPU 约 109 秒，GPU 约 123 秒。设备同时运行了其他计算，未测试目标独显。GPU 工作目录生成了与上轮内容相同的 [CISA 内核错误日志](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/kernel.errors.txt>)，进程正常退出，以上对照不能排除其他输入存在驱动问题。
 
 [实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/paired.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/screens.html>) · [逐帧核验](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/graded.json>) · [分区与大幅位移](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/audit-track.json>) · [短幅位移](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/audit-short.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-differential-motion-777/README.md>)
+
+## 第 778 轮　用曝光两端的变化减少相近候选
+
+**反查真实帧**　在此前 9 组 RB2V-Face 样本上，把第 1、3、5、7 帧本身当成候选，36 帧中仅 4 帧的静态模糊回放相关达到 0.90，3 帧通过全部单图支持和清晰度条件。以 1、2、2、1 权重平均四张短曝光，9 组里有 5 组回放相关达到 0.90。这只是一种曝光近似。真实运动、相机处理和对齐误差都会使静态再模糊与原始输入不一致。单凭回放相关无法确定真实外观。
+
+**对照实验**　共生成 400 张试验稿。90 张先用单图曝光网络预测时刻差异，再提取人脸线条或只叠加亮度变化。216 张比较局部位移、相位和外观轮廓的组合。54 张尝试不同幅度的运动和对比度校正，另 40 张检查有方向的轮廓增强。部分图像可以逐帧匹配但不满足清晰度、单图回放或去重条件。大位移的直接生成版本中出现了眼下重影和边缘变形。试验稿不作为最终输出，参考帧用于调优和事后评分。
+
+**原生实现**　新增 `--shutter-views CPU|GPU exposure.onnx gfpgan.onnx aligned.png output`。单张对齐图和离线模型是全部推理输入。在上轮分区处理已采用全脸融合的情况下，试着按局部亮度变化方向调整该候选，或仅增强线条方向一致的区域。按输入边缘和预测亮度差估计位移，较快运动时限制扰动。另用两端预测减去加权平均亮度变化，保留原图共同照明。两种方案均须在两个方向上单独通过静态回放、分区支持与清晰度检查，还要检查两端的平均图和插入两个中间状态的运动轨迹。中间状态由线性插值得到，不能当成独立观测。
+
+原来通过筛选的其他候选保留。只有与原位置的外观近似、与其他所有位置通过双向差异检查、且与其余候选中最相似一张的中频相关至少下降 0.01，才允许替换。最终输出仍需回放相关至少 0.90，分区平均至少 0.85、最低至少 0.75，细节至少 1.60，替换时还要保留至少 75% 的原细节。未扩大候选数，未修改桌面发行版。
+
+**已参与方法选择的 9 组**　27 张输出中替换两张。逐帧命中 12/36 → 14/36，严格一对一 7/36 → 8/36，可同时区分的实拍外观配对 2 → 3 对，零命中 5 → 4 组。没有一组达到四帧各有一张不同的合格候选。没有逐帧命中丢失。
+
+- 抬头组 rb-00009-0673 的第 2 张通过了第 5、7 帧，第 1、3 帧由另两张匹配。严格一对一只能分配 3 张。回放相关 0.983 → 0.944，细节 2.30 → 1.95，右眼形状仍有偏差。
+- 侧脸组 rb-00008-0624 原来零命中，现第 1 张通过第 3 帧。回放相关 0.988 → 0.958，细节 1.82 → 1.63。眼睛和嘴部仍不够清楚。该样本参与过轮廓增强试验，不能作为未见样本。
+- 对 rb-00008-0673、rb-00008-0631 和 rb-00010-0080，本轮试验稿中也没有一张通过实拍匹配。rb-00007-0884 有一张试验稿能匹配第 3 帧，但细节约 1.02，未达到出图要求。
+
+**边界与复测**　新增两帧的自动匹配余量分别只有 0.0083 和 0.0095。抬头组新增第 7 帧的边缘相关为 0.1010，刚超过 0.10 的下限。四组中的 16 张短曝光参考图自身也低于 1.60 的细节门槛。这些指标不代表身份或人眼外观一致的概率。
+
+提交 6765169 后，从未参与本轮调优的其余 36 组中按线条细节低于 1.68 预筛出 15 组，按固定散列排序从四个不同视频各取一组。追加 4 组的 11 张输出均与旧命令逐文件一致，逐帧和严格一对一均为 1/16，3 组零命中。没有一组进入全脸融合后的新修正分支。这批复测说明当前触发条件覆盖有限，不能证明新方法对未见人物有效。若把调优组和追加组一起计数，逐帧 15/52，严格一对一 9/52，7/13 组零命中。此前其他轮次可能研究过相同视频，不能按独立测试集解释。
+
+**Windows 原生核对**　原生检查通过。rb-00009-0673、rb-00008-0624、rb-00009-0537 的 8 张图完整 CPU 命令与分段重放结果逐文件一致。Intel UHD 630 的曝光、编码、解码均记录为 GPU.0，候选编号与顺序相同，最大单通道差 2 级。三图合计含加载，CPU 98.4 秒，核显 100.9 秒。同机还有其他任务，这次没有确认核显提速。核显目录的 [CISA 错误日志](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/kernel.errors.txt>) 与上轮逐字节相同，未测目标独显。三张翻拍仍是 1、2、4 张，原生分段结果与上轮逐文件相同。没有真实原片，不知道是否命中真实外貌。
+
+[9 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/paired.html>) · [4 组追加复测](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/extra.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/screens.html>) · [实拍反查](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/oracle.json>) · [逐帧结果](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/graded.json>) · [复测评分](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/testscore.json>) · [设备对照](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/devices.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-diversity-778/README.md>)
