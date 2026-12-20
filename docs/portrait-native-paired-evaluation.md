@@ -17637,3 +17637,43 @@ Windows 上重新编译提交版本和有其他未提交修改的本地 portrait
 rb-00009-0414 的第 3 帧仅由生成分支命中，但该候选与两张原生图分别比较时均未通过差异检查。保留曝光结果再按差异追加生成图仅在 rb-00009-0673 多保留一张，合计仍命中 9 帧。生成图对人的观感和相关度分数需要分开核验。现阶段应优先处理几何结构与边缘偏移，不宜直接用生成结果代替原生候选。未证明覆盖全部可能原像。
 
 [三张翻拍、候选和回放](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/cases.html>) · [五组实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/paired.html>) · [曝光得分](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/Nextscores.json>) · [生成得分](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/assessed.json>) · [合并试算](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/union.json>) · [设备与去重检查](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/verification.json>) · [CPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/selected.json>) · [GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/intel.json>) · [Intel 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/kernel.errors.txt>) · [归档](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-curved-shutter-760/README.md>)
+
+## 第 761 轮　学习局部边缘，保留曝光状态之间的差异
+
+**缘由**　第 760 轮重点组的 24 次候选与参照对比中，21 次未通过结构检查。新方案不把生成图当成完整的轮廓模板。先从一张长曝光估计曝光内的状态，再让同一张输入生成的清晰草图与各状态配准。
+
+**训练**　RB2V-Face 六段录像提供 70 张长曝光及 280 张对应短曝光。对 92 张曝光估计按整脸的多尺度差异匹配同一输入对应的互异短曝光，匹配完成后才提取局部窗口，不混用不同时间的五官。共 16,744 个训练窗口。四频带分别用 11 项观测预测三路亮度信号在局部的合成方向和单独的对数强度比。训练按每张输入等权，稳健回归限制错位样本影响。每次留出一段录像重新拟合，表中给出跨录像预测结果。参照匹配只用于训练和离线验证。
+
+| 频带（高至低） | 输入方向相关度 | 曝光估计 | 生成草图 | 合成方向 | 原始对数强度误差 | 预测误差 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | .152 | .151 | .104 | .163 | .208 | .186 |
+| 2 | .273 | .300 | .266 | .312 | .302 | .240 |
+| 3 | .532 | .540 | .540 | .556 | .266 | .218 |
+| 4 | .798 | .798 | .802 | .809 | .199 | .188 |
+
+**候选如何保留**　前两张使用相同整数修正量，逐通道保留帧间差。原生实现只在平均清晰度有明显收益或原始细节很弱，且两项平均回放指标提高、平均图通过验证、两张仍有显著局部差异时才修正。其余保留原曝光估计。另对整张生成图进行回放和去重检查。第 760 轮的近似重复检查用于新增生成图，原有曝光对仍按曝光工具的差异规则验收。门槛经过这批历史样本的诊断，不能把结果视作新人物盲测。
+
+**完整复测**　另五段录像的 46 张单图，每张有 4 帧真实参照。比较 184 帧。逐帧统计允许复用候选，联合统计要求可区分的参照外观在候选中也可区分。后面三列以输入组为单位。各组只有一张长曝光参与推理。
+
+| 方法 | 逐帧 | 联合 | 覆盖不同外观对 | 联合覆盖四帧 | 零命中 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原曝光估计 | 110 | 83 | 27 | 8 | 14 |
+| 直接应用学习结果 | 103 | 61 | 4 | 2 | 13 |
+| 降低修正强度 | 110 | 78 | 20 | 4 | 12 |
+| 总是使用共享修正 | 101 | 76 | 23 | 4 | 12 |
+| 复用缓存草图的筛选版 | 114 | 86 | 30 | 8 | 13 |
+| 完整原生工具 | 115 | 87 | 30 | 8 | 12 |
+
+46 组中有 3 组触发共同修正，逐像素核验前后帧间差完全相同。三组修正后平均图的回放相关度为 .974、.964、.968。完整程序与缓存版的计数有变化的组为 rb-00007-0884。细微数值变化会影响临界样本。改进集中在少数组。以下列出相对原曝光估计的全部计数变化，帧号对应短曝光位置。
+
+| 输入 | 新增帧 | 丢失帧 | 联合命中变化 |
+| --- | --- | --- | --- |
+| rb-00007-0884 | 3 | 无 | 0 → 1 |
+| rb-00009-0859 | 1、3、5、7 | 无 | 0 → 2 |
+| rb-00009-0622 | 无 | 无 | 2 → 3 |
+
+**三张翻拍**　亮度或偏色超出训练适用范围，三张均沿用第 760 轮的输出路径。各保留 1、1、2 张，CPU 静态回放相关度分别为 .993、.967、.972 和 .951。第二张眼部阴影仍重，第三张眼周细节不确定。无清晰原片可验真。回放相关度不能解释为真实外观的概率。
+
+**运行环境与限制**　Windows 原生工具使用本地模型。三张图同批耗时 CPU 58.01 秒，Intel UHD 630 为 69.64 秒，非独占环境。曝光模型、生成器编码和解码均记录 GPU 执行，候选分支一致，单图每通道平均绝对差最大约 0.0064（8 位）。Intel 留有内核诊断，进程正常退出。未在 RTX 4070 SUPER 上验证。未做独立人工评审，尚不能保证人眼认可或覆盖每一种可能原像。使用独立研究命令，未更改桌面应用默认行为。
+
+[翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/cases.html>) · [46 组对照和目视评看](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/paired.html>) · [系数与交叉验证](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/weights.json>) · [完整原生结果](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/delivered.json>) · [复用草图的对照](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/report.json>) · [曝光差验证](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/actualcheck.json>) · [设备和逐像素验证](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/verified.json>) · [Intel 诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/kernel.errors.txt>) · [归档](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-edges-761/README.md>)
