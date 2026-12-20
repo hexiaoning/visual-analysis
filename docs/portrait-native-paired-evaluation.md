@@ -18320,3 +18320,23 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **翻拍和设备**　蓝帽选两张，鼻口位置有变化，眼部仍模糊。暗部偏红的翻拍只留一张，眼周细节缺失。第三张留三张但仍有重影，无法确认有三种真实的五官外观。没有清晰原片可用于验证。Windows 11 上六张输入同时用 CPU 和 Intel UHD 630 复测。两次审计的 48 张内部预测资格、排序和回放类型一致，全局选出的 15 张时刻和分支也一致，最大通道差均为 2/255。运行记录显示 GPU.0，仍出现 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/kernel.errors.txt>)，目标独显未测。
 
 [三张翻拍与未选预测](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/additional.html>) · [全局与顺序选图](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/combined.json>) · [分步损失](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/attrition.json>) · [填充范围](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/padding.json>) · [GPU 全部预测](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/gpuaudit.json>) · [GPU 最终输出](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/covergpu.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-envelope-787/README.md>)
+
+## 第 788 轮　从单张模糊图预测多种五官外观
+
+**推理**　Windows 原生研究工具新增 `--phase-modes`。保留第 784 轮顺序选出的最多四张，再预测四种无固定时间顺序的外观。新网络只接收模糊输入和第二个时序模型由它推得的四张浮点亮度图。每个新增预测须独立通过单帧回放相关度 ≥ 0.90，左右眼、鼻、口平均结构相关 ≥ 0.85 且最低 ≥ 0.75，细节强度在 1.6 到 7.5 之间。沿用两频段去重规则，局部对齐后至少两处差异达到 0.10。最多保留八张。新预测不充当连续运动帧。
+
+**训练**　RB2V-Face 的 58 组用于拟合，另 12 组的固定局部块用于选权重。遍历四张输出与四张参考的 24 种分配，用三种尺度下的边缘和能量比较外观。增加对旧网络漏掉的变化的权重，约束输出间的差异接近实拍间的差异，并控制低频和平均亮度漂移。1,600 步后验证总损失从 3.5792 降至 3.4005，成对结构损失从 1.4775 降至 1.0676，单独分配的外观损失从 1.7664 升至 1.8041，和旧网络合用的最近距离从 1.5708 降至 1.4856。ONNX 在一次随机张量测试中与训练框架的最大绝对误差为 5.37 × 10⁻⁷ 以下。
+
+**评估**　`--phase-modes-audit` 一次记录十二张内部预测和实际入选编号。复核前八张与第 787 轮文件散列相同，复用其评分。为四张新图重新打分，用原有规则重算全部分配。每组四张短曝光实拍只参与事后评分。严格匹配要求同组输出不复用、可区分，实拍差异明显时还要求各自更接近对应参考。逐帧匹配允许复用。64 组均曾用于实验评估，三张翻拍无清晰原片，单独展示。
+
+**结果**　实际入选从 112 张增至 118 张。严格匹配由 50/256 增至 53/256，逐帧由 112 增至 114，分配方向正确且可区分的参考对由 13 增至 15。零命中由 27 组减至 26 组。开发组严格匹配 6 → 8，验证组 31 → 32，补测组仍为 13。
+
+- 开发组 rb-00009-0673 和验证组 rb-00008-0987 各从三张补到四张。两组的六对参考都只有三对明显不同。目视仍见眼睑、唇缘双边和裁剪边缘镜像，不能据此认定得到四个清晰外观。
+- 唯一从零提升到一张的 rb-00009-0201 有一处五官区域镜像填充达到 48.6%。排除所有五官区域含填充的组，余 58 组严格匹配从 45 增至 47，零命中仍为 25 组。其中六对参考都明显不同的 24 组仍为 13/96。这个子集可通过各组 hard 为真且第 787 轮 padding.json 对应 peak 为零复算。
+- 单独给四个新预测看参考后做事后分配，严格匹配 64。八张旧预测合计上限 60，十二张合并为 74。限定旧预测只取先前入选图，上限变成 71。要求新图通过单图回放和细节检查，降至 60。允许替换旧图且严格去重仍为 60，要求保留旧图则为 53，和实际相同。256 张新预测中 146 张通过单图检查，仅 6 张与所有已选旧图均有足够差异。独立复查与原生程序的资格判定逐组相符。上限取决于参考，只用于诊断。即使不筛选，仍有 21 组零命中。
+
+**三张翻拍**　分别选出 1、1、3 张。前两张未变。第三张新增 M3，回放相关 0.9241，细节强度 2.55，仍有眼下重影和嘴部拖影。没有清晰参考，不能估计这些人像的真实概率或确认身份。
+
+**设备与结论**　Windows 11 离线运行六张常规输入，CPU 共 19.73 秒，Intel UHD 630 共 35.07 秒，15 张输出的选图次序相同，像素通道最大偏差 2/255。核显运行留有 [CISA 内核诊断](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/kernel.errors.txt>)，尚未在 RTX 4070 SUPER 上验证。研究命令通过原生测试和 17 项评分器测试。未并入桌面默认流程，未打包发布。下一步应对照短曝光实拍评估双边残影，检查能否替换模糊的旧图，同时在无填充的高差异组验证新增外观。单图信息损失和有限参考都限制了验证范围，尚未达到人眼确认覆盖所有可能原像的目标。
+
+[三张翻拍与新预测](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/screens.html>) · [开发组](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/dev.html>) · [验证组](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/held.html>) · [补测组](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/additional.html>) · [训练](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/modes.json>) · [自动评分](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/totals.json>) · [筛选影响](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/frontier.json>) · [设备核验](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/device-modes.json>) · [复现程序](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-residual-modes-788/README.md>)
