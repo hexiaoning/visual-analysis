@@ -17870,3 +17870,30 @@ Windows 原生研究工具（5cab80b）增加 `--directional-views` 和 `--direc
 **设备与验证**　原生 TestContrast 通过，含已知运动模糊和平移、镜像错配、常量和非法输入。CPU 与 Intel 核显均记录编码器和解码器的实际设备。翻拍 2、翻拍 3、rb-00009-0414 三组从启动到第三组报出结果，CPU 用时 55.25 秒，核显 214.83 秒，入选分支一致，共 5 张图，各通道最大绝对差为 1 级。这三组没有入选分支 72，未验证该分支在核显上入选时的逐像素差异。计时含加载和并发负载，只描述本机这次运行。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/screens.html>) · [十五组实拍](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/paired.html>) · [回放筛选正反例](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/native-replay.json>) · [原生评分](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/verdict.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/runCPU.json>) · [核显](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/runGPU.json>) · [设备比较](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/paired-devices.json>) · [归档校验](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-directional-replay-768/README.md>)
+
+## 第 769 轮　沿运动方向估计眼睑与镜框轮廓
+
+**动机**　上一轮通过回放的清晰候选有时会把闭眼画成有眼珠的窄缝，或把运动中的镜框画偏。本轮沿图中估计的运动方向压缩人脸，让已有的四帧模型在不同尺度下估计同一张长曝光，再按原方向展开。仅把原输入和模型交给 Windows 原生研究命令 `--component-views`。它不接收样本编号、清晰参照或用户提供的第二张照片。正式程序默认流程未改变。
+
+**备选图**　用面部亮度梯度较弱的方向作为运动轴，沿轴及垂直于轴分别按 0.39、0.68 或 0.56、0.96 缩放后输入第 665 轮模型。每个尺度运行四种翻转转置，统一相对运动方向，展开时撤销局部对比度增益。用中间两帧和两端亮度差估计短曝光。81 使用压缩较大的估计，82 在另一尺度上强调暗线，送入本地 GFPGAN 1.4，再按两眼附近的暗线位置和宽度修正生成的眼睑。82 的亮度细节按局部相关性和能量融合。方位不代表真实的先后顺序。窄眼睑假设可能扭曲眼镜，强烈偏红或过亮的输入沿用旧照明假设。
+
+**选择与复核**　预试验在 15 组实拍和 3 张翻拍上测试四种尺度、三种时间取值和四种补细节方式。81 和 82 对应的两个试验稿在 18 组中没有一组同时通过双向差异和两处局部差异检查。两种处理只选其一。均需回放相关至少 0.90、四区平均相关至少 0.85、最低至少 0.75，带通细节标准差 0.85 至 7.50。82 还要回放至少 0.96，81 合格时，82 需多出 10% 以上细节才采用。补选结果本身至少达到 1.6。d5b5324 仅当它和已有每张图都能通过双向差异检查、至少两处区域残差达到 0.10 时才追加。90bc607 在此基础上允许替换近似图，限已有单张候选、回放不低于 0.97 且提高至少 0.015、细节至少保留一半。
+
+**数据限制**　先在第 768 轮的 15 组进行调试，从 RB2V-Face 的相同拍摄中再抽 6 组，按样本编号和固定前缀的 SHA-256 排序，排除原 46 组和上轮追加的 6 组。本轮抽样后未用这 6 组评分选规则，早期工作使用过该素材库，不能视为独立人物盲评。两版均冻结原生输出后再加载短曝光帧。评分沿用旧规则，结构相似性相对输入下降不超过 0.02，边缘分至少 0.10 且比输入提高 0.015，清晰度比 0.52 至 1.58，特征余弦至少 0.55。每个输入对第 1、3、5、7 帧单独计数。历史联合分配对被判定为不同外观的帧要求分开，对相近帧允许候选复用。本轮另计严格的一对一匹配，同一候选最多计一次。历史对齐图边缘可能出现镜像。
+
+**实拍结果**　相同输入、同一组参考，比较只追加和允许替换的原生输出。原有的 20 份 61、62 分支 PNG 与第 768 轮的 SHA-256 相同。允许替换后，21 组中 9 组换了唯一候选，5 组增加了逐帧命中。新增 8 帧，原有 4 帧全部保留。调整前后均输出 22 张。两版在 rb-00010-0021 都额外保留一张，眼部仍有严重拖影，两张都没有命中。
+
+| 输入 | 替换组数 | 逐帧命中，前 → 后 | 历史联合分配，前 → 后 | 严格一对一，前 → 后 |
+| --- | ---: | ---: | ---: | ---: |
+| 历史 9 组漏例 | 3 | 0 → 1 / 36 | 0 → 1 | 0 → 1 |
+| 上轮追加 6 组 | 5 | 1 → 5 / 24 | 1 → 4 | 1 → 3 |
+| 本轮追加 6 组 | 1 | 3 → 6 / 24 | 3 → 4 | 2 → 3 |
+| 合计 21 组 | 9 | 4 → 12 / 84 | 4 → 9 | 3 → 7 |
+
+在这个样本中，命中的组都只输出一张，因此严格一对一数恰好等于至少有一次命中的组数。旧分配允许 rb-00008-0801 和 rb-00008-0911 的第 3、5 帧共用一张图。没有一组实现两个不同候选分别对应两种不同实拍外观。原生分支 81 在 rb-00009-0414 匹配到第 5 帧，特征余弦仅略高于 0.55，眼睑仍不清楚。82 在 rb-00010-0141 匹配第 1、3 帧。本次结果只用于比较这两版命令，不能与第 765 轮的 184 帧结果直接加总。
+
+**目视反例和补充试验**　rb-00010-0000 的替换稿匹配第 3、5、7 帧，但生成的眼镜下框断裂，细节标准差从 5.01 降到 2.77。对 9 组被替换的图另做 4 种融合试验，在运动候选上回填首选图的亮度细节。用 Farnebäck 光流对齐、限制位移 10 像素，在 7 像素高斯尺度上以 0.83 强度回填后，镜框明显较连续，该组还匹配第 3、5 帧。但这组参数使 rb-00008-0587 原先的唯一命中消失。融合仅为观察评分后的复核，没有加入原生选择。实拍分数不能替代目视检查，不能据此声称高清还原或覆盖所有外观。
+
+**翻拍与设备**　三张翻拍两版都入选 1、2、2 张，像素与上轮相同，无清晰真值。第二张暗眼区和第三张反光仍有歧义。两版 TestContrast 通过。替换版选 rb-00009-0414、rb-00010-0141 和第三张翻拍复跑，覆盖 81、82、61、62。CPU 和 Intel 核显都记录了曝光、编码、解码的实际设备。含启动和加载，前三组报出结果耗时分别为 33.9 秒和 228.9 秒，入选分支一致，四张图各通道最大绝对差均为 1。计时受并发负载影响。以上只验证本机，未改桌面版默认算法，未打包发布。
+
+[三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/screens.html>) · [21 组实拍逐帧对照](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/paired.html>) · [融合与断框复核](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/fusion.html>) · [三种统计口径](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/counts.json>) · [逐组变化](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/summary.json>) · [完整评分](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/verdict.json>) · [追加版 CPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/runCPU.json>) · [追加版 GPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/runGPU.json>) · [替换版 CPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/selectedCPU.json>) · [替换版 GPU](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/selectedGPU.json>) · [设备复核](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/selected-devices.json>) · [归档校验](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/receipt.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-components-769/README.md>)
