@@ -19152,3 +19152,15 @@ rb-00008-0260 的 1、3 和 rb-00008-0099 的 1 由局部对齐找回。只按�
 **执行核查。** d7d5a68，原生测试通过。35 个输入先在 CPU 运行相同的生成前段，再链接正式 C++ 对象执行后处理，读取前段日志的六位有效数字。32 组输出均与独立评分的渲染逐像素相同。额外用两组输入执行完整命令。采用回放排序时 rb-00008-0260 在 CPU / Intel UHD 630 上均为 32、79，整批进程分别 196.3 / 100.2 秒。最终版 rb-00009-0414 在两者上均为 59、9，分别 45.2 / 106.7 秒。日志显示 GPU.0 执行编码、生成与轨迹预测，局部轮廓与频谱运算在 CPU 进行。两次检查中 CPU 都与分阶段运行一致，GPU 透明度相同且颜色通道最大差 1 级。负载和内存压力不同，不宜据此推断目标机速度。桌面程序默认路径不变，未打包。
 
 [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/cases.html>) · [32 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/review.html>) · [最终评分](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/finalgrade.json>) · [独立轮廓对照](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/diagnose.json>) · [候选复测](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/rated.json>) · [先选回放](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/checked.json>) · [通过回放后选细节](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/sharp.json>) · [去重设备检查](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/devices.json>) · [最终设备检查](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/choice.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/README.md>)
+
+## 第 813 轮　从清晰样本学习局部变化
+
+**结论。** 没有把这套方法并入应用。试验在 12 张有清晰原图的样本上增加了 32 个通过筛选的候选。按眼、鼻、嘴四个区域的平均梯度余弦与原片比较，12 组中没有一组超过原有单图基线。基础结果和加入候选后事后择优的均值均为 0.56549。逐区拆开看，8 张至少有一处改善，鼻部没有改善。逐区择优需要读取真值，仅用于定位问题。该试验尚未证明能覆盖不同原像，也未通过人眼外观验收。
+
+**协议。** 在已有 CelebA 512 验证归档中按固定散列顺序取 12 张作对照，另外 256 张拟合，文件互斥，没有确认身份互斥。对照样本按顺序循环模拟低分辨率、暗光偏红、强反光，每类 4 张。生成程序每次用一张对齐的 512 × 512 图片，不读对照原片。原片在生成结束后再用于评分。这里的退化是合成的。Win11 上使用原生 C++、OpenCV、OpenVINO，日志确认编解码在 CPU 上执行。没有测试此试验的 GPU 性能。
+
+**方法。** 两眼共享模型，右侧翻转。对眼、鼻、口各自拟合低频外观到带通亮度的岭回归，学习预测残差的主成分。取前两个方向，减去沿预测均值的分量，使用空间窗在对应区域同时施加正负扰动。基于已有单图生成器，对每个方向运行两次解码。保留原有结构检查，比较原始生成与四个尺度的曝光校正，按回放、细节和尺度综合选择，应用局部轮廓差异和运动外观差异检查。展示时再要求细节不低于 1.6。对照组用同一生成器的单图基础输出，未与多模型全流程比较。
+
+**翻拍图。** 先复现上轮的 1、2、3 个基础结果，散列逐一相同。新增候选分别为 0、2、4 个。暗光图和反光图有可见的嘴形和眼形变化，仍有不可靠的牙齿、镜框等细节。新增候选的模糊回放在椭圆区域重新计算了带通相关系数，与生成日志相差不足 0.002。清晰度以高频亮度标准差表示。这些量只作技术诊断，不能解释为真实概率。三张输入均无清晰原片。
+
+[翻拍图与回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/cases.html>) · [12 张原片对比](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/review.html>) · [分区数值](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/scores.json>) · [数据划分](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/split.json>) · [设备日志](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/probe.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/README.md>)
