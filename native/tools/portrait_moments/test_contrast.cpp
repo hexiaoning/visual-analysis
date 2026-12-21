@@ -542,6 +542,28 @@ int main() {
             cv::Mat shaded=raw.clone();
             shaded(cv::Rect(151,227,110,20)).setTo(cv::Scalar(1,2,20));
             require(diffusePortrait(shaded).at<cv::Vec3b>(237,200)[0]>10);
+            std::vector<SharpView> highlights;
+            expectInvalid([&]{retainHighlight(glare,glare.row(0),highlights);});
+            expectInvalid([&]{retainHighlight(glare.row(0),glare,highlights);});
+            require(!retainHighlight(raw,raw,highlights) && highlights.empty());
+            cv::Mat signal(512,512,CV_8U);
+            for (int y=0;y<signal.rows;++y)
+                for (int x=0;x<signal.cols;++x)
+                    signal.at<uchar>(y,x)=cv::saturate_cast<uchar>(
+                        120.+25.*std::sin(x*.19)+22.*std::cos(y*.22)+10.*std::sin((x+y)*.55));
+            cv::Mat textured;
+            cv::cvtColor(signal,textured,cv::COLOR_GRAY2BGR);
+            const auto highlightCopy=textured.clone();
+            require(retainHighlight(textured,textured,highlights));
+            require(highlights.size()==1 && highlights.front().hypothesis==60);
+            const auto photometric=highlights.front().image.clone();
+            require(!retainHighlight(textured,textured,highlights));
+            highlights.front().hypothesis=41;
+            require(!retainHighlight(textured,textured,highlights));
+            require(highlights.size()==1 && cv::norm(highlights.front().image,photometric,cv::NORM_INF)==0);
+            highlights.resize(8);
+            require(!retainHighlight(textured,textured,highlights) && highlights.size()==8);
+            require(cv::norm(textured,highlightCopy,cv::NORM_INF)==0);
             require(cv::norm(glare,copy,cv::NORM_INF)==0);
             require(cv::mean(dimmed(cv::Rect(153,229,8,8)))[0]<cv::mean(bright(cv::Rect(153,229,8,8)))[0]-10.);
             require(cv::norm(bright.row(50),dimmed.row(50),cv::NORM_INF)==0);

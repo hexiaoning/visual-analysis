@@ -742,3 +742,26 @@ division by 12 is the draft index and the remainder is 9 or 10 for the
 two interior positions of the longest trial. Agreement belongs to all
 four positions together. Temporal reversal has no special meaning.
 See round 807 of the paired evaluation for the failure cases.
+
+### Eye-region highlights
+
+Run `--phase-highlight` with the same arguments as `--phase-travel`.
+This optional research path keeps the existing outputs and tests one
+additional explanation of a compact highlight. For example, both a
+reflection from the photographed screen and a reflection on eyewear
+can be consistent with a few bright pixels. Neither can be established
+from the generated image.
+
+The alternate pass uses the unmasked observation, combines global and
+local luminance normalization, and decodes one GFPGAN draft. It borrows
+low-frequency illumination and chroma from the observation and adjusts
+detail gain locally. The generator uses the existing CPU or GPU device
+and requires no new weights. At the eight-view cap it skips the pass.
+
+ID 60 represents the alternate. Its agreement is a single-frame
+Gaussian replay score. Each eye, the nose and the mouth must reach
+0.75 local correlation with the input, their mean must reach 0.85,
+the replay must reach 0.90 and band-pass detail must be in [1.60, 7.50].
+The candidate must also pass the bidirectional appearance test against
+every retained result. Neither this score nor the generated accessories
+provide evidence of identity. See round 809 for the limitations.

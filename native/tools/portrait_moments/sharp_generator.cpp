@@ -363,6 +363,65 @@ Mat anchorExposure(const Mat& raw, const Mat& generated, double scale) {
     return bytes(f+rgbPlane(luma-y));
 }
 
+// Preserve the bright observation as a second interpretation. A highlight
+// by itself does not establish whether a frame or lens is present.
+static Mat highlightGuide(const Mat& raw) {
+    Mat f;
+    raw.convertTo(f,CV_32F);
+    const Mat y=blurAt(gray(f),1.65), low=blurAt(y,30.);
+    Scalar mu,sd;
+    meanStdDev(y(Rect(126,174,260,235)),mu,sd);
+    const Mat global=134.+std::clamp(39./std::max(1.,sd[0]),.70,2.7)*(y-mu[0]);
+    const Mat high=y-low;
+    Mat energy;
+    sqrt(blurAt(high.mul(high),30.)+100.,energy);
+    const Mat local=130.+25.*(high/energy)+.54*(low-mu[0]);
+    return bytes(rgbPlane(.52*global+.48*local)+.21*(f-rgbPlane(y)));
+}
+
+static Mat highlightTone(const Mat& raw,const Mat& draft) {
+    Mat f,h;
+    raw.convertTo(f,CV_32F);
+    draft.convertTo(h,CV_32F);
+    const Mat y=gray(f), z=gray(h);
+    const Mat a=blurAt(y,4.)-blurAt(y,17.), b=blurAt(z,4.)-blurAt(z,17.);
+    Mat cross,energy;
+    blur(a.mul(b),cross,{55,55});
+    blur(b.mul(b),energy,{55,55});
+    Mat gain=(cross+5.)/(energy+6.);
+    cv::min(gain,1.30,gain);
+    cv::max(gain,.28,gain);
+    gain=blurAt(gain,5.);
+    Mat fine;
+    cv::min(gain,.95,fine);
+    cv::max(fine,.72,fine);
+    const Mat mid=blurAt(z,2.1);
+    const Mat value=blurAt(y,12.)+gain.mul(mid-blurAt(z,12.))+fine.mul(z-mid);
+    return bytes(rgbPlane(value)+blurAt(f-rgbPlane(y),3.2));
+}
+
+bool retainHighlight(const Mat& raw,const Mat& draft,std::vector<SharpView>& views) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) ||
+        draft.type()!=raw.type() || draft.size()!=raw.size())
+        throw std::invalid_argument("Expected a registered highlight draft.");
+    if (views.size()>=8) return false;
+    SharpView v{highlightTone(raw,draft)};
+    if (!assessStructure(raw,v) || v.detail<1.60) return false;
+    if (!std::ranges::all_of(views,[&](const auto& other) {
+            return other.hypothesis!=60 && differentAppearance(v.image,other.image);
+        })) return false;
+    v.hypothesis=60;
+    views.push_back(v);
+    return true;
+}
+
+void SharpGenerator::appendHighlight(const Mat& raw,std::vector<SharpView>& views) {
+    if (views.size()>=8) return;
+    bool glare=false;
+    diffusePortrait(raw,&glare);
+    if (glare) retainHighlight(raw,decode(encode(highlightGuide(raw))),views);
+}
+
 Mat conditionedGuide(const Mat& raw, const Mat& phase, bool limitReflection) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) ||
         phase.type()!=raw.type() || phase.size()!=raw.size())

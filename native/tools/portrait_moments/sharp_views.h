@@ -77,8 +77,10 @@ std::vector<SharpView> completeSamples(const cv::Mat& raw, const PhaseTrace& tra
                                        const std::vector<cv::Mat>& drafts, const std::vector<SharpView>& initial,
                                        bool pose);
 enum class PhaseMode { Direct, Lights, Supplement, Reflected };
+bool retainHighlight(const cv::Mat& raw,const cv::Mat& draft,std::vector<SharpView>& views);
 class SharpGenerator {
   public:
+    void appendHighlight(const cv::Mat& raw,std::vector<SharpView>& views);
     SharpGenerator(ov::Core &core, const std::wstring &path, const std::string &device);
     std::vector<SharpView> trajectory(const cv::Mat& raw, ov::InferRequest& motion, bool combine = false);
     std::vector<SharpView> reflectedPhases(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
