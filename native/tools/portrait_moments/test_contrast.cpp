@@ -76,6 +76,30 @@ static void checkReflectance() {
         constant[1]=flat.row(0);
         expectInvalid([&]{preferCentralPhase(texture,constant,solo);});
         require(adjacentAgreement(average,path)>=.90);
+        {
+            std::array<cv::Point,4> offsets{};
+            expectInvalid([&]{shutterInverse(average,path,{},offsets);});
+            expectInvalid([&]{shutterInverse(average,path,{flat.row(0)},offsets);});
+            auto bad=path;
+            bad[3]=flat.col(0);
+            expectInvalid([&]{shutterInverse(average,bad,{texture},offsets);});
+            const auto direct=shutterInverse(average,path,{texture},offsets);
+            auto backwards=path;
+            std::reverse(backwards.begin(),backwards.end());
+            const auto reverse=shutterInverse(average,backwards,{texture},offsets);
+            for (int i=0;i<4;++i) {
+                require(direct[i].type()==CV_8UC3 && direct[i].size()==texture.size());
+                require(cv::norm(direct[i],reverse[3-i],cv::NORM_INF)<=1.);
+                require(std::abs(offsets[3-i].x-(4*i-6))<=2 && std::abs(offsets[3-i].y)<=1);
+            }
+            std::array<ShutterFit,3> fit;
+            const std::array<std::array<cv::Mat,4>,3> timeline{path,path,path};
+            const auto choices=integrateMotion(average,{},timeline,{texture},&fit);
+            require(fit[0].before>.9 && !fit[0].frames[0].empty());
+            require(choices.size()<=1);
+            require(integrateMotion(average,{},timeline,{},&fit).empty());
+            require(fit[0].frames[0].empty());
+        }
         auto reversed=path;
         std::reverse(reversed.begin(),reversed.end());
         require(adjacentAgreement(average,reversed)>=.90);

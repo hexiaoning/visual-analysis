@@ -653,3 +653,10 @@ motion nor a strong replay correlation establishes the true appearance.
 at the start. The three consecutive sets of four predictions are the
 primary, alternate and local timelines from the same observation. The
 unordered mode predictions are excluded from these timelines.
+
+`--phase-integral` accepts the same arguments as `--phase-render`. It
+retains the individual render candidates and tests each ordered four-frame
+prediction against the common observation. IDs 48 through 59 have
+`joint=1` and encode 48 + 4 * timeline + slot. Their agreement scores
+describe the integration of the entire timeline. They do not measure
+single-frame replay or the probability that a face is correct.

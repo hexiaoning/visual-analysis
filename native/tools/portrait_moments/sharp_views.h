@@ -138,6 +138,16 @@ void focusPortraits(const cv::Mat& raw, std::vector<SharpView>& views, const Mod
 bool applyMotionDetail(const cv::Mat& raw, const std::array<cv::Mat,4>& proposed, int branch,
                        std::vector<SharpView>& views, std::array<cv::Mat,4>& accepted);
 double adjacentAgreement(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames);
+struct ShutterFit {
+    std::array<cv::Mat,4> frames;
+    std::array<cv::Point,4> offsets{};
+    double before=0.,after=0.;
+};
+std::array<cv::Mat,4> shutterInverse(const cv::Mat& raw,const std::array<cv::Mat,4>& frames,
+                                     const std::vector<cv::Mat>& drafts,std::array<cv::Point,4>& offsets);
+std::vector<SharpView> integrateMotion(const cv::Mat& raw,const std::vector<SharpView>& initial,
+                                      const std::array<std::array<cv::Mat,4>,3>& paths,const std::vector<cv::Mat>& drafts,
+                                      std::array<ShutterFit,3>* audit=nullptr);
 bool balanceCentralPhase(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames, std::vector<SharpView>& views);
 bool preferCentralPhase(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames, std::vector<SharpView>& views);
 void appendLocalMotion(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes, ov::InferRequest& request,
