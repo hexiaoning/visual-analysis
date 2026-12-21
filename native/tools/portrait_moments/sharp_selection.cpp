@@ -528,6 +528,30 @@ std::vector<SharpView> colorViews(const Mat& raw, const std::vector<Mat>& guides
     return result;
 }
 
+// Transfer fine facial detail at the pose predicted for this exposure.
+// The motion image owns the shape. Bound the new texture by existing
+// local contrast and remove the DC component after applying the gain.
+Mat phaseTexture(const Mat& phase, const Mat& draft) {
+    if (phase.size()!=Size(side,side) || phase.type()!=CV_8UC3 ||
+        draft.size()!=phase.size() || draft.type()!=phase.type())
+        throw std::invalid_argument("Expected two aligned portrait images.");
+    const Mat x=light(phase), z=light(align(phase,draft));
+    auto rms=[](const Mat& p) {
+        Mat power;
+        boxFilter(p.mul(p),power,-1,Size(23,23));
+        return root(power+.01);
+    };
+    const Mat support=rms(band(x,1.3,5.));
+    const Mat observed=rms(band(x,.65,2.2));
+    const Mat proposed=rms(band(z,.65,2.2));
+    // A strong, already sharp contour should not get a second outline.
+    const Mat budget=bounded((.42*support+.85-.58*observed)/(proposed+.35),.12,.95);
+    const Mat strength=bounded((support-.25)/1.8,0.,1.);
+    const Mat residual=(z-smooth(z,1.35))+.46*band(z,1.35,3.1);
+    const Mat delta=smooth(budget.mul(strength),2.).mul(residual);
+    return bytes(floats(phase)+rgb(bounded(delta-smooth(delta,3.1),-34.,34.)));
+}
+
 // Keep the phase's broad contours. At finer scales, separate detail that
 // follows those contours from new texture orthogonal to them. A confident
 // edge should not acquire a second outline from a misregistered draft.

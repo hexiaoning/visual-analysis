@@ -860,7 +860,9 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool focus = auditFocus || std::wstring_view(argv[1]) == L"--phase-focus";
     const bool inspectSequence = std::wstring_view(argv[1]) == L"--phase-sequence-audit";
     const bool inspectBalance = std::wstring_view(argv[1]) == L"--phase-balanced-audit";
-    const bool balance = inspectBalance || std::wstring_view(argv[1]) == L"--phase-balanced";
+    const bool inspectRender = std::wstring_view(argv[1]) == L"--phase-render-audit";
+    const bool render = inspectRender || std::wstring_view(argv[1]) == L"--phase-render";
+    const bool balance = render || inspectBalance || std::wstring_view(argv[1]) == L"--phase-balanced";
     const bool inspectLocal = inspectBalance || std::wstring_view(argv[1]) == L"--phase-local-audit";
     const bool central = std::wstring_view(argv[1]) == L"--phase-central";
     const bool localMotion = balance || central || inspectLocal || std::wstring_view(argv[1]) == L"--phase-local";
@@ -882,12 +884,13 @@ int phaseMode(int argc, wchar_t** argv) {
     using portrait_moments::PhaseMode;
     const auto mode = lighting ? PhaseMode::Lights : reflected ? PhaseMode::Reflected :
                       supplement ? PhaseMode::Supplement : PhaseMode::Direct;
-    const int first = anchored ? 11 : localMotion ? 10 : polish ? 9 : clean ? 8 : (refineAxes || modes || gallery) ? 7 : (conditioned || portraits || pair) ? 6 : 5;
+    const int first = render ? 12 : anchored ? 11 : localMotion ? 10 : polish ? 9 : clean ? 8 : (refineAxes || modes || gallery) ? 7 : (conditioned || portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
                                     "--phase-explore|--phase-sampled|--phase-sampled-audit|--phase-adaptive|--phase-resolved|--phase-fusion|--phase-fusion-audit|--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
+                                    "--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-local|--phase-central|--phase-balanced|--phase-balanced-audit|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
                                     "--phase-sequence|--phase-sequence-audit|--phase-focus|--phase-focus-audit|--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
                                     "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
@@ -939,6 +942,10 @@ int phaseMode(int argc, wchar_t** argv) {
     if (anchored) {
         geometry = landmarkRequest(core,device,argv[10]);
         generator = std::make_unique<portrait_moments::SharpGenerator>(core,argv[9],device);
+    }
+    if (render) {
+        geometry = landmarkRequest(core,device,argv[11]);
+        generator = std::make_unique<portrait_moments::SharpGenerator>(core,argv[10],device);
     }
     if (gallery) geometry = landmarkRequest(core,device,argv[6]);
     if (portraits || conditioned)
@@ -993,9 +1000,15 @@ int phaseMode(int argc, wchar_t** argv) {
         if (localMotion) {
             const auto count = views.size();
             portrait_moments::appendLocalMotion(raw, changes, localRequest, views,
-                                                inspectLocal ? &diagnostics : nullptr, central, balance);
+                                                inspectLocal || render ? &diagnostics : nullptr, central, balance);
             std::cout << "local device=" << localGraph.get_property(ov::execution_devices).front()
                       << " previous=" << count << " final=" << views.size() << '\n';
+        }
+        if (render) {
+            portrait_moments::PhaseTrace local;
+            for (size_t n=0;n<local.views.size();++n) local.views[n].image=diagnostics.at(n);
+            diagnostics.clear();
+            views=generator->renderMotion(raw,local,views,geometry,inspectRender ? &diagnostics : nullptr);
         }
         if (sampled)
             views = generator->sampleExpressions(raw,trace,geometry,inspectSamples ? &diagnostics : nullptr,explore);
@@ -1021,11 +1034,11 @@ int phaseMode(int argc, wchar_t** argv) {
         }
         for (const auto& v : views) {
             const bool direct = portraits && !supplement;
-            const bool joint = !direct && !conditioned && v.hypothesis % 8 >= 4;
-            if (pair) std::cout << "branch=" << v.hypothesis / 8 << ' ';
+            const bool joint = !render && !direct && !conditioned && v.hypothesis % 8 >= 4;
+            if (pair && !render) std::cout << "branch=" << v.hypothesis / 8 << ' ';
             if (supplement) std::cout << "generated=" << (v.hypothesis >= 8) << ' ';
             if (scales) std::cout << "scale=" << std::array{1., .625, 1.30}.at(v.hypothesis / 8) << ' ';
-            const int index = conditioned ? v.hypothesis : direct ? ((v.hypothesis - 91) % 2) * 3 : v.hypothesis % 4;
+            const int index = (conditioned || render) ? v.hypothesis : direct ? ((v.hypothesis - 91) % 2) * 3 : v.hypothesis % 4;
             if (lighting) std::cout << "guide=" << (v.hypothesis < 93 ? "log" : "diffuse") << ' ';
             std::cout << "phase=" << index << " joint=" << joint << " agreement="
                       << (joint ? v.support : v.replay) << " detail=" << v.detail << '\n';
@@ -1113,6 +1126,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-render" || std::wstring_view(argv[1]) == L"--phase-render-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-balanced" || std::wstring_view(argv[1]) == L"--phase-balanced-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-central" ||
                          std::wstring_view(argv[1]) == L"--phase-local" || std::wstring_view(argv[1]) == L"--phase-local-audit" ||

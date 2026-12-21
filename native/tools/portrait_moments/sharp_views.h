@@ -20,6 +20,7 @@ bool retainsFeatureTexture(const cv::Mat& trial, const cv::Mat& reference);
 struct SharpView;
 std::vector<SharpView> resolveTexture(const cv::Mat& raw, const std::vector<SharpView>& controls,
                                       const std::vector<cv::Mat>& fused, const std::vector<cv::Mat>& drafts, bool adaptive = false);
+cv::Mat phaseTexture(const cv::Mat& phase, const cv::Mat& draft);
 cv::Mat fusePhaseDetail(const cv::Mat& phase, const cv::Mat& draft);
 cv::Mat anchorExposure(const cv::Mat& raw, const cv::Mat& generated, double scale);
 bool corroboratedAppearance(const cv::Mat& a, const cv::Mat& b, const cv::Mat& x, const cv::Mat& y);
@@ -81,6 +82,9 @@ class SharpGenerator {
     std::vector<SharpView> phaseLighting(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
     std::vector<SharpView> visibleLid(const cv::Mat& raw);
     std::vector<SharpView> expressions(const cv::Mat& raw, std::vector<cv::Mat>* audit = nullptr);
+    std::vector<SharpView> renderMotion(const cv::Mat& raw, const PhaseTrace& local,
+                                        const std::vector<SharpView>& motion,
+                                        ov::InferRequest& geometry, std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> sampleExpressions(const cv::Mat& raw, const PhaseTrace& trace,
                                               ov::InferRequest& geometry, std::vector<cv::Mat>* audit = nullptr, bool explore = false);
     std::vector<SharpView> conditioned(const cv::Mat& raw, const PhaseTrace& trace,

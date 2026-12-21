@@ -710,6 +710,55 @@ Mat expressionWeights(const FacePoints& p, int side) {
     return mask;
 }
 
+std::vector<SharpView> SharpGenerator::renderMotion(const Mat& raw, const PhaseTrace& local,
+                                                      const std::vector<SharpView>& motion,
+                                                      ov::InferRequest& geometry, std::vector<Mat>* audit) {
+    if (raw.size()!=Size(512,512) || raw.type()!=CV_8UC3 || motion.size()>8)
+        throw std::invalid_argument("Invalid motion render input.");
+    bool glare=false;
+    diffusePortrait(raw,&glare);
+    Mat y;
+    gray(raw(Rect(145,217,220,48))).convertTo(y,CV_32F);
+    const bool relight=glare || quantile(y,.03)<12.;
+    if (audit) {
+        audit->clear();
+        for (const auto& v : motion) audit->push_back(v.image);
+    }
+    std::vector<SharpView> result;
+    auto add=[&](const Mat& image,int id) {
+        SharpView v{image};
+        if (!assessStructure(raw,v) || v.detail<1.6) return;
+        for (const auto& prior : result) {
+            if (!differentShutterViews(v.image,prior.image)) return;
+            const auto gap=localAppearanceResiduals(v.image,prior.image);
+            if (std::count_if(gap.begin(),gap.end(),[](double x){return x>=.18;})<2) return;
+        }
+        v.hypothesis=id;
+        result.push_back(v);
+    };
+    std::vector<Mat> drafts;
+    if (!relight) {
+        for (const auto& v : motion) {
+            const Mat draft=decode(encode(conditionedGuide(raw,v.image,false)));
+            const Mat rendered=phaseTexture(v.image,draft);
+            if (audit) {audit->push_back(draft);audit->push_back(rendered);}
+            add(rendered,static_cast<int>(drafts.size()));
+            drafts.push_back(draft);
+        }
+        // A fully generated alternative is useful only if it contributes
+        // an appearance that none of the motion-guided images already cover.
+        for (int i=0;i<int(drafts.size());++i)
+            add(anchorExposure(raw,drafts[i],7.),8+i);
+    }
+    const bool retry=result.empty();
+    if (retry) {
+        result=sampleExpressions(raw,local,geometry,nullptr,true);
+        for (auto& v : result) v.hypothesis+=16;
+    }
+    std::cout << "rendered=" << drafts.size() << " retry=" << retry << " relight=" << relight << '\n';
+    return result;
+}
+
 Mat sampleBorder(const Mat& draft, const Mat& source) {
     if (draft.size()!=Size(512,512) || draft.type()!=CV_8UC3 ||
         source.size()!=draft.size() || source.type()!=draft.type())

@@ -366,6 +366,13 @@ int main() {
             require(cv::norm(raw,fusePhaseDetail(raw,plain),cv::NORM_INF)==0);
             expectInvalid([&]{fusePhaseDetail(raw,cv::Mat());});
             expectInvalid([&]{fusePhaseDetail(raw.row(2),opened);});
+            expectInvalid([&]{phaseTexture(raw,cv::Mat());});
+            expectInvalid([&]{phaseTexture(raw.row(0),opened);});
+            require(cv::norm(raw,phaseTexture(raw,plain),cv::NORM_INF)==0.);
+            require(cv::norm(plain,phaseTexture(plain,opened),cv::NORM_INF)==0.);
+            const auto rendered=phaseTexture(opened,narrow);
+            require(cv::norm(rendered,opened,cv::NORM_INF)>0. && cv::norm(rendered,opened,cv::NORM_INF)<=34.);
+            require(cv::norm(rendered,phaseTexture(opened,narrow),cv::NORM_INF)==0.);
             const auto combined=fusePhaseDetail(raw,opened);
             require(combined.type()==raw.type() && combined.size()==raw.size());
             require(cv::norm(combined,raw,cv::NORM_INF)>1. && cv::norm(combined,raw,cv::NORM_INF)<=48.);

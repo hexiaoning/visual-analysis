@@ -631,3 +631,13 @@ outputs, then tries the remaining motion assignments on ordinary exposures.
 IDs 8–23 encode 8 + 4 × draft + motion slot. Additional results must satisfy
 the same pairwise appearance test against every retained result. The sampled
 audit mode keeps the original drafts and margins for reproducibility.
+
+`--phase-render` and `--phase-render-audit` take the balanced arguments
+followed by the GFPGAN and landmark models before the input/output pairs.
+Each accepted motion estimate gets a separate decode. Use its local signal
+to constrain new texture. Also consider full anchored drafts after the
+motion renders. Recheck every output against the same raw image and earlier
+outputs. In clipped light or when none survive, use spatial sampling with
+the four local phases. IDs 0–7 are motion renders, 8–15 anchored alternatives,
+and 16+ are the spatial fallback. Audit records the motion images first,
+then each decoder draft and its corresponding render, then the selected set.
