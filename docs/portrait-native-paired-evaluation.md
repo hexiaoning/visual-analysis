@@ -18767,3 +18767,23 @@ Windows 11 原生构建通过 -CheckContrast。三张翻拍和一张实拍的 CP
 **运行核验**　三个版本都通过 -CheckContrast。27 组第一版原生审计记录保留各阶段输出散列，后两版直接复用这些单图推理的中间结果，独立复算最终像素。第二版对三张翻拍和一张实拍重跑完整 CPU、GPU 流程，分别耗时 79.11、107.88 秒，最大通道差 6/255。第三版对两张实拍重跑，分别耗时 36.72、77.00 秒，最大差 1/255。CPU 直跑与缓存复评结果相同，Intel UHD 630 GPU.0 入选编号与顺序相同，运行有 CISA 诊断。计时含初始化且有并行任务。未验收 RTX 4070 SUPER，未更新桌面应用或发布。
 
 [实拍外观核查与打分](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/review.html>) · [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/optical.html>) · [分组汇总](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/results.json>) · [补边复核](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/support.json>) · [候选编号表](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/letters.json>) · [实拍前 12 组](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/final-a.json>) · [实拍后 12 组](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/final-b.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/final-cases.json>) · [第二版设备核查](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/devices.json>) · [第三版设备核查](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/regional-devices.json>) · [第二版诊断](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/kernel.errors.txt>) · [第三版诊断](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/regional.errors.txt>) · [程序](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/reproduction.md>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/README.md>)
+
+## 第 800 轮　眼口组合与运动时刻
+
+在 Windows 11 原生离线工具中，每组只使用一张对齐的模糊图和固定模型。HR-noSA 关键点在投影后仍可靠时，用两组 GFPGAN 编码特征，按眼口轴在七个分辨率交换下半脸空间条件，整脸解码四次。其余情况只解码两次。每张结果都要通过原图回放、细节和两两差异检查。ec0f061 保留未修边稿供审计，0015d40 在 1.12 倍对齐时用原观察的引导图替换镜像边缘，再复核。正常曝光另试其余运动时刻，无需重新解码。暗部和反光场景跳过运动融合。
+
+沿用第 792 轮分层的 24 组 RB2V-Face，参考为每组第 1、3、5、7 个短曝光时刻。13 组可交换空间特征，11 组退回两次解码。参考图只用于生成后的评分。这些样本已反复参与开发，两个样本在眼口区含对齐填充。自动匹配的结构、边缘、清晰度及人脸向量门槛保持不变。严格分配不复用同一张候选。
+
+| 方法 | 候选 | 命中时刻 / 96 | 严格分配 | 零命中组 / 24 | 平均细节 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 上轮第一版融合 | 35 | 21 | 11 | 13 | 2.37 |
+| 上轮按区域补足细节 | 37 | 14 | 8 | 16 | 2.56 |
+| 本轮修边前、后分别统计 | 33 | 10 | 5 | 19 | 2.64 |
+
+交叉组合贡献了 5 张入选图，没有一张通过短曝光匹配。补试不同运动时刻未新增合格图。相较上轮区域补偿，新增匹配 2 个时刻、丢失 6 个。所有组都未覆盖全部四个时刻。细节略升，召回降低，保留为研究选项，不替换桌面流程。自动指标无法确认人眼外观一致，更无法保证涵盖未知原像。
+
+三张用户图按蓝帽、暗部偏红、眼部反光分别输出 1、2、2 张。中央 400×400 修边前后逐像素一致。暗部引导趋近灰度，反光图中的眼部、牙齿及表情可能由模型补出，边缘仍可见模糊过渡。没有清晰原片，细节强度与回放吻合度都不能解释为真实概率。
+
+两个版本均通过 -CheckContrast。27 组原生单图审计输出用于独立复算，三张翻拍和一张实拍另重跑完整管线。CPU 与复算输出一致。CPU 用时 108.36 秒，Intel UHD 630 的 GPU.0 用时 168.42 秒，均含初始化且有并行任务。运行日志确认五个模型阶段使用 GPU.0，入选编号与顺序相同，最大通道差 4/255。保留 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/kernel.errors.txt>)。未测试独显，未发布桌面版。
+
+[三张用户图与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/optical.html>) · [实拍逐时刻核查](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/review.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/results.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/devices.json>) · [三图明细](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/final-cases.json>) · [实拍 A](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/final-a.json>) · [实拍 B](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/final-b.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/README.md>)
