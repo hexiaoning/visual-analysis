@@ -18787,3 +18787,30 @@ Windows 11 原生构建通过 -CheckContrast。三张翻拍和一张实拍的 CP
 两个版本均通过 -CheckContrast。27 组原生单图审计输出用于独立复算，三张翻拍和一张实拍另重跑完整管线。CPU 与复算输出一致。CPU 用时 108.36 秒，Intel UHD 630 的 GPU.0 用时 168.42 秒，均含初始化且有并行任务。运行日志确认五个模型阶段使用 GPU.0，入选编号与顺序相同，最大通道差 4/255。保留 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/kernel.errors.txt>)。未测试独显，未发布桌面版。
 
 [三张用户图与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/optical.html>) · [实拍逐时刻核查](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/review.html>) · [统计](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/results.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/devices.json>) · [三图明细](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/final-cases.json>) · [实拍 A](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/final-a.json>) · [实拍 B](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/final-b.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-sampling-800/README.md>)
+
+## 第 801 轮　单图运动轮廓引导的人脸生成与反投影
+
+沿用第 800 轮的 24 组开发样本，另从第 797 轮保留组按固定散列顺序抽 8 组单列，并保留三张原始翻拍的单图测试。实拍为 RB2V-Face 同一次曝光对应的第 1、3、5、7 个短曝光。前 24 组中两组的特征区含对齐补边。全部试验仅用单张对齐的 512 × 512 模糊图和冻结的本地模型生成。参考照片只在输出固定之后用于评分。此前已查看过同一批数据的评测结果，这次属于开发复测。
+
+第 800 轮 96 个参考时刻中，筛选前有 20 个能被至少一张合格提案匹配，筛选后剩 10 个。新实验改用第 798 轮多模型运动预测。初版 7ef68dd 对每个入选位置分别运行 GFPGAN，按局部对比度与已有细节调节生成纹理，并尝试保留整脸候选。投影版 3e68c76 从对齐的清晰生成图出发，先拟合低频亮度和对比度，再用 4.2 和 2.4 像素两种高斯尺度，各迭代三次，把与对应运动预测的模糊残差反投影至候选。投影稿优先，继续接纳与它们有区别的初版结果。过暗、反光或初次生成无入选图时保留空间采样路径。
+
+每张生成图独立通过原始观察的局部结构和模糊回放检查。多图需通过双向差异检查且至少两个区域的残差达到 0.18。五官差异是否肉眼明显仍需人工核查。下表的自动匹配沿用相同的结构、边缘、清晰度比例和人脸向量门槛。严格分配要求不同参考使用不同候选。运动预测允许整段曝光核查，单独列为对照。
+
+| 组别与方法 | 输出数 | 命中时刻 | 严格分配 | 零命中组 | 四次均命中组 | 平均细节 | 双眼梯度相关 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 开发组 · 运动预测 | 45 | 41 / 96 | 18 | 12 | 6 | 1.95 | 0.596 |
+| 开发组 · 纹理初版 | 40 | 25 / 96 | 14 | 12 | 1 | 2.30 | 0.578 |
+| 开发组 · 反投影 | 37 | 8 / 96 | 7 | 17 | 0 | 2.78 | 0.554 |
+| 补充组 · 运动预测 | 10 | 21 / 32 | 7 | 1 | 3 | 2.38 | 0.723 |
+| 补充组 · 纹理初版 | 9 | 16 / 32 | 6 | 2 | 2 | 2.76 | 0.713 |
+| 补充组 · 反投影 | 9 | 3 / 32 | 2 | 6 | 0 | 3.43 | 0.673 |
+
+第 799 轮第一版融合在开发组命中 21/96 个时刻，严格分配 11 个。第 800 轮为 10/96 和 5 个。本轮初版为 25/96 和 14 个，仍然漏掉了大部分外观。反投影在同组相较本轮初版新增 0 个时刻，丢失 17 个。补充组新增 0 个，丢失 13 个。两批实拍各有两张输入在眼、鼻或嘴部区域包含镜像填充。单列无填充子集，初版和反投影在开发组分别命中 22/88 与 7/88，补充组 16/24 与 3/24。
+
+额外的平移诊断不改变候选和命中数。对每个候选与对应参考，以同一张脸的低频轮廓在横纵各 ±24 像素内估计一个平移，再计算左右眼、鼻、嘴四个区域的平均梯度相关。每个时刻从整张候选中选平均相关最高的一张。初版在开发组原位的均值为 0.421，校正后为 0.528。71 个未命中的参考中有 45 个最佳校正距离大于 5 像素，25 个命中的参考中有 4 个。补充组分别为 8/16 和 1/16。偏移与漏匹配有关联，不能认定它是唯一原因。这些平移使用了清晰参考，推理时无法直接得到。
+
+蓝帽、暗部偏红、眼部反光的输入分别给出 1、2、2 张。蓝帽图从纹理初版到反投影，细节由 3.93 提高到 5.06，回放相关从 0.984 到 0.983。后两张因暗部、反光沿用空间采样，两版候选相同。三图没有清晰原片，肤色、眼神和牙齿可能有误。分数不表示原貌概率。人工核查页可导出逐时刻判定，暂无独立人工标注。按本轮结果保留初版作为召回对照，投影只作为清晰度试验。下一步应从单张观察中估计整脸运动的不确定范围，并检验能否在生成后保住运动假设。
+
+Windows 11 两个原生版本均通过 -CheckContrast。35 组初版保存审计散列，投影从对应的真实运行中间图重算。初版对三张用户图和一张实拍重跑 CPU / Intel UHD 630 GPU.0，86.14 / 160.95 秒，编号和顺序相同，最大通道差 4/255。投影版对蓝帽和同一实拍重跑，47.91 / 91.89 秒，编号和顺序相同，最大通道差 2/255。两次 CPU 均逐图复现对应审计或复算输出。计时包含启动，存在并发任务。两个 GPU 运行均有 CISA 诊断。未测试独显，未更新桌面版。单图外观覆盖目标尚未达到。
+
+[三张翻拍、候选与模拟模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/optical.html>) · [32 组实拍对照与人工核查](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/results.json>) · [位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/registration.json>) · [初版设备](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/devices.json>) · [投影设备](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/project-devices.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/judged-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/judged-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/judged-b.json>) · [补充实拍](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/judged-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/removed.json>) · [初版 GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/kernel.errors.txt>) · [投影版 GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/project.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/README.md>)
