@@ -528,6 +528,44 @@ std::vector<SharpView> colorViews(const Mat& raw, const std::vector<Mat>& guides
     return result;
 }
 
+// Keep the phase's broad contours. At finer scales, separate detail that
+// follows those contours from new texture orthogonal to them. A confident
+// edge should not acquire a second outline from a misregistered draft.
+Mat fusePhaseDetail(const Mat& phase, const Mat& draft) {
+    if (phase.type()!=CV_8UC3 || phase.size()!=Size(side,side) ||
+        draft.type()!=phase.type() || draft.size()!=phase.size())
+        throw std::invalid_argument("Expected a 512px phase and portrait draft.");
+    const Mat x=light(phase), z=light(align(phase,draft));
+    Mat delta=Mat::zeros(x.size(),CV_32F);
+    Mat a=x,b=z;
+    for (double sigma : {1.15, 2.8, 6.}) {
+        Mat low=smooth(x,sigma), guide=smooth(z,sigma);
+        const Mat u=a-low, v=b-guide;
+        const auto pool=[sigma](const Mat& y) {
+            const int r=cvRound(3.*sigma+5.);
+            Mat m;
+            boxFilter(y,m,-1,Size(2*r+1,2*r+1));
+            return m;
+        };
+        const Mat power=pool(u.mul(u)), target=pool(v.mul(v));
+        const Mat cross=pool(u.mul(v));
+        const Mat energy=power+1.;
+        const Mat agreement=bounded(cross/root(energy.mul(target+1.)),0.,1.);
+        const Mat projection=bounded(cross/energy,-1.5,2.0);
+        const Mat innovation=v-projection.mul(u);
+        // Unobserved fine detail is a hypothesis. Allow it more latitude
+        // than a disagreement in the middle band that carries eye shape.
+        const double freedom=sigma<2. ? .87 : sigma<4. ? .51 : .19;
+        const Mat cap=bounded(root((power+6.)/(target+1.)),.38,1.);
+        const Mat weight=freedom*(.56+.44*agreement).mul(cap);
+        const Mat reinforcement=bounded(projection-1.,0.,.50);
+        delta+=weight.mul(innovation)+agreement.mul(reinforcement).mul(u);
+        a=low;
+        b=guide;
+    }
+    return bytes(floats(phase)+rgb(bounded(delta,-48.,48.)));
+}
+
 // Transfer only motion-conditioned high bands. Reproject the proposed texture
 // relative to the corresponding exposure, not the opposite end or the average.
 std::vector<SharpView> exposureDetail(const Mat &raw, const std::vector<Mat> &views,

@@ -493,8 +493,10 @@ static bool expressionPose(const Mat& raw, ov::InferRequest& geometry, FacePoint
     return pose;
 }
 
+static std::vector<SharpView> selectConditioned(const std::vector<SharpView>& pool);
+
 std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTrace& trace,
-                                                   std::vector<Mat>* audit, ov::InferRequest* geometry, bool optical) {
+                                                   std::vector<Mat>* audit, ov::InferRequest* geometry, bool optical, bool fusion) {
     if (audit) audit->clear();
     std::vector<SharpView> pool;
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
@@ -510,6 +512,12 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
     const Mat diffuse = optical ? diffusePortrait(raw,&glare) : raw;
     const Mat soft = glare && pose ? softOrbitGuide(diffuse,points) : diffuse;
     const bool changed = optical && norm(diffuse,raw,NORM_INF)>0.;
+    std::vector<SharpView> control;
+    // The neutral and expression drafts follow central predictions. Guides
+    // conditioned on exposure endpoints stay with their original endpoint.
+    constexpr int slots[]={1,0,3,1,2};
+    if (fusion && audit)
+        for (const auto& v : trace.views) audit->push_back(v.image);
     for (int id=0;id<(pose ? 5:3);++id) {
         Mat guide;
         const Mat& source=(changed && id>=2) ? diffuse:raw;
@@ -527,10 +535,33 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
             SharpView view{scale==0. ? draft : anchorExposure(source,draft,scale)};
             if (!assessStructure(raw,view) || view.detail<1.6) continue;
             view.hypothesis=id;
-            pool.push_back(view);
+            control.push_back(view);
             break;
         }
+        const SharpView* prior=(!control.empty() && control.back().hypothesis==id) ? &control.back() : nullptr;
+        if (fusion) {
+            const Mat& phase=trace.views[slots[id]].image;
+            SharpView fused{fusePhaseDetail(phase,draft)};
+            if (audit) audit->push_back(fused.image);
+            if (assessStructure(raw,fused) && fused.detail>=std::max(1.8,prior ? .65*prior->detail : 0.)) {
+                fused.hypothesis=id+5;
+                pool.push_back(fused);
+                continue;
+            }
+        }
+        if (prior) pool.push_back(*prior);
     }
+    if (fusion && audit) {
+        for (const auto& view : selectConditioned(control)) {
+            audit->push_back(view.image);
+            std::cout << "control=" << view.hypothesis << " agreement=" << view.replay
+                      << " detail=" << view.detail << '\n';
+        }
+    }
+    return selectConditioned(pool);
+}
+
+static std::vector<SharpView> selectConditioned(const std::vector<SharpView>& pool) {
     std::vector<unsigned> edges(pool.size());
     std::vector<double> quality;
     for (size_t i=0;i<pool.size();++i) {

@@ -363,6 +363,13 @@ int main() {
             expectInvalid([&]{expressionGuide(raw,3);});
             expectInvalid([&]{expressionGuide(cv::Mat(),0);});
             require(cv::norm(raw,anchorExposure(raw,raw,7.),cv::NORM_INF)==0);
+            require(cv::norm(raw,fusePhaseDetail(raw,plain),cv::NORM_INF)==0);
+            expectInvalid([&]{fusePhaseDetail(raw,cv::Mat());});
+            expectInvalid([&]{fusePhaseDetail(raw.row(2),opened);});
+            const auto combined=fusePhaseDetail(raw,opened);
+            require(combined.type()==raw.type() && combined.size()==raw.size());
+            require(cv::norm(combined,raw,cv::NORM_INF)>1. && cv::norm(combined,raw,cv::NORM_INF)<=48.);
+            require(cv::norm(combined,fusePhaseDetail(raw,opened),cv::NORM_INF)==0.);
             const auto observed = conditionedGuide(raw,raw);
             require(observed.size()==raw.size() && observed.type()==raw.type());
             require(cv::norm(observed.row(0),observed.row(240),cv::NORM_INF)==0);
