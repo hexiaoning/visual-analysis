@@ -455,6 +455,31 @@ bool assessStructure(const Mat& raw, SharpView& view) {
     return assess(raw, view) && view.detail <= 7.5;
 }
 
+// Conditional detail transfer. Only trust fine structure from the
+// generated face along edges supported by the second exposure.
+Mat transferSupportedDetail(const Mat& target,const Mat& donor) {
+    requireFace(target);
+    requireFace(donor);
+    Mat grid,weight;
+    faceGrid(target.size(),grid,weight);
+    const Mat y=luma(cast(target,CV_32F)),z=luma(cast(donor,CV_32F));
+    const Mat flow=correspondence(y,z,grid);
+    Mat aligned;
+    remap(z,aligned,grid+smooth(flow,2.),noArray(),INTER_CUBIC,BORDER_REFLECT_101);
+    Mat a=smooth(y,1.7)-smooth(y,5.5),b=smooth(aligned,1.7)-smooth(aligned,5.5);
+    Mat u=smooth(a.mul(a),5.),v=smooth(b.mul(b),5.),c=smooth(a.mul(b),5.),den;
+    cv::sqrt((u+2.).mul(v+2.),den);
+    Mat gate=cv::min(1.,cv::max(0.,(c/den-.25)*1.75));
+    Mat hi=(aligned-smooth(aligned,2.8)),base=(y-smooth(y,2.8));
+    // Keep local detail when the draft has less structure, or when
+    // a competing geometry would need to replace a real contour.
+    Mat high=smooth(hi.mul(hi),5.),low=smooth(base.mul(base),5.);
+    Mat mix=cv::min(.83,cv::max(0.,1.-.55*(low+1.)/(high+1.)));
+    Mat delta=weight.mul(mix.mul(gate)).mul(hi-base);
+    delta-=smooth(delta,4.);
+    return cast(cast(target,CV_32F)+color(clip(delta,20.)),CV_8U);
+}
+
 cv::Mat edgePortrait(const Mat& raw, const Mat& shutter, const Mat& draft, bool conservative) {
     requireFace(raw);
     requireFace(shutter);

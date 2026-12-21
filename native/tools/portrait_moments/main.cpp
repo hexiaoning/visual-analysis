@@ -1074,6 +1074,7 @@ int phaseMode(int argc, wchar_t** argv) {
             window=portrait_moments::observationWindow(raw);
             const auto count=views.size();
             portrait_moments::removeReflectedDuplicates(raw,window,views);
+            portrait_moments::refineAsymmetric(raw,window,views);
             std::cout<<"window detected="<<window.detected<<" uncertain="<<window.uncertain
                      <<" valid="<<cv::countNonZero(window.valid)<<" redundant="<<(count-views.size())<<'\n';
         }

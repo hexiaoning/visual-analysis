@@ -63,6 +63,37 @@ static void checkObservationWindow() {
     const Rect interior(100,84,412,428);
     require(countNonZero(window.valid(interior))==interior.area());
     auto shown=window.render(padded);
+    expectInvalid([&]{differentVisibleContours(sample,sample,flat);});
+    expectInvalid([&]{transferSupportedDetail(flat.row(0),sample);});
+    expectInvalid([&]{refineAsymmetric(flat.col(0),window,prior);});
+    require(!refineAsymmetric(sample,window,noPrior));
+    Mat translated,tone,defocused,sharpened;
+    warpAffine(sample,translated,Matx23d(1.,0.,17.25,0.,1.,-12.5),sample.size(),INTER_CUBIC,BORDER_REFLECT_101);
+    sample.convertTo(tone,CV_8U,.70,25.);
+    GaussianBlur(sample,defocused,{},1.6);
+    addWeighted(sample,1.75,defocused,-.75,0.,sharpened);
+    for (const auto& v:{sample,translated,tone,sharpened})
+        require(!differentVisibleContours(sample,v,clear.valid));
+    Mat open=flat.clone(),closed=flat.clone();
+    for (const Point center:{Point(192,239),Point(320,239)}) {
+        ellipse(open,center,Size(32,15),0,0,360,Scalar::all(180),4,LINE_AA);
+        circle(open,center,8,Scalar::all(130),-1,LINE_AA);
+        line(closed,center-Point(32,0),center+Point(32,0),Scalar::all(180),4,LINE_AA);
+    }
+    // A straight isolated stroke can match either side of the oval.
+    // Supply common corner landmarks so the correspondence is unique.
+    for (const Point center:{Point(192,239),Point(320,239)}) {
+        for (Mat* v:{&open,&closed}) {
+            for(int side:{-1,1})
+                circle(*v,center+Point(side*35,-9),5,Scalar::all(235),-1,LINE_AA);
+            line(*v,center-Point(28,21),center+Point(16,-22),Scalar::all(153),3,LINE_AA);
+        }
+    }
+    require(differentVisibleContours(open,closed,clear.valid));
+    Mat hidden=clear.valid.clone();
+    hidden(Rect(242,180,158,129)).setTo(0);
+    require(!differentVisibleContours(open,closed,hidden));
+    require(norm(transferSupportedDetail(flat,flat),flat,NORM_INF)==0.);
     expectInvalid([&]{window.render(flat.col(0));});
     Mat alpha,base;
     extractChannel(shown,alpha,3);

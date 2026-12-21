@@ -802,7 +802,17 @@ tables in aperture_transfer.inc come from the round 811 paired study.
 This switch writes **four-channel PNGs**. Alpha marks the estimated
 visible area. Reflected padding remains in the RGB channels for auditing.
 Boundaries near the center are reported as uncertain and left unchanged.
-The extra duplicate check compares views with identical pixels in hidden
-areas. It can reject useful views too. The round 811 test lost two
-one-to-one matches overall, so this switch is opt-in. Scores do not
-estimate identity or the probability of a particular appearance.
+The extra duplicate check uses identical pixels in hidden areas. If the
+whole-face comparison is inconclusive, the views must still pass the
+shutter and patch tests. Two supported features must also differ after
+independent, reversible alignment of the eyes, nose and mouth. The
+stronger of the two must reach 0.15 in both band and gradient residuals.
+Flat regions and patches near inferred padding cannot supply this evidence.
+
+For a leading 32 or 33 retained after the first calibration, two signed
+filters have the same learned spectral magnitude and opposite phase.
+They give alternative guides for transferring matched high frequencies.
+At most one result (58 or 59) replaces the leader. It must improve
+replay, keep at least 85% of the detail and the absolute detail floor,
+and preserve the distinction from other views. This rule cannot validate
+the true face or any unseen appearance. See the round 812 evaluation.

@@ -1,5 +1,6 @@
 #include "sharp_views.h"
 #include "structure_bank.h"
+#include "observation_window.h"
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <cmath>
@@ -87,6 +88,95 @@ Mat project(const Mat& raw,const Mat& anchor,Point2d axis,double extent) {
     result.convertTo(result,CV_8U);
     return result;
 }
+}
+
+namespace {
+// Build a pair of filters with the calibrated magnitude and opposite
+// phase. Split the real cepstrum across the measured motion axis.
+std::vector<Mat> factors(const Mat& raw) {
+    const Point2d direction=shutterAxis(raw);
+    const double length=estimateTravel(raw,direction);
+    if (!(length>0.))return {};
+    const Point2d axis=direction*(1./norm(direction));
+    Mat y=plane(raw),f=frequency(y),gain(f.size(),CV_32F);
+    auto signedIndex=[](int i){return i<extentSide/2?i:i-extentSide;};
+    for(int j=0;j<f.rows;++j)for(int i=0;i<f.cols;++i) {
+        const double x=signedIndex(i)/double(extentSide),v=signedIndex(j)/double(extentSide);
+        const double u=std::abs(x*axis.x+v*axis.y)*length*5.;
+        gain.at<float>(j,i)=(i==extentSide/2 || j==extentSide/2)?1.f:
+            float(sample(transfer[1],std::hypot(x,v)*48.,u));
+    }
+    Mat logGain,cep,phase;
+    log(gain,logGain);
+    // logGain is real and even. Its scaled forward transform is the real cepstrum.
+    dft(logGain,cep,DFT_COMPLEX_OUTPUT|DFT_SCALE);
+    for(int j=0;j<f.rows;++j)for(int i=0;i<f.cols;++i) {
+        const double u=signedIndex(i)*axis.x+signedIndex(j)*axis.y;
+        auto& p=cep.at<Vec2f>(j,i);
+        p=Vec2f((j==extentSide/2 || i==extentSide/2)?0.f:float(p[0]*std::tanh(u)),0.f);
+    }
+    dft(cep,phase,DFT_COMPLEX_OUTPUT);
+    std::vector<Mat> result;
+    for(double sign:{1.,-1.}) {
+        Mat h=f.clone();
+        for(int j=0;j<f.rows;++j)for(int i=0;i<f.cols;++i) {
+            double theta=phase.at<Vec2f>(j,i)[1]*sign;
+            auto& p=h.at<Vec2f>(j,i);
+            p=(std::cos(theta)*p+std::sin(theta)*Vec2f(-p[1],p[0]))*gain.at<float>(j,i);
+        }
+        Mat z,delta,v;
+        idft(h,z,DFT_REAL_OUTPUT|DFT_SCALE);
+        cvtColor(z(Rect(64,64,512,512))-y,delta,COLOR_GRAY2BGR);
+        raw.convertTo(v,CV_32F);
+        v+=delta;
+        v.convertTo(v,CV_8U);
+        result.push_back(v);
+    }
+    return result;
+}
+}
+
+bool refineAsymmetric(const Mat& raw,const ObservationWindow& window,std::vector<SharpView>& views) {
+    // Only consider an uncalibrated leading render. Never change a
+    // member of a trajectory whose *joint* exposure was measured.
+    if (views.empty())return false;
+    const auto& anchor=views.front();
+    if (anchor.hypothesis!=32 && anchor.hypothesis!=33)return false;
+    if (raw.size()!=Size(512,512) || raw.type()!=CV_8UC3 ||
+        window.valid.type()!=CV_8U || window.valid.size()!=raw.size() || views.size()>8)
+        throw std::invalid_argument("Invalid asymmetric projection inputs.");
+    std::vector<Mat> shown;
+    auto visible=[&](const Mat& image) {
+        Mat p=image.clone();
+        raw.copyTo(p,window.valid==0);
+        return p;
+    };
+    for(const auto& v:views) {
+        if (v.image.size()!=raw.size() || v.image.type()!=raw.type())
+            throw std::invalid_argument("Invalid projection anchor.");
+        if (v.hypothesis==58 || v.hypothesis==59)return false;
+        shown.push_back(visible(v.image));
+    }
+    SharpView best=anchor;
+    int phase=58;
+    for(const Mat& guide:factors(raw)) {
+        SharpView v{transferSupportedDetail(guide,anchor.image)};
+        v.hypothesis=phase++;
+        // Blurring away an edge can improve replay. Use it as a gate
+        // against the incoming image, then prefer stronger detail.
+        if (!assessStructure(raw,v) || v.detail<std::max(1.60,.85*anchor.detail) ||
+            v.replay<=anchor.replay ||
+            (best.hypothesis!=anchor.hypothesis && v.detail<=best.detail))continue;
+        Mat proposal=visible(v.image);
+        if (differentVisibleContours(proposal,shown.front(),window.valid))continue;
+        if (!std::all_of(shown.begin()+1,shown.end(),[&](const Mat& other){
+                return differentVisibleContours(proposal,other,window.valid);
+            }))continue;
+        best=v;
+    }
+    if (best.hypothesis==anchor.hypothesis)return false;
+    views.front()=best;
+    return true;
 }
 
 bool refineAperture(const Mat& raw,std::vector<SharpView>& views) {
