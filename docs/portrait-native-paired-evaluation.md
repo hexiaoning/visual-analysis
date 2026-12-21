@@ -18874,3 +18874,43 @@ Windows 11 两次原生构建通过 -CheckContrast。35 张输入先由 2ac6734 
 Windows 11 原生工具的两次构建均通过 -CheckContrast，35 组的中间文件与第 802 轮逐张校验，使用 51c637f 重新计算候选。完整命令对三张用户图和两张实拍另测 CPU 与 Intel UHD 630 GPU.0。CPU 逐张复现，核显候选编号与顺序相同，通道最大差 4/255。CPU 用时 111.95 秒，核显 160.11 秒，含启动和并发负载。核显仍有 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/kernel.errors.txt>)。没有在目标独显复测。本轮改动保留为独立实验入口，未切换桌面应用。
 
 [三张翻拍、候选与模拟模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/optical.html>) · [32 组实拍对照与人工核查](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/results.json>) · [相同候选数](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/matched-budget.json>) · [解码草稿](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/decoder-audit.json>) · [参考平移复测](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/reposition.json>) · [位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/registration.json>) · [CPU 与 GPU](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/devices.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/judged-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/judged-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/judged-b.json>) · [补充实拍](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/judged-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/README.md>)
+
+## 第 804 轮　恢复生成图的拍摄光照与五官位置
+
+上轮的 55 张原始 GFPGAN 草稿都没通过实拍匹配，目视却有些更清楚。本轮保留相同的 35 个单图输入、模型、轨迹和草稿，通过散列逐项核对。生成端只读取对应的单张模糊输入及其预测。RB2V-Face 同一曝光的第 1、3、5、7 个短曝光仅用于事后评分。24 组开发和 8 组补充均为已查看过的复测数据，不能据此推断独立场景的效果。
+
+新增 Windows 原生实验入口 `--phase-photo` 和 `--phase-photo-detail`。先把草稿的面部亮度均值、对比度和颜色调整到对应运动位置。再用平滑位移场对齐轮廓，从双方都有信息的频带估计局部增益。最后以运动预测的细节能量为基准，限制模型过强的纹理。保留细节版可在单帧回放相关不降且至少 0.95、细节提高超过 8%、与其余结果仍满足差异要求时，选用限幅前的较清晰版本。不会为同一位置同时展示两种锐度。暗光和强反光图在保留表情几何的基础上恢复部分光照和色差，整组重验。
+
+下表比较未筛选的 45 张开发草稿和 10 张补充草稿，匹配指至少一张草稿通过原有的结构、边缘、清晰度和人脸向量门槛。结构相似度和清晰度比分别是所有草稿与四个参考的平均值。清晰度比接近 1 仅表示细节强度接近。
+
+| 处理到哪一步 | 开发组匹配 | 开发组结构相似度 | 开发组清晰度比 | 补充组匹配 | 补充组结构相似度 | 补充组清晰度比 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 原始生成草稿 | 0 / 96 | 0.671 | 2.03 | 0 / 32 | 0.638 | 1.70 |
+| 亮度与颜色 | 19 / 96 | 0.867 | 1.19 | 6 / 32 | 0.862 | 1.27 |
+| 局部位置与对比度 | 26 / 96 | 0.869 | 1.18 | 5 / 32 | 0.870 | 1.21 |
+| 限制纹理强度 | 33 / 96 | 0.878 | 1.05 | 15 / 32 | 0.889 | 0.95 |
+
+下表仅计入筛选后的实际输出。严格分配要求不同参考由不同候选匹配。双眼梯度相关按每个时刻选最接近的候选后平均。所有指标均未校准为真实原貌概率。
+
+| 组别与方法 | 输出数 | 命中时刻 | 严格分配 | 零命中组 | 四次均命中组 | 平均细节 | 双眼梯度相关 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 开发组 · 运动预测 | 45 | 41 / 96 | 18 | 12 | 6 | 1.95 | 0.596 |
+| 开发组 · 第 803 轮 | 41 | 34 / 96 | 15 | 13 | 4 | 2.12 | 0.586 |
+| 开发组 · 校正版 | 34 | 29 / 96 | 15 | 10 | 0 | 2.25 | 0.585 |
+| 开发组 · 保留细节版 | 34 | 27 / 96 | 14 | 11 | 0 | 2.33 | 0.583 |
+| 补充组 · 运动预测 | 10 | 21 / 32 | 7 | 1 | 3 | 2.38 | 0.723 |
+| 补充组 · 第 803 轮 | 9 | 14 / 32 | 4 | 4 | 2 | 2.85 | 0.704 |
+| 补充组 · 校正版 | 8 | 15 / 32 | 5 | 3 | 2 | 2.82 | 0.707 |
+| 补充组 · 保留细节版 | 8 | 15 / 32 | 5 | 3 | 2 | 2.82 | 0.707 |
+
+以第 803 轮和保留细节版逐组较小的输出数为限，开发组各 34 张，命中从 34 降至 27，新增 3 个时刻，失去 10 个。补充组各 8 张，新增 2 个时刻，失去 1 个。校正版在开发组有命中的组数由上轮 11 增至 14，但总时刻数下降。保留细节版进一步失去了 rb-00001-0517 的两个匹配。三种生成方法均没有在哪组用四张不同候选分别覆盖四个时刻。
+
+用相同输入重建上轮候选并逐张核对散列，只向保留细节版追加与所有现有结果都有明显差异的旧图。开发组仅新增 3 张，命中从 27 增到 28，严格分配从 14 增到 15。补充组和三张翻拍均未新增。该试验未纳入应用。
+
+目视复核时，rb-00009-0839 的第 3、5 帧从未命中变为命中，但镜框粗细和鼻梁处形状仍不同。rb-00008-0631 的参考闭眼，模型却画出了瞳孔，仍通过了一次。rb-00008-0356 的眼部黑斑减轻，眼形和嘴形仍有误差。运动预测命中更多，也有明显黑点和重影。以上都不能代替独立的人眼验收。
+
+三张翻拍没有清晰原片。蓝帽图保留细节后梯度强度从 3.76 提至 5.33，模拟模糊回放相关由 0.9780 到 0.9783。暗光图两张的细节为 4.32、3.80，回放相关为 0.944、0.931。反光图两张的细节为 3.20、2.96，相关为 0.925、0.929，嘴形有差别，反光区域仍不确定。回放相近只说明模拟退化后与输入相容。
+
+Windows 11 离线复核校正版 5 个输入，CPU 和 Intel UHD 630 分别用时 123.0 和 179.2 秒。保留细节版抽测 2 个输入，分别用时 35.6 和 91.0 秒。两轮各自的候选编号和顺序一致，8 位像素通道最大绝对差分别为 4 和 3。CPU 输出散列与逐阶段复测一致。核显两次都有 [CISA 编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/kernel.errors.txt>)，虽然原生程序正常输出并退出，仍需排查。未在目标 RTX 4070 SUPER 上验证。两种实验模式均未设为桌面默认。
+
+[三张翻拍、候选与模拟模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/optical.html>) · [32 组实拍对照与人工核查](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/results.json>) · [相同候选数](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/matched-budget.json>) · [各阶段评分](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/stages.json>) · [两版合并复核](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/pool.json>) · [位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/registration.json>) · [校正版设备](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/devices.json>) · [保留细节版设备](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/project-devices.json>) · [第二次核显诊断](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/print.errors.txt>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/final-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/final-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/final-b.json>) · [补充实拍](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/final-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-light-transfer-804/README.md>)
