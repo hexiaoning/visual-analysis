@@ -18708,3 +18708,35 @@ Windows 11 原生构建通过 -CheckContrast。三张翻拍和一张实拍的 CP
 目前只能验证有限实拍参考下的自动匹配。相似度没有校准为真实外观的概率，翻拍也缺少清晰对照。尚未实现人眼认可的全部可能原像覆盖。未打包或发布。
 
 [三张翻拍的清晰生成和回放](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/optical.html>) · [真实参考与遗漏组](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/review.html>) · [相邻时刻检查](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/adjacent-report.json>) · [输出统计](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/results.json>) · [替换明细](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/single.json>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/transport.json>) · [清晰生成数据](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/optical.json>) · [原生设备对照](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/devices.json>) · [单图替换设备核对](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/check.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/reproduction.md>) · [全部选择复核](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/verified.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/README.md>)
+
+## 第 798 轮　单候选折中与翻拍眼部反光
+
+本轮为 Windows 11 原生实验程序 0d22456，未更新桌面发行版。推理只读取单张对齐的 512 × 512 图片和离线模型。只在生成结束后用对应短曝光作评测。使用既有开发样本，不属于盲测。三张用户翻拍没有清晰原片。
+
+### 单候选的实拍核查
+
+原先有多个结果、依赖整组曝光一致性或者缺少合格替代图的样本都不改动。对原本会直接替换的 37 组实拍，改为将两张相近图等权合成，只交付一张。对新像素重测结构、回放和细节，回放相关不允许下降，细节至少 1.60 且不低于先前的 90%。37 组全部通过。独立复算了 37 组原图、替代图、合成图与各自四张短曝光的匹配，逐张核对预测散列和合成像素。另 83 组沿用未触发替换的原生结果。
+
+| 120 组 RB2V-Face | 命中时刻 / 480 | 新增 / 丢失 | 零命中组 | 四次均命中组 | 候选不可复用时的命中数 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原方案 | 244 | 0 / 0 | 45 | 38 | 98 |
+| 直接替换 | 239 | 14 / 19 | 42 | 34 | 101 |
+| 本轮合成 | 251 | 10 / 3 | 43 | 40 | 100 |
+
+命中时刻允许复用同一张候选。禁止复用时，与原方案相比只有两组由零变一，严格四次均命中仍只有 2 组。原来直接替换能救回的 rb-00001-0046 在本轮再次全失。该表只评估运动预测，不能用于说明下方生成图的真实外观覆盖率。
+
+### 三张翻拍
+
+有小面积强反光且两种采样尺度下的关键点一致时，在生成前沿双眼连线平滑眼周，提供睁眼和眯眼两种引导。保留原输入的其他分支。回放仍和未经平滑的输入比较。按原有局部残差及结构规则筛选，逐张复算回放、细节和两两差异。
+
+| 单图 | 编号（细节值 / 模糊回放相关） | 观察 |
+| --- | --- | --- |
+| 蓝帽 | 1（4.02 / 0.957）、3（4.72 / 0.947） | 与上轮逐张相同，整体仍接近 |
+| 暗部偏红 | 1（4.19 / 0.976）、4（4.47 / 0.935）、3（3.88 / 0.914） | 与上轮相同，1 的眼袋和纹理可能夸大 |
+| 眼部反光 | 2（3.71 / 0.946）、3（3.51 / 0.939）、1（3.32 / 0.923）、4（3.50 / 0.915） | 新版 3 和新增的 4 减少了鼻梁处的镜架，眼角仍有残线。1 的镜框横穿眼睛，2 的镜框断裂 |
+
+细节值衡量高频强度，回放相关衡量重模糊后的一致性。两者均未校准为概率。眼部反光样本仍有肉眼可见的错误，不能将通过自动筛选当作人眼验收。当前没有证据表明所有可能的原貌均被覆盖。
+
+**设备记录**　原生构建通过 -CheckContrast。CPU 和 Intel UHD 630 GPU.0 的选择与顺序相同。运动预测 6 张输入分别耗时 58.25 和 91.94 秒，最大通道差 1/255。清晰生成 3 张分别耗时 130.47 和 263.31 秒，最大通道差 6/255。计时包含初始化，CPU 清晰生成另写诊断图。核显有 CISA 诊断，测试时有其他作业，出现过内存压力，不能据此判断独立显卡的速度。未测试 RTX 4070 SUPER。
+
+[三张翻拍、生成图与回放](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/optical.html>) · [37 组实拍逐项核对](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/review.html>) · [自动匹配明细](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/results.json>) · [翻拍评分](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/optical.json>) · [设备差异](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/devices.json>) · [复现实验程序](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/reproduction.md>) · [本轮清理回执](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/removed.json>) · [运动推理诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/joint.errors.txt>) · [清晰生成诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/optical.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/README.md>)
