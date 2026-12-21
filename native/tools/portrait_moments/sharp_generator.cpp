@@ -524,6 +524,27 @@ bool retainLayer(const Mat& raw,const Mat& missing,SharpView v,std::vector<Sharp
     return true;
 }
 
+// Use the same guide without synthesizing an extra appearance. A high
+// frequency refinement can still move a feature, so test it in both directions.
+bool preferVisibleDetail(SharpView& current,const SharpView& trial) {
+    if (current.hypothesis!=32 || trial.hypothesis!=60 ||
+        !(trial.replay>current.replay && trial.detail>current.detail && trial.support>=.85) ||
+        differentAppearance(current.image,trial.image)) return false;
+    current=trial;
+    current.hypothesis=62;
+    return true;
+}
+
+void SharpGenerator::refineSingle(const Mat& raw,std::vector<SharpView>& views) {
+    if (views.size()!=1 || views.front().hypothesis!=32) return;
+    bool glare=false;
+    diffusePortrait(raw,&glare);
+    if (glare) return;
+    std::vector<SharpView> trial;
+    if (retainHighlight(raw,decode(encode(highlightGuide(raw))),trial))
+        preferVisibleDetail(views.front(),trial.front());
+}
+
 void SharpGenerator::appendLayers(const Mat& raw,std::vector<SharpView>& views) {
     if (views.size()>=8) return;
     Mat missing;

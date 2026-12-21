@@ -579,6 +579,17 @@ int main() {
             layers.clear();
             require(!retainLayer(255-textured,hidden,highlights.front(),layers));
             require(reflectedObservation(raw,hidden).empty() && hidden.empty());
+            auto single=highlights.front();
+            single.hypothesis=32;
+            require(!preferVisibleDetail(single,highlights.front()));
+            single.replay-=.005;
+            require(!preferVisibleDetail(single,highlights.front()));
+            single.detail-=.1;
+            auto poor=highlights.front();
+            poor.support=.5;
+            require(!preferVisibleDetail(single,poor));
+            require(preferVisibleDetail(single,highlights.front()) && single.hypothesis==62);
+            require(!preferVisibleDetail(single,highlights.front()));
             const auto photometric=highlights.front().image.clone();
             require(!retainHighlight(textured,textured,highlights));
             highlights.front().hypothesis=41;

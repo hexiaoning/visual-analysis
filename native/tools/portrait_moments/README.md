@@ -779,3 +779,14 @@ feature needs at least 65% support and correlation of at least 0.75. The
 mean over both eyes, nose and mouth must reach 0.85. These checks cannot
 verify the missing pixels. Glasses or their absence remain hypotheses.
 Use the round 810 report for paired tests and the synthetic glare protocol.
+
+### Single-view detail refinement
+
+`--phase-visible` takes the same arguments as `--phase-layers`. If a
+single phase 32 is left on an input without a detected eye reflection,
+the normalized guide also gets a chance to supply **one replacement**.
+The replacement must pass the standard photometric checks, improve
+both detail and replay, and stay in the same appearance class under
+the bidirectional feature comparison. A successful replacement is
+reported as 62. A tie or a change in feature shape retains the original.
+This does not measure a probability of likeness.
