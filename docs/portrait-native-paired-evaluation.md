@@ -18841,3 +18841,36 @@ Windows 11 两个原生版本均通过 -CheckContrast。35 组初版保存审计
 Windows 11 两次原生构建通过 -CheckContrast。35 张输入先由 2ac6734 记录预测轨迹与解码结果，再用 941b130 的原生实现联合重建。三张翻拍加两张实拍用完整原生命令复测。CPU 全部逐图复现，Intel UHD 630 GPU.0 的候选编号和顺序与 CPU 一致，最大通道差 4/255。CPU 共 149.44 秒，GPU 共 275.50 秒，包含启动且有并发负载。核显有 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/kernel.errors.txt>)，未验证独显。尚未更新桌面版，也未达到每张可能原像都有人眼等效候选的目标。
 
 [三张翻拍、候选与模拟模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/optical.html>) · [32 组实拍对照与人工核查](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/results.json>) · [位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/registration.json>) · [CPU 与 GPU](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/devices.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/judged-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/judged-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/judged-b.json>) · [补充实拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/judged-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/README.md>)
+
+## 第 803 轮　按五官轮廓分配生成细节
+
+第 802 轮的 24 组开发实拍中，运动预测能匹配、生成候选没匹配到的时刻有 16 个。按原运动位置查找，其中 13 个时刻有对应的纹理初版但未过门槛，另 3 个对应的运动位置没有保留。为分开检查这两项损失，继续使用同一批 RB2V-Face 实拍。每次只输入单张模糊图。第 1、3、5、7 个短曝光只供事后评测。24 组开发实拍与另 8 组补充实拍此前都用过，结论不代表未见场景。
+
+原生工具增加 `--phase-structure`。对 13 × 13 邻域，估计新增纹理与原轮廓同向的成分。限制边缘增益，减少不一致的残差。若只有一个运动位置且细节和回放都很强，另测更清楚的投影。若位置偏移导致单帧回放不通过，则尝试将该候选放回三条有序轨迹中与它最接近的时刻，核对替换后的四帧积分和相邻运动。标为联合的分数描述整段曝光。入选图之间检查局部差异与整体平移。上限取已有运动位置数和纹理初版输出数的较大值，至多 8 张。过暗和反光继续用光照与表情采样。
+
+以下仍使用原有的结构、边缘、清晰度和人脸向量门槛，命中允许复用候选，严格分配要求不同候选。自动分数没有经过人眼一致性或概率校准。
+
+| 组别与方法 | 输出数 | 命中时刻 | 严格分配 | 零命中组 | 四次均命中组 | 平均细节 | 双眼梯度相关 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 开发组 · 运动预测 | 45 | 41 / 96 | 18 | 12 | 6 | 1.95 | 0.596 |
+| 开发组 · 纹理初版 | 40 | 25 / 96 | 14 | 12 | 1 | 2.30 | 0.578 |
+| 开发组 · 第 802 轮 | 51 | 26 / 96 | 15 | 11 | 1 | 2.19 | 0.587 |
+| 开发组 · 本轮 | 41 | 34 / 96 | 15 | 13 | 4 | 2.12 | 0.586 |
+| 补充组 · 运动预测 | 10 | 21 / 32 | 7 | 1 | 3 | 2.38 | 0.723 |
+| 补充组 · 纹理初版 | 9 | 16 / 32 | 6 | 2 | 2 | 2.76 | 0.713 |
+| 补充组 · 第 802 轮 | 9 | 16 / 32 | 6 | 2 | 2 | 2.76 | 0.713 |
+| 补充组 · 本轮 | 9 | 14 / 32 | 4 | 4 | 2 | 2.85 | 0.704 |
+
+逐组取本轮和第 802 轮都能提供的较小张数，从各自的首张开始截取。开发组各 41 张，本轮 34/96，上轮 25/96。只取首张分别是 29 和 21。补充组各 9 张，本轮 14/32，上轮 16/32。按各自完整输出比较，开发组新增 12 个匹配，丢失 4 个，完全没有命中的组从 11 增至 13。补充组新增 4 个，丢失 6 个，零命中从 2 增至 4。开发组 10 张联合候选独立贡献 4 个时刻，补充组 1 张联合候选没有命中。排除五官区域有镜像填充的输入后，本轮开发组为 31/88，补充组为 11/24。两批均无一组能以四张不同的合格候选匹配全部四个时刻。
+
+对每个漏掉的时刻，使用清晰参考在横纵各 ±24 像素内估计整体平移，按校正后的双眼、鼻、口梯度相关选一张，再用相同门槛复测。开发组 62 个漏检中 8 个通过，补充组 18 个漏检中 2 个通过。这些额外命中依赖参考，不属于生成结果。开发组有 11 组在运动预测、第 802 轮和本轮都没有命中，平移复测也没有救回其中任何一组。
+
+人工核查页保留各时刻参考和打乱后的候选，可在展开分数前记录判断。抽看 rb-00008-0356，眼周出现黑斑，自动匹配了四个时刻也不能据此认定外观相同。rb-00009-0866 和 rb-00008-0124 的投影细节很清楚，但眼镜、眼神或嘴形与短曝光有差异。对齐时靠近裁切边缘的画面可能出现镜像区域。
+
+展开实拍页的分数区还可查看未融合的 GFPGAN 解码草稿。开发组 45 张和补充组 10 张的平均细节分别为 4.31 和 4.71。其中 26 和 9 张通过单帧结构与回放检查，但对短曝光参考，全部 220 个组合都未通过人脸向量比较之前的结构、边缘和清晰度联合检查。没有据此得出人脸向量不匹配的结论。应分别核查清晰参考与草稿的摄影条件、局部五官几何和颜色偏差，避免用较高的自动分数掩盖可见的眼口伪影。
+
+三张用户图依次保留 1、2、2 张。蓝帽自动选用了第 801 轮曾测试过的投影，细节由第 802 轮的 3.93 增至 5.06，回放相关从 0.984 变为 0.983。暗部、反光图候选不变。三图没有清晰原片，无法确认真实眼神、表情和肤色。评测仍缺少独立人工标注，新增命中并未解决外观覆盖问题。
+
+Windows 11 原生工具的两次构建均通过 -CheckContrast，35 组的中间文件与第 802 轮逐张校验，使用 51c637f 重新计算候选。完整命令对三张用户图和两张实拍另测 CPU 与 Intel UHD 630 GPU.0。CPU 逐张复现，核显候选编号与顺序相同，通道最大差 4/255。CPU 用时 111.95 秒，核显 160.11 秒，含启动和并发负载。核显仍有 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/kernel.errors.txt>)。没有在目标独显复测。本轮改动保留为独立实验入口，未切换桌面应用。
+
+[三张翻拍、候选与模拟模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/optical.html>) · [32 组实拍对照与人工核查](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/results.json>) · [相同候选数](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/matched-budget.json>) · [解码草稿](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/decoder-audit.json>) · [参考平移复测](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/reposition.json>) · [位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/registration.json>) · [CPU 与 GPU](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/devices.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/judged-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/judged-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/judged-b.json>) · [补充实拍](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/judged-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-structure-recall-803/README.md>)
