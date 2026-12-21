@@ -52,6 +52,21 @@ static void checkReflectance() {
     integral.convertTo(average, CV_8U);
     {
         auto checked=path;
+        auto constant=path;
+        constant.fill(texture);
+        std::vector<SharpView> solo{{texture,.93,1.7,0.,2}};
+        require(preferCentralPhase(texture,constant,solo));
+        require(solo.front().hypothesis==26 && solo.front().replay>.99);
+        auto doubled=solo;
+        doubled.push_back(solo.front());
+        require(!preferCentralPhase(texture,constant,doubled));
+        solo.front().hypothesis=6;
+        require(!preferCentralPhase(texture,constant,solo));
+        solo.front().hypothesis=2;
+        solo.front().replay=1.;
+        require(!preferCentralPhase(texture,constant,solo));
+        constant[1]=flat.row(0);
+        expectInvalid([&]{preferCentralPhase(texture,constant,solo);});
         require(adjacentAgreement(average,path)>=.90);
         auto reversed=path;
         std::reverse(reversed.begin(),reversed.end());

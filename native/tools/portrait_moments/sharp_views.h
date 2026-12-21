@@ -118,8 +118,9 @@ void focusPortraits(const cv::Mat& raw, std::vector<SharpView>& views, const Mod
 bool applyMotionDetail(const cv::Mat& raw, const std::array<cv::Mat,4>& proposed, int branch,
                        std::vector<SharpView>& views, std::array<cv::Mat,4>& accepted);
 double adjacentAgreement(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames);
+bool preferCentralPhase(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames, std::vector<SharpView>& views);
 void appendLocalMotion(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes, ov::InferRequest& request,
-                       std::vector<SharpView>& views, std::vector<cv::Mat>* audit = nullptr);
+                       std::vector<SharpView>& views, std::vector<cv::Mat>* audit = nullptr, bool central = false);
 void refineInMotion(const cv::Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
                     ov::InferRequest& request, std::vector<cv::Mat>* audit = nullptr);
 void polishPortraits(const cv::Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,

@@ -1291,8 +1291,27 @@ double adjacentAgreement(const Mat& raw, const Changes& frames) {
     return score;
 }
 
+// Reconsider a lone, static match without presenting near-duplicates as
+// multiple hypotheses. The detail floor stays tied to the original slot.
+bool preferCentralPhase(const Mat& raw, const Changes& frames, std::vector<SharpView>& views) {
+    if (views.size()!=1 || views.front().hypothesis%8>=4) return false;
+    const double threshold=views.front().replay+.0001;
+    const double floor=std::max(1.6,.85*views.front().detail);
+    SharpView best;
+    for (int i : {1,2}) {
+        SharpView v{frames[i]};
+        if (assessStructure(raw,v) && v.detail>=floor && v.replay>threshold && v.replay>=best.replay) {
+            v.hypothesis=24+i;
+            best=std::move(v);
+        }
+    }
+    if (best.image.empty()) return false;
+    views.front()=std::move(best);
+    return true;
+}
+
 void appendLocalMotion(const Mat& raw, const Changes& changes, ov::InferRequest& request,
-                       std::vector<SharpView>& views, std::vector<Mat>* audit) {
+                       std::vector<SharpView>& views, std::vector<Mat>* audit, bool central) {
     validateMotion(raw,changes);
     const auto mask=portraitWindow(raw.size());
     auto frames=predictPhases(raw,changes,request);
@@ -1306,6 +1325,7 @@ void appendLocalMotion(const Mat& raw, const Changes& changes, ov::InferRequest&
         v.hypothesis+=24;
         views.push_back(v);
     }
+    if (central) preferCentralPhase(raw,frames,views);
 }
 
 std::vector<SharpView> phaseModes(const Mat& raw, const Changes& changes,
