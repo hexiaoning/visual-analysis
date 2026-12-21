@@ -19100,3 +19100,28 @@ Windows 11 原生 TestContrast 通过。i3-8100 与 UHD 630 用 OpenVINO 复测�
 **结论。** 反光组有进展，尚无证据表明一般模糊场景下的外貌召回提高。第一张眼睛的绘制更清楚，但三张都缺少真实原片。不能据此证明生成的五官与原人相同，或对每一个可能原像都提供了匹配结果。后续应测试不同视角、脸部截断、光照和运动，并单独验证人眼外观。仅改动原生研究工具，未更新桌面应用。
 
 [三张翻拍和回放](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/optical.html>) · [48 组实拍与模拟反光](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/review.html>) · [亮斑记录](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/graded.json>) · [光晕记录](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/halograde.json>) · [扩大遮挡与原始基准](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/ringgrade.json>) · [原生测试](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/audit.json>) · [单张输出试验](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/solo.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/reproduction.md>) · [单张设备核验](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/visible.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-occlusion-810/README.md>)
+
+## 第 811 轮　实拍运动细节与镜像边界
+
+**结论。** 保留为原生研究工具的可选项，桌面版默认流程不变。原方案能匹配的外观有一部分被新去重规则删掉。校正首图带来的增益不足以证明多种外观的覆盖改善。
+
+**单张推理。** 6ea0258 增加 `--phase-window`，参数同 `--phase-visible`。只输入一张已对齐的模糊人像。先从这张图估计运动方向与范围，再以频率半径、运动轴上的频率投影查两张 14 × 16 的实拍系数表。用互谱估计可直接从输入预测的部分，用幅度比估计能量。按两者比值削弱草稿中与输入重叠的成分。混合 56% 校正结果与 44% 草稿，沿用输入色度。仅尝试替换首张 32 或 33，要求纹理至少 1.60 且达到原图稿的 85%，结构合格，回放不退步，校正前后属于同一外观，与其他候选仍可区分。通过后编号 63。
+
+**数据使用。** RB2V-Face 中 56 组拟合，另 12 组选平滑参数。使用两个靠近中心的短曝光，沿用第 807 轮对齐结果。相对单位增益，验证集的归一化谱误差 1.21941 → 0.84829，幅度误差 0.12241 → 0.03107。下列 24 组开发样本与 8 组补充样本使用不同文件，曾被反复评估、选方案。没有验证人物互斥，也没有新盲测。每组四张实拍短曝光用于事后自动比对。单张可以匹配多个时刻，严格分配要求每张候选最多匹配一次。两种指标都无法代替人眼确认。
+
+**实测。** Win11 上用 8c406a1 的 CPU 路径重跑 32 组，输出文件与第 808 轮记录逐一同散列。用同一批输出和日志记录的分数运行新版本的生产 C++ 后处理。18 组替换首张，纹理比中位数 0.941，6 组各减少一张，最终 46 张。评分读完整 RGB，透明区仍保留原颜色，便于与历史口径比较。预览按透明度实际遮盖镜像填充。
+
+| 样本 | 逐帧命中 | 严格分配 | 新增 | 丢失 |
+|---|---:|---:|---:|---:|
+| 开发 A | 19 → 19 | 9 → 8 | 2 | 2 |
+| 开发 B | 19 → 20 | 8 → 7 | 2 | 1 |
+| 补充 | 22 → 24 | 7 → 7 | 2 | 0 |
+| 合计 | 60 → 63 / 128 | 24 → 22 / 128 | 6 | 3 |
+
+完全未命中从 11 组增至 12 组。7 组可以重复使用候选覆盖四个时刻，严格分配没有任何一组覆盖四个时刻。丢失集中在 rb-00008-0260 和 rb-00008-0099，两组都触发去重。早期尝试自动挑最高综合分只有 51 / 128。事后从八种频谱试验里任选可到 78 / 128，加清晰度和结构要求后只剩 49 / 128，不能当成可交付成绩。
+
+**边界。** 根据模糊输入的对称性推断裁剪镜像填充，距中心不足 64 像素的边界保留并报告不确定。边缘多留一像素。对 110 张有原裁剪变换记录的图，识别到 4,272,643 个填充像素，误遮 33 个，漏掉 689,663 个，召回 86.10%。不能推断自然对称场景也同样可靠。三张用户原图的对齐输入均未检出边界，本轮未重新生成它们的完整候选。缺少真实原片，无法验证本人外观。
+
+**执行检查。** 原生构建与 -CheckContrast 通过。另用 rb-00008-0911 完整离线运行新命令，CPU 与 Intel UHD 630 均输出 63。CPU 图与分阶段执行逐像素相同，GPU 遮罩完全一致，8 位颜色通道最大相差 1。只对这一组做了新入口的双设备全流程检查。尚未发布。
+
+[32 组对比](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/review.html>) · [拟合](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/transfer.json>) · [频谱试验](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/spectral.json>) · [边界验证](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/final.json>) · [逐张输出](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/windows.json>) · [逐帧结果](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/finalgrade.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/direct-border.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/video-border.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/README.md>)
