@@ -790,3 +790,19 @@ both detail and replay, and stay in the same appearance class under
 the bidirectional feature comparison. A successful replacement is
 reported as 62. A tie or a change in feature shape retains the original.
 This does not measure a probability of likeness.
+
+### Experimental exposure calibration and crop boundaries
+
+`--phase-window` takes the same arguments as `--phase-visible`. It tries
+one frequency correction for a leading 32 or 33. Phase 63 replaces that
+view only if it preserves the appearance, keeps sufficient detail, passes
+the structural checks and maintains replay agreement. The two 14 x 16
+tables in aperture_transfer.inc come from the round 811 paired study.
+
+This switch writes **four-channel PNGs**. Alpha marks the estimated
+visible area. Reflected padding remains in the RGB channels for auditing.
+Boundaries near the center are reported as uncertain and left unchanged.
+The extra duplicate check compares views with identical pixels in hidden
+areas. It can reject useful views too. The round 811 test lost two
+one-to-one matches overall, so this switch is opt-in. Scores do not
+estimate identity or the probability of a particular appearance.

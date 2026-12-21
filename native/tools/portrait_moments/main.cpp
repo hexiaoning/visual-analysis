@@ -10,6 +10,7 @@
 #include "exposure_quantiles.h"
 #include "exposure_contrast.h"
 #include "sharp_views.h"
+#include "observation_window.h"
 #include "motion_guide.h"
 #include "structure_bank.h"
 #include "../portrait_candidates/short_exposure.h"
@@ -865,7 +866,8 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool project = std::wstring_view(argv[1]) == L"--phase-project";
     const bool preferDetail = std::wstring_view(argv[1]) == L"--phase-photo-detail";
     const bool reproject = std::wstring_view(argv[1]) == L"--phase-reproject";
-    const bool visible = std::wstring_view(argv[1]) == L"--phase-visible";
+    const bool windowed = std::wstring_view(argv[1]) == L"--phase-window";
+    const bool visible = windowed || std::wstring_view(argv[1]) == L"--phase-visible";
     const bool layers = visible || std::wstring_view(argv[1]) == L"--phase-layers";
     const bool highlight = layers || std::wstring_view(argv[1]) == L"--phase-highlight";
     const bool travel = highlight || std::wstring_view(argv[1]) == L"--phase-travel";
@@ -903,7 +905,7 @@ int phaseMode(int argc, wchar_t** argv) {
                                     "--phase-explore|--phase-sampled|--phase-sampled-audit|--phase-adaptive|--phase-resolved|--phase-fusion|--phase-fusion-audit|--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
-                                    "--phase-visible|--phase-layers|--phase-highlight|--phase-travel|--phase-reproject|--phase-appearances|--phase-consensus|--phase-photo-detail|--phase-photo|--phase-structure|--phase-integral|--phase-paths-audit|--phase-project|--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
+                                    "--phase-window|--phase-visible|--phase-layers|--phase-highlight|--phase-travel|--phase-reproject|--phase-appearances|--phase-consensus|--phase-photo-detail|--phase-photo|--phase-structure|--phase-integral|--phase-paths-audit|--phase-project|--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-local|--phase-central|--phase-balanced|--phase-balanced-audit|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
                                     "--phase-sequence|--phase-sequence-audit|--phase-focus|--phase-focus-audit|--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
                                     "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
@@ -1066,10 +1068,20 @@ int phaseMode(int argc, wchar_t** argv) {
                                            gallery ? &geometry : nullptr, optics, fusion, resolved, adaptive);
         if (anchored)
             generator->appendAnchored(raw, geometry, views, inspectAnchors ? &diagnostics : nullptr);
+        portrait_moments::ObservationWindow window;
+        if (windowed) {
+            portrait_moments::refineAperture(raw,views);
+            window=portrait_moments::observationWindow(raw);
+            const auto count=views.size();
+            portrait_moments::removeReflectedDuplicates(raw,window,views);
+            std::cout<<"window detected="<<window.detected<<" uncertain="<<window.uncertain
+                     <<" valid="<<cv::countNonZero(window.valid)<<" redundant="<<(count-views.size())<<'\n';
+        }
         const auto offset = auditModes ? bank.temporal.size() : 0;
         publishPortraits(argv[i+1], audit ? offset + trace.views.size() : diagnostics.size() + views.size(), [&](const fs::path& path, std::size_t n) {
             if (n < diagnostics.size()) writeImage(path, diagnostics[n]);
             else if (n < offset) writeImage(path, bank.temporal[n]);
+            else if (windowed) writeImage(path,window.render(views[n-diagnostics.size()].image));
             else writeImage(path, audit ? trace.views[n-offset].image : views[n-diagnostics.size()].image);
         });
         if (audit && !bankOnly) {
@@ -1176,6 +1188,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-window" ||
                          std::wstring_view(argv[1]) == L"--phase-visible" ||
                          std::wstring_view(argv[1]) == L"--phase-layers" ||
                          std::wstring_view(argv[1]) == L"--phase-highlight" || std::wstring_view(argv[1]) == L"--phase-travel" || std::wstring_view(argv[1]) == L"--phase-reproject" || std::wstring_view(argv[1]) == L"--phase-appearances" || std::wstring_view(argv[1]) == L"--phase-consensus" || std::wstring_view(argv[1]) == L"--phase-photo-detail" || std::wstring_view(argv[1]) == L"--phase-photo" || std::wstring_view(argv[1]) == L"--phase-structure" || std::wstring_view(argv[1]) == L"--phase-integral" || std::wstring_view(argv[1]) == L"--phase-paths-audit" || std::wstring_view(argv[1]) == L"--phase-project" || std::wstring_view(argv[1]) == L"--phase-render" || std::wstring_view(argv[1]) == L"--phase-render-audit" ||

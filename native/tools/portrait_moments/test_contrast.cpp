@@ -2,6 +2,7 @@
 #include "exposure_contrast.h"
 #include "gradient_correction.h"
 #include "sharp_views.h"
+#include "observation_window.h"
 #include "motion_guide.h"
 #include "structure_bank.h"
 
@@ -31,6 +32,52 @@ void expectInvalid(Fn fn) {
     }
     throw std::runtime_error("Expected invalid input rejection.");
 }
+}
+
+static void checkObservationWindow() {
+    using namespace cv;
+    Mat sample(512,512,CV_8UC3);
+    RNG random(9011);
+    random.fill(sample,RNG::UNIFORM,0,255);
+    const Mat keep=sample.clone();
+    expectInvalid([&]{observationWindow(sample.row(0));});
+    std::vector<SharpView> noPrior;
+    expectInvalid([&]{refineAperture(sample.col(1),noPrior);});
+    require(!refineAperture(sample,noPrior));
+    SharpView trial{sample};
+    trial.hypothesis=32;
+    trial.replay=1.;
+    std::vector<SharpView> prior{trial};
+    require(!refineAperture(sample,prior));
+    prior[0].image=sample.row(0);
+    expectInvalid([&]{refineAperture(sample,prior);});
+    auto clear=observationWindow(sample);
+    require(clear.detected==0 && clear.uncertain==0 && countNonZero(clear.valid)==512*512);
+    Mat flat(sample.size(),sample.type(),Scalar::all(57));
+    require(observationWindow(flat).detected==0);
+    Mat padded;
+    copyMakeBorder(sample(Rect(0,0,412,428)),padded,84,0,100,0,BORDER_REFLECT_101|BORDER_ISOLATED);
+    auto window=observationWindow(padded);
+    require(window.detected==2 && !window.uncertain);
+    require(window.valid.at<uchar>(41,256)==0 && window.valid.at<uchar>(256,61)==0);
+    const Rect interior(100,84,412,428);
+    require(countNonZero(window.valid(interior))==interior.area());
+    auto shown=window.render(padded);
+    expectInvalid([&]{window.render(flat.col(0));});
+    Mat alpha,base;
+    extractChannel(shown,alpha,3);
+    cvtColor(shown,base,COLOR_BGRA2BGR);
+    require(norm(base,padded,NORM_INF)==0. && norm(alpha,window.valid,NORM_INF)==0.);
+    Mat other=padded.clone();
+    other.setTo(Scalar::all(255),window.valid==0);
+    std::vector<SharpView> trials{SharpView{padded},SharpView{other}};
+    removeReflectedDuplicates(padded,window,trials);
+    require(trials.size()==1);
+    Mat ambiguous;
+    copyMakeBorder(sample(Rect(0,0,512,290)),ambiguous,222,0,0,0,BORDER_REFLECT_101|BORDER_ISOLATED);
+    auto undecided=observationWindow(ambiguous);
+    require(undecided.uncertain==1 && countNonZero(undecided.valid)==512*512);
+    require(norm(keep,sample,NORM_INF)==0.);
 }
 
 static void checkReflectance() {
@@ -645,6 +692,7 @@ int main() {
             other[60].x=std::numeric_limits<double>::quiet_NaN();
             require(!reliableExpressionPose(other,p));
         }
+        checkObservationWindow();
         checkReflectance();
         checkMotionGuide();
         checkPortraitCrop();

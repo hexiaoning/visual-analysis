@@ -45,8 +45,8 @@ $Program = @(
     (Join-Path $PSScriptRoot "fitted_views.cpp"),
     (Join-Path $PSScriptRoot "sharp_generator.cpp"),
     (Join-Path $PSScriptRoot "sharp_selection.cpp"),
-    (Join-Path $PSScriptRoot "shutter_inverse.cpp"),
-    (Join-Path $PSScriptRoot "screen_input.cpp"),
+    (Join-Path $PSScriptRoot "shutter_inverse.cpp"), (Join-Path $PSScriptRoot "aperture_detail.cpp"),
+    (Join-Path $PSScriptRoot "screen_input.cpp"), (Join-Path $PSScriptRoot "observation_window.cpp"),
     (Join-Path $PSScriptRoot "..\portrait_candidates\band_motion.cpp"),
     (Join-Path $PSScriptRoot "..\portrait_candidates\short_exposure.cpp")
 )
@@ -74,7 +74,8 @@ if ($CheckContrast) {
         (Join-Path $Objects "structure_bank.obj"), (Join-Path $Objects "profile_view.obj"),
         (Join-Path $Objects "fitted_views.obj"),
         (Join-Path $Objects "sharp_generator.obj"), (Join-Path $Objects "sharp_selection.obj"),
-        (Join-Path $Objects "shutter_inverse.obj"), (Join-Path $Objects "screen_input.obj")
+        (Join-Path $Objects "shutter_inverse.obj"), (Join-Path $Objects "screen_input.obj"),
+        (Join-Path $Objects "observation_window.obj"), (Join-Path $Objects "aperture_detail.obj")
     ) + $LinkOptions
     & (Join-Path $MsvcDirectory "bin\Hostx64\x64\cl.exe") @TestArguments
     if ($LASTEXITCODE) { throw "Failed to compile exposure contrast checks." }
