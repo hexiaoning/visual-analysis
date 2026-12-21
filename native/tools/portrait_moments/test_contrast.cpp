@@ -375,6 +375,11 @@ int main() {
             auto covered=opened.clone();
             covered(cv::Rect(142,205,100,72)).setTo(cv::Scalar::all(140));
             require(!retainsFeatureTexture(covered,opened));
+            const auto local=restoreLocalTexture(covered,opened,{opened});
+            require(cv::norm(local,covered,cv::NORM_INF)>1.);
+            require(cv::norm(local.colRange(260,512),covered.colRange(260,512),cv::NORM_INF)==0.);
+            require(cv::norm(opened,restoreLocalTexture(opened,narrow,{opened}),cv::NORM_INF)==0.);
+            expectInvalid([&]{restoreLocalTexture(covered,opened,{covered.row(0)});});
             expectInvalid([&]{retainsFeatureTexture(raw,raw.row(0));});
             expectInvalid([&]{resolveTexture(raw,{},{raw},{opened});});
             expectInvalid([&]{resolveTexture(raw,{},{raw,raw,raw},{opened,opened,cv::Mat()});});

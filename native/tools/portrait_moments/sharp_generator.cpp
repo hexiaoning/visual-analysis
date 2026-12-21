@@ -496,7 +496,7 @@ static bool expressionPose(const Mat& raw, ov::InferRequest& geometry, FacePoint
 static std::vector<SharpView> selectConditioned(const std::vector<SharpView>& pool);
 
 std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTrace& trace,
-                                                   std::vector<Mat>* audit, ov::InferRequest* geometry, bool optical, bool fusion, bool resolved) {
+                                                   std::vector<Mat>* audit, ov::InferRequest* geometry, bool optical, bool fusion, bool resolved, bool adaptive) {
     if (audit) audit->clear();
     std::vector<SharpView> pool;
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
@@ -557,7 +557,7 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
         }
         if (prior) pool.push_back(*prior);
     }
-    if (resolved) return resolveTexture(raw,selectConditioned(control),motionDrafts,neuralDrafts);
+    if (resolved) return resolveTexture(raw,selectConditioned(control),motionDrafts,neuralDrafts,adaptive);
     if (fusion && audit) {
         for (const auto& view : selectConditioned(control)) {
             audit->push_back(view.image);
@@ -585,27 +585,68 @@ static std::vector<SharpView> selectConditioned(const std::vector<SharpView>& po
     return out;
 }
 
+static const std::array<Rect,3> textureRegions{
+    Rect(151,217,82,48),Rect(279,217,82,48),Rect(188,345,136,54)
+};
+
+static Mat fineTexture(const Mat& p) {
+    Mat y;
+    gray(p).convertTo(y,CV_32F);
+    return Mat(blurAt(y,.52)-blurAt(y,1.22));
+}
+
+Mat restoreLocalTexture(const Mat& fused, const Mat& draft, const std::vector<Mat>& references) {
+    if (fused.type()!=CV_8UC3 || fused.size()!=Size(512,512) ||
+        draft.type()!=fused.type() || draft.size()!=fused.size())
+        throw std::invalid_argument("Invalid texture source.");
+    std::array<double,3> target{};
+    for (const auto& p : references) {
+        if (p.type()!=fused.type() || p.size()!=fused.size())
+            throw std::invalid_argument("Invalid texture reference.");
+        const Mat texture=fineTexture(p);
+        for (size_t i=0;i<target.size();++i)
+            target[i]=std::max(target[i],.93*norm(texture(textureRegions[i]),NORM_L2));
+    }
+    const Mat current=fineTexture(fused);
+    Mat z;
+    gray(draft).convertTo(z,CV_32F);
+    const Mat fine=z-blurAt(z,1.2);
+    const Mat response=blurAt(fine,.52)-blurAt(fine,1.22);
+    Mat weight=Mat::zeros(z.size(),CV_32F);
+    for (size_t i=0;i<target.size();++i) {
+        const auto& r=textureRegions[i];
+        const Mat u=current(r),v=response(r);
+        const double deficit=target[i]*target[i]-u.dot(u);
+        if (deficit<=0.) continue;
+        // Solve ||u + a*v||^2 = target^2 separately for each missing band.
+        // Reject unreliable gains later, after quantization and feathering.
+        const double power=v.dot(v), cross=u.dot(v);
+        if (power<=1.) continue;
+        const double gain=std::min(1.05,(std::sqrt(cross*cross+deficit*power)-cross)/power);
+        weight(Rect(r.x-8,r.y-8,r.width+16,r.height+16)).setTo(gain);
+    }
+    Mat f;
+    fused.convertTo(f,CV_32F);
+    const Mat delta=blurAt(weight,4.).mul(fine);
+    return bytes(f+rgbPlane(cv::max(-32.,cv::min(32.,delta))));
+}
+
 bool retainsFeatureTexture(const Mat& trial, const Mat& reference) {
     if (trial.type()!=CV_8UC3 || trial.size()!=Size(512,512) ||
         trial.size()!=reference.size() || trial.type()!=reference.type())
         throw std::invalid_argument("Expected two aligned portraits.");
-    auto texture=[](const Mat& p) {
-        Mat y;
-        gray(p).convertTo(y,CV_32F);
-        return Mat(blurAt(y,.52)-blurAt(y,1.22));
-    };
-    const Mat a=texture(trial), b=texture(reference);
+    const Mat a=fineTexture(trial), b=fineTexture(reference);
     // Compare fine texture independently in the two eye boxes and the lips.
     // A sharp rim, brow or strongly contrasted cheek cannot compensate for
     // the loss of detail in a different region.
-    for (const Rect& r : {Rect(151,217,82,48),Rect(279,217,82,48),Rect(188,345,136,54)}) {
+    for (const Rect& r : textureRegions) {
         if (norm(a(r),NORM_L2)<.84*norm(b(r),NORM_L2)) return false;
     }
     return true;
 }
 
 std::vector<SharpView> resolveTexture(const Mat& raw, const std::vector<SharpView>& controls,
-                                      const std::vector<Mat>& fused, const std::vector<Mat>& drafts) {
+                                      const std::vector<Mat>& fused, const std::vector<Mat>& drafts, bool adaptive) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || fused.size()!=drafts.size() ||
         (fused.size()!=3 && fused.size()!=5) || controls.size()>drafts.size())
         throw std::invalid_argument("Invalid portrait texture inputs.");
@@ -617,17 +658,24 @@ std::vector<SharpView> resolveTexture(const Mat& raw, const std::vector<SharpVie
     // A clipped observation cannot supply valid colors or local contrast.
     if (!controls.empty() && quantile(eye,.03)<12.) return controls;
     std::vector<SharpView> pool=controls;
+    std::vector<Mat> references;
+    for (const auto& c : controls) references.push_back(c.image);
     for (size_t i=0;i<drafts.size();++i) {
-        Mat f,z;
-        fused[i].convertTo(f,CV_32F);
-        gray(drafts[i]).convertTo(z,CV_32F);
-        // Reintroduce only the finest generator frequencies. The phase
-        // retains the boundary position and medium-scale contrast.
-        const Mat fine=z-blurAt(z,1.32);
-        const Mat y=gray(f);
-        const Mat base=y-blurAt(y,1.32);
-        const Mat delta=cv::max(-34.,cv::min(34.,.93*fine-.72*base));
-        SharpView view{bytes(f+rgbPlane(delta))};
+        SharpView view;
+        if (adaptive) {
+            view.image=restoreLocalTexture(fused[i],drafts[i],references);
+        } else {
+            Mat f,z;
+            fused[i].convertTo(f,CV_32F);
+            gray(drafts[i]).convertTo(z,CV_32F);
+            // Reintroduce only the finest generator frequencies. The phase
+            // retains the boundary position and medium-scale contrast.
+            const Mat fine=z-blurAt(z,1.32);
+            const Mat y=gray(f);
+            const Mat base=y-blurAt(y,1.32);
+            const Mat delta=cv::max(-34.,cv::min(34.,.93*fine-.72*base));
+            view.image=bytes(f+rgbPlane(delta));
+        }
         view.hypothesis=5+int(i);
         if (!assessStructure(raw,view) || view.detail<1.8) continue;
         bool adequate=true;

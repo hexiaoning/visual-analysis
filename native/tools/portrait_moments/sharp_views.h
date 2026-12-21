@@ -13,10 +13,11 @@ cv::Mat expressionGuide(const cv::Mat& raw, int mode);
 using FacePoints = std::array<cv::Point2d,98>;
 bool sampleFacePoints(const cv::Mat& image, ov::InferRequest& request, cv::Vec3f crop, FacePoints& points);
 bool reliableExpressionPose(const FacePoints& a, const FacePoints& b);
+cv::Mat restoreLocalTexture(const cv::Mat& fused, const cv::Mat& draft, const std::vector<cv::Mat>& references);
 bool retainsFeatureTexture(const cv::Mat& trial, const cv::Mat& reference);
 struct SharpView;
 std::vector<SharpView> resolveTexture(const cv::Mat& raw, const std::vector<SharpView>& controls,
-                                      const std::vector<cv::Mat>& fused, const std::vector<cv::Mat>& drafts);
+                                      const std::vector<cv::Mat>& fused, const std::vector<cv::Mat>& drafts, bool adaptive = false);
 cv::Mat fusePhaseDetail(const cv::Mat& phase, const cv::Mat& draft);
 cv::Mat anchorExposure(const cv::Mat& raw, const cv::Mat& generated, double scale);
 bool corroboratedAppearance(const cv::Mat& a, const cv::Mat& b, const cv::Mat& x, const cv::Mat& y);
@@ -77,7 +78,7 @@ class SharpGenerator {
     std::vector<SharpView> expressions(const cv::Mat& raw, std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> conditioned(const cv::Mat& raw, const PhaseTrace& trace,
                                        std::vector<cv::Mat>* audit = nullptr, ov::InferRequest* geometry = nullptr,
-                                       bool optical = false, bool fusion = false, bool resolved = false);
+                                       bool optical = false, bool fusion = false, bool resolved = false, bool adaptive = false);
     void appendAnchored(const cv::Mat& raw, ov::InferRequest& geometry, std::vector<SharpView>& views,
                         std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> lids(const cv::Mat& raw, ov::InferRequest& motion);
