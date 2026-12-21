@@ -18661,3 +18661,50 @@ Windows 11 离线测试。三张翻拍加 rb-00010-0070 的轮廓修正共八张
 Windows 11 原生构建通过 -CheckContrast。三张翻拍和一张实拍的 CPU 与 Intel UHD 630 的 GPU.0 均完成推理，8 张候选的顺序和检查类型一致，8 位像素最大差 1。四张合计耗时 CPU 28.73 秒，GPU 52.64 秒，含初始化且运行负载不同。GPU 编译留下 [CISA 错误记录](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/kernel.errors.txt>)，不能据此宣称设备兼容性已验收。未在 RTX 4070 SUPER 上实测。
 
 [三张翻拍与 24 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/pilot.html>) · [原组余下 40 组](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/held.html>) · [额外 56 组](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/reserve.html>) · [合并计数](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/combined.json>) · [原组分层评分](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/scores.json>) · [真值交叉检查](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/controls-summary.json>) · [设备核对](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/devices.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-relative-motion-796/README.md>)
+
+## 第 797 轮　快速运动下的局部预测与单候选选择
+
+这轮沿用第 796 轮的 120 组 RB2V-Face 实拍和 3 张用户翻拍。每次推理只输入一张对齐的 512 × 512 图片，读取本地固定权重。三张翻拍没有清晰原图。实拍的第 1、3、5、7 张短曝光只用于核查。按前轮结果查找失败原因并试验选择规则，所有结果都是开发期复测。
+
+**为什么会漏掉真实时刻**　原先未命中任何参考的 45 组里，真实短曝光相对模糊图的最大平移距离中位数约 13.04 像素，其余 75 组约 6.40 像素。以脸部区域的频带相关估计位置，前者有 13 组至少一个坐标超出 ±16 像素。原先整段检查分别通过 10 和 61 组。整段检查只是原算法的一条入选路径。
+
+**相邻时刻检查**　先用 1、2、2、1 积分四张图，要求与原图在 ±8 像素内对准，并核查双眼、鼻、嘴两个尺度的频带。再以相邻两张预测估计脸部位移，限制各区在整脸位移附近调整。三段相邻位移中，整脸和至少三个局部的连续位移变化均不能超过 6 像素。acdcc6c 在旧检查不通过时尝试这个检查。
+
+| 供检查的序列 | 总数 | 旧检查通过 | 单独用相邻检查通过 | 两者任一通过 |
+| --- | ---: | ---: | ---: | ---: |
+| 同次曝光真实参考 | 120 | 71 | 110 | 111 |
+| 其中原先零匹配组 | 45 | 10 | 37 | 37 |
+| 同视频其他时段整组 | 120 | 0 | 2 | 2 |
+| 同视频替换一个时刻 | 480 | 3 | 5 | 7 |
+| 其他视频整组 | 120 | 0 | 0 | 0 |
+| 其他视频替换一个时刻 | 480 | 1 | 0 | 1 |
+
+错配对照从同一或另一视频中按模糊图最相近选取。拍摄时刻不同的图也可能近似。表中统计检查的接受数，仅用于诊断，不能代替算法生成的覆盖数。
+
+**训练**　固定已有曝光与 spread 模型，以模糊观测、曝光预测和 spread 结果为输入。半分辨率分支在每个位置预测四组组合权重，全分辨率分支学习八种共享滤波结果。各时刻分别修正，再扣除四时刻积分相对观测的低频偏移。损失考虑三个尺度的边缘方向、对比度、亮度误差和最差时刻，允许整段反向。训练和验证分别为 58、12 组，按样本编号与 120 组评测排重。训练输入逐文件散列和第 780 轮一致。验证裁剪损失从 0.51913 降至 0.50053，1200 步中选择第 600 步。ONNX 和训练框架的随机输入测试最大绝对差约 1.43 × 10⁻⁶。
+
+**追加与替换**　固定第 796 轮选择，先用原生 `--phase-local-audit` 实测所有输入。前四张审计图逐一与现有结果去重。新分支在 120 组实拍中都通过了原整段检查，因此相邻检查的诊断增益没有转化成新候选。123 组均未追加，原结果的顺序与散列一致。45 组零匹配实拍里，筛选前的四张预测共有 8 组可以匹配至少一张短曝光，合计覆盖 20 张。所有这些命中图都与至少一张原候选过于相近。其余 37 组四张新图均未命中，单改筛选无法解决。另试只替换一个相似旧项、并要求整体及局部回放明显提高的规则，只替换 1 组，未改善匹配。
+
+第二项研究以 1cbf8ce 的 `--phase-central` 为准。若只有一张独立合格的图，允许两个中间时刻中静态回放最好的图替换它。要求细节至少 1.60 且保留旧项的 85%，回放相关增加超过 0.0001。该规则是在观察到部分漏失后提出的，验证仍受开发样本偏差影响。对 120 组使用原生预测记录和独立评分重算选择，对 123 组预测用原生选择函数重新计算，37 次替换，逐组与独立实现一致。另有 7 张原生端到端复测，包括三张翻拍、三张新增命中的输入和一张丢失部分参考的输入。原本零匹配的 rb-00001-0046、rb-00001-0114、rb-00009-0233 分别多匹配 2、4、2 张。没有原来命中的组变为零匹配，但原本四张都命中的组也可能丢失部分时刻。
+
+| 测试集 | 替换组数 | 新增参考 | 失去参考 | 零匹配组变化 | 总匹配 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 原 64 组 | 12 | 9 | 7 | 26 → 24 | 126 → 128 |
+| 另 56 组 | 25 | 5 | 12 | 19 → 18 | 118 → 111 |
+| 共 120 组 | 37 | 14 | 19 | 45 → 42 | 244 → 239 |
+
+统计允许不同参考复用同一候选。要求不同参考一对一时，分配数从 98 增至 101。四张均命中且允许复用的组数从 38 降至 34，严格一对一完整覆盖仍为 2 组。重放相似与外观覆盖没有稳定的单调关系，保留为可选实验，不改变桌面应用。
+
+**翻拍的清晰生成**　另以 `--phase-optics` 运行新 transport、HR-noSA 和 GFPGAN，单独查看清晰外观假设。两个运动时刻提供生成引导，强光或暗部调整触发时会替代其中一个引导。每个案例有一张新入选图，其余入选图与第 795 轮对应结果散列相同。这八张不计入上述运动预测的实拍覆盖率。按 CPU 输出顺序，细节为带通亮度标准差，吻合为模糊回放相关性。
+
+| 输入 | 入选分支 | 细节 | 吻合 | 目视注意事项 |
+| --- | --- | --- | --- | --- |
+| 蓝帽 | 1、3 | 4.02、4.72 | 0.957、0.947 | 眼睑和露齿有差异，整体仍相近 |
+| 暗部偏红 | 1、4、3 | 4.19、4.47、3.88 | 0.976、0.935、0.914 | 分支 1 皮肤纹理偏重，眼袋可能夸大 |
+| 眼部反光 | 2、3、1 | 3.71、3.70、3.32 | 0.946、0.943、0.923 | 镜框有断裂，分支 1 横穿眼部，不能判断原图是否戴眼镜 |
+
+**设备**　Windows 11 上两次构建都通过 -CheckContrast。CPU 与 Intel UHD 630 GPU.0 所选分支和顺序一致。追加模式 4 张输入耗时分别为 34.70 和 64.25 秒，替换模式 7 张为 68.84 和 85.41 秒，像素最大差均为 1。清晰生成 3 张为 132.06 和 115.91 秒，像素最大差 3。时间包括初始化且有其他作业并行，不能据此判定加速收益。三次核显运行都有相同的 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/kernel.errors.txt>)。没有在 RTX 4070 SUPER 上验收。
+
+目前只能验证有限实拍参考下的自动匹配。相似度没有校准为真实外观的概率，翻拍也缺少清晰对照。尚未实现人眼认可的全部可能原像覆盖。未打包或发布。
+
+[三张翻拍的清晰生成和回放](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/optical.html>) · [真实参考与遗漏组](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/review.html>) · [相邻时刻检查](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/adjacent-report.json>) · [输出统计](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/results.json>) · [替换明细](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/single.json>) · [训练记录](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/transport.json>) · [清晰生成数据](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/optical.json>) · [原生设备对照](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/devices.json>) · [单图替换设备核对](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/check.json>) · [实验程序](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/reproduction.md>) · [全部选择复核](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/verified.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-local-motion-797/README.md>)
