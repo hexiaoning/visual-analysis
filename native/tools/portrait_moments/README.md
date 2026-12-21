@@ -765,3 +765,17 @@ the replay must reach 0.90 and band-pass detail must be in [1.60, 7.50].
 The candidate must also pass the bidirectional appearance test against
 every retained result. Neither this score nor the generated accessories
 provide evidence of identity. See round 809 for the limitations.
+
+### Separate a compact reflection from the portrait
+
+`--phase-layers` is a research mode with the arguments of `--phase-highlight`.
+It tries a reflection-free estimate first (61), then tests the original
+highlight (60) against the retained gallery. A kernel regression estimates
+the smooth RGB observation inside the mask from an external ring. The mask
+is fixed before synthesis. For 61 the printed agreement is replay against
+the estimated observation. An additional check against the actual input
+omits the mask from both sides of the normalized convolutions. Each visible
+feature needs at least 65% support and correlation of at least 0.75. The
+mean over both eyes, nose and mouth must reach 0.85. These checks cannot
+verify the missing pixels. Glasses or their absence remain hypotheses.
+Use the round 810 report for paired tests and the synthetic glare protocol.

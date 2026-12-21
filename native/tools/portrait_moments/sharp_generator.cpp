@@ -415,6 +415,129 @@ bool retainHighlight(const Mat& raw,const Mat& draft,std::vector<SharpView>& vie
     return true;
 }
 
+static Mat compactReflection(const Mat& y) {
+    const Rect eyes(126,195,261,77);
+    const Mat floor=blurAt(y,14.);
+    Mat labels,stats,centers;
+    const Mat bright=(y(eyes)>223.) & (y(eyes)-floor(eyes)>28.);
+    const int count=connectedComponentsWithStats(bright,labels,stats,centers);
+    Mat invalid=Mat::zeros(y.size(),CV_8U);
+    int area=0;
+    for (int i=1;i<count;++i) {
+        const int size=stats.at<int>(i,CC_STAT_AREA);
+        if (size<24 || size>1100 || stats.at<int>(i,CC_STAT_WIDTH)>48 ||
+            stats.at<int>(i,CC_STAT_HEIGHT)>40) continue;
+        invalid(eyes).setTo(255,labels==i);
+        area+=size;
+    }
+    return area>0 && area<=1600 ? invalid : Mat{};
+}
+
+// Estimate only the underlying smooth observation inside a compact reflection.
+// The missing area must not contribute to the evidence for a generated face.
+Mat reflectedObservation(const Mat& raw, Mat& missing) {
+    if (raw.size()!=Size(512,512) || raw.type()!=CV_8UC3)
+        throw std::invalid_argument("Expected a registered BGR portrait.");
+    Mat f;
+    raw.convertTo(f,CV_32F);
+    const Mat y=gray(f);
+    const Mat peaks=compactReflection(y);
+    missing.release();
+    if (peaks.empty()) return {};
+    dilate(peaks,missing,getStructuringElement(MORPH_ELLIPSE,{11,11}));
+    if (countNonZero(missing)>3600) { missing.release(); return {}; }
+    Mat rim;
+    dilate(missing,rim,getStructuringElement(MORPH_ELLIPSE,{37,37}));
+    std::vector<Point> samples,targets;
+    findNonZero(missing,targets);
+    for (int j=172;j<295;j+=3) for (int i=103;i<410;i+=3) {
+        if (!missing.at<uchar>(j,i) && rim.at<uchar>(j,i)) samples.emplace_back(i,j);
+    }
+    if (samples.size()<24 || samples.size()>950) { missing.release(); return {}; }
+    // A short-scale radial component fits edges, a broader horizontal
+    // component continues lid contours. Include a constant illumination term.
+    auto kernel=[](Point p,Point q) {
+        const auto d=p-q;
+        const double u=d.x*d.x,v=d.y*d.y;
+        return .58*std::exp(-u/450.-v/112.)+.42*std::exp(-(u+v)/80.)+1.;
+    };
+    const int n=static_cast<int>(samples.size());
+    Mat gram(n,n,CV_64F),b(n,3,CV_64F),weights;
+    for (int i=0;i<n;++i) {
+        for (int c=0;c<3;++c) b.at<double>(i,c)=raw.at<Vec3b>(samples[i])[c];
+        for (int j=0;j<n;++j) gram.at<double>(i,j)=kernel(samples[i],samples[j]);
+        gram.at<double>(i,i)+=.05;
+    }
+    if (!solve(gram,b,weights,DECOMP_CHOLESKY)) { missing.release(); return {}; }
+    Mat result=raw.clone();
+    for (auto p:targets) {
+        Vec3d value{};
+        for (int i=0;i<n;++i) {
+            const double w=kernel(samples[i],p);
+            for (int c=0;c<3;++c) value[c]+=w*weights.at<double>(i,c);
+        }
+        result.at<Vec3b>(p)=Vec3b(value);
+    }
+    return result;
+}
+
+// Check normalized band-pass responses outside the detected layer. A
+// candidate cannot gain support just by copying the glare or the filled hole.
+double visibleAgreement(const Mat& raw,const Mat& portrait,const Mat& missing) {
+    if (raw.size()!=Size(512,512) || raw.type()!=CV_8UC3 || portrait.size()!=raw.size() ||
+        portrait.type()!=raw.type() || missing.size()!=raw.size() || missing.type()!=CV_8U)
+        throw std::invalid_argument("Expected a portrait pair and an exclusion mask.");
+    Mat usable=missing==0, known;
+    usable.convertTo(known,CV_32F,1./255.);
+    const Mat nearMass=blurAt(known,4.),farMass=blurAt(known,16.);
+    auto feature=[&](const Mat& image)->Mat {
+        Mat v;
+        gray(image).convertTo(v,CV_32F);
+        v=v.mul(known);
+        return blurAt(v,4.)/cv::max(.01,nearMass)-blurAt(v,16.)/cv::max(.01,farMass);
+    };
+    const Mat a=feature(raw), b=feature(portrait);
+    double sum=0.;
+    for (auto r:{Rect(139,209,108,62),Rect(265,209,108,62),Rect(208,271,96,76),Rect(181,336,150,74)}) {
+        const Mat m=usable(r);
+        if (countNonZero(m)<.65*r.area()) return 0.;
+        Scalar ma,mb,sa,sb;
+        meanStdDev(a(r),ma,sa,m);
+        meanStdDev(b(r),mb,sb,m);
+        if (std::min(sa[0],sb[0])<.5) return 0.;
+        double corr=mean((a(r)-ma[0]).mul(b(r)-mb[0]),m)[0]/(sa[0]*sb[0]);
+        if (corr<.75) return 0.;
+        sum+=.25*corr;
+    }
+    return std::min(sum,1.);
+}
+
+bool retainLayer(const Mat& raw,const Mat& missing,SharpView v,std::vector<SharpView>& views) {
+    if (views.size()>=8 || v.hypothesis!=60) return false;
+    if (!std::ranges::all_of(views,[&](const auto& other){
+            return other.hypothesis!=61 && differentAppearance(v.image,other.image);
+        })) return false;
+    v.support=visibleAgreement(raw,v.image,missing);
+    if (v.support<.85) return false;
+    v.hypothesis=61;
+    views.push_back(v);
+    return true;
+}
+
+void SharpGenerator::appendLayers(const Mat& raw,std::vector<SharpView>& views) {
+    if (views.size()>=8) return;
+    Mat missing;
+    const Mat clear=reflectedObservation(raw,missing);
+    if (!clear.empty()) {
+        std::vector<SharpView> drafts;
+        if (retainHighlight(clear,decode(encode(highlightGuide(clear))),drafts))
+            retainLayer(raw,missing,drafts.front(),views);
+    }
+    // The bright patch could also be real. Do not add a second version
+    // if the only change is how the reflection itself was rendered.
+    appendHighlight(raw,views);
+}
+
 void SharpGenerator::appendHighlight(const Mat& raw,std::vector<SharpView>& views) {
     if (views.size()>=8) return;
     bool glare=false;
@@ -476,24 +599,9 @@ Mat diffusePortrait(const Mat& raw, bool* glare) {
     Mat f;
     raw.convertTo(f,CV_32F);
     const Mat y=gray(f);
-    const Rect eyes(126,195,261,77);
-    const Mat floor=blurAt(y,14.);
     Mat out=f.clone();
-    // Only reconstruct compact, very bright islands. Estimate the missing
-    // RGB values from the surrounding annulus, excluding the island itself.
-    Mat labels,stats,centers;
-    const Mat bright=(y(eyes)>223.) & (y(eyes)-floor(eyes)>28.);
-    const int count=connectedComponentsWithStats(bright,labels,stats,centers);
-    Mat invalid=Mat::zeros(y.size(),CV_8U);
-    int area=0;
-    for (int i=1;i<count;++i) {
-        const int size=stats.at<int>(i,CC_STAT_AREA);
-        if (size<24 || size>1100 || stats.at<int>(i,CC_STAT_WIDTH)>48 ||
-            stats.at<int>(i,CC_STAT_HEIGHT)>40) continue;
-        invalid(eyes).setTo(255,labels==i);
-        area+=size;
-    }
-    const bool compact=area>0 && area<=1600;
+    Mat invalid=compactReflection(y);
+    const bool compact=!invalid.empty();
     if (glare) *glare=compact;
     if (compact) {
         dilate(invalid,invalid,getStructuringElement(MORPH_ELLIPSE,{17,17}));
