@@ -18994,3 +18994,30 @@ Windows 11 原生检查通过。首次调试发现，平移后的镜像边界可
 Windows 11 原生 TestContrast 通过。i3-8100 与 UHD 630 用 OpenVINO 复测。第一轮三张翻拍和两组实拍，CPU 177.0 秒、核显 215.4 秒。第二轮再补细节选用三组实拍，CPU 76.2 秒、核显 137.1 秒。两轮 CPU 都与离线评测选图散列相同，核显与 CPU 选择的编号、次序相同，8 位通道最大差分别为 4 和 3。记录显示 GPU.0 实际执行，两次核显编译均产生 CISA 寄存器重叠报错。存在并行负载，不能据此推断独显速度。未测 RTX 4070 SUPER。仅保留原生实验入口，未更改桌面默认路径，未打包。
 
 [翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/optical.html>) · [新增外观补偿前后](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/projected.html>) · [32 组实拍与参考帧](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/results.json>) · [相同候选数](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/matched-budget.json>) · [新增候选与参考对](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/modes.json>) · [二次补偿统计](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/reproject.json>) · [设备对比](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/devices.json>) · [补偿分支设备对比](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/project-devices.json>) · [核显日志一](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/kernel.errors.txt>) · [核显日志二](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/project.errors.txt>) · [最终翻拍筛选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/display-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/final-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/final-b.json>) · [补充](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/final-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/README.md>)
+
+## 第 807 轮　长曝光下的运动方向与清晰人像
+
+单图推理沿用上轮的 35 张输入。24 组开发、8 组补充来自 RB2V-Face，每组 4 张实拍短曝光，另有 3 张没有原片的用户翻拍。先复跑原生运动路径和 GFPGAN 草稿，按 SHA-256 与上轮逐图比对。每次生成只使用一张模糊图。实拍的第 1、3、5、7 帧用于评分与方法选择。两组均为历史复测，选择参数时已知开发样本结果，没有独立盲评。
+
+**运动估计。** 先试了多尺度拉普拉斯自相关，峰值常偏离实际运动。改用六个尺度的局部归一化梯度，方向加倍后拟合两个正交分量，允许正放与倒放。训练侧 70 组实拍中 56 组拟合，2 组配准质量不足，12 组选正则强度。推理只需六个固定系数。在开发集首尾位移至少 12 像素的 20 组中，方向误差中位数 10.83°。低于 12 像素的 4 组中是 37.62°。实拍位移由模板匹配测量，存在误差。
+
+向量长度常偏短。用 12、23、38 像素对比，按第一张草稿的整段吻合度选择距离，开发集位移误差中位数由 16.13 降至 9.21 像素，补充组从 4.89 增至 8.95。不能把这条规则视为可靠的速度估计。三档距离只用于实验，最终另试固定长位移，允许原候选不变。
+
+**生成与回放。** A 对输入反复模拟运动与回投误差，限制局部亮度改动。B 先让清晰草稿经过同方向、同距离的运动，再对齐到观测并估计局部对比度，在移动坐标中修正五次。每个假设分别合成四个时刻，按 1、2、2、1 加权后检查局部吻合、眼鼻嘴的连续运动与细节。只有在对齐后与所有已入选图仍有外观差异时才准追加。两路分别以上轮输出为起点。
+
+| 开发组 | 输出 | 自动命中 / 96 | 严格分配 / 96 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: |
+| 806 轮 | 44 | 36 | 16 | 11 |
+| A 追加 | 47 | 36 | 16 | 11 |
+| B 追加 | 45 | 36 | 16 | 11 |
+| B 长位移替换 | 44 | 38 | 17 | 10 |
+
+补充 8 组中 A 多出两张，从 22/32 增到 23/32。但多命中一帧的 rb-00010-0156 有明显镜框和头发重影。B 追加和最终替换与上轮相同，8 张，命中 22/32，严格分配 7，零命中 1。两组实拍没有任何一组四帧各自匹配不同候选。若使用参考事后挑选，保留上轮结果和 A 全部时刻、B 全部中间时刻，忽略回放、清晰度和差异筛选，最多命中 56/96 和 27/32。这只反映当前生成集合的限制。
+
+**原生实验入口 `--phase-travel`。** 保持原候选数。先以上轮运动融合与追加结果为基础，对有对应草稿的位置试 38 像素的移动。要求整段吻合达到 0.98，两个中间位置分别按未平移的面部轮廓相关度比较，超过 0.90 才考虑替换。细节须在 1.60 至 7.50 且不低于旧结果的 85%。替代图须与被替换图属于同一外观，并与其他保留图有差异。没有配对草稿的暗光及强反光图沿用旧结果。没有把 A 或 B 追加实验接入此入口。
+
+唯一替换是开发组 rb-00009-0839。原图计算的方向向量约 (10.9, 1.6)，实拍首尾位移约 (37, 1)。T206 的整段回放相关为 0.993792，细节由 2.96 变成 2.70。第 5、7 帧均越过原有自动门槛，特征余弦为 0.575 和 0.559，门槛 0.55。是同一张图命中两帧，严格分配只多一帧。原片眼镜边框和鼻梁处更清楚，新图仍有重影。回放分数不能用作面貌概率。三张翻拍保留 1、2、2 张，像素与上轮完全相同。
+
+**设备。** Windows 11 上的原生 TestContrast 通过。对三张翻拍、替换样本及两组未替换实拍，完整单图入口 CPU 用时 143.89 秒，Intel UHD 630 为 176.94 秒。存在其他并行任务，不能作标准性能测试。CPU 图像与分步实验逐张校验 SHA-256。GPU.0 日志覆盖各推理阶段，输出编号和顺序与 CPU 一致，最大 8 位通道差 4，替换样本最大差 1。核显编译仍报告 CISA 输入寄存器重叠，保留日志。未测 RTX 4070 SUPER。新增入口属于离线研究工具，没有更改桌面默认功能或打包发布。
+
+[最终替换对比与回放](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/travel.html>) · [32 组实拍的追加试验](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/review.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/optical.html>) · [原生替换核验](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/verified.json>) · [追加试验统计](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/results.json>) · [方向拟合](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/motion.json>) · [速度误差](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/distance.json>) · [设备复核](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/devices.json>) · [核显日志](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/kernel.errors.txt>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/README.md>)
