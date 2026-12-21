@@ -19210,3 +19210,9 @@ rb-00008-0260 的 1、3 和 rb-00008-0099 的 1 由局部对齐找回。只按�
 完整范围包含 288/288 个原片区域通道和值。局部范围包含 287/288 个，32 张中 31 张九项均在范围内。00000961.png 画面右眼的绿色通道实际和值为 8978，低于局部下界 9000，完整范围为 6203 至 12532。该例说明限制变化会漏掉原像。即使九项全部包含，也不能说明整张清晰人像与参考外观相同。原生小图独立穷举通过 530 个区间边界及 1,437 个中间三元组。
 
 [清晰原片、输入及两版输出](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/review.html>) · [相同观测下的局部边界图](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/witness.html>) · [原片逐项对照](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/final.json>) · [范围与回放复核](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/audit.json>) · [测试记录](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/compile.txt>) · [运行记录](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/runtime.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/README.md>)
+
+## 第 816 轮　显示亮度对外观评分的影响
+
+在第 814 轮的 18 组公开配对预览上保持五官几何不动，仅调整已有候选的亮度和色偏。用暗红幂曲线时，7 张触发样本的轮廓评分全部下降。改用线性提亮并压缩高光后，18 张的平均颜色误差由 38.51 降至 25.29，四区梯度余弦由 0.50291 变为 0.50347，SFace 余弦由 0.60912 变为 0.61665。6 张未触发任何调整。使用同一批 JPEG 预览开发并评分，不能将这些数字当作独立验证。
+
+三张无清晰参考的翻拍中，第一张未调整，另外两张直接模糊回放的相关性分别从 0.9719 降至 0.9667、从 0.9815 降至 0.9620。调色即可改变特征分数，不能据此增加候选数量或声称覆盖了更多原貌。保留原生流程不变。[逐图指标和复现记录](<F:/Data/Build/visual-analysis-dev/portrait-radiance-816/README.md>)
