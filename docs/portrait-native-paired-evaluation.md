@@ -19021,3 +19021,21 @@ Windows 11 原生 TestContrast 通过。i3-8100 与 UHD 630 用 OpenVINO 复测�
 **设备。** Windows 11 上的原生 TestContrast 通过。对三张翻拍、替换样本及两组未替换实拍，完整单图入口 CPU 用时 143.89 秒，Intel UHD 630 为 176.94 秒。存在其他并行任务，不能作标准性能测试。CPU 图像与分步实验逐张校验 SHA-256。GPU.0 日志覆盖各推理阶段，输出编号和顺序与 CPU 一致，最大 8 位通道差 4，替换样本最大差 1。核显编译仍报告 CISA 输入寄存器重叠，保留日志。未测 RTX 4070 SUPER。新增入口属于离线研究工具，没有更改桌面默认功能或打包发布。
 
 [最终替换对比与回放](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/travel.html>) · [32 组实拍的追加试验](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/review.html>) · [三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/optical.html>) · [原生替换核验](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/verified.json>) · [追加试验统计](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/results.json>) · [方向拟合](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/motion.json>) · [速度误差](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/distance.json>) · [设备复核](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/devices.json>) · [核显日志](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/kernel.errors.txt>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-inverse-shutter-807/README.md>)
+
+## 第 808 轮　估计拖影长度并模拟连续曝光
+
+本轮只检验一个问题。能否从单张模糊图估计运动幅度，在曝光沿途找到与旧候选不同的清晰人像？在 Windows 11 x64 上复跑第 807 轮原生 CPU 流程。35 张输入的旧候选编号和文件 SHA-256 逐一复核。24 组开发和 8 组补充样本来自 RB2V-Face，每组用一张长曝光生成，另用第 1、3、5、7 张短曝光评分。两组均为历史复测。3 张翻拍缺少清晰原片，只检查视觉质量和回放。
+
+**估计位移。** 在上轮方向和垂直方向测量三个尺度的梯度能量，按邻域总能量归一，加入对数能量，拟合一套岭回归。沿用训练侧 70 组的划分，排除 2 组配准不良样本，56 组拟合，另 12 组选择正则强度。相对配准测量值，平均绝对误差分别为 3.18、4.66 像素，开发组 8.29 像素，补充组 5.39 像素。估计值以 512 像素裁剪图为单位，仍低估部分长拖影。原生推理只读取输入和固定系数，逐图与研究脚本核对误差小于 0.002 像素。
+
+**连续回放。** 以旧候选中的第一张和最后一张作为配准后的首尾先验，只有一张时两端共享先验。分别试估计位移的 0.8、1.25、2 倍，上限 52 像素。将曝光分成 24 段，用 25 个位置和梯形权重构造两个卷积核，描述首尾两张人像在不同时刻对观测的贡献。在频域联合求解两端的亮度修正，正则项 0.028，单点限幅 46。每段路径保存四张短曝光估计和一张密集回放。密集回放用求解中的核和亮度，四时刻回放使用生成图。两者都依赖模型假设。
+
+**筛选。** 每张输入试 12 张，整段吻合度至少 0.95，密集回放相关度至少 0.985，细节在 1.6 至 7.5 之间。逐一和原候选做双向对齐及局部外观差异检查。通过者按两种吻合度之和加 0.005 倍细节分排序，细节分最多按 4 计，每组最多试加一张。筛选完成后才读清晰参考评分。每帧命中允许复用同一张候选，严格匹配要求一对一且保留外观差异。
+
+**结果。** 24 组开发样本试加两张，8 组补充样本试加一张。逐帧匹配仍为 38/96 和 22/32，严格匹配仍为 17 和 7。仍有 10 组和 1 组完全没有匹配，未出现四个不同外观全部匹配的样本。此处的匹配是图像、清晰度和人脸向量的自动判据，没有完成同貌人评。
+
+事后遍历全部推算图，能额外匹配 13 和 5 张参考帧。逐帧保留至少一个细节过线的解后分别剩 5 和 5 张，再要求这些解与旧候选外观不同，两组都变成 0。统计可用 eval 文件中每条 pool 对应的 matched 编号，在 sweep 文件的 bank 中依次筛 detail、diff 复算。即使有参考帧辅助挑选，这批解也没有补上合格的新外观。
+
+**翻拍。** 前两张估计位移均在下限 3 像素，没有新增。第三张估计 11.27 像素，S5 的细节 1.72，四时刻吻合 0.99967，密集吻合 0.99975，但仍有亮斑、眼口重影和模糊纹理。高相关度不能证明生成的脸清晰或真实。本轮不并入应用，保留原生试验代码和失败样本对比文档。下一步需要在生成时就区分清晰的五官形态，并防止把输入中的反光和网纹当作形态差异。
+
+本机可查[三张翻拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-derivative-808/optical.html>) · [实拍与参考帧](<F:/Data/Build/visual-analysis-dev/portrait-shutter-derivative-808/review.html>) · [筛选统计](<F:/Data/Build/visual-analysis-dev/portrait-shutter-derivative-808/results.json>) · [位移拟合](<F:/Data/Build/visual-analysis-dev/portrait-shutter-derivative-808/lens.json>) · [实验源码](<F:/Data/Build/visual-analysis-dev/portrait-shutter-derivative-808/reproduction.md>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-derivative-808/README.md>)
