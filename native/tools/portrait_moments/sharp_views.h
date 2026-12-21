@@ -153,6 +153,10 @@ struct ShutterFit {
     std::array<cv::Point,4> offsets{};
     double before=0.,after=0.;
 };
+bool differentAppearance(const cv::Mat& a,const cv::Mat& b);
+std::array<cv::Mat,4> renderExposure(const std::array<cv::Mat,4>& path,const std::vector<SharpView>& seeds);
+void extendAppearances(const cv::Mat& raw,const std::array<std::array<cv::Mat,4>,3>& paths,
+                       std::vector<SharpView>& views,std::array<ShutterFit,3>* audit=nullptr);
 std::array<cv::Mat,4> shutterInverse(const cv::Mat& raw,const std::array<cv::Mat,4>& frames,
                                      const std::vector<cv::Mat>& drafts,std::array<cv::Point,4>& offsets);
 std::vector<SharpView> integrateMotion(const cv::Mat& raw,const std::vector<SharpView>& initial,

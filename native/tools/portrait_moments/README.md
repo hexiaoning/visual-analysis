@@ -693,3 +693,19 @@ correlated estimates from the same single exposure. Their agreement cannot
 be interpreted as an independent measurement or a probability of identity.
 The photographic IDs, replay and diversity gates still apply. The shadow
 and glare fallback does not have paired motion drafts and is unchanged.
+
+`--phase-appearances` extends `--phase-consensus` without changing its
+initial outputs. On accepted four-position paths it transfers locally
+supported detail from those outputs and redistributes the luminance
+correction in three directions orthogonal to the [1,2,2,1] exposure.
+Bounds are imposed before editing so quantization and saturation preserve
+the predicted exposure exactly in each color channel. The predicted
+exposure itself is an approximation to the measured image.
+
+IDs 160–171 are additional joint results. Subtract 160 and divide by
+four for the timeline, with the remainder giving its slot. All four
+edited views must pass the joint test. In addition to the original
+shutter difference test, require local changes after registration in
+at least two regions and a broad change in shape in both directions.
+Scores are diagnostics for a path, not probabilities of a person's
+appearance.

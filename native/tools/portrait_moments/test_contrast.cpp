@@ -142,6 +142,32 @@ static void checkReflectance() {
             require(poses.size()<=1);
             const std::vector<SharpView> backup{{texture,.96,2.,0.,17}};
             require(contourMotion(average,backup,timeline,{flat},{},{}).front().hypothesis==17);
+            expectInvalid([&]{renderExposure(path,{});});
+            expectInvalid([&]{renderExposure(bad,solo);});
+            expectInvalid([&]{differentAppearance(flat.row(0),texture);});
+            require(!differentAppearance(path.front(),path.back()));
+            cv::Mat sharp;
+            cv::addWeighted(texture,1.5,observed,-.5,0.,sharp);
+            require(!differentAppearance(texture,sharp));
+            auto clipped=path;
+            clipped[0]=clipped[0].clone();
+            clipped[0](cv::Rect(220,200,36,64)).setTo(cv::Scalar(255,0,84));
+            const auto rendered=renderExposure(clipped,solo);
+            cv::Mat residual=cv::Mat::zeros(texture.size(),CV_32SC3);
+            double delta=0.;
+            for (int j=0;j<4;++j) {
+                cv::Mat a,b;
+                clipped[j].convertTo(a,CV_32S);
+                rendered[j].convertTo(b,CV_32S);
+                delta+=cv::norm(a,b,cv::NORM_INF);
+                residual+=(j==0 || j==3 ? 1 : 2)*(b-a);
+            }
+            require(delta>0. && cv::norm(residual,cv::NORM_INF)==0.);
+            auto seed=solo;
+            extendAppearances(average,timeline,seed,&fit);
+            require(seed.size()==1 && fit[0].after>.90);
+            auto tooMany=std::vector<SharpView>(9,solo[0]);
+            expectInvalid([&]{extendAppearances(average,timeline,tooMany);});
             const auto choices=integrateMotion(average,{},timeline,{texture},&fit);
             require(fit[0].before>.9 && !fit[0].frames[0].empty());
             require(choices.size()<=1);

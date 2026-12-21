@@ -395,6 +395,145 @@ std::vector<SharpView> contourMotion(const Mat& raw,const std::vector<SharpView>
     return result;
 }
 
+// A four-position exposure has three independent directions in which
+// brightness can change without changing the recorded temporal average.
+// Apply odd changes at the outer and inner pairs and an even change
+// between them. Use integer arithmetic so clipping cannot break replay.
+namespace {
+Sequence redistribute(const Sequence& path,const Sequence& change) {
+    Sequence out;
+    for (int i=0;i<4;++i) out[i]=path[i].clone();
+    for (int y=0;y<path[0].rows;++y) {
+        std::array<Vec3b*,4> rows;
+        for (int i=0;i<4;++i) rows[i]=out[i].ptr<Vec3b>(y);
+        for (int x=0;x<path[0].cols;++x) {
+            int lo[4],hi[4];
+            float u[4];
+            for (int i=0;i<4;++i) {
+                const auto& c=rows[i][x];
+                lo[i]=std::max(-18,-int(std::min({c[0],c[1],c[2]})));
+                hi[i]=std::min(18,255-int(std::max({c[0],c[1],c[2]})));
+                u[i]=change[i].ptr<float>(y)[x];
+            }
+            const int v=std::clamp(cvRound((u[0]+u[3]-u[1]-u[2])/6.f),
+                std::max({lo[0]/2,lo[3]/2,-hi[1],-hi[2]}),
+                std::min({hi[0]/2,hi[3]/2,-lo[1],-lo[2]}));
+            auto odd=[&](int i,int j,int base) {
+                const int d=std::clamp(cvRound((u[i]-u[j])*.5f),
+                    std::max(lo[i]-base,base-hi[j]),std::min(hi[i]-base,base-lo[j]));
+                for (int c=0;c<3;++c) {
+                    rows[i][x][c]=uchar(rows[i][x][c]+base+d);
+                    rows[j][x][c]=uchar(rows[j][x][c]+base-d);
+                }
+            };
+            odd(0,3,2*v);
+            odd(1,2,-v);
+        }
+    }
+    return out;
+}
+}
+
+// Require an actual change in the broad shape of a feature after global
+// registration. A repositioned or resharpened copy is not another look.
+bool differentAppearance(const Mat& a,const Mat& b) {
+    checkImage(a);
+    checkImage(b);
+    if (!differentShutterViews(a,b)) return false;
+    const Mat p=structure(a),q=structure(b);
+    auto residual=[](const Mat& x,const Mat& y,const Mat& image,const Mat& other) {
+        Point d;
+        locate(x,y,d,52);
+        const auto gaps=localAppearanceResiduals(image,shift(other,-d));
+        const std::array<Rect,4> boxes{Rect(139,209,108,62),Rect(265,209,108,62),
+                                       Rect(208,271,96,76),Rect(181,336,150,74)};
+        int changed=0;
+        bool shape=false;
+        for (int i=0;i<4;++i) {
+            if (gaps[i]<.10) continue;
+            ++changed;
+            Mat r;
+            const auto box=boxes[i];
+            matchTemplate(y(box+d+Size(4,4)-Point(2,2)),x(box),r,TM_CCOEFF_NORMED);
+            double best;
+            minMaxLoc(r,nullptr,&best);
+            if (best<.91 && norm(x(box),NORM_L2)>2.*std::sqrt(double(box.area()))) shape=true;
+        }
+        return changed>=2 && shape;
+    };
+    return residual(p,q,a,b) && residual(q,p,b,a);
+}
+
+std::array<Mat,4> renderExposure(const Sequence& path,const std::vector<SharpView>& seeds) {
+    if (seeds.empty() || seeds.size()>8) throw std::invalid_argument("Expected one to eight decoder anchors.");
+    for (const auto& p : path) checkImage(p);
+    std::vector<Mat> anchors;
+    for (const auto& v : seeds) {
+        checkImage(v.image);
+        anchors.push_back(structure(v.image));
+    }
+    Sequence delta;
+    for (int i=0;i<4;++i) {
+        const Mat broad=structure(path[i]);
+        Point offset;
+        int source=0;
+        double best=-2.;
+        for (int j=0;j<int(anchors.size());++j) {
+            Point d;
+            const double score=locate(broad,anchors[j],d,42)-.001*norm(d);
+            if (score>best) {source=j;offset=-d;best=score;}
+        }
+        const Mat y=yPlane(path[i]);
+        Mat z=y.clone();
+        const Rect extent({},y.size()), area=extent & (extent+offset);
+        yPlane(seeds[source].image)(area-offset).copyTo(z(area));
+        const Mat base=blurY(y,1.4), target=blurY(z,1.4);
+        const Mat mid=base-blurY(y,6.), donor=target-blurY(z,6.);
+        const Mat fit=coherence(mid,donor,2.);
+        const Mat texture=(z-target)-(y-base);
+        const Mat transfer=.65*texture+.30*(donor-mid);
+        // Small contours can move across the shutter even when their
+        // temporal mean has almost no contrast. Never transfer DC colour.
+        delta[i]=fit.mul(transfer)+.32*(blurY(y,.65)-blurY(y,2.2));
+    }
+    return redistribute(path,delta);
+}
+
+void extendAppearances(const Mat& raw,const std::array<Sequence,3>& paths,
+                       std::vector<SharpView>& views,std::array<ShutterFit,3>* audit) {
+    checkImage(raw);
+    if (views.size()>8) throw std::invalid_argument("Too many initial appearances.");
+    if (audit) *audit={};
+    if (views.empty() || views.size()==8) return;
+    std::vector<SharpView> proposals;
+    for (int b=0;b<3;++b) {
+        ShutterFit fit;
+        fit.before=adjacentAgreement(raw,paths[b]);
+        if (fit.before<=0.) continue;
+        fit.frames=renderExposure(paths[b],views);
+        fit.after=adjacentAgreement(raw,fit.frames);
+        if (audit) (*audit)[b]=fit;
+        if (fit.after<=0. || fit.after<fit.before-.001) continue;
+        for (int t : {0,3,1,2}) {
+            SharpView v{fit.frames[t]};
+            v.detail=detail(v.image);
+            if (v.detail<1.60 || v.detail>7.50) continue;
+            v.support=fit.after;
+            v.hypothesis=160+4*b+t;
+            proposals.push_back(v);
+        }
+    }
+    std::stable_sort(proposals.begin(),proposals.end(),[](const SharpView& a,const SharpView& b) {
+        return a.support+.01*std::min(4.,a.detail)>b.support+.01*std::min(4.,b.detail);
+    });
+    for (const auto& v : proposals) {
+        if (views.size()>=8) break;
+        if (std::all_of(views.begin(),views.end(),[&](const auto& w) {
+            return differentAppearance(v.image,w.image);
+        })) views.push_back(v);
+    }
+}
+
 // Promote the registered image only when the added optical blur was
 // unnecessary for replay. Recheck the entire set after each replacement.
 void preferPhotoDetail(const Mat& raw,const std::vector<std::array<Mat,3>>& stages,
