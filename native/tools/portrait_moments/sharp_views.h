@@ -18,6 +18,7 @@ bool reliableExpressionPose(const FacePoints& a, const FacePoints& b);
 cv::Mat restoreLocalTexture(const cv::Mat& fused, const cv::Mat& draft, const std::vector<cv::Mat>& references);
 bool retainsFeatureTexture(const cv::Mat& trial, const cv::Mat& reference);
 struct SharpView;
+std::vector<SharpView> featureAnchors(const cv::Mat& raw,const cv::Mat& primary,const cv::Mat& reflected);
 std::vector<SharpView> resolveTexture(const cv::Mat& raw, const std::vector<SharpView>& controls,
                                       const std::vector<cv::Mat>& fused, const std::vector<cv::Mat>& drafts, bool adaptive = false);
 cv::Mat projectAppearance(const cv::Mat& phase, const cv::Mat& draft);
@@ -86,6 +87,7 @@ bool retainLayer(const cv::Mat& raw,const cv::Mat& missing,SharpView v,std::vect
 bool retainHighlight(const cv::Mat& raw,const cv::Mat& draft,std::vector<SharpView>& views);
 class SharpGenerator {
   public:
+    std::vector<SharpView> featureViews(const cv::Mat& raw);
     void refineSingle(const cv::Mat& raw,std::vector<SharpView>& views);
     void appendLayers(const cv::Mat& raw,std::vector<SharpView>& views);
     void appendHighlight(const cv::Mat& raw,std::vector<SharpView>& views);

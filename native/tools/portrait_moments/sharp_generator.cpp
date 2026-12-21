@@ -179,6 +179,21 @@ Mat SharpGenerator::decode(const Features &features) {
     return result;
 }
 
+std::vector<SharpView> SharpGenerator::featureViews(const Mat& raw) {
+    if(raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
+        throw std::invalid_argument("Expected an aligned BGR portrait.");
+    // Only the central lighting response is used in each orientation.
+    // Avoid decoding the unused exposure sweep on strongly red inputs.
+    auto central=[&](const Mat& input){
+        return decode(encode(conditions(input,{input}).front()));
+    };
+    Mat primary=central(raw),mirror;
+    flip(raw,mirror,1);
+    Mat alternate=central(mirror);
+    flip(alternate,alternate,1);
+    return featureAnchors(raw,primary,alternate);
+}
+
 std::vector<Mat> SharpGenerator::generate(const Mat &raw, const std::vector<Mat> &exposure,
                                           bool endpointsOnly) {
     if (raw.size() != Size(512, 512) || raw.type() != CV_8UC3 || exposure.empty() || exposure.size() > 2)

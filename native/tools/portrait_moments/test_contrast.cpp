@@ -554,6 +554,24 @@ int main() {
     try {
         cv::setNumThreads(1);
         {
+            const auto plain=cv::Mat(512,512,CV_8UC3,cv::Scalar::all(128));
+            expectInvalid([&]{featureAnchors(plain,plain,cv::Mat());});
+            expectInvalid([&]{featureAnchors(plain,plain.col(0),plain);});
+            expectInvalid([&]{featureAnchors(cv::Mat::zeros(512,512,CV_32F),plain,plain);});
+            require(featureAnchors(plain,plain,plain).empty());
+            cv::Mat texture(512,512,CV_8U);
+            cv::RNG random(814u);
+            random.fill(texture,cv::RNG::NORMAL,128.,27.);
+            cv::GaussianBlur(texture,texture,{},1.);
+            cv::Mat aligned;
+            cv::cvtColor(texture,aligned,cv::COLOR_GRAY2BGR);
+            const auto before=aligned.clone();
+            const auto views=featureAnchors(aligned,aligned,aligned);
+            require(views.size()==1 && views[0].hypothesis==0);
+            require(views[0].replay>.999 && views[0].detail>=1.6);
+            require(cv::norm(aligned,before,cv::NORM_INF)==0);
+        }
+        {
             const cv::Mat raw(512,512,CV_8UC3,cv::Scalar(64,74,187));
             const auto plain=expressionGuide(raw,0), opened=expressionGuide(raw,1), narrow=expressionGuide(raw,2);
             require(plain.size()==raw.size() && plain.type()==raw.type());
