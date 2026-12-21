@@ -11,13 +11,15 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <source_location>
+#include <string>
 
 using namespace portrait_moments;
 
 namespace {
-void require(bool ok) {
+void require(bool ok,std::source_location location=std::source_location::current()) {
     if (!ok)
-        throw std::runtime_error("Contrast invariant failed.");
+        throw std::runtime_error("Contrast invariant failed on line "+std::to_string(location.line()));
 }
 
 template<typename Fn>
@@ -117,6 +119,22 @@ static void checkReflectance() {
             if (!photo.empty()) require(cv::norm(photo.front().image,audit[0][2],cv::NORM_INF)==0.);
             require(contourMotion(average,{},timeline,{},{},{},true,&audit).empty() && audit.empty());
             expectInvalid([&]{contourTexture(texture,flat.row(0));});
+            expectInvalid([&]{contourMotion(average,{},timeline,{texture},{texture},{texture},false,&audit,true);});
+            auto invalidTimeline=timeline;
+            invalidTimeline[1][2]=texture.row(0);
+            expectInvalid([&]{contourMotion(average,{},invalidTimeline,{texture},{texture},{texture},true,&audit,true);});
+            const auto combined=contourMotion(average,{},timeline,{texture},{texture},{texture},true,&audit,true);
+            require(audit.size()==1 && combined.size()<=1);
+            require(cv::norm(texture,audit[0][0],cv::NORM_INF)==0.);
+            require(cv::norm(texture,audit[0][2],cv::NORM_INF)>0.);
+            auto rev=timeline;
+            for (auto& trajectory : rev) std::reverse(trajectory.begin(),trajectory.end());
+            std::vector<std::array<cv::Mat,3>> backwardsAudit;
+            contourMotion(average,{},rev,{texture},{texture},{texture},true,&backwardsAudit,true);
+            for (int i=0;i<3;++i) require(cv::norm(audit[0][i],backwardsAudit[0][i],cv::NORM_INF)==0.);
+            const std::array<cv::Mat,4> solid{flat,flat,flat,flat};
+            contourMotion(flat,{},{solid,solid,solid},{flat},{texture},{texture},true,&audit,true);
+            for (const auto& stage : audit[0]) require(cv::norm(flat,stage,cv::NORM_INF)==0.);
             expectInvalid([&]{contourMotion(average,{},timeline,{texture},{texture},{});});
             require(cv::norm(texture,contourTexture(texture,texture),cv::NORM_INF)==0.);
             require(cv::norm(texture,contourTexture(texture,observed),cv::NORM_INF)<=18.);

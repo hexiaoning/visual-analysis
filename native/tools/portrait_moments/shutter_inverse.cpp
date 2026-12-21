@@ -205,10 +205,99 @@ Mat contourTexture(const Mat& phase,const Mat& rendered) {
     return out;
 }
 
+// Compare motion hypotheses at the same face position, not at the same
+// time index. The direction of a trajectory is ambiguous in one exposure.
+namespace {
+Mat windowMean(const Mat& x) {
+    Mat mean;
+    boxFilter(x,mean,-1,Size(17,17));
+    return mean;
+}
+Mat coherence(const Mat& x,const Mat& y,double noise) {
+    Mat scale,score;
+    sqrt((windowMean(x.mul(x))+noise).mul(windowMean(y.mul(y))+noise),scale);
+    cv::max(windowMean(x.mul(y))/scale,0.,score);
+    cv::min(score,1.,score);
+    return score;
+}
+
+std::array<Mat,3> consensusStages(const Mat& phase,const Mat& photo,
+                                   const std::array<Sequence,3>& paths) {
+    const Mat y=yPlane(phase),z=yPlane(photo);
+    const Mat anchor=structure(phase);
+    const Mat low=blurY(y,6.);
+    const Mat mid=blurY(y,1.6)-low;
+    const Mat high=y-blurY(y,1.6);
+    Mat sum=Mat::zeros(y.size(),CV_32F);
+    Mat mass=Mat::zeros(y.size(),CV_32F);
+    Mat agreement=Mat::zeros(y.size(),CV_32F);
+    for (const auto& path : paths) {
+        double best=-2.;
+        Point offset;
+        int slot=0;
+        for (int j=0;j<4;++j) {
+            Point d;
+            const double score=locate(anchor,structure(path[j]),d,20)-.002*norm(d);
+            if (score>best || (score==best && (d.y < -offset.y || (d.y == -offset.y && d.x < -offset.x)))) {
+                best=score;
+                offset=-d;
+                slot=j;
+            }
+        }
+        if (best<.70) continue;
+        // Keep the anchor at the uncovered border. Reflected pixels
+        // must not vote for a contour outside the measured overlap.
+        Mat p=y.clone();
+        const Rect extent({},p.size());
+        const Rect overlap=extent & (extent+offset);
+        yPlane(path[slot])(overlap-offset).copyTo(p(overlap));
+        const Mat base=blurY(p,6.);
+        const Mat band=blurY(p,1.6)-base;
+        const Mat fit=coherence(mid,band,2.);
+        const Mat confidence=fit.mul(fit);
+        // Trim residuals, so one displaced eyelid cannot introduce
+        // a second edge into the central estimate.
+        const Mat delta=p-base-(y-low);
+        Mat trimmed;
+        cv::min(delta,12.,trimmed);
+        cv::max(trimmed,-12.,trimmed);
+        sum+=confidence.mul(trimmed);
+        mass+=confidence;
+        agreement+=fit.mul(coherence(high,p-blurY(p,1.6),.65));
+    }
+    const Mat body=y+sum/(1.5+mass);
+    const Mat support=agreement/3.;
+    const Mat fine=body-blurY(body,1.6);
+    const Mat source=blurY(body,1.6)-blurY(body,6.);
+    const Mat decoded=blurY(z,1.6)-blurY(z,6.);
+    // Transfer sharper texture when the underlying contour is present.
+    // In areas where the decoder disagrees, keep the motion estimate.
+    const Mat compatible=coherence(source,decoded,2.);
+    const Mat blend=blurY(compatible.mul(.78-.45*support),1.5);
+    const Mat corrected=body+blend.mul(decoded-source);
+    const Mat mix=blurY((.87*compatible).mul(1.-.56*support),1.5);
+    const Mat value=corrected+mix.mul(z-blurY(z,1.6)-fine);
+    // Restore contrast lost to subpixel averaging only on supported edges.
+    const Mat reinforce=.12+.20*support+.12*compatible;
+    const Mat output=value+reinforce.mul(blurY(value,.65)-blurY(value,2.2));
+    auto paint=[&](const Mat& v) {
+        Mat delta,rgb,out;
+        cvtColor(v-y,delta,COLOR_GRAY2BGR);
+        phase.convertTo(rgb,CV_32F);
+        rgb+=delta;
+        rgb.convertTo(out,CV_8U);
+        return out;
+    };
+    return {paint(body),paint(value),paint(output)};
+}
+}
+
+
 std::vector<SharpView> contourMotion(const Mat& raw,const std::vector<SharpView>& initial,
                                     const std::array<Sequence,3>& paths,const std::vector<Mat>& phases,
                                     const std::vector<Mat>& drafts,const std::vector<Mat>& rendered,
-                                    bool photographic,std::vector<std::array<Mat,3>>* audit) {
+                                    bool photographic,std::vector<std::array<Mat,3>>* audit,bool consensus) {
+    if (consensus && !photographic) throw std::invalid_argument("Consensus requires registered drafts.");
     checkImage(raw);
     if (phases.size()>8 || initial.size()>8 || drafts.size()!=rendered.size() ||
         (!drafts.empty() && drafts.size()!=phases.size()))
@@ -246,6 +335,7 @@ std::vector<SharpView> contourMotion(const Mat& raw,const std::vector<SharpView>
         SharpView v;
         if (photographic) {
             auto stages=photographStages(phases[i],drafts[i]);
+            if (consensus) stages=consensusStages(phases[i],stages.back(),paths);
             v.image=stages.back();
             if (audit) audit->push_back(stages);
         } else v.image=contourTexture(phases[i],rendered[i]);

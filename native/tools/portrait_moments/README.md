@@ -684,3 +684,12 @@ compares a directly supported view with the registered image before
 bandwidth limitation. IDs 48–55 indicate at least 8% greater detail, no
 loss in single-frame replay, replay at least 0.95 and separation from all
 other results. Joint positions are left intact and start at ID 64.
+
+`--phase-consensus` takes the same inputs as `--phase-photo`. For each motion
+position it selects the nearest translated view in each of the three
+predicted trajectories. Local band agreement controls residual averaging
+and the transfer of registered decoder detail. The three trajectories are
+correlated estimates from the same single exposure. Their agreement cannot
+be interpreted as an independent measurement or a probability of identity.
+The photographic IDs, replay and diversity gates still apply. The shadow
+and glare fallback does not have paired motion drafts and is unchanged.
