@@ -18961,3 +18961,36 @@ rb-00008-0356 的两张分别匹配第 1 和第 5 个时刻，目视眼角和鼻
 Windows 11 原生检查通过。首次调试发现，平移后的镜像边界可能参与局部平均，已改为只读取对齐后的重叠区域。测试覆盖反向轨迹、完整图像的平移往返、均匀区域和错误输入。三张翻拍和两张实拍的离线批处理总耗时，CPU 为 128.2 秒，Intel UHD 630 为 200.4 秒，期间有其他研究进程运行。CPU 与逐阶段输出散列一致，GPU.0 候选编号和顺序一致，8 位通道最大绝对差为 4。核显有 [CISA 编译诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/kernel.errors.txt>)，程序正常输出并退出，仍需排查。未验证目标 RTX 4070 SUPER。未改变桌面版默认流程。
 
 [三张翻拍、候选与模拟模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/optical.html>) · [32 组实拍对照与人工核查](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/results.json>) · [相同候选数](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/matched-budget.json>) · [各阶段评分](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/stages.json>) · [外观不同的参考对](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/modes.json>) · [参考与入选图的差异阈值](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/curve.json>) · [位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/registration.json>) · [设备对比](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/devices.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/final-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/final-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/final-b.json>) · [补充实拍](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/final-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-exposure-consensus-805/README.md>)
+
+## 第 806 轮　用同一次曝光检验更多清晰外观
+
+单图输入与第 805 轮相同，包含三张没有清晰原片的翻拍和 32 组 RB2V-Face 实拍。每组的第 1、3、5、7 个短曝光仅参与生成后的核查。开发 24 组和补充 8 组此前均看过，没有独立人眼盲评。先用原有模型从模糊图生成三条各四个位置的运动预测和配对的 GFPGAN 草稿。重新生成的图像均与上轮逐个核对 SHA-256。
+
+原生实验模式 `--phase-appearances` 保留跨轨迹融合的候选，并检查三条轨迹的其他位置。先对齐到相近的生成图，只转移局部轮廓支持的细节。在四个时刻分别使用亮度改变量 (2v+a, −v+b, −v−b, 2v−a)。按 (1, 2, 2, 1) 加权后变化之和恒为零。逐像素限制整数范围以防饱和，三个色彩通道都要验证。保持的是原预测轨迹的加权图，和相机实测图的差异仍须另行核查。
+
+只有修改前后的整段曝光都通过检查、相邻运动连贯、清晰度达标，才会尝试加入该位置。新增候选之间以及与旧结果之间，要通过原有运动差异检查，双向平移对齐后至少两个区域还有局部差异，且至少一个区域有较大轮廓变化。每张输入最多展示 8 张。一个位置的整段吻合分不表示该张图单独模糊就能解释输入，更不能当作真实面貌的概率。
+
+第二个原生入口 `--phase-reproject` 尝试把最接近的解码草稿按局部光照和轮廓对齐，进一步补充新位置的细节。其余位置补偿同一曝光内的亮度变化。只在细节提高超过 8%、整段回放和外观差异都通过时替换。不同的替换可各自对应一条可行的曝光轨迹。不会同时显示同一张图的两个清晰度版本。
+
+### 实拍覆盖
+
+下表的命中允许同一候选通过多个参考帧的自动门槛。一对一要求每个候选只对应一个参考帧，外观不同的参考之间还要满足相互偏好。差异对沿用前轮参考差异门槛和两个不同候选的检查。两种统计均不能直接证明人眼看起来是同一人。
+
+| 24 组开发样本 | 输出 | 命中 / 96 | 一对一 / 96 | 差异对 / 90 | 零命中组 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 只用运动预测 | 45 | 41 | 18 | 10 | 12 |
+| 上轮跨轨迹融合 | 37 | 35 | 15 | 3 | 11 |
+| 追加曝光内外观 | 44 | 36 | 16 | 4 | 11 |
+| 追加后再补细节 | 44 | 35 | 15 | 3 | 11 |
+
+补充 8 组后三种方案均输出 8 张，命中 22/32，一对一 7/32，差异对 0/25，有 1 组零命中。32 组没有一组满足四个参考分别匹配四张不同输出。改用更严格的局部轮廓差异筛选参考对，追加曝光内外观后开发 0/23，补充 0/5。即使事后有参考图帮助选择，保留上轮候选和全部新位置，忽略清晰度与差异筛选，也仅能命中开发 52/96、补充 28/32，分别仍有 10 组和 1 组完全未通过。这个上限仅针对本次生成池。
+
+开发集有 6 组共 7 张新增候选，只有微笑样本 rb-00009-0298 补中一帧。Z32 对应第 5 帧，Z167 对应第 1 帧。再补细节时有 4 张通过替换，未新增命中。微笑的细节分从 1.77 升至 2.39，整段回放吻合仍为 0.994，牙齿更清楚，形状却变了，失去第 1 帧。侧脸 rb-00010-0070 的细节分从 1.85 升至 2.73，眼镜和眉弓仍有偏差。运动预测单独用时虽有较多自动命中，但能看到眼部重影。单靠提高细节或增加张数，没有解决缺失外观的问题。
+
+### 翻拍与设备
+
+三张翻拍仍各留 1、2、2 张。蓝帽样本眼部仍暗，另两张缺少判定面貌的清晰参考。早期试验在缺少配对草稿时给第二张多生成三张带条纹重影的候选，已在原生入口禁用这种追加。翻拍页另外折叠保留失败样例。
+
+Windows 11 原生 TestContrast 通过。i3-8100 与 UHD 630 用 OpenVINO 复测。第一轮三张翻拍和两组实拍，CPU 177.0 秒、核显 215.4 秒。第二轮再补细节选用三组实拍，CPU 76.2 秒、核显 137.1 秒。两轮 CPU 都与离线评测选图散列相同，核显与 CPU 选择的编号、次序相同，8 位通道最大差分别为 4 和 3。记录显示 GPU.0 实际执行，两次核显编译均产生 CISA 寄存器重叠报错。存在并行负载，不能据此推断独显速度。未测 RTX 4070 SUPER。仅保留原生实验入口，未更改桌面默认路径，未打包。
+
+[翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/optical.html>) · [新增外观补偿前后](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/projected.html>) · [32 组实拍与参考帧](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/results.json>) · [相同候选数](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/matched-budget.json>) · [新增候选与参考对](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/modes.json>) · [二次补偿统计](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/reproject.json>) · [设备对比](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/devices.json>) · [补偿分支设备对比](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/project-devices.json>) · [核显日志一](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/kernel.errors.txt>) · [核显日志二](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/project.errors.txt>) · [最终翻拍筛选](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/display-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/final-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/final-b.json>) · [补充](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/final-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-appearance-trajectory-806/README.md>)
