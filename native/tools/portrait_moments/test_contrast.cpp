@@ -370,6 +370,12 @@ int main() {
             expectInvalid([&]{phaseTexture(raw.row(0),opened);});
             require(cv::norm(raw,phaseTexture(raw,plain),cv::NORM_INF)==0.);
             require(cv::norm(plain,phaseTexture(plain,opened),cv::NORM_INF)==0.);
+            expectInvalid([&]{projectAppearance(raw,cv::Mat());});
+            expectInvalid([&]{projectMotion(raw,{},{raw},{});});
+            require(cv::norm(raw,projectAppearance(raw,raw),cv::NORM_INF)==0.);
+            const auto fit=projectAppearance(opened,narrow);
+            require(cv::norm(fit,opened,cv::NORM_INF)>0. && cv::norm(fit,opened,cv::NORM_INF)<=72.);
+            require(cv::norm(fit,projectAppearance(opened,narrow),cv::NORM_INF)==0.);
             const auto rendered=phaseTexture(opened,narrow);
             require(cv::norm(rendered,opened,cv::NORM_INF)>0. && cv::norm(rendered,opened,cv::NORM_INF)<=34.);
             require(cv::norm(rendered,phaseTexture(opened,narrow),cv::NORM_INF)==0.);

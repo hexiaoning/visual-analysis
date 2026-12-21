@@ -641,3 +641,10 @@ outputs. In clipped light or when none survive, use spatial sampling with
 the four local phases. IDs 0–7 are motion renders, 8–15 anchored alternatives,
 and 16+ are the spatial fallback. Audit records the motion images first,
 then each decoder draft and its corresponding render, then the selected set.
+
+`--phase-project` uses the render arguments. Align each full decoder
+estimate to its own motion phase. Fit observable luminance by back-projecting
+the residual at two Gaussian scales, keeping a tether to the decoder prior.
+Test these full portraits first (IDs 40–47), followed by any other render
+that still passes the pairwise appearance checks. Neither the predicted
+motion nor a strong replay correlation establishes the true appearance.

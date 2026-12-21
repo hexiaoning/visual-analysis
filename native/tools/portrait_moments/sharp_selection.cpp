@@ -528,6 +528,30 @@ std::vector<SharpView> colorViews(const Mat& raw, const std::vector<Mat>& guides
     return result;
 }
 
+// Keep the decoder's high frequencies while fitting the spatial scales
+// seen in the motion hypothesis. Apply the adjoint Gaussian to each
+// residual, so unobservable fine detail is not directly overwritten.
+Mat projectAppearance(const Mat& phase, const Mat& draft) {
+    if (phase.type()!=CV_8UC3 || phase.size()!=Size(side,side) ||
+        draft.type()!=phase.type() || draft.size()!=phase.size())
+        throw std::invalid_argument("Invalid portrait projection.");
+    const Mat guide=light(align(phase,draft)), observed=light(phase);
+    const Mat src=band(guide,2.,13.), dst=band(observed,2.,13.);
+    const double gain=std::clamp(src(face).dot(dst(face))/(src(face).dot(src(face))+face.area()),.68,1.42);
+    Mat prior=smooth(observed,12.)+gain*(guide-smooth(guide,12.));
+    Mat fit=prior.clone();
+    // Match the phase at a common scale. The small tether bounds the
+    // inverse filter in poorly observed regions.
+    for (double sigma : {4.2,2.4}) {
+        const Mat target=smooth(observed,sigma);
+        for (int i=0;i<3;++i) {
+            const Mat residual=target-smooth(fit,sigma);
+            fit+=smooth(residual,sigma)+.09*(prior-fit);
+        }
+    }
+    return bytes(floats(phase)+rgb(bounded(fit-observed,-72.,72.)));
+}
+
 // Transfer fine facial detail at the pose predicted for this exposure.
 // The motion image owns the shape. Bound the new texture by existing
 // local contrast and remove the DC component after applying the gain.

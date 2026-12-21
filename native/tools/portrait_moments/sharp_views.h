@@ -20,6 +20,7 @@ bool retainsFeatureTexture(const cv::Mat& trial, const cv::Mat& reference);
 struct SharpView;
 std::vector<SharpView> resolveTexture(const cv::Mat& raw, const std::vector<SharpView>& controls,
                                       const std::vector<cv::Mat>& fused, const std::vector<cv::Mat>& drafts, bool adaptive = false);
+cv::Mat projectAppearance(const cv::Mat& phase, const cv::Mat& draft);
 cv::Mat phaseTexture(const cv::Mat& phase, const cv::Mat& draft);
 cv::Mat fusePhaseDetail(const cv::Mat& phase, const cv::Mat& draft);
 cv::Mat anchorExposure(const cv::Mat& raw, const cv::Mat& generated, double scale);
@@ -70,6 +71,8 @@ struct PhaseTrace {
     std::array<bool, 4> eligible{};
     std::array<int, 4> rank{}; // One-based, zero if not published.
 };
+std::vector<SharpView> projectMotion(const cv::Mat& raw, const std::vector<SharpView>& initial,
+                                     const std::vector<cv::Mat>& phases, const std::vector<cv::Mat>& drafts);
 std::vector<SharpView> completeSamples(const cv::Mat& raw, const PhaseTrace& trace,
                                        const std::vector<cv::Mat>& drafts, const std::vector<SharpView>& initial,
                                        bool pose);
@@ -84,7 +87,7 @@ class SharpGenerator {
     std::vector<SharpView> expressions(const cv::Mat& raw, std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> renderMotion(const cv::Mat& raw, const PhaseTrace& local,
                                         const std::vector<SharpView>& motion,
-                                        ov::InferRequest& geometry, std::vector<cv::Mat>* audit = nullptr);
+                                        ov::InferRequest& geometry, std::vector<cv::Mat>* audit = nullptr, bool project = false);
     std::vector<SharpView> sampleExpressions(const cv::Mat& raw, const PhaseTrace& trace,
                                               ov::InferRequest& geometry, std::vector<cv::Mat>* audit = nullptr, bool explore = false);
     std::vector<SharpView> conditioned(const cv::Mat& raw, const PhaseTrace& trace,

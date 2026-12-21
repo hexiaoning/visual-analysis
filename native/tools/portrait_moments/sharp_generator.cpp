@@ -710,9 +710,32 @@ Mat expressionWeights(const FacePoints& p, int side) {
     return mask;
 }
 
+std::vector<SharpView> projectMotion(const Mat& raw, const std::vector<SharpView>& initial,
+                                      const std::vector<Mat>& phases, const std::vector<Mat>& drafts) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || phases.size()!=drafts.size() || phases.size()>8)
+        throw std::invalid_argument("Mismatched motion drafts.");
+    std::vector<SharpView> results;
+    auto append=[&](const SharpView& v) {
+        for (const auto& prev : results) {
+            if (!differentShutterViews(prev.image,v.image)) return;
+            const auto gap=localAppearanceResiduals(prev.image,v.image);
+            if (std::count_if(gap.begin(),gap.end(),[](double x){return x>=.18;})<2) return;
+        }
+        results.push_back(v);
+    };
+    for (int i=0;i<int(phases.size());++i) {
+        SharpView v{projectAppearance(phases[i],drafts[i])};
+        if (!assessStructure(raw,v) || v.detail<1.8) continue;
+        v.hypothesis=40+i;
+        append(v);
+    }
+    for (const auto& v : initial) append(v);
+    return results;
+}
+
 std::vector<SharpView> SharpGenerator::renderMotion(const Mat& raw, const PhaseTrace& local,
                                                       const std::vector<SharpView>& motion,
-                                                      ov::InferRequest& geometry, std::vector<Mat>* audit) {
+                                                      ov::InferRequest& geometry, std::vector<Mat>* audit, bool project) {
     if (raw.size()!=Size(512,512) || raw.type()!=CV_8UC3 || motion.size()>8)
         throw std::invalid_argument("Invalid motion render input.");
     bool glare=false;
@@ -754,6 +777,11 @@ std::vector<SharpView> SharpGenerator::renderMotion(const Mat& raw, const PhaseT
     if (retry) {
         result=sampleExpressions(raw,local,geometry,nullptr,true);
         for (auto& v : result) v.hypothesis+=16;
+    }
+    if (project && !drafts.empty()) {
+        std::vector<Mat> phases;
+        for (const auto& v : motion) phases.push_back(v.image);
+        result=projectMotion(raw,result,phases,drafts);
     }
     std::cout << "rendered=" << drafts.size() << " retry=" << retry << " relight=" << relight << '\n';
     return result;
