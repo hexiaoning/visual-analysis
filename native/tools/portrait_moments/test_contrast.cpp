@@ -96,6 +96,17 @@ static void checkReflectance() {
             const std::array<std::array<cv::Mat,4>,3> timeline{path,path,path};
             expectInvalid([&]{photographStages(texture,flat.row(0));});
             expectInvalid([&]{relightExpression(flat.col(0),texture);});
+            std::vector<SharpView> chosen{{observed,.96,1.8,0.,32}};
+            expectInvalid([&]{preferPhotoDetail(texture,{},chosen);});
+            expectInvalid([&]{preferPhotoDetail(texture,{{texture,texture,flat}},chosen);});
+            preferPhotoDetail(texture,{{texture,flat,observed}},chosen);
+            require(chosen.front().hypothesis==32);
+            SharpView supported{texture};
+            require(assessStructure(texture,supported));
+            chosen[0].detail=.80*supported.detail;
+            preferPhotoDetail(texture,{{texture,texture,observed}},chosen);
+            require(chosen.front().hypothesis==48);
+            require(cv::norm(texture,chosen[0].image,cv::NORM_INF)==0.);
             const auto constantStages=photographStages(flat,flat);
             for (const auto& v : constantStages) require(cv::norm(v,flat,cv::NORM_INF)==0.);
             require(cv::norm(relightExpression(texture,texture),texture,cv::NORM_INF)==0.);

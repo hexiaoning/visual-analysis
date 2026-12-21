@@ -678,3 +678,9 @@ Direct results use IDs 32–39. Joint results use the existing timeline
 encoding. An individually supported view is considered before a displaced
 endpoint. IDs 40–47 indicate relit expression candidates. If the relit set
 fails replay or pairwise checks, the original expression set is retained.
+
+`--phase-photo-detail` has the same arguments as `--phase-photo`. It
+compares a directly supported view with the registered image before
+bandwidth limitation. IDs 48–55 indicate at least 8% greater detail, no
+loss in single-frame replay, replay at least 0.95 and separation from all
+other results. Joint positions are left intact and start at ID 64.

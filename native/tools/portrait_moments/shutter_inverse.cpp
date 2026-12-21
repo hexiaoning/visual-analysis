@@ -304,4 +304,32 @@ std::vector<SharpView> contourMotion(const Mat& raw,const std::vector<SharpView>
     }
     return result;
 }
+
+// Promote the registered image only when the added optical blur was
+// unnecessary for replay. Recheck the entire set after each replacement.
+void preferPhotoDetail(const Mat& raw,const std::vector<std::array<Mat,3>>& stages,
+                       std::vector<SharpView>& selected) {
+    checkImage(raw);
+    if (stages.size()>8 || selected.size()>8)
+        throw std::invalid_argument("Invalid photographic detail bank.");
+    for (const auto& s : stages) for (const auto& image : s) checkImage(image);
+    for (const auto& v : selected) {
+        checkImage(v.image);
+        if (v.hypothesis<32 || v.hypothesis>=40) continue;
+        const auto slot=size_t(v.hypothesis-32);
+        if (slot>=stages.size() || norm(v.image,stages[slot][2],NORM_INF)>0.)
+            throw std::invalid_argument("Mismatched photographic stage.");
+    }
+    for (auto& v : selected) {
+        if (v.hypothesis<32 || v.hypothesis>=40) continue;
+        SharpView sharper{stages[v.hypothesis-32][1]};
+        if (!assessStructure(raw,sharper) || sharper.detail<=v.detail*1.08 ||
+            sharper.replay<v.replay || sharper.replay<.95) continue;
+        if (!std::all_of(selected.begin(),selected.end(),[&](const SharpView& other) {
+            return &v==&other || separate(sharper.image,other.image);
+        })) continue;
+        sharper.hypothesis=v.hypothesis+16;
+        v=sharper;
+    }
+}
 }

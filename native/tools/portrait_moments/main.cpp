@@ -863,7 +863,8 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool inspectPaths = std::wstring_view(argv[1]) == L"--phase-paths-audit";
     const bool inspectRender = inspectPaths || std::wstring_view(argv[1]) == L"--phase-render-audit";
     const bool project = std::wstring_view(argv[1]) == L"--phase-project";
-    const bool photographic = std::wstring_view(argv[1]) == L"--phase-photo";
+    const bool preferDetail = std::wstring_view(argv[1]) == L"--phase-photo-detail";
+    const bool photographic = preferDetail || std::wstring_view(argv[1]) == L"--phase-photo";
     const bool structure = photographic || std::wstring_view(argv[1]) == L"--phase-structure";
     const bool integral = structure || std::wstring_view(argv[1]) == L"--phase-integral";
     const bool render = integral || project || inspectRender || std::wstring_view(argv[1]) == L"--phase-render";
@@ -895,7 +896,7 @@ int phaseMode(int argc, wchar_t** argv) {
                                     "--phase-explore|--phase-sampled|--phase-sampled-audit|--phase-adaptive|--phase-resolved|--phase-fusion|--phase-fusion-audit|--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
-                                    "--phase-photo|--phase-structure|--phase-integral|--phase-paths-audit|--phase-project|--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
+                                    "--phase-photo-detail|--phase-photo|--phase-structure|--phase-integral|--phase-paths-audit|--phase-project|--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-local|--phase-central|--phase-balanced|--phase-balanced-audit|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
                                     "--phase-sequence|--phase-sequence-audit|--phase-focus|--phase-focus-audit|--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
                                     "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
@@ -1027,7 +1028,10 @@ int phaseMode(int argc, wchar_t** argv) {
                 if (structure) {
                     std::vector<cv::Mat> phases(diagnostics.begin(),diagnostics.begin()+positions), rendered;
                     for (size_t n=positions+1;n<diagnostics.size();n+=2) rendered.push_back(diagnostics[n]);
-                    views=portrait_moments::contourMotion(raw,views,paths,phases,drafts,rendered,photographic);
+                    std::vector<std::array<cv::Mat,3>> stages;
+                    views=portrait_moments::contourMotion(raw,views,paths,phases,drafts,rendered,photographic,
+                                                          preferDetail ? &stages : nullptr);
+                    if (preferDetail) portrait_moments::preferPhotoDetail(raw,stages,views);
                 } else views=portrait_moments::integrateMotion(raw,views,paths,drafts);
                 diagnostics.clear();
             }
@@ -1061,7 +1065,7 @@ int phaseMode(int argc, wchar_t** argv) {
         }
         for (const auto& v : views) {
             const bool direct = portraits && !supplement;
-            const bool joint = render ? (integral && v.hypothesis>=48) :
+            const bool joint = render ? (integral && v.hypothesis>=(photographic ? 64 : 48)) :
                 (!direct && !conditioned && v.hypothesis % 8 >= 4);
             if (pair && !render) std::cout << "branch=" << v.hypothesis / 8 << ' ';
             if (supplement) std::cout << "generated=" << (v.hypothesis >= 8) << ' ';
@@ -1154,7 +1158,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
-                         std::wstring_view(argv[1]) == L"--phase-photo" || std::wstring_view(argv[1]) == L"--phase-structure" || std::wstring_view(argv[1]) == L"--phase-integral" || std::wstring_view(argv[1]) == L"--phase-paths-audit" || std::wstring_view(argv[1]) == L"--phase-project" || std::wstring_view(argv[1]) == L"--phase-render" || std::wstring_view(argv[1]) == L"--phase-render-audit" ||
+                         std::wstring_view(argv[1]) == L"--phase-photo-detail" || std::wstring_view(argv[1]) == L"--phase-photo" || std::wstring_view(argv[1]) == L"--phase-structure" || std::wstring_view(argv[1]) == L"--phase-integral" || std::wstring_view(argv[1]) == L"--phase-paths-audit" || std::wstring_view(argv[1]) == L"--phase-project" || std::wstring_view(argv[1]) == L"--phase-render" || std::wstring_view(argv[1]) == L"--phase-render-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-balanced" || std::wstring_view(argv[1]) == L"--phase-balanced-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-central" ||
                          std::wstring_view(argv[1]) == L"--phase-local" || std::wstring_view(argv[1]) == L"--phase-local-audit" ||

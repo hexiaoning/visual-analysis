@@ -145,6 +145,8 @@ std::vector<SharpView> contourMotion(const cv::Mat& raw,const std::vector<SharpV
                                     const std::array<std::array<cv::Mat,4>,3>& paths,const std::vector<cv::Mat>& phases,
                                     const std::vector<cv::Mat>& drafts,const std::vector<cv::Mat>& rendered,
                                     bool photographic=false,std::vector<std::array<cv::Mat,3>>* audit=nullptr);
+void preferPhotoDetail(const cv::Mat& raw,const std::vector<std::array<cv::Mat,3>>& stages,
+                       std::vector<SharpView>& selected);
 struct ShutterFit {
     std::array<cv::Mat,4> frames;
     std::array<cv::Point,4> offsets{};
