@@ -648,3 +648,8 @@ the residual at two Gaussian scales, keeping a tether to the decoder prior.
 Test these full portraits first (IDs 40–47), followed by any other render
 that still passes the pairwise appearance checks. Neither the predicted
 motion nor a strong replay correlation establishes the true appearance.
+
+`--phase-paths-audit` is the render audit with twelve extra diagnostics
+at the start. The three consecutive sets of four predictions are the
+primary, alternate and local timelines from the same observation. The
+unordered mode predictions are excluded from these timelines.

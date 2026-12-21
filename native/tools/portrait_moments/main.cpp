@@ -860,7 +860,8 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool focus = auditFocus || std::wstring_view(argv[1]) == L"--phase-focus";
     const bool inspectSequence = std::wstring_view(argv[1]) == L"--phase-sequence-audit";
     const bool inspectBalance = std::wstring_view(argv[1]) == L"--phase-balanced-audit";
-    const bool inspectRender = std::wstring_view(argv[1]) == L"--phase-render-audit";
+    const bool inspectPaths = std::wstring_view(argv[1]) == L"--phase-paths-audit";
+    const bool inspectRender = inspectPaths || std::wstring_view(argv[1]) == L"--phase-render-audit";
     const bool project = std::wstring_view(argv[1]) == L"--phase-project";
     const bool render = project || inspectRender || std::wstring_view(argv[1]) == L"--phase-render";
     const bool balance = render || inspectBalance || std::wstring_view(argv[1]) == L"--phase-balanced";
@@ -891,7 +892,7 @@ int phaseMode(int argc, wchar_t** argv) {
                                     "--phase-explore|--phase-sampled|--phase-sampled-audit|--phase-adaptive|--phase-resolved|--phase-fusion|--phase-fusion-audit|--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
-                                    "--phase-project|--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
+                                    "--phase-paths-audit|--phase-project|--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-local|--phase-central|--phase-balanced|--phase-balanced-audit|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
                                     "--phase-sequence|--phase-sequence-audit|--phase-focus|--phase-focus-audit|--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
                                     "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
@@ -1010,6 +1011,11 @@ int phaseMode(int argc, wchar_t** argv) {
             for (size_t n=0;n<local.views.size();++n) local.views[n].image=diagnostics.at(n);
             diagnostics.clear();
             views=generator->renderMotion(raw,local,views,geometry,inspectRender ? &diagnostics : nullptr,project);
+            if (inspectPaths) {
+                std::vector<cv::Mat> paths(bank.temporal.begin(),bank.temporal.end());
+                for (const auto& v : local.views) paths.push_back(v.image);
+                diagnostics.insert(diagnostics.begin(),paths.begin(),paths.end());
+            }
         }
         if (sampled)
             views = generator->sampleExpressions(raw,trace,geometry,inspectSamples ? &diagnostics : nullptr,explore);
@@ -1127,7 +1133,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
-                         std::wstring_view(argv[1]) == L"--phase-project" || std::wstring_view(argv[1]) == L"--phase-render" || std::wstring_view(argv[1]) == L"--phase-render-audit" ||
+                         std::wstring_view(argv[1]) == L"--phase-paths-audit" || std::wstring_view(argv[1]) == L"--phase-project" || std::wstring_view(argv[1]) == L"--phase-render" || std::wstring_view(argv[1]) == L"--phase-render-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-balanced" || std::wstring_view(argv[1]) == L"--phase-balanced-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-central" ||
                          std::wstring_view(argv[1]) == L"--phase-local" || std::wstring_view(argv[1]) == L"--phase-local-audit" ||
