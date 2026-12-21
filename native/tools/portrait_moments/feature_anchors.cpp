@@ -148,4 +148,101 @@ std::vector<SharpView> featureAnchors(const cv::Mat& raw,const cv::Mat& primary,
     add(second);
     return views;
 }
+
+namespace {
+// The measured tone can be badly clipped. Use just its middle band to
+// constrain contours while retaining the generator's neutral shading.
+Mat neutralBand(const Mat& raw) {
+    const Mat low=smooth(luminance(raw),3.);
+    Scalar mu,sd;
+    meanStdDev(low(Rect(134,180,242,219)),mu,sd);
+    const double gain=std::clamp(32./std::max(1.,sd[0]),.6,2.);
+    return (low-mu[0])*gain;
+}
+SharpView fitBand(const Mat& raw,const Mat& observed,const Mat& draft,int step) {
+    Mat delta=observed-smooth(draft,6.);
+    Mat estimate=draft+(.2*step)*(delta-smooth(delta,22.));
+    Mat mono8,im;
+    estimate.convertTo(mono8,CV_8U);
+    cvtColor(mono8,im,COLOR_GRAY2BGR);
+    SharpView v{im};
+    if(assessStructure(raw,v)&&v.detail>=1.6&&v.replay>=.92)return v;
+    return {};
+}
+// Look for support before adding anything from the input to either
+// picture. Both drafts are scored at the same two blur widths.
+bool improvesContours(const Mat& raw,const Mat& first,const Mat& second,const Mat& valid) {
+    const Mat target=band(raw,3.);
+    double gains[4]{};
+    for(double width:{5.,9.}){
+        const Mat a=band(first,width),b=band(second,width);
+        for(int i=0;i<4;i++){
+            const Rect& r=zones[i];
+            if(countNonZero(valid(r))!=r.area())continue;
+            gains[i]+=.5*(match(target(r),b(r))-match(target(r),a(r)));
+        }
+    }
+    double sum=0.;
+    int wins=0;
+    for(double gain:gains){
+        if(gain<-.04)return false;
+        if(gain>.005)++wins;
+        sum+=gain;
+    }
+    return wins>=2 && sum>0.;
+}
+Mat restrictChange(const Mat& base,const Mat& other,const Mat& valid) {
+    Mat mask=Mat::zeros(valid.size(),CV_32F);
+    // Join the two eyes across the bridge. Leave room for complete
+    // eyelids, brows and lip corners rather than bisecting contours.
+    ellipse(mask,Point(256,233),Size(145,60),0,0,360,Scalar(1),FILLED);
+    ellipse(mask,Point(256,308),Size(62,69),0,0,360,Scalar(1),FILLED);
+    ellipse(mask,Point(256,372),Size(107,58),0,0,360,Scalar(1),FILLED);
+    mask.setTo(0,valid==0);
+    Mat weight=smooth(mask,10.);
+    weight.setTo(0,valid==0);
+    // Keep the same broad shading and suppress speckle on the cheeks.
+    const Mat diff=other-base;
+    Mat change=diff-smooth(diff,25.);
+    return base+weight.mul(change);
+}
+}
+std::vector<SharpView> residualPortraits(const Mat& raw,const Mat& primary,
+                                           const std::function<Mat()>& correct) {
+    for(const auto* p:{&raw,&primary})
+        if(p->type()!=CV_8UC3||p->size()!=Size(512,512))
+            throw std::invalid_argument("Expected aligned 512 x 512 BGR images.");
+    const Mat observed=neutralBand(raw),base=luminance(primary);
+    for(int step=0;step<=4;step++){
+        auto first=fitBand(raw,observed,base,step);
+        if(first.image.empty())continue;
+        // High replay does not rule out other appearances. Decide on the
+        // colour presentation only after testing the alternative.
+        auto single=[&]()->std::vector<SharpView>{
+            if(step==0 && first.replay>=.96){
+                auto color=anchor(raw,primary,2);
+                if(!color.image.empty())return {color};
+            }
+            return {first};
+        };
+        const Mat corrected=correct();
+        if(corrected.type()!=raw.type() || corrected.size()!=raw.size())
+            throw std::invalid_argument("Invalid residual draft.");
+        const Mat valid=observationWindow(raw).valid;
+        if(!improvesContours(raw,primary,corrected,valid))return single();
+        // Both views must pass at the same observation strength. Changing
+        // the transfer alone must never create a second hypothesis.
+        auto v=fitBand(raw,observed,restrictChange(base,luminance(corrected),valid),step);
+        if(!v.image.empty() && visibleChange(first.image,v.image,valid) &&
+           differentVisibleContours(first.image,v.image,valid) &&
+           differentShutterViews(first.image,v.image)){
+            v.hypothesis=1;
+            return {first,v};
+        }
+        return single();
+    }
+    auto fallback=anchor(raw,primary,2);
+    if(fallback.image.empty())return {};
+    return {fallback};
+}
 }

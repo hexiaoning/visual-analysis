@@ -816,3 +816,13 @@ At most one result (58 or 59) replaces the leader. It must improve
 replay, keep at least 85% of the detail and the absolute detail floor,
 and preserve the distinction from other views. This rule cannot validate
 the true face or any unseen appearance. See the round 812 evaluation.
+
+## 依据模糊回放补偿五官
+
+实验命令 `PortraitMoments.exe --residual-views CPU gfpgan.onnx aligned.png output` 接受一张 512×512 BGR 对齐图和本地 GFPGAN 1.4 浮点模型。设备可以选 `GPU`。输出目录须不存在。与 `--feature-views` 使用相同的文件格式。每张图报告候选数，再逐项打印假设编号、回放相关性、局部支持度和高频细节强度。数值不代表原貌的概率。
+
+- 编号 0 为中性灰度图。先保留解码结果的明暗，再逐级增加观测中可辨别的五官轮廓。每步检查眼鼻口局部支持、全脸回放和细节强度，采用第一个通过的强度。
+- 编号 1 为可选的第二张灰度图。先将第一张草图按标准差 5 像素模糊，按两个频段的局部反差归一化回放误差，再把误差加回模型引导图，重新解码。叠加观测前，用两种模糊宽度比较眼鼻口。至少两处改善、总体改善且没有明显退步时，才在第一张图的同等观测强度下检查新候选。再检查可见区域、局部轮廓和整体差异。灰度或对比度变化本身不能增加候选。
+- 编号 2 为原有的单次生成与曝光匹配结果。未加观测的灰度草图已经高度吻合时优先保留它对应的彩色版本。灰度匹配失败时也尝试此路径。均未通过则不输出候选。
+
+该模式只用于研究。输出可能带有原图无法证实的眼镜、牙齿或其他细节。

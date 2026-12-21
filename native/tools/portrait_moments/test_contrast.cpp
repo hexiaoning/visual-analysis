@@ -559,6 +559,10 @@ int main() {
             expectInvalid([&]{featureAnchors(plain,plain.col(0),plain);});
             expectInvalid([&]{featureAnchors(cv::Mat::zeros(512,512,CV_32F),plain,plain);});
             require(featureAnchors(plain,plain,plain).empty());
+            auto unexpected=[]()->cv::Mat{throw std::logic_error("Unexpected second decode");};
+            expectInvalid([&]{residualPortraits(plain,plain.col(0),unexpected);});
+            expectInvalid([&]{residualPortraits(plain.row(0),plain,unexpected);});
+            require(residualPortraits(plain,plain,unexpected).empty());
             cv::Mat texture(512,512,CV_8U);
             cv::RNG random(814u);
             random.fill(texture,cv::RNG::NORMAL,128.,27.);
@@ -569,6 +573,21 @@ int main() {
             const auto views=featureAnchors(aligned,aligned,aligned);
             require(views.size()==1 && views[0].hypothesis==0);
             require(views[0].replay>.999 && views[0].detail>=1.6);
+            const auto residual=residualPortraits(aligned,aligned,[&]{return aligned;});
+            require(residual.size()==1 && residual.front().hypothesis==2);
+            // The same guide twice cannot be two hypotheses, even if a
+            // correction is attempted. Exercise the deferred decoder and
+            // its validation separately from the early return above.
+            cv::Mat bars=plain.clone(),perturbed=plain.clone();
+            for(int y=0;y<512;y++)for(int x=0;x<512;x++){
+                const int v=128+cvRound(36.*std::sin(.29*x));
+                bars.at<cv::Vec3b>(y,x)=cv::Vec3b::all(static_cast<uchar>(v));
+                perturbed.at<cv::Vec3b>(y,x)=cv::Vec3b::all(static_cast<uchar>(v+cvRound(13.*std::sin(.29*y))));
+            }
+            int calls=0;
+            auto same=residualPortraits(bars,perturbed,[&]{++calls;return perturbed;});
+            require(calls==1 && same.size()==1 && same.front().hypothesis==0);
+            expectInvalid([&]{residualPortraits(bars,perturbed,[]{return cv::Mat();});});
             require(cv::norm(aligned,before,cv::NORM_INF)==0);
         }
         {

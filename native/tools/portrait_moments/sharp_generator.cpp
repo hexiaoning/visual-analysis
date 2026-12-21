@@ -1,4 +1,5 @@
 #include "sharp_views.h"
+#include "observation_window.h"
 #include "structure_bank.h"
 #include <cmath>
 #include <algorithm>
@@ -177,6 +178,42 @@ Mat SharpGenerator::decode(const Features &features) {
     Mat result;
     merge(channels, result);
     return result;
+}
+
+// Compare the first prediction after blur with the actual conditioning
+// image. Limit the response of flat areas and exclude reflected borders.
+static Mat residualGuide(const Mat& input,const Mat& draft,const Mat& valid) {
+    Mat f,g;
+    input.convertTo(f,CV_32F);
+    draft.convertTo(g,CV_32F);
+    const Mat obs=gray(f), predicted=blurAt(gray(g),5.);
+    auto residual=[&](double low,double high,double floor)->Mat{
+        const Mat a=blurAt(obs,low)-blurAt(obs,high);
+        const Mat b=blurAt(predicted,low)-blurAt(predicted,high);
+        Mat sa,sb;
+        cv::sqrt(blurAt(a.mul(a),16.)+floor*floor,sa);
+        cv::sqrt(blurAt(b.mul(b),16.)+floor*floor,sb);
+        Mat w=cv::min(1.,cv::max(0.,(sa-floor)/floor));
+        return w.mul(a/sa-b/sb);
+    };
+    Mat delta=residual(3.,16.,4.)*18.+residual(2.,7.,2.5)*12.;
+    delta-=blurAt(delta,16.);
+    Mat weight=Mat::zeros(valid.size(),CV_32F);
+    ellipse(weight,Point(256,294),Size(137,139),0,0,360,Scalar(1),FILLED);
+    weight.setTo(0,valid==0);
+    weight=blurAt(weight,10.);
+    weight.setTo(0,valid==0);
+    return bytes(f+rgbPlane(weight.mul(cv::min(42.,cv::max(-42.,delta)))));
+}
+std::vector<SharpView> SharpGenerator::residualViews(const Mat& raw) {
+    if(raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
+        throw std::invalid_argument("Expected an aligned BGR portrait.");
+    const Mat guide=conditions(raw,{raw}).front();
+    const Mat first=decode(encode(guide));
+    return residualPortraits(raw,first,[&]{
+        const Mat second=residualGuide(guide,first,observationWindow(raw).valid);
+        return decode(encode(second));
+    });
 }
 
 std::vector<SharpView> SharpGenerator::featureViews(const Mat& raw) {

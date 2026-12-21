@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <functional>
 #include <vector>
 #include <opencv2/core.hpp>
 #include <openvino/openvino.hpp>
@@ -18,6 +19,8 @@ bool reliableExpressionPose(const FacePoints& a, const FacePoints& b);
 cv::Mat restoreLocalTexture(const cv::Mat& fused, const cv::Mat& draft, const std::vector<cv::Mat>& references);
 bool retainsFeatureTexture(const cv::Mat& trial, const cv::Mat& reference);
 struct SharpView;
+std::vector<SharpView> residualPortraits(const cv::Mat& raw,const cv::Mat& primary,
+                                          const std::function<cv::Mat()>& correct);
 std::vector<SharpView> featureAnchors(const cv::Mat& raw,const cv::Mat& primary,const cv::Mat& reflected);
 std::vector<SharpView> resolveTexture(const cv::Mat& raw, const std::vector<SharpView>& controls,
                                       const std::vector<cv::Mat>& fused, const std::vector<cv::Mat>& drafts, bool adaptive = false);
@@ -88,6 +91,7 @@ bool retainHighlight(const cv::Mat& raw,const cv::Mat& draft,std::vector<SharpVi
 class SharpGenerator {
   public:
     std::vector<SharpView> featureViews(const cv::Mat& raw);
+    std::vector<SharpView> residualViews(const cv::Mat& raw);
     void refineSingle(const cv::Mat& raw,std::vector<SharpView>& views);
     void appendLayers(const cv::Mat& raw,std::vector<SharpView>& views);
     void appendHighlight(const cv::Mat& raw,std::vector<SharpView>& views);
