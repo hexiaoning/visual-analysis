@@ -692,6 +692,129 @@ std::vector<SharpView> resolveTexture(const Mat& raw, const std::vector<SharpVie
     return selected;
 }
 
+
+// Split the spatial conditions along the measured eye-to-mouth axis in
+// encoder coordinates. Each state is decoded as a whole face.
+Mat expressionWeights(const FacePoints& p, int side) {
+    if (!reliableExpressionPose(p,p) || side<8 || side>512 || (side&(side-1)))
+        throw std::invalid_argument("Invalid spatial expression partition.");
+    const Point2d eyes=(centre(p,60,8)+centre(p,68,8))*.5;
+    const Point2d mouth=centre(p,76,12);
+    const Point2d d=mouth-eyes;
+    Mat mask(side,side,CV_32F);
+    for (int y=0;y<side;++y) for (int x=0;x<side;++x) {
+        const auto offset=Point2d((x+.5)*512./side-.5,(y+.5)*512./side-.5)-eyes;
+        const double t=std::clamp((offset.dot(d)/d.dot(d)-.30)/.40,0.,1.);
+        mask.at<float>(y,x)=float(t*t*(3.-2.*t));
+    }
+    return mask;
+}
+
+std::vector<SharpView> SharpGenerator::sampleExpressions(const Mat& raw, const PhaseTrace& trace,
+                                                          ov::InferRequest& geometry, std::vector<Mat>* audit) {
+    if (audit) audit->clear();
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
+        throw std::invalid_argument("Expected one aligned 512px portrait.");
+    FacePoints points{};
+    const bool pose=expressionPose(raw,geometry,points);
+    bool glare=false;
+    const Mat diffuse=diffusePortrait(raw,&glare);
+    Mat y;
+    gray(raw(Rect(145,217,220,48))).convertTo(y,CV_32F);
+    const bool shadow=quantile(y,.03)<12.;
+    const Mat source=glare && pose ? softOrbitGuide(diffuse,points) : diffuse;
+    // Recenter the face for a second alignment interpretation. Use the
+    // same mapping on the two feature pyramids, undo it before all checks.
+    const double scale=pose ? 1.12 : 1.;
+    const Matx23d map(-scale,0.,255.5*(1.+scale),0.,scale,277.*(1.-scale));
+    FacePoints projected=points;
+    if (pose) for (auto& q : projected)
+        q={map(0,0)*q.x+map(0,2),map(1,1)*q.y+map(1,2)};
+    // Swap eye groups and reverse each contour for mirrored coordinates.
+    if (pose) {
+        const auto mirrored=projected;
+        for (int k=0;k<8;++k) {
+            projected[60+k]=mirrored[68+(12-k)%8];
+            projected[68+k]=mirrored[60+(12-k)%8];
+        }
+        for (int k=0;k<12;++k) projected[76+k]=mirrored[76+(18-k)%12];
+    }
+    const bool split=pose && reliableExpressionPose(projected,projected);
+    if (audit) for (const auto& v : trace.views) audit->push_back(v.image);
+    std::array<Features,2> states;
+    for (int i=0;i<2;++i) {
+        Mat guide;
+        if (pose) {
+            guide=guidedExpression(source,i+1,&points);
+            if (!glare && !shadow) {
+                const Mat motion=conditionedGuide(raw,trace.views[i ? 2:1].image,false);
+                addWeighted(guide,.67,motion,.33,0.,guide);
+            }
+        } else {
+            guide=conditionedGuide(diffuse,trace.views[i ? 2:1].image,i!=0);
+        }
+        Mat aligned;
+        warpAffine(guide,aligned,map,raw.size(),INTER_CUBIC,BORDER_REFLECT_101);
+        if (audit) audit->push_back(aligned);
+        states[i]=encode(aligned);
+    }
+    std::vector<SharpView> pool;
+    const int count=split ? 4:2;
+    std::cout << "spatial=" << count << " pose=" << pose << " glare=" << glare << " shadow=" << shadow << '\n';
+    for (int i=0;i<count;++i) {
+        const auto& upper=states[i%2];
+        const auto& lower=states[1-i%2];
+        Features layers=upper;
+        if (i>=2) {
+            // Preserve one global style. Mix only spatial scale/shift
+            // tensors; the two cross combinations reverse the assignment.
+            for (size_t k=1;k<layers.size();++k) {
+                const auto dims=upper[k].get_shape();
+                const int side=static_cast<int>(dims[2]);
+                const Mat mask=expressionWeights(projected,side);
+                const auto* a=upper[k].data<const float>();
+                const auto* b=lower[k].data<const float>();
+                layers[k]=ov::Tensor(ov::element::f32,dims);
+                auto* dst=layers[k].data<float>();
+                for (size_t c=0;c<dims[1];++c) {
+                    const size_t base=c*side*side;
+                    for (int n=0;n<side*side;++n) {
+                        const auto j=base+n;
+                        dst[j]=a[j]+mask.ptr<float>()[n]*(b[j]-a[j]);
+                    }
+                }
+            }
+        }
+        Mat draft;
+        warpAffine(decode(layers),draft,map,raw.size(),INTER_CUBIC|WARP_INVERSE_MAP,BORDER_REFLECT_101);
+        if (audit) audit->push_back(draft);
+        SharpView prior;
+        for (double radius : {0.,7.,4.5,3.2}) {
+            if (radius==0. && !shadow) continue;
+            SharpView v{radius==0. ? draft : anchorExposure(diffuse,draft,radius)};
+            if (!assessStructure(raw,v) || v.detail<1.6) continue;
+            v.hypothesis=i;
+            prior=v;
+            pool.push_back(v);
+            break;
+        }
+        // The original exposure may contain clipped black pixels or a
+        // reflection; never put those pixels back into a relit estimate.
+        if (!shadow && !glare) {
+            constexpr int slots[]={1,2,0,3};
+            const Mat fused=fusePhaseDetail(trace.views[slots[i]].image,draft);
+            SharpView v{restoreLocalTexture(fused,draft,{prior.image.empty() ? draft:prior.image})};
+            if (audit) audit->push_back(v.image);
+            if (assessStructure(raw,v) && v.detail>=std::max(1.8,.82*prior.detail) &&
+                (prior.image.empty() || retainsFeatureTexture(v.image,prior.image))) {
+                v.hypothesis=i+4;
+                pool.push_back(v);
+            }
+        }
+    }
+    return selectConditioned(pool);
+}
+
 void SharpGenerator::appendAnchored(const Mat& raw, ov::InferRequest& geometry,
                                      std::vector<SharpView>& views, std::vector<Mat>* audit) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || views.size()>8)

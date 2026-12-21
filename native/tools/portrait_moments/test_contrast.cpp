@@ -423,6 +423,15 @@ int main() {
             p[60].x-=25; p[64].x+=25; p[68].x-=25; p[72].x+=25;
             p[76].x-=48; p[82].x+=48; p[54]={259,301};
             require(reliableExpressionPose(p,p));
+            expectInvalid([&]{expressionWeights(FacePoints{},8);});
+            expectInvalid([&]{expressionWeights(p,12);});
+            for (int side : {8,16,32,64,128,256,512}) {
+                const auto mask=expressionWeights(p,side);
+                require(mask.size()==cv::Size(side,side) && mask.type()==CV_32F && mask.isContinuous());
+                require(cv::checkRange(mask,true,nullptr,0.,1.00001));
+                require(mask.at<float>(side/4,side/2)==0.f && mask.at<float>(side*3/4,side/2)==1.f);
+                require(mask.at<float>(side/2,side/2)<=mask.at<float>(side*5/8,side/2));
+            }
             auto other=p;
             other[82].y+=17;
             require(!reliableExpressionPose(p,other));

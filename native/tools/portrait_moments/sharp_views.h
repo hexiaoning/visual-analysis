@@ -12,6 +12,7 @@ cv::Mat diffusePortrait(const cv::Mat& raw, bool* glare = nullptr);
 cv::Mat expressionGuide(const cv::Mat& raw, int mode);
 using FacePoints = std::array<cv::Point2d,98>;
 bool sampleFacePoints(const cv::Mat& image, ov::InferRequest& request, cv::Vec3f crop, FacePoints& points);
+cv::Mat expressionWeights(const FacePoints& p, int side);
 bool reliableExpressionPose(const FacePoints& a, const FacePoints& b);
 cv::Mat restoreLocalTexture(const cv::Mat& fused, const cv::Mat& draft, const std::vector<cv::Mat>& references);
 bool retainsFeatureTexture(const cv::Mat& trial, const cv::Mat& reference);
@@ -76,6 +77,8 @@ class SharpGenerator {
     std::vector<SharpView> phaseLighting(const cv::Mat& raw, const cv::Mat& first, const cv::Mat& last);
     std::vector<SharpView> visibleLid(const cv::Mat& raw);
     std::vector<SharpView> expressions(const cv::Mat& raw, std::vector<cv::Mat>* audit = nullptr);
+    std::vector<SharpView> sampleExpressions(const cv::Mat& raw, const PhaseTrace& trace,
+                                              ov::InferRequest& geometry, std::vector<cv::Mat>* audit = nullptr);
     std::vector<SharpView> conditioned(const cv::Mat& raw, const PhaseTrace& trace,
                                        std::vector<cv::Mat>* audit = nullptr, ov::InferRequest* geometry = nullptr,
                                        bool optical = false, bool fusion = false, bool resolved = false, bool adaptive = false);

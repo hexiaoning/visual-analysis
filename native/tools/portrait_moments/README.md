@@ -615,3 +615,12 @@ PortraitMoments.exe --phase-local CPU exposure.onnx spread.onnx alternate.onnx m
 ### 局部补偿
 
 --phase-adaptive 采用与 --phase-resolved 相同的输入、编号和选择规则。分别对眼睛和嘴部估计融合图相对原流程清晰候选缺少的高频能量。求解补充同一生成稿最细频带所需的非负系数，目标为该区原候选中最大二范数的 93%。系数截到 1.05，区域边缘做平滑过渡，单通道改变量限制到 32。未缺失的区域无需补偿。量化后重新应用局部纹理、清晰度和回放检查。细节能量与五官形状是不同的评测维度。
+
+`--phase-sampled` and `--phase-sampled-audit` take the same arguments as
+`--phase-optics`. Test two mirrored alignment conditions. When eye and mouth
+geometry remains reliable after projection, also exchange lower-face spatial
+conditioning between the two encoder pyramids. Each result is decoded as
+one face and checked on the original exposure. Audit emits four motion
+estimates, two encoder inputs, and each decoded draft (followed by its
+texture variant on ordinary exposures) before the selected results.
+Spatial combinations are hypotheses, not probabilities or recovered identities.
