@@ -19164,3 +19164,27 @@ rb-00008-0260 的 1、3 和 rb-00008-0099 的 1 由局部对齐找回。只按�
 **翻拍图。** 先复现上轮的 1、2、3 个基础结果，散列逐一相同。新增候选分别为 0、2、4 个。暗光图和反光图有可见的嘴形和眼形变化，仍有不可靠的牙齿、镜框等细节。新增候选的模糊回放在椭圆区域重新计算了带通相关系数，与生成日志相差不足 0.002。清晰度以高频亮度标准差表示。这些量只作技术诊断，不能解释为真实概率。三张输入均无清晰原片。
 
 [翻拍图与回放](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/cases.html>) · [12 张原片对比](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/review.html>) · [分区数值](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/scores.json>) · [数据划分](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/split.json>) · [设备日志](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/probe.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-conditional-features-813/README.md>)
+
+## 第 814 轮　五官位置校正与近似重复图
+
+**结果。** Windows 原生研究工具新增 `--feature-views`。应用默认流程没有切换。12 张开发图中有 4 张采用了位置校正。18 张留出图中 2 张采用校正，另 16 张保留原有结果。校正的两张眼鼻口轮廓评分均提高，但独立的 SFace 相似度一升一降。没有证据表明本轮扩大了人眼看来一致的原像覆盖范围。
+
+| 对照 | 图数 | 四区梯度余弦均值 | SFace 余弦均值 |
+|---|---:|---:|---:|
+| 单图基线，开发 | 12 | 0.56549 | 0.64126 |
+| 直接组合局部，开发 | 12 | 0.56115 | 0.63737 |
+| 先检查回放和细节，开发 | 12 | 0.57157 | 0.64180 |
+| 单图基线，留出 | 18 | 0.50117 | 0.60762 |
+| 先检查回放和细节，留出 | 18 | 0.50266 | 0.60790 |
+
+**数据与隔离。** 沿用第 813 轮 12 张合成退化输入和相同的单图基线，输入与基线的 PNG 散列分别核验相同。按同一固定散列顺序另取序号 268 至 285 的 18 张文件，序号从 0 起。与上一轮拟合及开发集合没有重叠文件，身份可能重叠。低分辨率、暗光偏红、反光各 6 张。主选规则先固定，生成程序只接收一张已对齐的 512 × 512 模糊图和本机模型。清晰原片在独立评分时使用。梯度分是两个眼区、鼻和口的平均梯度余弦。两项分数均为替代指标，不能当作真实概率。留出样本数量小，只有 2 张主选变化，不能据此推断总体可靠性。
+
+**方法。** 对同一张图的正向及镜像分别取生成器的中心光照结果，翻回统一坐标。在 16 像素网格上按模糊回放比较 48 像素局部块，搜索范围为前后各 8 像素。排除低对比度和反射填充区域，平滑位移场后重采样清晰草稿。对原正向草稿、校正后两张草稿、分区择优组合分别检查曝光与结构。位置校正后只有回放相关提升超过 0.0005 且细节不降才替换可用的正向基线。研究程序跳过此模式不使用的其他光照解码。
+
+**误留复核。** 原本的局部轮廓和差异规则在留出组 sample13、sample21 各多保留一张。直接查看时主要差异在镜片和眼周。补充要求平滑后至少两个部位各有 5% 的有效区域发生不低于 12 个灰度级的变化。对两张额外结果及可能递补的候选重新运行检查，均未通过。所有样本最终各保留一张。新增去重规则参考了上述两组，仍需新的盲测。主选评分未使用该规则调参。
+
+**三张翻拍图。** 戴帽和偏红图保留基础结果，反光图轻微调整。每张只有一个通过筛选的候选。CPU 的回放相关依次为 0.9941、0.9717、0.9816，细节标准差为 3.77、3.46、2.79。反光图生成的镜框形状缺少清晰原片验证。高回放分不等于外观真实，也没有解决这组三张的高清高召回问题。
+
+**执行。** 代码 14e8ce0，原生对照测试通过。Win11、本机 8 GB 内存下同一进程处理三张，CPU 共 144.56 秒，Intel UHD 630 GPU 共 289.86 秒。计入加载和编译，另有进程在运行且内存压力较高，各运行一次，不作为稳定性能基准。GPU 编译期间留下[内核错误记录](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/kernel.errors.txt>)，进程仍成功退出，日志确认编码和解码设备 GPU.0。CPU 的中心光照简化路径与原始试验选定结果逐像素相同。两设备三张图均选择相同的分支，最大像素通道差为 1/255。没有验证目标独显或正式应用的性能。
+
+[三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/cases.html>) · [18 张原片与主选](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/review.html>) · [开发对照](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/accepted-dev.json>) · [留出评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/accepted-test.json>) · [初始选择](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/decisions.json>) · [额外候选核对](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/guard.txt>) · [最终选择](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/final.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/devices.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/README.md>)
