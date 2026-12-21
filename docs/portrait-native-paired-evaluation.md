@@ -18740,3 +18740,30 @@ Windows 11 原生构建通过 -CheckContrast。三张翻拍和一张实拍的 CP
 **设备记录**　原生构建通过 -CheckContrast。CPU 和 Intel UHD 630 GPU.0 的选择与顺序相同。运动预测 6 张输入分别耗时 58.25 和 91.94 秒，最大通道差 1/255。清晰生成 3 张分别耗时 130.47 和 263.31 秒，最大通道差 6/255。计时包含初始化，CPU 清晰生成另写诊断图。核显有 CISA 诊断，测试时有其他作业，出现过内存压力，不能据此判断独立显卡的速度。未测试 RTX 4070 SUPER。
 
 [三张翻拍、生成图与回放](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/optical.html>) · [37 组实拍逐项核对](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/review.html>) · [自动匹配明细](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/results.json>) · [翻拍评分](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/optical.json>) · [设备差异](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/devices.json>) · [复现实验程序](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/reproduction.md>) · [本轮清理回执](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/removed.json>) · [运动推理诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/joint.errors.txt>) · [清晰生成诊断](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/optical.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-balanced-detail-798/README.md>)
+
+## 第 799 轮　直接检验清晰生成候选
+
+本轮把同一组生成稿分别按四种方式处理，验证高清候选的外观覆盖。上一轮的 251/480 属于运动预测，本表只统计生成结果。Windows 11 上原生工具离线推理，每组仅读取一张对齐的模糊输入和固定模型。共 24 组 RB2V-Face 实拍，每组第 1、3、5、7 个短曝光仅用于后验核查。样本是第 792 轮按历史运动结果分层的 24 组，改动过程中已反复观察，不是独立盲测。
+
+| 生成方案 | 输出数 | 命中时刻 / 96 | 不复用时命中 | 零命中组 / 24 | 平均双眼梯度相关 | 平均细节 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 第 798 轮光照与反光分支 | 32 | 5 | 4 | 20 | 0.519 | 2.61 |
+| 635c825 运动轮廓与生成纹理分层融合 | 35 | 21 | 11 | 13 | 0.582 | 2.37 |
+| 56544d5 全脸回补细节及局部检查 | 37 | 4 | 2 | 22 | 0.547 | 2.63 |
+| 46a8c72 按区域补足细节及局部检查 | 37 | 14 | 8 | 16 | 0.562 | 2.56 |
+
+各方法都没有一组四个时刻全部匹配。普通命中允许同一候选重复覆盖，严格分配要求不同候选且通过成对检查。眼部相关按每个时刻取候选中的最佳值再平均，细节反映高频强度。自动命中沿用结构相似、边缘、清晰度和人脸向量四项旧检查，未调整阈值。相似度不是概率，实拍评分也没有证明人眼等同。
+
+### 清晰度和外观之间的取舍
+
+1. 先用光流将 GFPGAN 的输出对齐到预测时刻，将三个尺度下的生成细节分成随已有轮廓变化的部分及剩余纹理。中频保守，高频放宽。第一版自动命中最多，但三张用户翻拍的候选从 2、3、4 张减至 1、2、4 张，蓝帽和偏红图的眼部明显模糊，第二张还恢复了严重偏红的底色。
+2. 第二版重新加入细纹，分别比较左右眼和嘴部细节。极暗区保护原生成结果。过度补充整脸纹理会降低与实拍参考的结构匹配。
+3. 第三版只对细节不足的局部估计补偿系数，其余区域继续使用融合图。对最终像素重新过结构、局部纹理和差异检查，和旧版清晰候选共同筛选。与原流程相比多命中 10 个时刻，失去 1 个。5 组从零到有，1 组从有到零。37 张中有 19 张来自局部补偿分支，单看这些图匹配 13 个时刻，严格分配 7 个。三张用户翻拍入选图分别为 2、3、4 张，和第 798 轮逐张同散列。没有进一步变清晰，第三张错误镜框仍未解决。
+
+**复核要点**　rb-00009-0135 在第三版匹配三个时刻，仍可看到眉毛形状和脸颊小斑点深浅的差异。rb-00008-0801 的瞳孔和视线有偏差。rb-00009-0298 原有的唯一匹配丢失，露齿与眼睑细节仍不准确。另有两组四区含镜像补边，已在报告中标注。排除后共 22 组，原版、第一、第二、第三版分别匹配 5、19、4、12 个时刻，分母为 88。第三版仍有 15 组完全未命中。
+
+**人眼核查页**　每组同时展示一张输入和四张真实短曝光。候选按像素文件散列打乱并合并完全相同的图片，方法和自动分数默认折叠。每个参考可选多个候选或“没有”。导出的人工记录包含是否已查看分数，不含图片。已测试多选、互斥、取消选择和导出逻辑。尚未收集独立人工判断。
+
+**运行核验**　三个版本都通过 -CheckContrast。27 组第一版原生审计记录保留各阶段输出散列，后两版直接复用这些单图推理的中间结果，独立复算最终像素。第二版对三张翻拍和一张实拍重跑完整 CPU、GPU 流程，分别耗时 79.11、107.88 秒，最大通道差 6/255。第三版对两张实拍重跑，分别耗时 36.72、77.00 秒，最大差 1/255。CPU 直跑与缓存复评结果相同，Intel UHD 630 GPU.0 入选编号与顺序相同，运行有 CISA 诊断。计时含初始化且有并行任务。未验收 RTX 4070 SUPER，未更新桌面应用或发布。
+
+[实拍外观核查与打分](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/review.html>) · [三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/optical.html>) · [分组汇总](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/results.json>) · [补边复核](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/support.json>) · [候选编号表](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/letters.json>) · [实拍前 12 组](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/final-a.json>) · [实拍后 12 组](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/final-b.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/final-cases.json>) · [第二版设备核查](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/devices.json>) · [第三版设备核查](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/regional-devices.json>) · [第二版诊断](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/kernel.errors.txt>) · [第三版诊断](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/regional.errors.txt>) · [程序](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/reproduction.md>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-detail-fusion-799/README.md>)
