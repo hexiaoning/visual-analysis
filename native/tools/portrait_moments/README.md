@@ -670,3 +670,11 @@ and divide by 12 to recover the zero-based motion candidate. The remainder
 is four times the timeline plus the replaced slot. The reported agreement
 belongs to that reconstructed exposure. The output budget is the larger of
 the motion and original render counts, capped at eight.
+
+`--phase-photo` accepts the same inputs as `--phase-structure`. It estimates
+illumination and chroma from each motion position, registers the decoded
+face and limits the high-frequency energy to the estimated camera bandwidth.
+Direct results use IDs 32–39. Joint results use the existing timeline
+encoding. An individually supported view is considered before a displaced
+endpoint. IDs 40–47 indicate relit expression candidates. If the relit set
+fails replay or pairwise checks, the original expression set is retained.

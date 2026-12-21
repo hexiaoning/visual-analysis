@@ -384,6 +384,71 @@ Mat project(const Mat& raw, const Mat& draft, const std::array<Mat,4>* levels) {
 
 } // namespace
 
+// Transfer camera response to a decoded image, keeping the phase's
+// chromaticity. Each stage is available for paired ablation tests.
+std::array<Mat,3> photographStages(const Mat& phase,const Mat& draft) {
+    requireFace(phase);
+    requireFace(draft);
+    const Rect region(134,180,242,219);
+    const Mat f=cast(phase,CV_32F), y=luma(f), z=luma(cast(draft,CV_32F));
+    auto paint=[&](const Mat& value) { return cast(f+color(value-y),CV_8U); };
+    Scalar my,sy,mz,sz;
+    meanStdDev(y(region),my,sy);
+    meanStdDev(z(region),mz,sz);
+    const double scale=std::clamp(sy[0]/std::max(sz[0],1.),.30,1.45);
+    const Mat toned=my[0]+scale*(z-mz[0]);
+    // Warp the decoder to broad observed structures. Average the flow
+    // across each small feature so it cannot draw individual eyelids.
+    Mat grid,weight,registered;
+    faceGrid(phase.size(),grid,weight);
+    const Mat flow=correspondence(y,z,grid);
+    remap(toned,registered,grid+.78*smooth(flow,5.),noArray(),INTER_CUBIC,BORDER_REFLECT_101);
+    // Estimate local contrast from wavelengths present in both inputs.
+    // Don't let ringing or isolated highlight spikes set the gain.
+    auto pool=[](const Mat& x) {
+        Mat out;
+        boxFilter(x,out,-1,Size(29,29));
+        return out;
+    };
+    const Mat a=band(y,2.5,10.),b=band(registered,2.5,10.);
+    Mat gain;
+    sqrt((pool(a.mul(a))+9.)/(pool(b.mul(b))+9.),gain);
+    gain=smooth(cv::max(.52,cv::min(gain,1.32)),4.);
+    const Mat body=smooth(y,7.)+gain.mul(registered-smooth(registered,7.));
+    // Choose a sensor bandwidth in a bounded range. Preserve the donor
+    // if already within the reference motion image's usable bandwidth.
+    auto energy=[&](const Mat& v) {
+        Scalar avg,sd;
+        meanStdDev(band(v,.65,2.2)(region),avg,sd);
+        return sd[0];
+    };
+    const double budget=std::clamp(1.18*energy(y),2.05,6.6);
+    Mat best=body;
+    for (double sigma : {.55,.85,1.20,1.55}) {
+        if (energy(best)<=budget) break;
+        Mat filtered=smooth(body,sigma);
+        if (energy(filtered)<.94*budget) {
+            const double t=std::clamp((energy(best)-budget)/std::max(1.e-6,energy(best)-energy(filtered)),0.,1.);
+            best=(1.-t)*best+t*filtered;
+            break;
+        }
+        best=filtered;
+    }
+    return {paint(toned),paint(body),paint(best)};
+}
+
+// Keep the expression branch's geometry under clipped lights and shadows.
+// Restore only supported low frequency illumination and attenuated chroma.
+Mat relightExpression(const Mat& raw,const Mat& image) {
+    requireFace(raw);
+    requireFace(image);
+    const Mat src=cast(raw,CV_32F), gen=cast(image,CV_32F);
+    const Mat y=luma(src), z=luma(gen);
+    const Mat delta=clip(.42*smooth(y-z,9.),42.);
+    const Mat chroma=smooth((src-color(y))-(gen-color(z)),4.);
+    return cast(gen+color(delta)+clip(.38*chroma,24.),CV_8U);
+}
+
 bool assessStructure(const Mat& raw, SharpView& view) {
     requireFace(raw);
     requireFace(view.image);

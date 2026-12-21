@@ -94,6 +94,17 @@ static void checkReflectance() {
             }
             std::array<ShutterFit,3> fit;
             const std::array<std::array<cv::Mat,4>,3> timeline{path,path,path};
+            expectInvalid([&]{photographStages(texture,flat.row(0));});
+            expectInvalid([&]{relightExpression(flat.col(0),texture);});
+            const auto constantStages=photographStages(flat,flat);
+            for (const auto& v : constantStages) require(cv::norm(v,flat,cv::NORM_INF)==0.);
+            require(cv::norm(relightExpression(texture,texture),texture,cv::NORM_INF)==0.);
+            std::vector<std::array<cv::Mat,3>> audit;
+            auto photo=contourMotion(average,{},timeline,{texture},{texture},{texture},true,&audit);
+            require(audit.size()==1 && photo.size()<=1);
+            for (const auto& stage : audit.front()) require(stage.type()==CV_8UC3 && stage.size()==texture.size());
+            if (!photo.empty()) require(cv::norm(photo.front().image,audit[0][2],cv::NORM_INF)==0.);
+            require(contourMotion(average,{},timeline,{},{},{},true,&audit).empty() && audit.empty());
             expectInvalid([&]{contourTexture(texture,flat.row(0));});
             expectInvalid([&]{contourMotion(average,{},timeline,{texture},{texture},{});});
             require(cv::norm(texture,contourTexture(texture,texture),cv::NORM_INF)==0.);

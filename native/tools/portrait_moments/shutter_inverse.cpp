@@ -207,14 +207,28 @@ Mat contourTexture(const Mat& phase,const Mat& rendered) {
 
 std::vector<SharpView> contourMotion(const Mat& raw,const std::vector<SharpView>& initial,
                                     const std::array<Sequence,3>& paths,const std::vector<Mat>& phases,
-                                    const std::vector<Mat>& drafts,const std::vector<Mat>& rendered) {
+                                    const std::vector<Mat>& drafts,const std::vector<Mat>& rendered,
+                                    bool photographic,std::vector<std::array<Mat,3>>* audit) {
     checkImage(raw);
     if (phases.size()>8 || initial.size()>8 || drafts.size()!=rendered.size() ||
         (!drafts.empty() && drafts.size()!=phases.size()))
         throw std::invalid_argument("Inconsistent motion texture bank.");
     for (const auto& v : initial) checkImage(v.image);
     for (const auto& p : phases) checkImage(p);
-    if (drafts.empty()) return initial;
+    if (audit) audit->clear();
+    if (drafts.empty()) {
+        if (!photographic) return initial;
+        std::vector<SharpView> relit;
+        for (const auto& v : initial) {
+            SharpView p{relightExpression(raw,v.image)};
+            if (v.hypothesis<16 || v.hypothesis>=24 || !assessStructure(raw,p) ||
+                p.detail<1.60 || p.replay<v.replay-.01) return initial;
+            for (const auto& old : relit) if (!separate(p.image,old.image)) return initial;
+            p.hypothesis=v.hypothesis+24;
+            relit.push_back(p);
+        }
+        return relit;
+    }
     for (const auto& p : drafts) checkImage(p);
     for (const auto& p : rendered) checkImage(p);
     for (const auto& path : paths) for (const auto& f : path) checkImage(f);
@@ -227,19 +241,25 @@ std::vector<SharpView> contourMotion(const Mat& raw,const std::vector<SharpView>
         return true;
     };
     std::array<double,3> before{-1.,-1.,-1.};
+    std::vector<SharpView> joint;
     for (int i=0;i<int(phases.size());++i) {
-        SharpView v{contourTexture(phases[i],rendered[i])};
+        SharpView v;
+        if (photographic) {
+            auto stages=photographStages(phases[i],drafts[i]);
+            v.image=stages.back();
+            if (audit) audit->push_back(stages);
+        } else v.image=contourTexture(phases[i],rendered[i]);
         if (assessStructure(raw,v)) {
             // For a single well-supported position with substantial fine
             // contrast, test a sharper reconstruction before transferring
             // small residuals. Never show two versions of the same pose.
-            if (phases.size()==1 && v.replay>=.965 && v.detail>=3.) {
+            if (!photographic && phases.size()==1 && v.replay>=.965 && v.detail>=3.) {
                 SharpView p{projectAppearance(phases[i],drafts[i])};
                 p.hypothesis=40+i;
                 if (assessStructure(raw,p) && p.replay>=v.replay-.01 &&
                     p.detail>v.detail && accept(p)) continue;
             }
-            v.hypothesis=24+i;
+            v.hypothesis=(photographic ? 32 : 24)+i;
             accept(v);
             continue;
         }
@@ -272,8 +292,11 @@ std::vector<SharpView> contourMotion(const Mat& raw,const std::vector<SharpView>
                 v.hypothesis=64+12*i+4*b+slot;
             }
         }
-        if (best>=0.) accept(v);
+        if (best>=0.) {
+            if (photographic) joint.push_back(v); else accept(v);
+        }
     }
+    for (const auto& v : joint) accept(v);
     for (const auto& v : initial) {
         if (result.size()>=limit) break;
         if (v.hypothesis<8 && !result.empty()) continue;

@@ -138,10 +138,13 @@ void focusPortraits(const cv::Mat& raw, std::vector<SharpView>& views, const Mod
 bool applyMotionDetail(const cv::Mat& raw, const std::array<cv::Mat,4>& proposed, int branch,
                        std::vector<SharpView>& views, std::array<cv::Mat,4>& accepted);
 double adjacentAgreement(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames);
+std::array<cv::Mat,3> photographStages(const cv::Mat& phase,const cv::Mat& draft);
+cv::Mat relightExpression(const cv::Mat& raw,const cv::Mat& image);
 cv::Mat contourTexture(const cv::Mat& phase,const cv::Mat& rendered);
 std::vector<SharpView> contourMotion(const cv::Mat& raw,const std::vector<SharpView>& initial,
                                     const std::array<std::array<cv::Mat,4>,3>& paths,const std::vector<cv::Mat>& phases,
-                                    const std::vector<cv::Mat>& drafts,const std::vector<cv::Mat>& rendered);
+                                    const std::vector<cv::Mat>& drafts,const std::vector<cv::Mat>& rendered,
+                                    bool photographic=false,std::vector<std::array<cv::Mat,3>>* audit=nullptr);
 struct ShutterFit {
     std::array<cv::Mat,4> frames;
     std::array<cv::Point,4> offsets{};
