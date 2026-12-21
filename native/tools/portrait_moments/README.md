@@ -710,3 +710,11 @@ shutter difference test, require local changes after registration in
 at least two regions and a broad change in shape in both directions.
 Scores are diagnostics for a path, not probabilities of a person's
 appearance.
+
+`--phase-reproject` optionally replaces an added exposure hypothesis with
+a clearer one at the same position. A decoder draft is registered to
+that position. Its local detail is redistributed among the four frames
+to preserve the predicted exposure. Each replacement has its own
+trajectory, with ID 172–183 (subtract 172 before decoding). Require over
+8% additional detail, whole-path compatibility and distinctness from
+every other current output. The two variants are never both shown.

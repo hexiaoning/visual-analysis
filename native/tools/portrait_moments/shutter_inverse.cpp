@@ -534,6 +534,56 @@ void extendAppearances(const Mat& raw,const std::array<Sequence,3>& paths,
     }
 }
 
+// Each upgraded appearance carries its own four-position explanation.
+// An alternative is never shown alongside the softer image it replaces.
+void preferExposureDetail(const Mat& raw,const std::vector<Mat>& drafts,
+                          const std::array<ShutterFit,3>& paths,std::vector<SharpView>& views) {
+    checkImage(raw);
+    if (drafts.empty() || drafts.size()>8 || views.size()>8)
+        throw std::invalid_argument("Invalid exposure refinement bank.");
+    for (const auto& f : drafts) checkImage(f);
+    for (const auto& v : views) {
+        checkImage(v.image);
+        if (v.hypothesis<160) continue;
+        if (v.hypothesis>=172) throw std::invalid_argument("Invalid exposure position.");
+        const int j=v.hypothesis-160;
+        const auto& path=paths[j/4];
+        for (const auto& f : path.frames) checkImage(f);
+        if (path.after<=0. || norm(path.frames[j%4],v.image,NORM_INF)>0.)
+            throw std::invalid_argument("Incorrect exposure for refinement.");
+    }
+    for (auto& v : views) {
+        if (v.hypothesis<160) continue;
+        const int j=v.hypothesis-160;
+        const auto& trace=paths[j/4];
+        const Mat broad=structure(v.image);
+        Mat donor;
+        double best=-2.;
+        for (const auto& draft : drafts) {
+            Point d;
+            const double score=locate(broad,structure(draft),d,48)-.001*norm(d);
+            if (score>best) {best=score;donor=shift(draft,-d);}
+        }
+        if (best<.65) continue;
+        const Mat proposal=photographStages(v.image,donor)[1];
+        const Mat diff=yPlane(proposal)-yPlane(v.image);
+        Sequence delta;
+        for (auto& d : delta) d=Mat::zeros(raw.size(),CV_32F);
+        delta[j%4]=1.18*(diff-blurY(diff,6.));
+        auto frames=redistribute(trace.frames,delta);
+        SharpView trial{frames[j%4]};
+        trial.detail=detail(trial.image);
+        if (trial.detail<=v.detail*1.08 || trial.detail>7.5) continue;
+        trial.support=adjacentAgreement(raw,frames);
+        if (trial.support<=0. || trial.support<trace.after-.001) continue;
+        if (!std::all_of(views.begin(),views.end(),[&](const SharpView& other) {
+            return &v==&other || differentAppearance(trial.image,other.image);
+        })) continue;
+        trial.hypothesis=v.hypothesis+12;
+        v=trial;
+    }
+}
+
 // Promote the registered image only when the added optical blur was
 // unnecessary for replay. Recheck the entire set after each replacement.
 void preferPhotoDetail(const Mat& raw,const std::vector<std::array<Mat,3>>& stages,

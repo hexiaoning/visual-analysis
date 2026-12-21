@@ -166,6 +166,15 @@ static void checkReflectance() {
             auto seed=solo;
             extendAppearances(average,timeline,seed,&fit);
             require(seed.size()==1 && fit[0].after>.90);
+            expectInvalid([&]{preferExposureDetail(average,{},fit,seed);});
+            auto wrong=seed;
+            wrong[0].hypothesis=172;
+            expectInvalid([&]{preferExposureDetail(average,{texture},fit,wrong);});
+            wrong[0].hypothesis=160;
+            wrong[0].image=flat;
+            expectInvalid([&]{preferExposureDetail(average,{texture},fit,wrong);});
+            preferExposureDetail(average,{texture},fit,seed);
+            require(seed.size()==1 && seed[0].hypothesis==solo[0].hypothesis);
             auto tooMany=std::vector<SharpView>(9,solo[0]);
             expectInvalid([&]{extendAppearances(average,timeline,tooMany);});
             const auto choices=integrateMotion(average,{},timeline,{texture},&fit);
