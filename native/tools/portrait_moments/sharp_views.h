@@ -155,6 +155,8 @@ struct ShutterFit {
 };
 void preferExposureDetail(const cv::Mat& raw,const std::vector<cv::Mat>& drafts,
                           const std::array<ShutterFit,3>& paths,std::vector<SharpView>& views);
+cv::Point2d shutterAxis(const cv::Mat& raw);
+void preferTravel(const cv::Mat& raw,const std::vector<cv::Mat>& drafts,std::vector<SharpView>& views);
 bool differentAppearance(const cv::Mat& a,const cv::Mat& b);
 std::array<cv::Mat,4> renderExposure(const std::array<cv::Mat,4>& path,const std::vector<SharpView>& seeds);
 void extendAppearances(const cv::Mat& raw,const std::array<std::array<cv::Mat,4>,3>& paths,

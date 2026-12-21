@@ -584,6 +584,133 @@ void preferExposureDetail(const Mat& raw,const std::vector<Mat>& drafts,
     }
 }
 
+// The doubled-angle representation is invariant to reversing the shutter.
+// Coefficients fitted on 56 paired bursts. See round 807 velocity.py.
+Point2d shutterAxis(const Mat& raw) {
+    checkImage(raw);
+    constexpr double weightsByScale[]={-.5232598318984775,21.386797291460727,47.363873424657754,
+                                         28.252927105445934,-14.19529693046921,-67.3004898716598};
+    Mat y;
+    cvtColor(raw,y,COLOR_BGR2GRAY);
+    y.convertTo(y,CV_32F);
+    Point2d v{};
+    int j=0;
+    const Rect region(120,162,272,248);
+    for (double s : {.85,1.55,2.65,4.5,7.,10.5}) {
+        const Mat b=blurY(y,s);
+        Mat dx,dy,e;
+        Sobel(b,dx,CV_32F,1,0,3,.125);
+        Sobel(b,dy,CV_32F,0,1,3,.125);
+        blur(dx.mul(dx)+dy.mul(dy),e,Size(45,45));
+        e+=.018;
+        const Mat c=(dy.mul(dy)-dx.mul(dx))/e, t=(-2.*dx.mul(dy))/e;
+        v+=Point2d(mean(c(region))[0],mean(t(region))[0])*weightsByScale[j++];
+    }
+    const double theta=.5*std::atan2(v.y,v.x);
+    return Point2d(std::cos(theta),std::sin(theta))*norm(v);
+}
+
+namespace {
+Mat translateExposure(const Mat& x,Point2d step) {
+    Mat out;
+    warpAffine(x,out,Matx23d(1,0,step.x,0,1,step.y),x.size(),INTER_LINEAR,BORDER_REFLECT_101);
+    return out;
+}
+
+
+// Fit the transfer of contrast from a sharp draft through an exposure.
+// Estimate the tone curve *after* integration, then correct the latent
+// in moving coordinates. Never paste a static face over a moving one.
+Sequence exposeDraft(const Mat& raw,const Mat& draft,Point2d travel) {
+    auto project=[&](const Mat& x) {
+        Sequence v;
+        for (int i=0;i<4;++i) v[i]=translateExposure(x,travel*(i/3.-.5));
+        return integrate(v);
+    };
+    const Mat y=yPlane(raw), z=yPlane(draft);
+    const Mat rendered=project(z);
+    Point offset;
+    locate(blurY(y,3.)-blurY(y,14.),blurY(rendered,3.)-blurY(rendered,14.),offset,23);
+    const Mat anchor=shift(z,-offset), target=shift(rendered,-offset);
+    auto pool=[](const Mat& m,int size) {
+        Mat out;
+        blur(m,out,Size(size,size));
+        return out;
+    };
+    const Mat p=blurY(y,1.45)-pool(y,33);
+    const Mat q=blurY(target,1.45)-pool(target,33);
+    Mat gain;
+    sqrt((pool(p.mul(p),51)+5.)/(pool(q.mul(q),51)+5.),gain);
+    cv::min(gain,1.40,gain);
+    cv::max(gain,.22,gain);
+    gain=pool(gain,21);
+    const Mat observed=blurY(y,.78);
+    const Mat estimate=pool(y,37)+gain.mul(anchor-pool(target,37));
+    const Mat prior=blurY(estimate,.65);
+    Mat latent=prior.clone();
+    for (int i=0;i<5;++i) {
+        const Mat err=observed-project(latent);
+        const Mat step=project(err);
+        latent=latent+1.25*step+.135*(prior-latent);
+    }
+    // Apply the learned face prior only within the portrait window.
+    Mat mask=Mat::zeros(y.size(),CV_32F);
+    ellipse(mask,Point(256,278),Size(157,173),0.,0.,360.,Scalar(1.),FILLED);
+    mask=pool(pool(mask,41),41);
+    const Mat base=y+.45*(observed-blurY(y,2.2));
+    const Mat value=base+mask.mul(latent-base);
+    Mat color,delta;
+    raw.convertTo(color,CV_32F);
+    cvtColor(value-y,delta,COLOR_GRAY2BGR);
+    color+=delta;
+    Sequence path;
+    for (int i=0;i<4;++i) translateExposure(color,travel*(i/3.-.5)).convertTo(path[i],CV_8U);
+    return path;
+}
+}
+
+// Choose a representative for a long shutter. A change of camera
+// position alone must not produce an extra appearance in the gallery.
+void preferTravel(const Mat& raw,const std::vector<Mat>& drafts,std::vector<SharpView>& views) {
+    checkImage(raw);
+    if (views.size()>8 || drafts.size()>8) throw std::invalid_argument("Too many input views.");
+    for (const auto& p : drafts) checkImage(p);
+    for (const auto& v : views) checkImage(v.image);
+    if (drafts.empty() || views.empty()) return;
+    const auto velocity=shutterAxis(raw);
+    if (norm(velocity)<.75) return;
+    const Mat source=structure(raw)(face);
+    if (norm(source)<1.) return;
+    const auto travel=velocity*(38./norm(velocity));
+    for (auto& current : views) {
+        if (current.hypothesis<32 || current.hypothesis>=32+int(drafts.size())) continue;
+        const int j=current.hypothesis-32;
+        const auto path=exposeDraft(raw,drafts[j],travel);
+        const double agreement=adjacentAgreement(raw,path);
+        if (agreement<.98) continue;
+        // A good average alone can hide displaced or doubled contours.
+        // Also check each representative against the input at zero shift.
+        double best=.90;
+        SharpView replacement;
+        for (int i : {1,2}) {
+            const Mat q=structure(path[i])(face);
+            const double similarity=q.dot(source)/std::max(1.,norm(q)*norm(source));
+            if (similarity<=best || differentAppearance(path[i],current.image)) continue;
+            const double energy=detail(path[i]);
+            if (energy<std::max(1.60,.85*current.detail) || energy>7.50) continue;
+            if (!std::all_of(views.begin(),views.end(),[&](const auto& other) {
+                return &other==&current || differentAppearance(path[i],other.image);
+            })) continue;
+            best=similarity;
+            replacement=SharpView{path[i]};
+            replacement.support=agreement;
+            replacement.detail=energy;
+            replacement.hypothesis=196+12*j+8+i;
+        }
+        if (best>.90) current=replacement;
+    }
+}
+
 // Promote the registered image only when the added optical blur was
 // unnecessary for replay. Recheck the entire set after each replacement.
 void preferPhotoDetail(const Mat& raw,const std::vector<std::array<Mat,3>>& stages,

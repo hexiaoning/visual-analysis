@@ -718,3 +718,27 @@ to preserve the predicted exposure. Each replacement has its own
 trajectory, with ID 172–183 (subtract 172 before decoding). Require over
 8% additional detail, whole-path compatibility and distinctness from
 every other current output. The two variants are never both shown.
+
+### Long motion and the representative image
+
+`--phase-travel` takes the same arguments as `--phase-appearances`.
+It keeps that candidate count. For an existing aligned decoder draft,
+estimate the unsigned direction from six scales of normalized gradients.
+The direction fit uses 56 paired bursts. The vector magnitude was a poor
+estimate of displacement, so test a 38-pixel travel hypothesis in the
+512-pixel face crop. This length and the thresholds were explored on
+development data.
+
+Estimate contrast after simulating exposure. Apply five residual
+corrections to the moving latent, then check the full trajectory and
+the two center positions separately. A replacement requires whole-path
+agreement of at least 0.98, zero-shift contour correlation above 0.90,
+detail in [1.60, 7.50] and at least 85% of the current detail. It must
+represent the same appearance as the replaced output while remaining
+distinct from every other candidate.
+
+For a replacement subtract 196 from the reported ID. The quotient on
+division by 12 is the draft index and the remainder is 9 or 10 for the
+two interior positions of the longest trial. Agreement belongs to all
+four positions together. Temporal reversal has no special meaning.
+See round 807 of the paired evaluation for the failure cases.

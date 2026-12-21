@@ -865,7 +865,8 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool project = std::wstring_view(argv[1]) == L"--phase-project";
     const bool preferDetail = std::wstring_view(argv[1]) == L"--phase-photo-detail";
     const bool reproject = std::wstring_view(argv[1]) == L"--phase-reproject";
-    const bool appearances = reproject || std::wstring_view(argv[1]) == L"--phase-appearances";
+    const bool travel = std::wstring_view(argv[1]) == L"--phase-travel";
+    const bool appearances = travel || reproject || std::wstring_view(argv[1]) == L"--phase-appearances";
     const bool consensus = appearances || std::wstring_view(argv[1]) == L"--phase-consensus";
     const bool photographic = consensus || preferDetail || std::wstring_view(argv[1]) == L"--phase-photo";
     const bool structure = photographic || std::wstring_view(argv[1]) == L"--phase-structure";
@@ -899,7 +900,7 @@ int phaseMode(int argc, wchar_t** argv) {
                                     "--phase-explore|--phase-sampled|--phase-sampled-audit|--phase-adaptive|--phase-resolved|--phase-fusion|--phase-fusion-audit|--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
-                                    "--phase-reproject|--phase-appearances|--phase-consensus|--phase-photo-detail|--phase-photo|--phase-structure|--phase-integral|--phase-paths-audit|--phase-project|--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
+                                    "--phase-travel|--phase-reproject|--phase-appearances|--phase-consensus|--phase-photo-detail|--phase-photo|--phase-structure|--phase-integral|--phase-paths-audit|--phase-project|--phase-render|--phase-render-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-local|--phase-central|--phase-balanced|--phase-balanced-audit|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
                                     "--phase-sequence|--phase-sequence-audit|--phase-focus|--phase-focus-audit|--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
                                     "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
@@ -1040,6 +1041,7 @@ int phaseMode(int argc, wchar_t** argv) {
                     if (appearances && !drafts.empty()) {
                         std::array<portrait_moments::ShutterFit,3> detailPaths;
                         portrait_moments::extendAppearances(raw,paths,views,reproject ? &detailPaths : nullptr);
+                        if (travel) portrait_moments::preferTravel(raw,drafts,views);
                         if (reproject) portrait_moments::preferExposureDetail(raw,drafts,detailPaths,views);
                     }
                 } else views=portrait_moments::integrateMotion(raw,views,paths,drafts);
@@ -1168,7 +1170,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
-                         std::wstring_view(argv[1]) == L"--phase-reproject" || std::wstring_view(argv[1]) == L"--phase-appearances" || std::wstring_view(argv[1]) == L"--phase-consensus" || std::wstring_view(argv[1]) == L"--phase-photo-detail" || std::wstring_view(argv[1]) == L"--phase-photo" || std::wstring_view(argv[1]) == L"--phase-structure" || std::wstring_view(argv[1]) == L"--phase-integral" || std::wstring_view(argv[1]) == L"--phase-paths-audit" || std::wstring_view(argv[1]) == L"--phase-project" || std::wstring_view(argv[1]) == L"--phase-render" || std::wstring_view(argv[1]) == L"--phase-render-audit" ||
+                         std::wstring_view(argv[1]) == L"--phase-travel" || std::wstring_view(argv[1]) == L"--phase-reproject" || std::wstring_view(argv[1]) == L"--phase-appearances" || std::wstring_view(argv[1]) == L"--phase-consensus" || std::wstring_view(argv[1]) == L"--phase-photo-detail" || std::wstring_view(argv[1]) == L"--phase-photo" || std::wstring_view(argv[1]) == L"--phase-structure" || std::wstring_view(argv[1]) == L"--phase-integral" || std::wstring_view(argv[1]) == L"--phase-paths-audit" || std::wstring_view(argv[1]) == L"--phase-project" || std::wstring_view(argv[1]) == L"--phase-render" || std::wstring_view(argv[1]) == L"--phase-render-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-balanced" || std::wstring_view(argv[1]) == L"--phase-balanced-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-central" ||
                          std::wstring_view(argv[1]) == L"--phase-local" || std::wstring_view(argv[1]) == L"--phase-local-audit" ||
