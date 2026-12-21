@@ -19125,3 +19125,30 @@ Windows 11 原生 TestContrast 通过。i3-8100 与 UHD 630 用 OpenVINO 复测�
 **执行检查。** 原生构建与 -CheckContrast 通过。另用 rb-00008-0911 完整离线运行新命令，CPU 与 Intel UHD 630 均输出 63。CPU 图与分阶段执行逐像素相同，GPU 遮罩完全一致，8 位颜色通道最大相差 1。只对这一组做了新入口的双设备全流程检查。尚未发布。
 
 [32 组对比](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/review.html>) · [拟合](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/transfer.json>) · [频谱试验](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/spectral.json>) · [边界验证](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/final.json>) · [逐张输出](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/windows.json>) · [逐帧结果](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/finalgrade.json>) · [CPU](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/direct-border.json>) · [GPU](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/video-border.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-aperture-811/README.md>)
+
+## 第 812 轮　镜像区域之外的五官差异与运动方向
+
+**试验范围。** Windows 11 原生研究命令 `--phase-window`。一张已对齐的模糊人像是唯一照片输入。候选选择只访问输入、离线模型和候选自身。生成程序不接收实拍短曝光。评分时再读每组的四张短曝光。沿用上一轮的 24 组开发样本与 8 组补充样本。已对照结果调整选择方式，没有新的盲测或人工外观验收。
+
+**恢复遗漏的候选。** 对已检出镜像填充的图像，将候选在画面外的部分置为相同的输入像素。保留原有的整脸检查。若整脸比对不能区分两张，但原有运动差异与局部块检查通过，则分别对齐左右眼、鼻和嘴。每个部位在正反两个方向平移搜索 24 像素。排除往返偏移超过 5 像素、梯度均方根低于 0.85 或接触填充保护区的部位。分别计算带通亮度和梯度向量的相关损失，取两个方向和两个通道的最小值。至少两个部位达到 0.10，且至少一个达到 0.15，才保留额外外观。这个规则只作用于已通过生成环节质量检查的候选。
+
+**同一外观只选一张。** 当原有频谱校正未替换 32 或 33 时，使用第 811 轮的幅度表。沿运动轴分割对数幅度的实倒谱，生成幅度相同、相位相反的两个引导图。用稠密对应关系转移原首张的高频细节，优先采用轮廓方向一致、有可见结构的区域。单图回放必须提高，细节至少 1.60 且不少于原首张的 85%，通过局部结构检查，与原首张保持同类，与其他保留结果继续分开。两个方向都通过时取细节较强的一张，编号 58 或 59。不会把反向滤波的两张近似图一起交给用户。
+
+**结果。** 同一批 32 组实拍，前一版候选为 46 张，本轮为 52 张。6 组各补回一个先前被删的候选，2 组替换了首张。逐帧命中多 5 个，未丢失原先的逐帧命中。以下分母为实拍短曝光的张数。严格分配要求一个候选只能匹配一个时刻。
+
+| 样本 | 上轮逐帧 | 补回轮廓后 | 最终逐帧 | 上轮严格 | 最终严格 |
+|---|---:|---:|---:|---:|---:|
+| 开发 A | 19 | 21 | 21 / 48 | 8 | 9 |
+| 开发 B | 20 | 21 | 23 / 48 | 7 | 9 |
+| 补充 | 24 | 24 | 24 / 32 | 7 | 7 |
+| 合计 | 63 | 66 | 68 / 128 | 22 | 25 / 128 |
+
+rb-00008-0260 的 1、3 和 rb-00008-0099 的 1 由局部对齐找回。只按回放选择运动方向，仍为 66 个逐帧匹配、24 个严格匹配。通过回放后选细节较强的版本，rb-00009-0414 新增 5 和 7。前后两个方向的外观很接近，自动阈值对微小变化敏感。另一个替换样本 rb-00010-0044 的眼镜与嘴部仍有明显失真。不能据此认定整体清晰度变好。完全漏掉的组数从 12 降至 10。8 组可重复使用候选覆盖四个时刻，严格分配没有一组覆盖四个时刻。当前结果无法保证人眼看来和原人像相同。
+
+**防重复。** 35 个输入各取首图，构造亚像素平移、轻度模糊、锐化、亮度对比变化及仅改变遮罩外像素的五种对照。在测试中显式执行去重，175 项均未作为新外观保留。无填充时第五种退化成相同图片。单独测轮廓的 140 项对照也没有误报。最初用孤立直线对椭圆时，正反对齐会选择不同边界，无法通过。加入共同的眼角参照后，双眼同时变化的合成测试通过，遮住一眼时不通过。未放宽阈值。
+
+**三张翻拍。** 重新运行得到 1、2、3 张，图像颜色与第 810 轮最终候选逐像素一致。原有候选 62、41/42、40/41/61 都不属于本轮首图替换范围。单独试验的频谱图虽有高回放相关，仍有暗部重影或面部模糊，未作为新外观加入。眼镜等细节为生成假设。没有真实原片，不能确证任何一张和本人相同。
+
+**执行核查。** d7d5a68，原生测试通过。35 个输入先在 CPU 运行相同的生成前段，再链接正式 C++ 对象执行后处理，读取前段日志的六位有效数字。32 组输出均与独立评分的渲染逐像素相同。额外用两组输入执行完整命令。采用回放排序时 rb-00008-0260 在 CPU / Intel UHD 630 上均为 32、79，整批进程分别 196.3 / 100.2 秒。最终版 rb-00009-0414 在两者上均为 59、9，分别 45.2 / 106.7 秒。日志显示 GPU.0 执行编码、生成与轨迹预测，局部轮廓与频谱运算在 CPU 进行。两次检查中 CPU 都与分阶段运行一致，GPU 透明度相同且颜色通道最大差 1 级。负载和内存压力不同，不宜据此推断目标机速度。桌面程序默认路径不变，未打包。
+
+[三张翻拍与模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/cases.html>) · [32 组实拍](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/review.html>) · [最终评分](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/finalgrade.json>) · [独立轮廓对照](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/diagnose.json>) · [候选复测](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/rated.json>) · [先选回放](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/checked.json>) · [通过回放后选细节](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/sharp.json>) · [去重设备检查](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/devices.json>) · [最终设备检查](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/choice.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-visible-geometry-812/README.md>)
