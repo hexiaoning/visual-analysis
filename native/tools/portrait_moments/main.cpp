@@ -852,9 +852,11 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool auditFocus = std::wstring_view(argv[1]) == L"--phase-focus-audit";
     const bool focus = auditFocus || std::wstring_view(argv[1]) == L"--phase-focus";
     const bool inspectSequence = std::wstring_view(argv[1]) == L"--phase-sequence-audit";
-    const bool inspectLocal = std::wstring_view(argv[1]) == L"--phase-local-audit";
+    const bool inspectBalance = std::wstring_view(argv[1]) == L"--phase-balanced-audit";
+    const bool balance = inspectBalance || std::wstring_view(argv[1]) == L"--phase-balanced";
+    const bool inspectLocal = inspectBalance || std::wstring_view(argv[1]) == L"--phase-local-audit";
     const bool central = std::wstring_view(argv[1]) == L"--phase-central";
-    const bool localMotion = central || inspectLocal || std::wstring_view(argv[1]) == L"--phase-local";
+    const bool localMotion = balance || central || inspectLocal || std::wstring_view(argv[1]) == L"--phase-local";
     const bool sequence = localMotion || inspectSequence || std::wstring_view(argv[1]) == L"--phase-sequence";
     const bool polish = sequence || focus || anchored || polishAudit || std::wstring_view(argv[1]) == L"--phase-polish";
     const bool ranked = polish || auditRank || std::wstring_view(argv[1]) == L"--phase-ranked";
@@ -879,7 +881,7 @@ int phaseMode(int argc, wchar_t** argv) {
                                     "--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
-                                    "--phase-local|--phase-central|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
+                                    "--phase-local|--phase-central|--phase-balanced|--phase-balanced-audit|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
                                     "--phase-sequence|--phase-sequence-audit|--phase-focus|--phase-focus-audit|--phase-polish|--phase-polish-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx image output or "
                                     "--phase-clean|--phase-clean-audit|--phase-guarded|--phase-ranked|--phase-ranked-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx image output or "
                                     "--phase-bank|--phase-modes|--phase-modes-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx image output or "
@@ -984,7 +986,7 @@ int phaseMode(int argc, wchar_t** argv) {
         if (localMotion) {
             const auto count = views.size();
             portrait_moments::appendLocalMotion(raw, changes, localRequest, views,
-                                                inspectLocal ? &diagnostics : nullptr, central);
+                                                inspectLocal ? &diagnostics : nullptr, central, balance);
             std::cout << "local device=" << localGraph.get_property(ov::execution_devices).front()
                       << " previous=" << count << " final=" << views.size() << '\n';
         }
@@ -1102,6 +1104,7 @@ void produce(const std::string& device, const fs::path& graph, const cv::Mat& po
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc > 1 && (std::wstring_view(argv[1]) == L"--phase-views" || std::wstring_view(argv[1]) == L"--phase-portraits" ||
+                         std::wstring_view(argv[1]) == L"--phase-balanced" || std::wstring_view(argv[1]) == L"--phase-balanced-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-central" ||
                          std::wstring_view(argv[1]) == L"--phase-local" || std::wstring_view(argv[1]) == L"--phase-local-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-sequence" || std::wstring_view(argv[1]) == L"--phase-sequence-audit" ||

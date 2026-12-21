@@ -8,7 +8,7 @@ namespace portrait_moments {
 cv::Mat screenInput(const cv::Mat &image);
 bool clippedEye(const cv::Mat &image);
 cv::Mat conditionedGuide(const cv::Mat& raw, const cv::Mat& phase, bool limitReflection = false);
-cv::Mat diffusePortrait(const cv::Mat& raw);
+cv::Mat diffusePortrait(const cv::Mat& raw, bool* glare = nullptr);
 cv::Mat expressionGuide(const cv::Mat& raw, int mode);
 using FacePoints = std::array<cv::Point2d,98>;
 bool sampleFacePoints(const cv::Mat& image, ov::InferRequest& request, cv::Vec3f crop, FacePoints& points);
@@ -118,9 +118,10 @@ void focusPortraits(const cv::Mat& raw, std::vector<SharpView>& views, const Mod
 bool applyMotionDetail(const cv::Mat& raw, const std::array<cv::Mat,4>& proposed, int branch,
                        std::vector<SharpView>& views, std::array<cv::Mat,4>& accepted);
 double adjacentAgreement(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames);
+bool balanceCentralPhase(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames, std::vector<SharpView>& views);
 bool preferCentralPhase(const cv::Mat& raw, const std::array<cv::Mat, 4>& frames, std::vector<SharpView>& views);
 void appendLocalMotion(const cv::Mat& raw, const std::array<cv::Mat, 4>& changes, ov::InferRequest& request,
-                       std::vector<SharpView>& views, std::vector<cv::Mat>* audit = nullptr, bool central = false);
+                       std::vector<SharpView>& views, std::vector<cv::Mat>* audit = nullptr, bool central = false, bool balance = false);
 void refineInMotion(const cv::Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,
                     ov::InferRequest& request, std::vector<cv::Mat>* audit = nullptr);
 void polishPortraits(const cv::Mat& raw, std::vector<SharpView>& views, const ModeTrace& bank,

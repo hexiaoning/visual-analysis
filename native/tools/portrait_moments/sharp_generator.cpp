@@ -411,7 +411,7 @@ Mat conditionedGuide(const Mat& raw, const Mat& phase, bool limitReflection) {
 
 // Estimate an alternate illumination only for generation. Recheck the
 // generated portrait against the unmodified photograph in conditioned().
-Mat diffusePortrait(const Mat& raw) {
+Mat diffusePortrait(const Mat& raw, bool* glare) {
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
         throw std::invalid_argument("Expected a 512px portrait.");
     Mat f;
@@ -434,7 +434,9 @@ Mat diffusePortrait(const Mat& raw) {
         invalid(eyes).setTo(255,labels==i);
         area+=size;
     }
-    if (area>0 && area<=1600) {
+    const bool compact=area>0 && area<=1600;
+    if (glare) *glare=compact;
+    if (compact) {
         dilate(invalid,invalid,getStructuringElement(MORPH_ELLIPSE,{17,17}));
         Mat weight;
         invalid.convertTo(weight,CV_32F,1./255.);
@@ -460,6 +462,29 @@ Mat diffusePortrait(const Mat& raw) {
     return bytes(out);
 }
 
+// On a reflection, try one interpretation without a continuous rim. Soften
+// the surrounding band in eye coordinates before placing the lid guides.
+// This is a prior for synthesis only, never the image used for scoring.
+static Mat softOrbitGuide(const Mat& source, const FacePoints& points) {
+    const auto a=centre(points,60,8), b=centre(points,68,8);
+    const double distance=norm(b-a);
+    if (distance<40.) return source;
+    const Point2d axis=(b-a)*(1./distance);
+    const auto mid=(a+b)*.5;
+    Mat f;
+    source.convertTo(f,CV_32F);
+    const Mat smooth=blurAt(f,.14*distance);
+    for (int j=0;j<f.rows;++j) for (int i=0;i<f.cols;++i) {
+        const auto offset=(Point2d(i,j)-mid)*(1./distance);
+        const double u=std::abs(axis.dot(offset)), v=axis.cross(offset);
+        const double mask=std::clamp((1.02-u)/.25,0.,1.)*
+                          std::clamp((.34-std::abs(v+.025))/.15,0.,1.);
+        auto& pixel=f.at<Vec3f>(j,i);
+        pixel+=(smooth.at<Vec3f>(j,i)-pixel)*float(.94*mask);
+    }
+    return bytes(f);
+}
+
 static bool expressionPose(const Mat& raw, ov::InferRequest& geometry, FacePoints& p) {
     FacePoints a{},b{};
     const bool pose=sampleFacePoints(raw,geometry,Vec3f(.8f,0,0),a) &&
@@ -481,12 +506,14 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
     const bool pose=geometry && expressionPose(raw,*geometry,points);
     // Compare both families in one graph. An early, nearly neutral result
     // can otherwise exclude two different plausible expressions.
-    const Mat diffuse = optical ? diffusePortrait(raw) : raw;
+    bool glare=false;
+    const Mat diffuse = optical ? diffusePortrait(raw,&glare) : raw;
+    const Mat soft = glare && pose ? softOrbitGuide(diffuse,points) : diffuse;
     const bool changed = optical && norm(diffuse,raw,NORM_INF)>0.;
     for (int id=0;id<(pose ? 5:3);++id) {
         Mat guide;
         const Mat& source=(changed && id>=2) ? diffuse:raw;
-        if (id>=3) guide=guidedExpression(source,id-2,&points);
+        if (id>=3) guide=guidedExpression(soft,id-2,&points);
         else if (changed && id==2) guide=expressionGuide(source,0);
         else if (id==0) guide=expressionGuide(raw,0);
         else guide=conditionedGuide(raw,trace.views[id==1 ? 0:3].image,id==2);

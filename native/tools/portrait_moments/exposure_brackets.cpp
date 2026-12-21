@@ -1310,8 +1310,22 @@ bool preferCentralPhase(const Mat& raw, const Changes& frames, std::vector<Sharp
     return true;
 }
 
+bool balanceCentralPhase(const Mat& raw, const Changes& frames, std::vector<SharpView>& views) {
+    auto proposal=views;
+    if (!preferCentralPhase(raw,frames,proposal)) return false;
+    const auto& original=views.front();
+    SharpView mixed;
+    cv::addWeighted(original.image,.5,proposal.front().image,.5,0.,mixed.image);
+    // Combining nearby estimates can cancel contours. Validate the actual pixels.
+    if (!assessStructure(raw,mixed) || mixed.detail<std::max(1.6,.90*original.detail) ||
+        mixed.replay<original.replay) return false;
+    mixed.hypothesis=proposal.front().hypothesis;
+    views.front()=std::move(mixed);
+    return true;
+}
+
 void appendLocalMotion(const Mat& raw, const Changes& changes, ov::InferRequest& request,
-                       std::vector<SharpView>& views, std::vector<Mat>* audit, bool central) {
+                       std::vector<SharpView>& views, std::vector<Mat>* audit, bool central, bool balance) {
     validateMotion(raw,changes);
     const auto mask=portraitWindow(raw.size());
     auto frames=predictPhases(raw,changes,request);
@@ -1325,7 +1339,10 @@ void appendLocalMotion(const Mat& raw, const Changes& changes, ov::InferRequest&
         v.hypothesis+=24;
         views.push_back(v);
     }
-    if (central) preferCentralPhase(raw,frames,views);
+    if (balance) {
+        if (audit && views.size()==1) audit->push_back(views.front().image);
+        balanceCentralPhase(raw,frames,views);
+    } else if (central) preferCentralPhase(raw,frames,views);
 }
 
 std::vector<SharpView> phaseModes(const Mat& raw, const Changes& changes,
