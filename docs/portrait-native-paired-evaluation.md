@@ -18814,3 +18814,30 @@ Windows 11 原生构建通过 -CheckContrast。三张翻拍和一张实拍的 CP
 Windows 11 两个原生版本均通过 -CheckContrast。35 组初版保存审计散列，投影从对应的真实运行中间图重算。初版对三张用户图和一张实拍重跑 CPU / Intel UHD 630 GPU.0，86.14 / 160.95 秒，编号和顺序相同，最大通道差 4/255。投影版对蓝帽和同一实拍重跑，47.91 / 91.89 秒，编号和顺序相同，最大通道差 2/255。两次 CPU 均逐图复现对应审计或复算输出。计时包含启动，存在并发任务。两个 GPU 运行均有 CISA 诊断。未测试独显，未更新桌面版。单图外观覆盖目标尚未达到。
 
 [三张翻拍、候选与模拟模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/optical.html>) · [32 组实拍对照与人工核查](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/results.json>) · [位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/registration.json>) · [初版设备](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/devices.json>) · [投影设备](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/project-devices.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/judged-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/judged-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/judged-b.json>) · [补充实拍](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/judged-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/removed.json>) · [初版 GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/kernel.errors.txt>) · [投影版 GPU 日志](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/project.errors.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-phase-texture-801/README.md>)
+
+## 第 802 轮　从一张模糊图联合预测四个时刻
+
+沿用第 801 轮的 RB2V-Face 开发组与补充组，每张模糊图对应第 1、3、5、7 个短曝光参考。所有输入和上轮单图生成对照逐图校验。先固定候选，再用清晰图评测。两批都是已查看过的实拍复测，另有三张没有清晰原片的用户翻拍。
+
+上一轮中若干漏检涉及位置偏移。本轮保留第 801 轮纹理初版的候选，对同一张 512 × 512 模糊图预测三条有序运动轨迹。每条轨迹包含四个时刻。先检查积分回放、相邻时刻的整体和局部运动，再为每一帧选取与其轮廓接近的解码结果。配准后只迁移细节。用 1、2、2、1 的相对权重合成曝光，将回放残差沿估计位移反向送回公共坐标，再投到各帧。迭代三次后重验整段，允许吻合度最多下降 0.015。编号 48 至 59 的分数表示四帧共同对输入的解释程度，无法表示某一帧的真实性。
+
+只向已有结果追加通过细节范围和双向差异检查的候选。至少两个五官区域残差达到 0.18，检测到大幅平移时再对齐检查。每组最多 8 张。沿用上轮的结构、边缘、清晰度和人脸向量门槛。命中允许一个候选匹配多个时刻，严格分配要求不同候选。人工可区分度与原貌一致性仍需单独核查。
+
+| 组别与方法 | 输出数 | 命中时刻 | 严格分配 | 零命中组 | 四次均命中组 | 平均细节 | 双眼梯度相关 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 开发组 · 运动预测 | 45 | 41 / 96 | 18 | 12 | 6 | 1.95 | 0.596 |
+| 开发组 · 纹理初版 | 40 | 25 / 96 | 14 | 12 | 1 | 2.30 | 0.578 |
+| 开发组 · 联合候选 | 51 | 26 / 96 | 15 | 11 | 1 | 2.19 | 0.587 |
+| 补充组 · 运动预测 | 10 | 21 / 32 | 7 | 1 | 3 | 2.38 | 0.723 |
+| 补充组 · 纹理初版 | 9 | 16 / 32 | 6 | 2 | 2 | 2.76 | 0.713 |
+| 补充组 · 联合候选 | 9 | 16 / 32 | 6 | 2 | 2 | 2.76 | 0.713 |
+
+开发组中 10 张输入合计新增 11 张候选。新增图本身匹配 2 个时刻，其中 1 个已被原有候选匹配。新增覆盖来自 rb-00009-0298 的候选 55 对参考 1。它的整段回放相关为 0.9991，单帧相对参考的清晰度比为 0.87，眼口仍能看到拖影。11 张新增候选的平均细节只有 1.78。补充组没有新图通过筛选。两批各有两张输入在五官区存在镜像填充。排除这些组后，开发组命中从 22/88 到 23/88，补充组维持 16/24。没有一组在不复用候选时匹配了全部四个时刻。
+
+三张用户翻拍保留 1、2、2 张候选，逐张和上轮纹理初版相同。蓝帽图的上轮反投影版本保存在对比页中。另两张仍使用暗光或反光路径，联合预测没有解码草稿可用。三图没有清晰原片，无法验证外观。实拍页将来源、分数和四帧积分放在折叠区内，方便先看人像，按时刻独立记录。没有收到独立人工判定。
+
+联合路径小幅改善了自动命中，但生成结果仍落后于运动预测对照。优先验证同一运动位置的纹理迁移是否导致眼口边缘退化，并在固定候选数下比较。
+
+Windows 11 两次原生构建通过 -CheckContrast。35 张输入先由 2ac6734 记录预测轨迹与解码结果，再用 941b130 的原生实现联合重建。三张翻拍加两张实拍用完整原生命令复测。CPU 全部逐图复现，Intel UHD 630 GPU.0 的候选编号和顺序与 CPU 一致，最大通道差 4/255。CPU 共 149.44 秒，GPU 共 275.50 秒，包含启动且有并发负载。核显有 [CISA 诊断](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/kernel.errors.txt>)，未验证独显。尚未更新桌面版，也未达到每张可能原像都有人眼等效候选的目标。
+
+[三张翻拍、候选与模拟模糊回放](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/optical.html>) · [32 组实拍对照与人工核查](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/review.html>) · [汇总](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/results.json>) · [位置诊断](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/registration.json>) · [CPU 与 GPU](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/devices.json>) · [翻拍明细](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/judged-cases.json>) · [开发 A](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/judged-a.json>) · [开发 B](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/judged-b.json>) · [补充实拍](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/judged-hold.json>) · [清理回执](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/removed.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-shutter-inverse-802/README.md>)
