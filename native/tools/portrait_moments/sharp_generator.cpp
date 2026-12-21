@@ -710,8 +710,80 @@ Mat expressionWeights(const FacePoints& p, int side) {
     return mask;
 }
 
+Mat sampleBorder(const Mat& draft, const Mat& source) {
+    if (draft.size()!=Size(512,512) || draft.type()!=CV_8UC3 ||
+        source.size()!=draft.size() || source.type()!=draft.type())
+        throw std::invalid_argument("Invalid portrait border inputs.");
+    Mat result=draft.clone();
+    // Inverse projection at 1.12x loses up to 30 pixels at the top.
+    // Discard all reflected pixels, including cubic interpolation support.
+    for (int y=0;y<512;++y) for (int x=0;x<512;++x) {
+        const int d=std::min({x,y,511-x,511-y});
+        if (d>=56) continue;
+        const double t=std::clamp((d-32.)/24.,0.,1.);
+        const double w=t*t*(3.-2.*t);
+        auto& dst=result.at<Vec3b>(y,x);
+        auto src=source.at<Vec3b>(y,x);
+        for (int c=0;c<3;++c) dst[c]=saturate_cast<uchar>(w*dst[c]+(1.-w)*src[c]);
+    }
+    return result;
+}
+
+std::vector<SharpView> completeSamples(const Mat& raw, const PhaseTrace& trace,
+                                       const std::vector<Mat>& drafts, const std::vector<SharpView>& initial,
+                                       bool pose) {
+    if (drafts.size()!=2 && drafts.size()!=4)
+        throw std::invalid_argument("Expected two or four expression drafts.");
+    bool glare=false;
+    const Mat diffuse=diffusePortrait(raw,&glare);
+    Mat y;
+    gray(raw(Rect(145,217,220,48))).convertTo(y,CV_32F);
+    const bool shadow=quantile(y,.03)<12.;
+    Mat source=shadow ? expressionGuide(diffuse,1) : diffuse;
+    std::vector<SharpView> out;
+    auto append=[&](SharpView v) {
+        if (pose) v.image=sampleBorder(v.image,source);
+        if (!assessStructure(raw,v) || v.detail<1.6) return;
+        for (const auto& other : out) {
+            if (!differentShutterViews(v.image,other.image)) return;
+            const auto gap=localAppearanceResiduals(v.image,other.image);
+            if (std::count_if(gap.begin(),gap.end(),[](double x){return x>=.18;})<2) return;
+        }
+        out.push_back(v);
+    };
+    for (auto v : initial) append(v);
+    if (glare || shadow) return out;
+
+    // The direction of motion does not prescribe an expression.
+    // Search the remaining temporal assignments without decoding again.
+    std::vector<SharpView> extras;
+    constexpr int slots[]={1,2,0,3};
+    for (int i=0;i<int(drafts.size());++i) {
+        const Mat& draft=drafts[i];
+        SharpView prior;
+        for (double radius : {7.,4.5,3.2}) {
+            SharpView v{anchorExposure(diffuse,draft,radius)};
+            if (assessStructure(raw,v) && v.detail>=1.6) { prior=v; break; }
+        }
+        for (int j=0;j<4;++j) {
+            if (slots[i]==j) continue;
+            const auto fused=fusePhaseDetail(trace.views[j].image,draft);
+            SharpView v{restoreLocalTexture(fused,draft,{prior.image.empty() ? draft:prior.image})};
+            if (!assessStructure(raw,v) || v.detail<std::max(1.8,.82*prior.detail)) continue;
+            if (!prior.image.empty() && !retainsFeatureTexture(v.image,prior.image)) continue;
+            v.hypothesis=8+4*i+j;
+            extras.push_back(v);
+        }
+    }
+    std::stable_sort(extras.begin(),extras.end(),[](const auto& a,const auto& b){
+        return a.replay+.025*std::min(4.,a.detail)>b.replay+.025*std::min(4.,b.detail);
+    });
+    for (const auto& v : extras) append(v);
+    return out;
+}
+
 std::vector<SharpView> SharpGenerator::sampleExpressions(const Mat& raw, const PhaseTrace& trace,
-                                                          ov::InferRequest& geometry, std::vector<Mat>* audit) {
+                                                          ov::InferRequest& geometry, std::vector<Mat>* audit, bool explore) {
     if (audit) audit->clear();
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
         throw std::invalid_argument("Expected one aligned 512px portrait.");
@@ -759,6 +831,7 @@ std::vector<SharpView> SharpGenerator::sampleExpressions(const Mat& raw, const P
         states[i]=encode(aligned);
     }
     std::vector<SharpView> pool;
+    std::vector<Mat> drafts;
     const int count=split ? 4:2;
     std::cout << "spatial=" << count << " pose=" << pose << " glare=" << glare << " shadow=" << shadow << '\n';
     for (int i=0;i<count;++i) {
@@ -787,6 +860,7 @@ std::vector<SharpView> SharpGenerator::sampleExpressions(const Mat& raw, const P
         }
         Mat draft;
         warpAffine(decode(layers),draft,map,raw.size(),INTER_CUBIC|WARP_INVERSE_MAP,BORDER_REFLECT_101);
+        if (explore) drafts.push_back(draft);
         if (audit) audit->push_back(draft);
         SharpView prior;
         for (double radius : {0.,7.,4.5,3.2}) {
@@ -812,6 +886,7 @@ std::vector<SharpView> SharpGenerator::sampleExpressions(const Mat& raw, const P
             }
         }
     }
+    if (explore) return completeSamples(raw,trace,drafts,selectConditioned(pool),pose);
     return selectConditioned(pool);
 }
 

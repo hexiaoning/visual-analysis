@@ -842,7 +842,8 @@ int phaseMode(int argc, wchar_t** argv) {
     const bool auditRank = std::wstring_view(argv[1]) == L"--phase-ranked-audit";
     const bool polishAudit = std::wstring_view(argv[1]) == L"--phase-polish-audit";
     const bool inspectSamples = std::wstring_view(argv[1]) == L"--phase-sampled-audit";
-    const bool sampled = inspectSamples || std::wstring_view(argv[1]) == L"--phase-sampled";
+    const bool explore = std::wstring_view(argv[1]) == L"--phase-explore";
+    const bool sampled = explore || inspectSamples || std::wstring_view(argv[1]) == L"--phase-sampled";
     const bool adaptive = std::wstring_view(argv[1]) == L"--phase-adaptive";
     const bool resolved = adaptive || std::wstring_view(argv[1]) == L"--phase-resolved";
     const bool inspectFusion = std::wstring_view(argv[1]) == L"--phase-fusion-audit";
@@ -884,7 +885,7 @@ int phaseMode(int argc, wchar_t** argv) {
     const int first = anchored ? 11 : localMotion ? 10 : polish ? 9 : clean ? 8 : (refineAxes || modes || gallery) ? 7 : (conditioned || portraits || pair) ? 6 : 5;
     if (argc < first + 2 || (argc - first) % 2)
         throw std::invalid_argument("Use --phase-views|--phase-audit|--phase-scales CPU|GPU exposure.onnx phase.onnx image output or "
-                                    "--phase-sampled|--phase-sampled-audit|--phase-adaptive|--phase-resolved|--phase-fusion|--phase-fusion-audit|--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
+                                    "--phase-explore|--phase-sampled|--phase-sampled-audit|--phase-adaptive|--phase-resolved|--phase-fusion|--phase-fusion-audit|--phase-optics|--phase-optics-audit|--phase-gallery|--phase-gallery-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-conditioned|--phase-conditioned-audit CPU|GPU exposure.onnx observe.onnx gfpgan.onnx image output or "
                                     "--phase-anchored|--phase-anchored-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx gfpgan.onnx landmarks.onnx image output or "
                                     "--phase-local|--phase-central|--phase-balanced|--phase-balanced-audit|--phase-local-audit CPU|GPU exposure.onnx phase.onnx alternate.onnx modes.onnx judge.onnx detail.onnx local.onnx image output or "
@@ -997,7 +998,7 @@ int phaseMode(int argc, wchar_t** argv) {
                       << " previous=" << count << " final=" << views.size() << '\n';
         }
         if (sampled)
-            views = generator->sampleExpressions(raw,trace,geometry,inspectSamples ? &diagnostics : nullptr);
+            views = generator->sampleExpressions(raw,trace,geometry,inspectSamples ? &diagnostics : nullptr,explore);
         else if (conditioned)
             views = generator->conditioned(raw, trace, inspectConditioned ? &diagnostics : nullptr,
                                            gallery ? &geometry : nullptr, optics, fusion, resolved, adaptive);
@@ -1118,7 +1119,7 @@ int wmain(int argc, wchar_t** argv) {
                          std::wstring_view(argv[1]) == L"--phase-sequence" || std::wstring_view(argv[1]) == L"--phase-sequence-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-focus" || std::wstring_view(argv[1]) == L"--phase-focus-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-polish" || std::wstring_view(argv[1]) == L"--phase-polish-audit" ||
-                         std::wstring_view(argv[1]) == L"--phase-sampled" || std::wstring_view(argv[1]) == L"--phase-sampled-audit" ||
+                         std::wstring_view(argv[1]) == L"--phase-explore" || std::wstring_view(argv[1]) == L"--phase-sampled" || std::wstring_view(argv[1]) == L"--phase-sampled-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-adaptive" || std::wstring_view(argv[1]) == L"--phase-resolved" ||
                          std::wstring_view(argv[1]) == L"--phase-fusion" || std::wstring_view(argv[1]) == L"--phase-fusion-audit" ||
                          std::wstring_view(argv[1]) == L"--phase-optics" || std::wstring_view(argv[1]) == L"--phase-optics-audit" ||

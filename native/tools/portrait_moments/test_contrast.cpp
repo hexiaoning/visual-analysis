@@ -425,6 +425,18 @@ int main() {
             require(reliableExpressionPose(p,p));
             expectInvalid([&]{expressionWeights(FacePoints{},8);});
             expectInvalid([&]{expressionWeights(p,12);});
+            {
+                cv::Mat draft(512,512,CV_8UC3,cv::Scalar::all(255));
+                cv::Mat original(512,512,CV_8UC3,cv::Scalar::all(0));
+                expectInvalid([&]{sampleBorder(draft,original.row(0));});
+                expectInvalid([&]{completeSamples(original,PhaseTrace{},{},{},false);});
+                const auto fixed=sampleBorder(draft,original);
+                require(fixed.at<cv::Vec3b>(32,200)[0]==0);
+                require(fixed.at<cv::Vec3b>(200,511-44)[1]==128);
+                require(fixed.at<cv::Vec3b>(56,56)[2]==255);
+                require(cv::norm(fixed(cv::Rect(56,56,400,400)),cv::NORM_L1)==400.*400.*3.*255.);
+                require(draft.at<cv::Vec3b>(0,0)[0]==255);
+            }
             for (int side : {8,16,32,64,128,256,512}) {
                 const auto mask=expressionWeights(p,side);
                 require(mask.size()==cv::Size(side,side) && mask.type()==CV_32F && mask.isContinuous());

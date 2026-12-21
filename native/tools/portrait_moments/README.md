@@ -624,3 +624,10 @@ one face and checked on the original exposure. Audit emits four motion
 estimates, two encoder inputs, and each decoded draft (followed by its
 texture variant on ordinary exposures) before the selected results.
 Spatial combinations are hypotheses, not probabilities or recovered identities.
+
+`--phase-explore` uses the sampled arguments. It replaces reflected margins
+outside the projected crop with a feathered observation, checks the corrected
+outputs, then tries the remaining motion assignments on ordinary exposures.
+IDs 8–23 encode 8 + 4 × draft + motion slot. Additional results must satisfy
+the same pairwise appearance test against every retained result. The sampled
+audit mode keeps the original drafts and margins for reproducibility.
