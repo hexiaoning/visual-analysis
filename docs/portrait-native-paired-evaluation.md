@@ -19188,3 +19188,25 @@ rb-00008-0260 的 1、3 和 rb-00008-0099 的 1 由局部对齐找回。只按�
 **执行。** 代码 14e8ce0，原生对照测试通过。Win11、本机 8 GB 内存下同一进程处理三张，CPU 共 144.56 秒，Intel UHD 630 GPU 共 289.86 秒。计入加载和编译，另有进程在运行且内存压力较高，各运行一次，不作为稳定性能基准。GPU 编译期间留下[内核错误记录](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/kernel.errors.txt>)，进程仍成功退出，日志确认编码和解码设备 GPU.0。CPU 的中心光照简化路径与原始试验选定结果逐像素相同。两设备三张图均选择相同的分支，最大像素通道差为 1/255。没有验证目标独显或正式应用的性能。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/cases.html>) · [18 张原片与主选](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/review.html>) · [开发对照](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/accepted-dev.json>) · [留出评分](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/accepted-test.json>) · [初始选择](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/decisions.json>) · [额外候选核对](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/guard.txt>) · [最终选择](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/final.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/devices.json>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-feature-anchors-814/README.md>)
+
+## 第 815 轮　长距离直线运动的清晰候选和局部可行范围
+
+**范围。** 7911124 增加 Windows 原生离线工具 portrait_shutter 的 `--features` 参数。只输入一张已对齐的无损照片，估计方向和距离，不需要告知快门参数或提供清晰参考。正式应用没有改动。限定成像方式为四个格点方向、3 至 41 个奇数采样点的等权平均，边缘按有效采样数归一化，逐通道半向上取整。工具只对提出并验证成功的运动参数求解。实际翻拍图均未找到适用的快门，故本轮不能改善这三张图。
+
+**验证。** 第 683 轮的 24 张长度 31 照片用于开发。另从本机 CelebA 512 验证归档按文件名固定散列顺序选 8 张，排除第 683、814 轮评测文件，每个方向两张，模拟长度 41。文件隔离不代表身份隔离。已运行旧版获取对照图和可行区间，未以该组原片评分调参。两版只用输入生成候选，评分程序独立读取清晰原片。沿用原有纹理误差不超过 0.010505993 且几何误差不超过 0.039124186 的联合判据。
+
+| 组别 | 旧版通过 | 新版通过 | 新增通过 | 失去通过 |
+|---|---:|---:|---:|---:|
+| 长度 31，开发 | 9/24 | 14/24 | 5 | 0 |
+| 长度 41，新选 | 0/8 | 2/8 | 2 | 0 |
+| 合计 | 9/32 | 16/32 | 7 | 0 |
+
+新选组通过的两张为 00002785.png 和 00000268.png。全部 32 组的纹理误差中位数从 0.01004 降到 0.00873，几何误差中位数从 0.04580 降到 0.03258，细节强度相对原片的中位数从 0.9401 提高到 0.9614。全图 PSNR 中位数从 33.42 降至 33.15 dB。新选组 PSNR 中位数从 32.04 降至 30.97 dB。部分照片仍有颗粒、条纹，未通过人工验收。三线程 CPU 下 32 次独立进程总耗时的中位数为每张 2.35 秒。没有 GPU 性能结论。
+
+**单图候选。** 针对长度至少 31 的运动减小初次反卷积正则化，横竖向与斜向分别按 24 张开发图的联合过线数选取 0.00035 和 0.00075。在初次可行解上进行一次轻量双边滤波，再回到整数曝光约束求可行解。32 张均仅输出一张候选，每张以估计运动回放后都与输入逐码相等。使用独立累加实现核验。单张结果未证明能覆盖同一观测的所有可能外观。
+
+**多解范围。** 固定快门时，在射线的前缀和余量图上求有向最短路，计算左右眼、嘴部固定矩形的每个颜色通道和值的严格边界，也可以按指定区间内的整数总和重建。放任远处像素随之变化，会出现周期性条纹。额外检查限制每个像素最多变化 24 级并沿射线逐步衰减的局部解。三块局部影响区互不相交，九个通道和值可各自取值后合并。亮暗极端输出只作为诊断图。32 张的两种局部极端图均重放成功，区域外的像素锁定及有限改变量分别核对。
+
+完整范围包含 288/288 个原片区域通道和值。局部范围包含 287/288 个，32 张中 31 张九项均在范围内。00000961.png 画面右眼的绿色通道实际和值为 8978，低于局部下界 9000，完整范围为 6203 至 12532。该例说明限制变化会漏掉原像。即使九项全部包含，也不能说明整张清晰人像与参考外观相同。原生小图独立穷举通过 530 个区间边界及 1,437 个中间三元组。
+
+[清晰原片、输入及两版输出](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/review.html>) · [相同观测下的局部边界图](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/witness.html>) · [原片逐项对照](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/final.json>) · [范围与回放复核](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/audit.json>) · [测试记录](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/compile.txt>) · [运行记录](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/runtime.txt>) · [复现说明](<F:/Data/Build/visual-analysis-dev/portrait-interval-views-815/README.md>)
