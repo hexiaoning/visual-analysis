@@ -496,7 +496,7 @@ static bool expressionPose(const Mat& raw, ov::InferRequest& geometry, FacePoint
 static std::vector<SharpView> selectConditioned(const std::vector<SharpView>& pool);
 
 std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTrace& trace,
-                                                   std::vector<Mat>* audit, ov::InferRequest* geometry, bool optical, bool fusion) {
+                                                   std::vector<Mat>* audit, ov::InferRequest* geometry, bool optical, bool fusion, bool resolved) {
     if (audit) audit->clear();
     std::vector<SharpView> pool;
     if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512))
@@ -513,6 +513,7 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
     const Mat soft = glare && pose ? softOrbitGuide(diffuse,points) : diffuse;
     const bool changed = optical && norm(diffuse,raw,NORM_INF)>0.;
     std::vector<SharpView> control;
+    std::vector<Mat> motionDrafts, neuralDrafts;
     // The neutral and expression drafts follow central predictions. Guides
     // conditioned on exposure endpoints stay with their original endpoint.
     constexpr int slots[]={1,0,3,1,2};
@@ -539,9 +540,14 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
             break;
         }
         const SharpView* prior=(!control.empty() && control.back().hypothesis==id) ? &control.back() : nullptr;
-        if (fusion) {
+        if (fusion || resolved) {
             const Mat& phase=trace.views[slots[id]].image;
             SharpView fused{fusePhaseDetail(phase,draft)};
+            if (resolved) {
+                motionDrafts.push_back(fused.image);
+                neuralDrafts.push_back(draft);
+                continue;
+            }
             if (audit) audit->push_back(fused.image);
             if (assessStructure(raw,fused) && fused.detail>=std::max(1.8,prior ? .65*prior->detail : 0.)) {
                 fused.hypothesis=id+5;
@@ -551,6 +557,7 @@ std::vector<SharpView> SharpGenerator::conditioned(const Mat& raw, const PhaseTr
         }
         if (prior) pool.push_back(*prior);
     }
+    if (resolved) return resolveTexture(raw,selectConditioned(control),motionDrafts,neuralDrafts);
     if (fusion && audit) {
         for (const auto& view : selectConditioned(control)) {
             audit->push_back(view.image);
@@ -576,6 +583,65 @@ static std::vector<SharpView> selectConditioned(const std::vector<SharpView>& po
     std::vector<SharpView> out;
     for (auto i : compatibleSet(edges,quality)) out.push_back(pool[i]);
     return out;
+}
+
+bool retainsFeatureTexture(const Mat& trial, const Mat& reference) {
+    if (trial.type()!=CV_8UC3 || trial.size()!=Size(512,512) ||
+        trial.size()!=reference.size() || trial.type()!=reference.type())
+        throw std::invalid_argument("Expected two aligned portraits.");
+    auto texture=[](const Mat& p) {
+        Mat y;
+        gray(p).convertTo(y,CV_32F);
+        return Mat(blurAt(y,.52)-blurAt(y,1.22));
+    };
+    const Mat a=texture(trial), b=texture(reference);
+    // Compare fine texture independently in the two eye boxes and the lips.
+    // A sharp rim, brow or strongly contrasted cheek cannot compensate for
+    // the loss of detail in a different region.
+    for (const Rect& r : {Rect(151,217,82,48),Rect(279,217,82,48),Rect(188,345,136,54)}) {
+        if (norm(a(r),NORM_L2)<.84*norm(b(r),NORM_L2)) return false;
+    }
+    return true;
+}
+
+std::vector<SharpView> resolveTexture(const Mat& raw, const std::vector<SharpView>& controls,
+                                      const std::vector<Mat>& fused, const std::vector<Mat>& drafts) {
+    if (raw.type()!=CV_8UC3 || raw.size()!=Size(512,512) || fused.size()!=drafts.size() ||
+        (fused.size()!=3 && fused.size()!=5) || controls.size()>drafts.size())
+        throw std::invalid_argument("Invalid portrait texture inputs.");
+    for (size_t i=0;i<drafts.size();++i)
+        for (const Mat& p : {fused[i],drafts[i]})
+            if (p.type()!=raw.type() || p.size()!=raw.size()) throw std::invalid_argument("Bad texture draft.");
+    Mat eye;
+    gray(raw(Rect(145,217,220,48))).convertTo(eye,CV_32F);
+    // A clipped observation cannot supply valid colors or local contrast.
+    if (!controls.empty() && quantile(eye,.03)<12.) return controls;
+    std::vector<SharpView> pool=controls;
+    for (size_t i=0;i<drafts.size();++i) {
+        Mat f,z;
+        fused[i].convertTo(f,CV_32F);
+        gray(drafts[i]).convertTo(z,CV_32F);
+        // Reintroduce only the finest generator frequencies. The phase
+        // retains the boundary position and medium-scale contrast.
+        const Mat fine=z-blurAt(z,1.32);
+        const Mat y=gray(f);
+        const Mat base=y-blurAt(y,1.32);
+        const Mat delta=cv::max(-34.,cv::min(34.,.93*fine-.72*base));
+        SharpView view{bytes(f+rgbPlane(delta))};
+        view.hypothesis=5+int(i);
+        if (!assessStructure(raw,view) || view.detail<1.8) continue;
+        bool adequate=true;
+        for (const auto& c : controls) {
+            if (view.detail<.82*c.detail || !retainsFeatureTexture(view.image,c.image)) {
+                adequate=false;
+                break;
+            }
+        }
+        if (adequate) pool.push_back(view);
+    }
+    auto selected=selectConditioned(pool);
+    if (selected.size()>8) selected.resize(8);
+    return selected;
 }
 
 void SharpGenerator::appendAnchored(const Mat& raw, ov::InferRequest& geometry,

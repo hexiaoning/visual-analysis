@@ -370,6 +370,14 @@ int main() {
             require(combined.type()==raw.type() && combined.size()==raw.size());
             require(cv::norm(combined,raw,cv::NORM_INF)>1. && cv::norm(combined,raw,cv::NORM_INF)<=48.);
             require(cv::norm(combined,fusePhaseDetail(raw,opened),cv::NORM_INF)==0.);
+            require(retainsFeatureTexture(opened,opened));
+            require(!retainsFeatureTexture(raw,opened));
+            auto covered=opened.clone();
+            covered(cv::Rect(142,205,100,72)).setTo(cv::Scalar::all(140));
+            require(!retainsFeatureTexture(covered,opened));
+            expectInvalid([&]{retainsFeatureTexture(raw,raw.row(0));});
+            expectInvalid([&]{resolveTexture(raw,{},{raw},{opened});});
+            expectInvalid([&]{resolveTexture(raw,{},{raw,raw,raw},{opened,opened,cv::Mat()});});
             const auto observed = conditionedGuide(raw,raw);
             require(observed.size()==raw.size() && observed.type()==raw.type());
             require(cv::norm(observed.row(0),observed.row(240),cv::NORM_INF)==0);
