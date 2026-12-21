@@ -94,6 +94,14 @@ static void checkReflectance() {
             }
             std::array<ShutterFit,3> fit;
             const std::array<std::array<cv::Mat,4>,3> timeline{path,path,path};
+            expectInvalid([&]{contourTexture(texture,flat.row(0));});
+            expectInvalid([&]{contourMotion(average,{},timeline,{texture},{texture},{});});
+            require(cv::norm(texture,contourTexture(texture,texture),cv::NORM_INF)==0.);
+            require(cv::norm(texture,contourTexture(texture,observed),cv::NORM_INF)<=18.);
+            const auto poses=contourMotion(average,{},timeline,{texture,texture},{texture,texture},{texture,texture});
+            require(poses.size()<=1);
+            const std::vector<SharpView> backup{{texture,.96,2.,0.,17}};
+            require(contourMotion(average,backup,timeline,{flat},{},{}).front().hypothesis==17);
             const auto choices=integrateMotion(average,{},timeline,{texture},&fit);
             require(fit[0].before>.9 && !fit[0].frames[0].empty());
             require(choices.size()<=1);

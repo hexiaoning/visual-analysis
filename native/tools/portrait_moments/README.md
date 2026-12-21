@@ -660,3 +660,13 @@ prediction against the common observation. IDs 48 through 59 have
 `joint=1` and encode 48 + 4 * timeline + slot. Their agreement scores
 describe the integration of the entire timeline. They do not measure
 single-frame replay or the probability that a face is correct.
+
+`--phase-structure` uses the same inputs as `--phase-integral`. It transfers
+decoder texture in proportion to local contour agreement (IDs 24–31).
+For a single high-contrast position it can instead select a sharper
+projection (40). An endpoint that fails individual replay can only enter
+via a verified four-frame exposure. For these joint IDs, subtract 64
+and divide by 12 to recover the zero-based motion candidate. The remainder
+is four times the timeline plus the replaced slot. The reported agreement
+belongs to that reconstructed exposure. The output budget is the larger of
+the motion and original render counts, capped at eight.

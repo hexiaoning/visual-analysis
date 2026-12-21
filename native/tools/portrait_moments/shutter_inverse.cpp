@@ -1,4 +1,5 @@
 #include "sharp_views.h"
+#include "structure_bank.h"
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <cmath>
@@ -159,6 +160,124 @@ std::vector<SharpView> integrateMotion(const Mat& raw,const std::vector<SharpVie
         if (result.size()>=8) break;
         if (std::all_of(result.begin(),result.end(),[&](const auto& w){return separate(v.image,w.image);}))
             result.push_back(v);
+    }
+    return result;
+}
+
+// Preserve the location and sign of existing contours. A local projection
+// separates texture reinforcing the observed band from unsupported changes.
+// On weak edges, spend less of the budget on new high-frequency structure.
+Mat contourTexture(const Mat& phase,const Mat& rendered) {
+    checkImage(phase);
+    checkImage(rendered);
+    const Mat y=yPlane(phase);
+    const Mat proposal=yPlane(rendered)-y;
+    const Mat edge=blurY(y,.55)-blurY(y,2.1);
+    auto mean=[](const Mat& v) {
+        Mat out;
+        boxFilter(v,out,-1,Size(13,13));
+        return out;
+    };
+    const Mat strength=mean(edge.mul(edge));
+    const Mat power=mean(proposal.mul(proposal));
+    const Mat cross=mean(edge.mul(proposal));
+    Mat aligned,coherence,budget;
+    sqrt((strength+1.).mul(power+.5),budget);
+    cv::max(cross/budget,0.,coherence);
+    cv::min(coherence,1.,coherence);
+    cv::max(cross/(strength+1.),0.,aligned);
+    const Mat residual=proposal-aligned.mul(edge);
+    cv::min(aligned,.16,aligned);
+    sqrt((strength+.1)/(power+1.),budget);
+    cv::min(budget,.55,budget);
+    // Use coherent residual detail along strong edges. Cap the amplitude
+    // of new texture in areas with little decoder/phase agreement.
+    const Mat gain=budget.mul(.11+.68*coherence);
+    const Mat transfer=aligned.mul(edge)+gain.mul(residual);
+    Mat delta=transfer-blurY(transfer,2.5);
+    cv::max(delta,-18.,delta);
+    cv::min(delta,18.,delta);
+    Mat rgb,out;
+    cvtColor(delta,rgb,COLOR_GRAY2BGR);
+    phase.convertTo(out,CV_32F);
+    out+=rgb;
+    out.convertTo(out,CV_8U);
+    return out;
+}
+
+std::vector<SharpView> contourMotion(const Mat& raw,const std::vector<SharpView>& initial,
+                                    const std::array<Sequence,3>& paths,const std::vector<Mat>& phases,
+                                    const std::vector<Mat>& drafts,const std::vector<Mat>& rendered) {
+    checkImage(raw);
+    if (phases.size()>8 || initial.size()>8 || drafts.size()!=rendered.size() ||
+        (!drafts.empty() && drafts.size()!=phases.size()))
+        throw std::invalid_argument("Inconsistent motion texture bank.");
+    for (const auto& v : initial) checkImage(v.image);
+    for (const auto& p : phases) checkImage(p);
+    if (drafts.empty()) return initial;
+    for (const auto& p : drafts) checkImage(p);
+    for (const auto& p : rendered) checkImage(p);
+    for (const auto& path : paths) for (const auto& f : path) checkImage(f);
+    const auto limit=std::max(phases.size(),initial.size());
+    std::vector<SharpView> result;
+    auto accept=[&](const SharpView& v) {
+        if (result.size()>=limit || v.detail<1.60 || v.detail>7.50) return false;
+        for (const auto& other : result) if (!separate(v.image,other.image)) return false;
+        result.push_back(v);
+        return true;
+    };
+    std::array<double,3> before{-1.,-1.,-1.};
+    for (int i=0;i<int(phases.size());++i) {
+        SharpView v{contourTexture(phases[i],rendered[i])};
+        if (assessStructure(raw,v)) {
+            // For a single well-supported position with substantial fine
+            // contrast, test a sharper reconstruction before transferring
+            // small residuals. Never show two versions of the same pose.
+            if (phases.size()==1 && v.replay>=.965 && v.detail>=3.) {
+                SharpView p{projectAppearance(phases[i],drafts[i])};
+                p.hypothesis=40+i;
+                if (assessStructure(raw,p) && p.replay>=v.replay-.01 &&
+                    p.detail>v.detail && accept(p)) continue;
+            }
+            v.hypothesis=24+i;
+            accept(v);
+            continue;
+        }
+        // A single displaced endpoint can disagree with the exposure
+        // even if the exposure containing that endpoint is supported.
+        v.detail=detail(v.image);
+        if (v.detail<1.60 || v.detail>7.50) continue;
+        const Mat pose=structure(v.image);
+        double best=-1.;
+        for (int b=0;b<3;++b) {
+            if (before[b]<0.) before[b]=adjacentAgreement(raw,paths[b]);
+            if (before[b]<=0.) continue;
+            int slot=-1;
+            double nearest=.80;
+            for (int t=0;t<4;++t) {
+                const Mat x=structure(paths[b][t])(face);
+                const Mat y=pose(face);
+                const double similarity=x.dot(y)/std::max(1.,norm(x)*norm(y));
+                if (similarity>nearest) { nearest=similarity; slot=t; }
+            }
+            if (slot<0) continue;
+            auto proposal=paths[b];
+            proposal[slot]=v.image;
+            const double after=adjacentAgreement(raw,proposal);
+            if (after<=0. || after<before[b]-.015) continue;
+            const double score=after+.25*nearest;
+            if (score>best) {
+                best=score;
+                v.support=after;
+                v.hypothesis=64+12*i+4*b+slot;
+            }
+        }
+        if (best>=0.) accept(v);
+    }
+    for (const auto& v : initial) {
+        if (result.size()>=limit) break;
+        if (v.hypothesis<8 && !result.empty()) continue;
+        accept(v);
     }
     return result;
 }
