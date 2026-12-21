@@ -695,7 +695,8 @@ The photographic IDs, replay and diversity gates still apply. The shadow
 and glare fallback does not have paired motion drafts and is unchanged.
 
 `--phase-appearances` extends `--phase-consensus` without changing its
-initial outputs. On accepted four-position paths it transfers locally
+initial outputs. If there are no paired decoder drafts, keep the relit
+expressions unchanged. On accepted four-position paths it transfers locally
 supported detail from those outputs and redistributes the luminance
 correction in three directions orthogonal to the [1,2,2,1] exposure.
 Bounds are imposed before editing so quantization and saturation preserve

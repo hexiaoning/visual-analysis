@@ -1034,7 +1034,9 @@ int phaseMode(int argc, wchar_t** argv) {
                     views=portrait_moments::contourMotion(raw,views,paths,phases,drafts,rendered,photographic,
                                                           preferDetail ? &stages : nullptr,consensus);
                     if (preferDetail) portrait_moments::preferPhotoDetail(raw,stages,views);
-                    if (appearances) portrait_moments::extendAppearances(raw,paths,views);
+                    // A relit expression is not a registered motion draft.
+                    // Transferring it back into a clipped path can produce ghost eyes.
+                    if (appearances && !drafts.empty()) portrait_moments::extendAppearances(raw,paths,views);
                 } else views=portrait_moments::integrateMotion(raw,views,paths,drafts);
                 diagnostics.clear();
             }
