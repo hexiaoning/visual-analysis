@@ -19,7 +19,7 @@ class TemporalBasis(Burst):
         return x + torch.cat((anchor, outer-a, inner-b, inner+b, outer+a), 1)
 
 
-def trajectory_loss(outputs, truth):
+def trajectory_loss(outputs, truth, *, directed=False):
     """Fit every band and temporal difference with one shared direction."""
     if (outputs.ndim != 4 or outputs.shape[1] != 5 or min(outputs.shape[-2:]) < 24
             or outputs[:, 1:].shape != truth.shape):
@@ -39,7 +39,9 @@ def trajectory_loss(outputs, truth):
         error = (step-target.diff(dim=1))[..., 7:-7, 7:-7]
         speed = error.abs().mean((1, 2, 3))/32.
         costs.append(matrix[:, 1:].diagonal(dim1=1, dim2=2).mean(1)+.35*speed)
+        if directed:
+            break
     center = truth.mean(1)
     residual = (views.mean(1)-center).abs()+.5*(outputs[:, 0]-center).abs()
-    return (torch.minimum(*costs).mean()+.4*distance[:, 0].mean()
+    return ((costs[0] if directed else torch.minimum(*costs)).mean()+.4*distance[:, 0].mean()
             +residual[..., 7:-7, 7:-7].mean()/16.)
