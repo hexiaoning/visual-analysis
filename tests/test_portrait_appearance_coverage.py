@@ -133,3 +133,24 @@ class AppearanceCoverage(unittest.TestCase):
         self.assertEqual(result['assignment'], {'a': 1, 'b': 12})
         with self.assertRaises(ValueError):
             coverage.assign(accepted, d, self.pair, [(1, 12)], max_candidates=13)
+
+
+    def test_pair_loss_witnesses(self):
+        def check(hits=None, distinct=True, eligible=(1, 2), allowed=True, selected=()):
+            e = dict(distances=self.distance, ref_pairs=self.pair,
+                     candidate_pairs=[(2, 1)] if distinct else [])
+            return coverage.pair_losses(hits or self.targets, e, eligible,
+                                        [(2, 1)] if allowed else [], selected)[0]
+        self.assertEqual(check({'a': [], 'b': [2]})['stage'], 'missing')
+        self.assertEqual(check({'a': [1], 'b': [1]})['stage'], 'shared')
+        self.assertEqual(check({'a': [2], 'b': [1]})['stage'], 'preference')
+        self.assertEqual(check(distinct=False)['stage'], 'duplicate')
+        self.assertEqual(check(eligible=[1], allowed=False)['stage'], 'quality')
+        self.assertEqual(check(allowed=False)['stage'], 'incompatible')
+        self.assertEqual(check(selected=[2])['stage'], 'selection')
+        self.assertEqual(check(selected=[2, 1]), dict(refs=['a', 'b'], stage='retained',
+                                                       last_pairs=[(1, 2)]))
+        with self.assertRaises(ValueError):
+            check(allowed=False, selected=[1, 2])
+        with self.assertRaises(ValueError):
+            check(selected=[3])

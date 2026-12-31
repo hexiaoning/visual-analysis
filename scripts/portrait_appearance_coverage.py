@@ -127,3 +127,45 @@ def selection_bound(hits, evaluation, eligible, allowed_pairs, *, limit=8):
             if best is None or quality(row) > quality(best):
                 best = row
     return dict(largest=largest, best=best, subsets=count)
+
+
+def pair_losses(hits, evaluation, eligible, allowed_pairs, selected):
+    """Audit real reference pairs after inference, without crediting reused looks.
+
+    Each witness is ordered like its references. Even retained witnesses
+    may conflict across pairs, so also compute a single joint assignment.
+    """
+    d = evaluation['distances']
+    refs = evaluation['ref_pairs']
+    distinct = evaluation['candidate_pairs']
+    assign(hits, d, refs, distinct, max_candidates=12)
+    pool, shown = set(eligible), set(selected)
+    if (len(pool) != len(eligible) or len(shown) != len(selected)
+            or not shown <= pool <= set(d)):
+        raise ValueError("Invalid candidate pool or selection")
+    edges = {tuple(sorted(pair)) for pair in allowed_pairs}
+    if any(len(edge) != 2 or edge[0] == edge[1] or not set(edge) <= pool for edge in edges):
+        raise ValueError("Invalid selector edge")
+    if any(edge not in edges for edge in combinations(sorted(shown), 2)):
+        raise ValueError("Incompatible selected outputs")
+    visible = {tuple(sorted(pair)) for pair in distinct}
+    rows = []
+    for a, b in sorted({tuple(sorted(pair)) for pair in refs}):
+        pairs = sorted(product(set(hits[a]), set(hits[b])))
+        for reason, keep in (
+            ('missing', lambda x, y: True),
+            ('shared', lambda x, y: x != y),
+            ('preference', lambda x, y: d[x][a] < d[x][b] and d[y][b] < d[y][a]),
+            ('duplicate', lambda x, y: tuple(sorted((x, y))) in visible),
+            ('quality', lambda x, y: x in pool and y in pool),
+            ('incompatible', lambda x, y: tuple(sorted((x, y))) in edges),
+            ('selection', lambda x, y: x in shown and y in shown),
+        ):
+            remaining = [(x, y) for x, y in pairs if keep(x, y)]
+            if not remaining:
+                break
+            pairs = remaining
+        else:
+            reason = 'retained'
+        rows.append(dict(refs=[a, b], stage=reason, last_pairs=pairs))
+    return rows
