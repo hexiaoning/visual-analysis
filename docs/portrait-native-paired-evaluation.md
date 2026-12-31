@@ -19241,3 +19241,35 @@ rb-00008-0260 的 1、3 和 rb-00008-0099 的 1 由局部对齐找回。只按�
 **设备。** 6dacc0d 的 Windows 原生工具只用本地 GFPGAN、OpenVINO 和 OpenCV。三张翻拍端到端 CPU 用时 156.8 秒，GPU 用时 371.6 秒。包含加载和编译，两次都有其他任务并行，并非专用性能基准。编码和解码的执行设备分别核对为 CPU 和 GPU.0。CPU 与草图复筛结果逐像素一致，GPU 每个通道的最大差为 1 级。此机集显未见速度收益，未在 RTX 4070 SUPER 上验证。原生 TestContrast 测试通过。
 
 [三张翻拍与回放](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/cases.html>) · [18 张原片与输出](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/review.html>) · [逐图评分](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/result.json>) · [分组计数](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/summary.txt>) · [双候选筛选检查](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/gates.txt>) · [去掉提前退出前后的对照](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/comparison.json>) · [设备验证](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/devices.json>) · [复现源码](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/reproduction.md>) · [本轮记录](<F:/Data/Build/visual-analysis-dev/portrait-shape-frontier-817/README.md>)
+
+## 第 818 轮　同一次曝光下的两种外观在哪一步丢失
+
+**实拍核查。** 复用 RB2V-Face 的 110 组实拍，每组只从一张长曝光生成 4 张草图。模型为第 665 轮的本地 exposure.onnx。110 组输入和 440 张草图的像素散列与第 673 轮相同，复用与这些散列关联的历史短曝光评分。短曝光只用于评分。数据在前轮已经使用，没有独立人眼盲评。这里检查单个运动分支，不能直接对比完整应用或第 817 轮的合成数据。
+
+四张短曝光中，共有 431 对满足既有双向差异规则。按第一次失去可用配对的位置计数，每对只计一次。每个候选还须比另一瞬间更接近自己对应的参考。逐对成立的匹配不一定能合并成同一个四帧分配。
+
+| 首次丢失位置 | 对数 |
+|---|---:|
+| 至少一个瞬间没有任何合格草图 | 252 |
+| 两个瞬间只能共用同一张草图 | 3 |
+| 能分别命中，但不能互相区分正确瞬间 | 110 |
+| 草图在平移校正及多部位复查后差异不足 | 44 |
+| 草图组合存在，单图质量或运动支持检查未通过 | 20 |
+| 有合格组合，原筛选强制保留中间时刻而错过 | 2 |
+
+**替换筛选器的代价。** 改为优先选择最大兼容集合，能找回 00008-0006 和 00008-0964 的第 1、7 帧组合。但逐帧命中损失大。保留原有规则。下表的逐帧命中可复用候选，严格分配要求一对一、候选彼此可区分且满足相互偏好。全部草图一行仅为诊断。
+
+| 选择方式 | 输出 | 逐帧命中 / 440 | 严格分配 / 440 | 同一分配的外观对 / 431 |
+|---|---:|---:|---:|---:|
+| 全部草图 | 440 | 270 | 85 | 11 |
+| 原筛选 | 106 | 244 | 72 | 0 |
+| 最大兼容集合 | 134 | 215 | 73 | 2 |
+| 增加双向平移去重复核 | 130 | 217 | 73 | 2 |
+
+**改变草图。** 对可用原始短曝光重新核验的 62 组，计算人脸带通亮度随四个时刻变化的主成分。第一方向能量占比中位数，草图为 0.835，真实短曝光为 0.533。60 组草图更集中。试验将非第一方向的带通变化放大一倍，或减半。对每个像素的改变量消去加权均值，对三个通道共同限制幅度，用整数补偿使改动前后按 1、2、2、1 加权的像素和严格一致。这项约束作用于原预测，未证明与实际相机成像完全相同。
+
+四个参考与四张草图按四区梯度余弦做最佳一对一分配，在全部 24 种排列里取平均分最高的一组。原均分 0.60983。增强后为 0.59631，仅 1 组提高。减半后为 0.61229，50 组提高，但双向可区分的草图对从 93 对降至 75 对。再要求修正前能区分的每一对在修正后仍然成立，46 组采用修正、16 组原样保留，均分 0.61158，38 组提高，所有 93 对保留。这里分配的是未经过最终筛选的四张草图。提升很小，未复测修正后的完整命中条件，不能推断恢复了更多真实原貌。
+
+研究评测新增 pair_losses 并通过 18 项测试。未改变应用、默认选择器或模型。最大的缺口在草图本身。下一步需要生成能分别命中不同参考、且五官变化有明确方向的草图。
+
+[实拍对照](<F:/Data/Build/visual-analysis-dev/portrait-ambiguity-818/examples.html>) · [逐对追踪](<F:/Data/Build/visual-analysis-dev/portrait-ambiguity-818/stages.json>) · [分配记录](<F:/Data/Build/visual-analysis-dev/portrait-ambiguity-818/audit.json>) · [保留原差异的试验](<F:/Data/Build/visual-analysis-dev/portrait-ambiguity-818/protected.json>) · [复现文本](<F:/Data/Build/visual-analysis-dev/portrait-ambiguity-818/reproduction.md>) · [补充步骤](<F:/Data/Build/visual-analysis-dev/portrait-ambiguity-818/supplement.md>)
