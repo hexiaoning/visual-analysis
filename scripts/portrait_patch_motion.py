@@ -5,12 +5,20 @@ import numpy as np
 
 def patches(observed, forecast, rows, cols):
     """Gather multiscale image structure and temporal differences at 192px."""
-    if (observed.shape != (192, 192) or forecast.shape != (4, 192, 192)
+    if observed.shape != (192, 192):
+        raise ValueError("Expected 192px planes")
+    return grid_patches(observed, forecast, rows, cols)
+
+
+def grid_patches(observed, forecast, rows, cols):
+    """Gather the same features without resizing a native-resolution frame."""
+    if (observed.ndim != 2 or min(observed.shape) < 7
+            or forecast.shape != (4, *observed.shape)
             or not np.isfinite(observed).all() or not np.isfinite(forecast).all()
             or rows.shape != cols.shape or rows.ndim != 1
-            or any(x.dtype.kind not in 'iu' or np.any((x < 0) | (x >= 192))
-                   for x in (rows, cols))):
-        raise ValueError("Expected finite 192px planes and valid pixel coordinates")
+            or any(x.dtype.kind not in 'iu' or np.any((x < 0) | (x >= limit))
+                   for x, limit in zip((rows, cols), observed.shape))):
+        raise ValueError("Expected finite planes and valid pixel coordinates")
     x = observed.astype(np.float32)
     z = forecast.astype(np.float32)
     center = cv2.GaussianBlur(x, (0, 0), 3.)
