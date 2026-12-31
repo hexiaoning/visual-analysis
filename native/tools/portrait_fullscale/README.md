@@ -15,3 +15,5 @@ probe 逐张独立处理参数中的图片，一张图只取检测分数最高�
 评测已有对齐图时使用 probe MODELS NEW_OUTPUT --aligned IMAGE ...。输入须为 512×512。最高轮廓分并列时 tied_for_best 标出全部并列者，primary 仅按输入顺序给出一个代表。用 test_tie.ps1 传入可执行目录及新的测试目录可检查平滑输入下的零分并列。
 
 位置变化实验使用 probe MODELS NEW_OUTPUT --phase-aligned IMAGE ...，同样要求 512×512 对齐图。四个版本均先增强反差，再按左上、右下、左下、右上平移并在生成后复位。可用 test_phase.ps1 传入生成目录和样本数检查边界。rank 仍按原规则运行，不包含研究用的精确分块回放与差异选图。
+
+单通道实验使用 probe MODELS NEW_OUTPUT --sensor-cpu IMAGE ... 或 --sensor-gpu。检测始终在 CPU，后者明确要求 OpenVINO GPU 执行生成。每图 0 至 3 对应调整反差后的彩色、蓝、绿、红视图，另存对应的 -guide.png。用 rank 对照未处理的对齐裁切。日志中 seconds 仅统计单次 restore，不包含模型编译。常规模式仍只使用 CPU。

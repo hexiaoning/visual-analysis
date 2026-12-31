@@ -3,6 +3,7 @@
 #include <opencv2/opencv.hpp>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <fstream>
@@ -88,6 +89,37 @@ Mat offsetImage(const Mat& image, cv::Point delta) {
     return result;
 }
 
+// Estimate a tonal range in each measured colour channel.
+// The last three views test whether a feature depends on just one channel.
+Mat sensorView(const Mat& aligned, int index) {
+    if (aligned.type()!=CV_8UC3 || aligned.size()!=cv::Size(512,512) || index<0 || index>3)
+        throw std::invalid_argument("Expected a 512px BGR crop and channel view 0..3");
+    std::vector<Mat> planes;
+    cv::split(smooth(aligned,1.65),planes);
+    const cv::Rect face(120,155,272,267);
+    for (Mat& plane : planes) {
+        std::array<int,256> histogram{};
+        for (int y=face.y;y<face.br().y;++y)
+            for (int x=face.x;x<face.br().x;++x)
+                ++histogram[plane.at<uchar>(y,x)];
+        auto percentile=[&](int percent) {
+            int count=0;
+            for (int k=0;k<256;++k) {
+                count+=histogram[k];
+                if (count*100>=face.area()*percent) return k;
+            }
+            return 255;
+        };
+        const int lo=percentile(3), hi=percentile(97);
+        const double gain=std::min(3.,174./std::max(1,hi-lo));
+        plane.convertTo(plane,CV_8U,gain,130.-gain*.5*(hi+lo));
+    }
+    Mat view;
+    if (index==0) cv::merge(planes,view);
+    else cv::cvtColor(planes[index-1],view,cv::COLOR_GRAY2BGR);
+    return view;
+}
+
 Mat phaseProposal(ov::InferRequest& req, const Mat& image, int index) {
     const auto delta=std::array<cv::Point,4>{{{-7,-5},{7,5},{-5,7},{5,-7}}}.at(index);
     Mat boosted;
@@ -114,8 +146,10 @@ void writeImage(const fs::path& path, const Mat& image) {
 int wmain(int argc, wchar_t** argv) try {
     const bool phase = argc>3 && std::wstring(argv[3])==L"--phase-aligned";
     const bool prealigned = phase || (argc>3 && std::wstring(argv[3])==L"--aligned");
-    const int first = prealigned ? 4 : 3;
-    if (argc<=first) throw std::runtime_error("probe MODELS NEW_OUTPUT [--aligned|--phase-aligned] IMAGE ...");
+    const bool gpu = argc>3 && std::wstring(argv[3])==L"--sensor-gpu";
+    const bool sensor = gpu || (argc>3 && std::wstring(argv[3])==L"--sensor-cpu");
+    const int first = (prealigned || sensor) ? 4 : 3;
+    if (argc<=first) throw std::runtime_error("probe MODELS NEW_OUTPUT [--aligned|--phase-aligned|--sensor-cpu|--sensor-gpu] IMAGE ...");
     const fs::path models(argv[1]), root(argv[2]);
     if (!fs::create_directories(root)) throw std::runtime_error("Output already exists");
     cv::setNumThreads(1);
@@ -128,8 +162,13 @@ int wmain(int argc, wchar_t** argv) try {
         det=core.compile_model(detector,"CPU",ov::inference_num_threads(2)).create_infer_request();
     }
     auto generator=core.read_model((models/L"gfpgan-v1.4-fp32.onnx").wstring());
-    auto gen=core.compile_model(generator,"CPU",ov::hint::inference_precision(ov::element::f32),
-                                ov::inference_num_threads(3)).create_infer_request();
+    auto compiled=gpu ? core.compile_model(generator,"GPU",ov::hint::inference_precision(ov::element::f32))
+                      : core.compile_model(generator,"CPU",ov::hint::inference_precision(ov::element::f32),
+                                           ov::inference_num_threads(3));
+    auto gen=compiled.create_infer_request();
+    if (sensor)
+        for (auto& name : compiled.get_property(ov::execution_devices))
+            std::cout<<"generator="<<name<<std::endl;
     for (int n=first;n<argc;++n) {
         std::ifstream file(fs::path(argv[n]),std::ios::binary);
         std::vector<uchar> bytes((std::istreambuf_iterator<char>(file)),{});
@@ -143,7 +182,14 @@ int wmain(int argc, wchar_t** argv) try {
         writeImage(root/(prefix+"input.png"),aligned);
         for (int i=0;i<4;++i) {
             Mat result;
-            if (phase) {
+            if (sensor) {
+                const auto view=sensorView(aligned,i);
+                writeImage(root/(prefix+std::to_string(i)+"-guide.png"),view);
+                auto start=std::chrono::steady_clock::now();
+                result=restore(gen,view);
+                double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+                std::cout<<"seconds "<<prefix<<i<<" "<<seconds<<std::endl;
+            } else if (phase) {
                 result=phaseProposal(gen,aligned,i);
             } else {
                 Mat input=smooth(aligned,std::array{0.,1.8,3.2,1.8}[i]);

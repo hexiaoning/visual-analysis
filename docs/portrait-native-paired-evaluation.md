@@ -20039,3 +20039,17 @@ RB2V-Face 98 组训练、10 组开发，另三个视频复测。在 192 像素�
 窄频全池按两个版本的参考同时区分同一对、且共用相同两张候选，仅有 6 对。复核所选示例最小偏好差在 0.00061 至 0.00774，图像仍模糊且彼此相近。全池成绩需要参考事后比较，不能当作自动输出成绩。宽频位移还会造成双边缘。三张现场图仍为额外降到 32 像素的压力测试，跨尺度均留一张。未替换交付版。
 
 149 项测试通过。F 盘 portrait-temporal-modes-870 的 reproduction.md 记录 init、build、train、gen、prior、fit、grade、wide、widegrade、opp、evaluate、double、cross、mixed、union、archive，除 archive 外传 x 和工作目录绝对路径。real.html、cases.html 为窄频，wide.html、screen.html 为宽频，opposite.html 和 mixed.html 为另两种筛选，union.html 为事后对照。验证 1393 张内嵌预览后删除 125 项临时文件，992,648,156 字节。
+
+## 871 · 三张原始屏拍的独立通道试验
+
+原生 portrait_fullscale 工具直接读取三张 JPEG，用 CPU 检测并对齐。GFPGAN 1.4 分别在 OpenVINO CPU 和 GPU.0 上推理。每张只依赖该图。平滑后按脸区各通道的第 3 和第 97 百分位调整反差，再分别测试彩色、蓝、绿、红视图。基线取原工具四个候选中的最高轮廓 F1。
+
+| 样本 | 基线 | 彩色 | 蓝 | 绿 | 红 |
+|---|---:|---:|---:|---:|---:|
+| 01 | 0.851 | 0.827 | 0.811 | 0.819 | 0.815 |
+| 02 | 0.892 | 0.865 | 0.858 | 0.879 | 0.836 |
+| 03 | 0.619 | 0.325 | 0.421 | 0.399 | 0.421 |
+
+三张均未改善。第三张红蓝眼周差异 121 虽触发备选标记，两张轮廓分都低，不能据此增加展示数量。没有清晰参考，无法衡量真实外观覆盖率。未替换应用模型。
+
+原基线 verify.ps1 通过。两端 12 次生成排序 CSV 完全相同，输入及引导图一致。输出累计 480 个通道值相差一级。GPU 日志有 CISA kernel header 输入区域重叠错误，尚未通过 GPU 发布验收。F 盘 portrait-sensor-871 保留 cases.html、differences.csv、kernel.errors.txt 与 reproduction.md。
