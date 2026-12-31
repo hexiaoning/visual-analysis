@@ -1,0 +1,14 @@
+# 原尺寸单人照片实验
+
+本工具仅用于本地离线研究。使用 PowerShell 7、MSVC x64、OpenCV 4.13 和 OpenVINO 2026.4 的 C++ SDK。模型目录需包含 scrfd_10g_bnkps.onnx 和 gfpgan-v1.4-fp32.onnx。指定 OpenCV build 目录和含 include、libs 的 OpenVINO 目录。请使用全新的输出目录。
+
+```powershell
+./build.ps1 $bin $ov $cv
+$env:PATH = "$ov\libs;$cv\x64\vc16\bin;$env:PATH"
+& "$bin\probe.exe" $models $output $photo
+& "$bin\rank.exe" $output 1
+```
+
+probe 逐张独立处理参数中的图片，一张图只取检测分数最高的人脸，含多人时可能选错。每张保存对齐裁切及 0 至 3 四个候选，依次为直接、轻度平滑、中度平滑、轻度平滑后镜像。rank 读取这些文件，以输入裁切的轮廓 F1 排序。分数仅用于比较，不能据此确认身份。primary 标出最高分，alternative 只提示眼周有长边缘差异，可能是错误补画。所有候选都可能失真。仅测试了 CPU。
+
+用仓库内本地三张照片按 01、02、03 顺序作为 probe 的三个图片参数后，可运行 `./verify.ps1 $bin $output`。这是同机回归检查，其他模型、硬件或库版本可能导致差异。模型和输入图片不随工具提交。

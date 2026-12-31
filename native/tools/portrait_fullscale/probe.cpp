@@ -1,0 +1,128 @@
+// Independent full-resolution portrait experiment. No reference images at inference.
+#include <openvino/openvino.hpp>
+#include <opencv2/opencv.hpp>
+#include <algorithm>
+#include <array>
+#include <filesystem>
+#include <iostream>
+#include <fstream>
+#include <numeric>
+
+namespace fs = std::filesystem;
+using cv::Mat;
+namespace {
+Mat smooth(const Mat& a, double sigma) {
+    if (!sigma) return a;
+    Mat b;
+    cv::GaussianBlur(a, b, {}, sigma);
+    return b;
+}
+
+void infer(ov::InferRequest& req, Mat image, double scale, double mean) {
+    auto blob = cv::dnn::blobFromImage(image, scale, {}, cv::Scalar::all(mean), true);
+    auto tensor = req.get_input_tensor();
+    if (tensor.get_element_type() != ov::element::f32 ||
+        tensor.get_shape() != ov::Shape{1,3,size_t(image.rows),size_t(image.cols)})
+        throw std::runtime_error("Unexpected input layout");
+    std::copy_n(blob.ptr<float>(), blob.total(), tensor.data<float>());
+    req.infer();
+}
+
+Mat alignFace(ov::InferRequest& req, const Mat& source) {
+    const std::vector<cv::Point2f> target{{192.98f,239.95f},{318.9f,240.19f},{256.63f,314.02f},
+                                        {201.26f,371.41f},{313.09f,371.15f}};
+    double best = .45;
+    Mat affine;
+    for (auto [sigma,width] : std::array<std::pair<double,int>,4>{{{0,640},{2,480},{2.5,320},{3,640}}}) {
+        const double scale = double(width)/std::max(source.rows, source.cols);
+        Mat image, canvas = Mat::zeros(640,640,CV_8UC3);
+        cv::resize(smooth(source,sigma),image,{},scale,scale,cv::INTER_AREA);
+        image.copyTo(canvas(cv::Rect({},image.size())));
+        infer(req,canvas,1./128,127.5);
+        for (int level=0;level<3;++level) {
+            const int stride = 8 << level, side = 640/stride;
+            auto scores = req.get_output_tensor(level), landmarks = req.get_output_tensor(level+6);
+            if (scores.get_size()!=size_t(2*side*side) || landmarks.get_size()!=10*scores.get_size())
+                throw std::runtime_error("Unexpected SCRFD output");
+            auto start = scores.data<float>();
+            auto it = std::max_element(start,start+scores.get_size());
+            if (!std::isfinite(*it) || *it <= best) continue;
+            const int idx = int(it-start);
+            auto points = landmarks.data<float>() + idx*10;
+            std::vector<cv::Point2f> xy;
+            for (int j=0;j<5;++j)
+                xy.emplace_back(float((double(idx/2%side)+points[2*j])*stride/scale),
+                                float((double(idx/2/side)+points[2*j+1])*stride/scale));
+            auto m = cv::estimateAffinePartial2D(xy,target,cv::noArray(),cv::LMEDS);
+            if (m.empty() || !cv::checkRange(m)) continue;
+            best = *it;
+            affine = m;
+        }
+    }
+    if (affine.empty()) throw std::runtime_error("No confident face");
+    Mat aligned;
+    cv::warpAffine(source,aligned,affine,{512,512},cv::INTER_CUBIC,cv::BORDER_REFLECT_101);
+    return aligned;
+}
+
+Mat restore(ov::InferRequest& req, const Mat& input) {
+    infer(req,input,1./127.5,127.5);
+    auto out = req.get_output_tensor(0);
+    if (out.get_shape()!=ov::Shape{1,3,512,512} || out.get_element_type()!=ov::element::f32)
+        throw std::runtime_error("Unexpected GFPGAN output");
+    auto ptr = out.data<float>();
+    Mat result(512,512,CV_8UC3);
+    for (int i=0;i<512*512;++i) for (int j=0;j<3;++j) {
+        double v=ptr[(2-j)*512*512+i];
+        if (!std::isfinite(v)) throw std::runtime_error("Invalid GFPGAN pixel");
+        result.data[3*i+j]=cv::saturate_cast<uchar>((v+1.)*127.5);
+    }
+    return result;
+}
+
+void writeImage(const fs::path& path, const Mat& image) {
+    std::vector<uchar> data;
+    if (!cv::imencode(".png",image,data)) throw std::runtime_error("Encoding error");
+    std::ofstream f(path,std::ios::binary);
+    f.write(reinterpret_cast<const char*>(data.data()),data.size());
+    f.close();
+    if (!f) throw std::runtime_error("Write failed");
+}
+} // namespace
+
+int wmain(int argc, wchar_t** argv) try {
+    if (argc<4) throw std::runtime_error("probe MODELS NEW_OUTPUT IMAGE ...");
+    const fs::path models(argv[1]), root(argv[2]);
+    if (!fs::create_directories(root)) throw std::runtime_error("Output already exists");
+    cv::setNumThreads(1);
+    cv::ipp::setUseIPP(false);
+    ov::Core core;
+    auto detector=core.read_model((models/L"scrfd_10g_bnkps.onnx").wstring());
+    detector->reshape(ov::PartialShape{1,3,640,640});
+    auto det=core.compile_model(detector,"CPU",ov::inference_num_threads(2)).create_infer_request();
+    auto generator=core.read_model((models/L"gfpgan-v1.4-fp32.onnx").wstring());
+    auto gen=core.compile_model(generator,"CPU",ov::hint::inference_precision(ov::element::f32),
+                                ov::inference_num_threads(3)).create_infer_request();
+    for (int n=3;n<argc;++n) {
+        std::ifstream file(fs::path(argv[n]),std::ios::binary);
+        std::vector<uchar> bytes((std::istreambuf_iterator<char>(file)),{});
+        if (bytes.empty()) throw std::runtime_error("Missing image");
+        Mat pic=cv::imdecode(bytes,cv::IMREAD_COLOR);
+        if (pic.empty()) throw std::runtime_error("Decode failed");
+        auto aligned=alignFace(det,pic);
+        auto prefix=std::to_string(n-2)+"-";
+        writeImage(root/(prefix+"input.png"),aligned);
+        for (int i=0;i<4;++i) {
+            Mat input=smooth(aligned,std::array{0.,1.8,3.2,1.8}[i]);
+            if (i==3) cv::flip(input,input,1);
+            auto result=restore(gen,input);
+            if (i==3) cv::flip(result,result,1);
+            writeImage(root/(prefix+std::to_string(i)+".png"),result);
+            std::cout<<prefix<<i<<std::endl;
+        }
+    }
+    return 0;
+} catch (const std::exception& ex) {
+    std::cerr<<ex.what()<<std::endl;
+    return 1;
+}
