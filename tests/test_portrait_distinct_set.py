@@ -24,3 +24,13 @@ class DistinctSetTest(unittest.TestCase):
                               ([.1, .2], {(0, 1): float("inf")})]:
             with self.assertRaises(ValueError):
                 select(scores, pairs)
+
+    def test_anchor_retained_even_if_smaller(self):
+        pairs = {(0, 1): 2., (1, 2): .2, (1, 3): .3, (2, 3): .1}
+        self.assertEqual(select([.7]*4, pairs, anchor=0), (0, 1))
+        self.assertEqual(select([.9, .2], {}, anchor=1), (1,))
+
+    def test_invalid_anchor(self):
+        for index in (-1, 2, True, 1.):
+            with self.assertRaises(ValueError):
+                select([.1, .5], {}, anchor=index)

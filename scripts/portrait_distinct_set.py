@@ -3,9 +3,10 @@ from itertools import combinations
 from math import isfinite
 
 
-def select(agreement, separation):
+def select(agreement, separation, *, anchor=None):
     """Exhaustive small-bank selector. Missing pair keys prohibit co-selection.
 
+    When an anchor index is supplied, every eligible group must contain it.
     Maximize count, then total observed contour agreement, then separation.
     A complete tie falls back to the lowest indices. The caller must first
     remove invalid proposals and verify each allowed pair in both directions.
@@ -18,9 +19,13 @@ def select(agreement, separation):
         if (not isinstance(i, int) or not isinstance(j, int) or not 0 <= i < j < n
                 or not isfinite(distance) or distance < 0):
             raise ValueError("Invalid distinct pair or separation")
+    if anchor is not None and (type(anchor) is not int or not 0 <= anchor < n):
+        raise ValueError("Invalid anchor index")
     for size in range(n, 0, -1):
         best = None
         for group in combinations(range(n), size):
+            if anchor is not None and anchor not in group:
+                continue
             pairs = tuple(combinations(group, 2))
             if not all(pair in separation for pair in pairs):
                 continue
