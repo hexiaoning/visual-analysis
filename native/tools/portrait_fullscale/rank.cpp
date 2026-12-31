@@ -102,7 +102,7 @@ int wmain(int argc,wchar_t** argv) try {
     cv::ipp::setUseIPP(false);
     int count=std::stoi(argv[2]);
     if (count<1 || count>10000) throw std::runtime_error("Invalid image count");
-    std::cout<<"sample,variant,contour_f1,eye_difference,primary,alternative\n";
+    std::cout<<"sample,variant,contour_f1,eye_difference,primary,alternative,tied_for_best\n";
     for (int n=1;n<=count;++n) {
         auto read=[&](std::string suffix) {
             return Edges(readImage(fs::path(argv[1])/(std::to_string(n)+"-"+suffix+".png")));
@@ -118,11 +118,12 @@ int wmain(int argc,wchar_t** argv) try {
         int best=int(std::max_element(score.begin(),score.end())-score.begin());
         for (int i=0;i<4;++i)
             delta[i]=std::max(unmatched(proposals[i],proposals[best]),unmatched(proposals[best],proposals[i]));
+        const bool tied=std::count(score.begin(),score.end(),score[best])>1;
         int alt=int(std::max_element(delta.begin(),delta.end())-delta.begin());
         // Exploratory threshold selected on the three local photographs.
         for (int i=0;i<4;++i)
             std::cout<<n<<','<<i<<','<<score[i]<<','<<delta[i]<<','<<(i==best)<<','
-                     <<(i==alt && delta[i]>=120)<<'\n';
+                     <<(i==alt && delta[i]>=120)<<','<<(tied && score[i]==score[best])<<'\n';
     }
     return 0;
 } catch (const std::exception& ex) {

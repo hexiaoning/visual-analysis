@@ -91,26 +91,33 @@ void writeImage(const fs::path& path, const Mat& image) {
 } // namespace
 
 int wmain(int argc, wchar_t** argv) try {
-    if (argc<4) throw std::runtime_error("probe MODELS NEW_OUTPUT IMAGE ...");
+    const bool prealigned = argc>3 && std::wstring(argv[3])==L"--aligned";
+    const int first = prealigned ? 4 : 3;
+    if (argc<=first) throw std::runtime_error("probe MODELS NEW_OUTPUT [--aligned] IMAGE ...");
     const fs::path models(argv[1]), root(argv[2]);
     if (!fs::create_directories(root)) throw std::runtime_error("Output already exists");
     cv::setNumThreads(1);
     cv::ipp::setUseIPP(false);
     ov::Core core;
-    auto detector=core.read_model((models/L"scrfd_10g_bnkps.onnx").wstring());
-    detector->reshape(ov::PartialShape{1,3,640,640});
-    auto det=core.compile_model(detector,"CPU",ov::inference_num_threads(2)).create_infer_request();
+    ov::InferRequest det;
+    if (!prealigned) {
+        auto detector=core.read_model((models/L"scrfd_10g_bnkps.onnx").wstring());
+        detector->reshape(ov::PartialShape{1,3,640,640});
+        det=core.compile_model(detector,"CPU",ov::inference_num_threads(2)).create_infer_request();
+    }
     auto generator=core.read_model((models/L"gfpgan-v1.4-fp32.onnx").wstring());
     auto gen=core.compile_model(generator,"CPU",ov::hint::inference_precision(ov::element::f32),
                                 ov::inference_num_threads(3)).create_infer_request();
-    for (int n=3;n<argc;++n) {
+    for (int n=first;n<argc;++n) {
         std::ifstream file(fs::path(argv[n]),std::ios::binary);
         std::vector<uchar> bytes((std::istreambuf_iterator<char>(file)),{});
         if (bytes.empty()) throw std::runtime_error("Missing image");
         Mat pic=cv::imdecode(bytes,cv::IMREAD_COLOR);
         if (pic.empty()) throw std::runtime_error("Decode failed");
-        auto aligned=alignFace(det,pic);
-        auto prefix=std::to_string(n-2)+"-";
+        if (prealigned && pic.size()!=cv::Size(512,512))
+            throw std::runtime_error("Expected a 512x512 aligned crop");
+        auto aligned=prealigned ? pic : alignFace(det,pic);
+        auto prefix=std::to_string(n-first+1)+"-";
         writeImage(root/(prefix+"input.png"),aligned);
         for (int i=0;i<4;++i) {
             Mat input=smooth(aligned,std::array{0.,1.8,3.2,1.8}[i]);
