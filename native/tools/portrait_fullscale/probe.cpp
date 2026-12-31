@@ -80,6 +80,27 @@ Mat restore(ov::InferRequest& req, const Mat& input) {
     return result;
 }
 
+// Shift the generator's sampling grid, then undo the shift before scoring.
+Mat offsetImage(const Mat& image, cv::Point delta) {
+    Mat result;
+    cv::warpAffine(image,result,cv::Matx23d(1,0,delta.x,0,1,delta.y),
+                   image.size(),cv::INTER_NEAREST,cv::BORDER_REFLECT_101);
+    return result;
+}
+
+Mat phaseProposal(ov::InferRequest& req, const Mat& image, int index) {
+    const auto delta=std::array<cv::Point,4>{{{-7,-5},{7,5},{-5,7},{5,-7}}}.at(index);
+    Mat boosted;
+    cv::addWeighted(image,2.5,smooth(image,6.),-1.5,0.,boosted);
+    Mat result=offsetImage(restore(req,offsetImage(boosted,delta)),-delta);
+    // Opposite edges have no generated support after reversing the shift.
+    Mat mask(image.size(),CV_8U,cv::Scalar(255)), valid;
+    cv::warpAffine(mask,valid,cv::Matx23d(1,0,-delta.x,0,1,-delta.y),
+                   image.size(),cv::INTER_NEAREST,cv::BORDER_CONSTANT);
+    image.copyTo(result,valid==0);
+    return result;
+}
+
 void writeImage(const fs::path& path, const Mat& image) {
     std::vector<uchar> data;
     if (!cv::imencode(".png",image,data)) throw std::runtime_error("Encoding error");
@@ -91,9 +112,10 @@ void writeImage(const fs::path& path, const Mat& image) {
 } // namespace
 
 int wmain(int argc, wchar_t** argv) try {
-    const bool prealigned = argc>3 && std::wstring(argv[3])==L"--aligned";
+    const bool phase = argc>3 && std::wstring(argv[3])==L"--phase-aligned";
+    const bool prealigned = phase || (argc>3 && std::wstring(argv[3])==L"--aligned");
     const int first = prealigned ? 4 : 3;
-    if (argc<=first) throw std::runtime_error("probe MODELS NEW_OUTPUT [--aligned] IMAGE ...");
+    if (argc<=first) throw std::runtime_error("probe MODELS NEW_OUTPUT [--aligned|--phase-aligned] IMAGE ...");
     const fs::path models(argv[1]), root(argv[2]);
     if (!fs::create_directories(root)) throw std::runtime_error("Output already exists");
     cv::setNumThreads(1);
@@ -120,10 +142,15 @@ int wmain(int argc, wchar_t** argv) try {
         auto prefix=std::to_string(n-first+1)+"-";
         writeImage(root/(prefix+"input.png"),aligned);
         for (int i=0;i<4;++i) {
-            Mat input=smooth(aligned,std::array{0.,1.8,3.2,1.8}[i]);
-            if (i==3) cv::flip(input,input,1);
-            auto result=restore(gen,input);
-            if (i==3) cv::flip(result,result,1);
+            Mat result;
+            if (phase) {
+                result=phaseProposal(gen,aligned,i);
+            } else {
+                Mat input=smooth(aligned,std::array{0.,1.8,3.2,1.8}[i]);
+                if (i==3) cv::flip(input,input,1);
+                result=restore(gen,input);
+                if (i==3) cv::flip(result,result,1);
+            }
             writeImage(root/(prefix+std::to_string(i)+".png"),result);
             std::cout<<prefix<<i<<std::endl;
         }
