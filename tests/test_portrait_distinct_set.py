@@ -1,8 +1,21 @@
 import unittest
-from portrait_distinct_set import select
+from portrait_distinct_set import select, strongest_pair
 
 
 class DistinctSetTest(unittest.TestCase):
+    def test_replace_anchor_only_for_valid_pair(self):
+        scores = [.99, .92, .9, .86]
+        allowed = {(1, 2), (0, 3)}
+        self.assertEqual(strongest_pair(scores, lambda i, j: (i, j) in allowed), (1, 2))
+        self.assertEqual(strongest_pair(scores, lambda *_: False), (0,))
+        self.assertEqual(strongest_pair([.6], None), ())
+
+    def test_tied_weaker_fit_and_invalid_score(self):
+        self.assertEqual(strongest_pair([.8, .9, .8, .99],
+                         lambda i, j: (i, j) in {(1, 0), (3, 2)}), (3, 2))
+        with self.assertRaises(ValueError):
+            strongest_pair([float("nan")], None)
+
     def test_nontransitive_duplicates(self):
         self.assertEqual(select([.5, .9, .6], {(0, 2): .3}), (0, 2))
 

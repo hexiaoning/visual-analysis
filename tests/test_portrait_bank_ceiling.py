@@ -4,6 +4,24 @@ from portrait_bank_ceiling import consistent_coverage
 
 
 class BankCeilingTests(unittest.TestCase):
+    def test_views_must_agree_on_assignment_and_preference(self):
+        g = [[.9, .8], [.7, .95]]
+        swapped = [row[::-1] for row in g]
+        for view in (g, swapped):
+            self.assertEqual(consistent_coverage(view, view, [(0, 1)])["pairs"], [(0, 1)])
+        both = [g, swapped]
+        self.assertEqual(consistent_coverage(both, both, [(0, 1)])["pairs"], [])
+        self.assertEqual(consistent_coverage([g, g], both, [(0, 1)])["pairs"], [])
+        self.assertEqual(consistent_coverage(g, g, [(0, 1)], margin=.11)["pairs"], [])
+        self.assertEqual(consistent_coverage([g, g], [g, g], [(0, 1)], margin=.09)["pairs"], [(0, 1)])
+
+    def test_no_cross_view_substitution_at_threshold(self):
+        g = [[[.9, .54]], [[.54, .9]]]
+        self.assertEqual(consistent_coverage(g, g, [])["individual"], 0)
+        for margin in (-1, float("nan")):
+            with self.assertRaises(ValueError):
+                consistent_coverage(g, g, [], margin=margin)
+
     def test_independent_pair_witnesses_can_conflict(self):
         # Reference zero needs candidate A against one and B against two.
         g = [[.9, .8, .85, .7], [.6, .6, .95, .3], [.9, .4, .3, .85]]

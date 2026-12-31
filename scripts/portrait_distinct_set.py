@@ -3,6 +3,25 @@ from itertools import combinations
 from math import isfinite
 
 
+def strongest_pair(agreement, distinct, *, minimum=.75):
+    """Maximize the weaker fit, then the stronger fit, without forcing an anchor.
+
+    The caller supplies a symmetric visual distinctness check. Check only pairs
+    that could still win. Return a single best fit if all pairs are duplicates.
+    """
+    scores = tuple(agreement)
+    if not all(isfinite(x) and 0 <= x <= 1 for x in (*scores, minimum)):
+        raise ValueError("Expected finite agreements and minimum in [0, 1]")
+    order = sorted((i for i, x in enumerate(scores) if x >= minimum),
+                   key=lambda i: (-scores[i], i))
+    # At equal weaker fit, compare stronger fits before breaking ties by index.
+    for i, j in sorted(combinations(order, 2),
+                       key=lambda p: (-scores[p[1]], -scores[p[0]], p)):
+        if distinct(i, j):
+            return i, j
+    return tuple(order[:1])
+
+
 def select(agreement, separation, *, anchor=None):
     """Exhaustive small-bank selector. Missing pair keys prohibit co-selection.
 
