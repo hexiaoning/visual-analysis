@@ -54,10 +54,14 @@ def component(pic, center, motion, *, damp=False):
     return out
 
 
-def hypotheses(obs, *, local=False, damp=False):
+def hypotheses(obs, *, local=False, damp=False, motion_sigma=0.):
     if obs.shape != (512,512,3) or obs.dtype != np.uint8:
         raise ValueError("expected 512px BGR8")
     gray = cv2.cvtColor(obs,cv2.COLOR_BGR2GRAY).astype('f')
+    if not np.isfinite(motion_sigma) or not 0 <= motion_sigma <= 2:
+        raise ValueError("unsupported motion scale")
+    if motion_sigma:
+        gray = cv2.GaussianBlur(gray,(0,0),motion_sigma)
     centers = (238,370)
     motions = [drift(gray,c) for c in centers]
     parts = [localized(obs,c,d) if local else component(obs,c,d,damp=damp)
