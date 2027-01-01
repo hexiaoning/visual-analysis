@@ -6,7 +6,18 @@ import numpy as np
 import torch
 
 
-def objective(matrix, params, assignments):
+def dispersion(gram):
+    """Mean squared distance to the centroid in each feature band."""
+    return (gram.diagonal(dim1=-2, dim2=-1).mean(-1)-gram.mean((-1, -2))).clamp_min(0.)
+
+
+def spread_loss(predicted, target):
+    # The floor keeps nearly static faces from dominating the loss.
+    floor = .03*target.diagonal(dim1=-2, dim2=-1).mean(-1).clamp_min(1.e-5)
+    return torch.abs(torch.log((dispersion(predicted)+floor)/(dispersion(target)+floor))).mean()
+
+
+def objective(matrix, params, assignments, spread=False):
     # First 12 rows are basis signals. Last 4 are training targets.
     w = torch.cat([torch.ones_like(params[:, :, :1]), params], 2)
     cross = w[:, None]@matrix[:, :, :12]
@@ -20,10 +31,14 @@ def objective(matrix, params, assignments):
             +.3*torch.relu(size[:, :2]-.35).mean(1))
     matched = (cost.flatten(1)@assignments.T).min(1).values
     nearest = cost.min(1).values.mean(1)
-    return (.4*matched+.6*nearest).mean()
+    loss = (.4*matched+.6*nearest).mean()
+    if spread:
+        predicted = cross[..., :12]@w[:, None].transpose(-2, -1)
+        loss = loss+.18*spread_loss(predicted, matrix[:, :, 12:, 12:])
+    return loss
 
 
-def train(x, g, steps=450):
+def train(x, g, steps=450, spread=False):
     if (g.shape != (len(x), 4, 16, 16) or x.shape != (len(x), 14)
             or not len(x) or not np.isfinite(g).all() or not np.isfinite(x).all()):
         raise ValueError("Invalid training statistics")
@@ -38,12 +53,14 @@ def train(x, g, steps=450):
     bias.requires_grad_()
     weight = torch.zeros((14, 4, 11), requires_grad=True)
     limits = torch.tensor([1., 2., .85]+[1.25, 1.]*4)
+    if spread:
+        limits[3:] *= 3.
     opt = torch.optim.Adam([bias, weight], lr=.018)
     assignment = torch.stack([torch.eye(4)[list(p)].flatten()/4 for p in permutations(range(4))])
     for i in range(steps):
         opt.zero_grad()
         pred = limits*torch.tanh(bias+torch.einsum('ni,ijk->njk', z, weight))
-        loss = objective(g, pred, assignment)+.006*weight.square().sum()+.0004*bias.square().sum()
+        loss = objective(g, pred, assignment, spread)+.006*weight.square().sum()+.0004*bias.square().sum()
         if i in (0, steps-1):
             print(i, float(loss.detach()), flush=True)
         loss.backward()
@@ -55,4 +72,4 @@ def train(x, g, steps=450):
 if __name__ == '__main__':
     torch.set_num_threads(1)
     with np.load(sys.argv[1]) as data:
-        np.savez(sys.argv[2], **train(data['x'], data['g']))
+        np.savez(sys.argv[2], **train(data['x'], data['g'], spread='--spread' in sys.argv[3:]))
