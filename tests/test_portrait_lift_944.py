@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from portrait_lift_944 import fit, propose
+from portrait_lift_944 import fit, propose, select_views
 
 
 class TestLift(unittest.TestCase):
@@ -36,3 +36,30 @@ class TestLift(unittest.TestCase):
             propose(np.full((16, 16), 32, np.uint8), self.model)
         with self.assertRaises(ValueError):
             fit(np.full((50, 64, 64), np.nan))
+
+
+class TestRepresentatives(unittest.TestCase):
+    def test_center_cannot_override_gates(self):
+        fit, sharp = np.ones((2, 24))
+        sharp[2] = .79
+        self.assertEqual(select_views(fit, sharp, lambda i, j: False), [1])
+        sharp[2] = 1.
+        fit[2] = .45
+        self.assertEqual(select_views(fit, sharp, lambda i, j: False), [2])
+        fit[2] = .44
+        self.assertEqual(select_views(fit, sharp, lambda i, j: False), [1])
+
+    def test_rejected_neighbors_do_not_suppress_distinct_views(self):
+        fit = np.zeros(24)
+        fit[[1, 3, 6, 7, 8]] = [1., .9, .7, .7, .7]
+        pairs = {(1, 6), (1, 7), (3, 6), (3, 8), (6, 7)}
+
+        def different(i, j):
+            return tuple(sorted((i, j))) not in pairs
+
+        self.assertEqual(select_views(fit, np.ones(24), different), [1, 3])
+
+    def test_empty_or_invalid(self):
+        self.assertEqual(select_views(np.ones(24), np.zeros(24), None), [])
+        with self.assertRaises(ValueError):
+            select_views(np.ones(24), np.full(24, np.nan), None)

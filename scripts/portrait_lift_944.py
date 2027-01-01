@@ -139,10 +139,24 @@ def synthesize(code, model, structure, restore):
     features = measured_features(bgr, np.ones((512, 512), 'f'))
     fit = features@features[6::2].mean(0)
     different = distinct_views(bgr, bgr[0])
-    keep = []
-    for k in np.argsort(-fit*np.minimum(sharp, sharp[1]), kind='stable').tolist():
-        if k in (0, 5) or sharp[k] < .8*sharp[1] or fit[k] < .45:
-            continue
-        if all(different(k, j) for j in keep):
-            keep.append(k)
+    keep = select_views(fit, sharp, different)
     return np.stack(views), keep, sharp, fit
+
+
+def select_views(fit, sharp, different):
+    """Keep a qualified unperturbed prediction before deduplicating variants."""
+    fit, sharp = np.asarray(fit), np.asarray(sharp)
+    if (fit.shape != (24,) or sharp.shape != (24,)
+            or not np.isfinite([fit, sharp]).all() or sharp.min() < 0):
+        raise ValueError("Expected 24 finite measurements and nonnegative sharpness")
+    if sharp[1] == 0:
+        return []
+    score = fit*np.minimum(sharp, sharp[1])
+    order = sorted(range(1, 24), key=lambda j: (j != 2, -score[j]))
+    keep = []
+    for j in order:
+        if j == 5 or sharp[j] < .8*sharp[1] or fit[j] < .45:
+            continue
+        if all(different(j, k) for k in keep):
+            keep.append(j)
+    return keep
