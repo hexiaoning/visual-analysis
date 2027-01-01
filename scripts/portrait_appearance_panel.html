@@ -22,8 +22,10 @@ img{display:block;width:100%;border-radius:5px;margin-bottom:5px}
 <p>从右侧选出每一张与左侧参考图外观相同、五官清晰自然的人像。可多选。请同时考虑眼睛、鼻形、嘴形和整体神态。相似的发型、衣服或配色不能单独作为依据。</p>
 <nav><button id="back">上一组</button><div><button id="none">均不符合</button> <button id="unsure">无法判断</button></div><button id="next">下一组</button></nav>
 <main><div id="ref"><img id="reference" alt="清晰参考图">清晰参考</div><div id="options"></div></main>
-<footer><span id="done" aria-live="polite"></span><span>仅在本页记录，刷新前请复制结果。</span></footer>
-<details><summary>查看并复制评审记录</summary><p>同一输入的所有参考都至少选中一张时，才计入整组覆盖。统计仅限本次展示的参考。记录仅包含图像散列和选择。未回答和无法判断均不计为命中。外观评价不能用于确认身份。</p><textarea readonly aria-label="评审记录"></textarea></details>
+<footer><span id="done" aria-live="polite"></span><span>刷新前请保存进度。记录只含图片编号与选择。</span></footer>
+<nav><button id="save">保存进度</button><button id="resume">读取进度</button>
+<input type="file" accept=".json" id="file" hidden><span id="msg" role="status"></span></nav>
+<details><summary>查看并复制评审记录</summary><p>同一输入的所有参考都至少选中一张时，才计入整组覆盖。统计仅限本次展示的参考。含对照题时仅显示进度，对照题单独统计。未回答和无法判断均不计为命中。外观评价不能用于确认身份。</p><textarea readonly aria-label="评审记录"></textarea></details>
 <script>
 const data=/*PAYLOAD*/;
 const get=id=>document.querySelector(id);
@@ -43,7 +45,7 @@ function update(){
  get("#pos").textContent="第 "+(at+1)+" / "+answers.length+" 张参考";
  get("#back").disabled=at===0;
  get("#next").disabled=at+1===answers.length||a.state==="pending";
- get("#done").textContent="已评 "+finished+" 张，符合 "+hit+" 张，无法判断 "+unsure+" 张。整组覆盖 "+complete+" / "+covered.size;
+ get("#done").textContent=data.blind ? "已评 "+finished+" / "+answers.length+"，含对照题" : "已评 "+finished+" 张，符合 "+hit+" 张，无法判断 "+unsure+" 张。整组覆盖 "+complete+" / "+covered.size;
  for(const state of ["none","unsure"])get("#"+state).setAttribute("aria-pressed",a.state===state);
  data.items[at].choices.forEach((key,j)=>{
   const btn=get("#options").children[j], yes=a.selected.includes(key);
@@ -77,5 +79,41 @@ for(const state of ["none","unsure"])get("#"+state).onclick=()=>{
 get("#back").onclick=()=>{if(at>0){at--;draw()}};
 get("#next").onclick=()=>{if(at+1<answers.length&&answers[at].state!=="pending"){at++;draw()}};
 get("textarea").onclick=event=>event.target.select();
+get("#save").onclick=()=>{
+ const blob=new Blob([get("textarea").value],{type:"application/json"});
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(blob);
+ link.download="portrait-review-"+Date.now()+".json";
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+};
+get("#resume").onclick=()=>get("#file").click();
+get("#file").onchange=async event=>{
+ const file=event.target.files[0];
+ if(!file)return;
+ try {
+  if(file.size>Math.max(2000000,get("textarea").value.length*4))throw Error();
+  const rows=JSON.parse(await file.text());
+  if(!Array.isArray(rows)||rows.length!==answers.length)throw Error();
+  const restored=rows.map((r,i)=>{
+   const t=data.items[i];
+   if(r.input!==t.input||r.reference!==t.reference||
+      JSON.stringify(r.choices)!==JSON.stringify(t.choices)||
+      !["match","none","unsure","pending"].includes(r.state)||
+      !Array.isArray(r.selected)||new Set(r.selected).size!==r.selected.length||
+      !r.selected.every(x=>t.choices.includes(x))||
+      (r.state==="match")!==Boolean(r.selected.length))throw Error();
+   return {state:r.state,selected:r.selected};
+  });
+  if(answers.some(a=>a.state!=="pending")&&!confirm("用文件中的进度替换当前选择？"))return;
+  restored.forEach((a,i)=>answers[i]=a);
+  at=answers.findIndex(a=>a.state==="pending");
+  if(at<0)at=answers.length-1;
+  draw();
+  get("#msg").textContent="已读取进度";
+ } catch {
+  get("#msg").textContent="记录不匹配或格式有误，当前进度未变";
+ } finally {event.target.value="";}
+};
 draw();
 </script></html>
