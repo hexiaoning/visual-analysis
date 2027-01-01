@@ -94,7 +94,7 @@ def choose(values, links):
     return list(best)
 
 
-def screen(observed, frames, calibration, detect):
+def screen(observed, frames, calibration, detect, *, shape_cutoff=None):
     """Use the established 512px BGR gates, without privilege for an anchor."""
     from portrait_aligned_novelty_1020 import distinct
     from portrait_echo_1008 import fit
@@ -119,6 +119,9 @@ def screen(observed, frames, calibration, detect):
             for i in range(j):
                 if values[i] is not None and different(i, j) and distinct(frames[i], frame):
                     links.append((i, j))
+    if shape_cutoff is not None:
+        from portrait_shape_veto_1043 import filter_links
+        links = filter_links(frames, links, shape_cutoff)
     return dict(rows=rows, links=links, ids=choose(values, links))
 
 
