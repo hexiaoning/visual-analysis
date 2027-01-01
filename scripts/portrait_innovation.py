@@ -1,137 +1,142 @@
-"""Separate observed contrast from unsupported detail in generated portraits."""
+"""Predict local missing-detail responses and sample correlated fields from one observation."""
 import cv2
 import numpy as np
 
-
-def layers(image):
-    if image.shape != (512, 512, 3) or image.dtype != np.uint8:
-        raise ValueError("Need aligned 512x512 BGR8")
-    y = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY).astype('f')
-    stack = [y]+[cv2.GaussianBlur(y, (0, 0), s) for s in (1., 2.5, 6., 14.)]
-    return [a-b for a, b in zip(stack, stack[1:])], stack[-1]
+import portrait_generator_shapes as generator
+import portrait_joint_heads as joint
 
 
-def innovation(x, y, window):
-    """Separate the local prediction along x from its unexplained residual."""
-    def mean(a):
-        return cv2.boxFilter(a, -1, (window, window))
-
-    xx, xy = mean(x*x), mean(x*y)
-    coefficient = xy / np.maximum(xx, 1.e-5)
-    residual = y-coefficient*x
-    strength = np.sqrt((xx+.04)/(mean(residual*residual)+.04))
-    return residual*np.minimum(1., strength), np.clip(coefficient-1., 0., .5)*x
+def _cells(plane):
+    return plane.reshape(32, 4, 32, 4).transpose(0, 2, 1, 3).reshape(32, 32, 16)
 
 
-def proposals(observation, generated):
-    """Vary new detail independently from the gain on recorded edges."""
-    a, coarse = layers(observation)
-    b, shading = layers(generated)
-    base = observation.astype('f')
-    new = np.zeros_like(coarse)
-    gain = np.zeros_like(coarse)
-    for i, (x, y) in enumerate(zip(a, b)):
-        delta, boost = innovation(x, y, (15, 25, 45, 69)[i])
-        new += delta
-        gain += (.65*boost+(.14, .15, .06, 0.)[i]*x)
-    new += np.clip(shading-coarse, -12., 12.)
-    for amount in (.18, .4, .65, .9, 1.25):
-        yield np.clip(np.rint(base+(gain+amount*new)[..., None]), 0, 255).astype(np.uint8)
+def _center(x):
+    return x-x.mean(-1, keepdims=True)
 
 
-def choose(fit, sharp, distinct):
-    """Choose the best measured agreement after a relative clarity check."""
-    f, s = np.asarray(fit), np.asarray(sharp)
-    if (f.shape != (15,) or s.shape != f.shape or not np.isfinite([f, s]).all()
-            or (s < 0.).any()):
-        raise ValueError("Expected fourteen proposals and an observation")
-    # 0..1 are raw model views, 2..3 are direct edge injection controls.
-    # Never select multiple strengths of one generated view.
-    order = sorted(range(4, 14), key=lambda k: (-f[k], -s[k]))
-    kept = []
-    for k in order:
-        if f[k] < .75 or s[k] < max(1.12*s[-1], .88*s[k%2]) or s[k] <= 0.:
-            continue
-        if all(k%2 != j%2 and distinct(k, j) for j in kept):
-            kept.append(k)
-    return kept
+def _features(gray):
+    # Every prediction has the same phase relative to its 4x4 camera cell.
+    p = np.pad(np.float32(gray), 4, mode='reflect')
+    patches = np.lib.stride_tricks.sliding_window_view(p, (12, 12))[::4, ::4]
+    contrast = np.sqrt(np.var(patches, axis=(2, 3))+64.)[..., None]
+    # Retain the full center, with two-pixel samples in the surrounding ring.
+    ring = patches.reshape(32, 32, 6, 2, 6, 2).mean((3, 5)).reshape(32, 32, 36)
+    features = _center(np.concatenate([ring, _cells(gray)], axis=-1))/contrast
+    return np.concatenate([features, np.ones_like(contrast)], axis=-1), contrast
 
 
-def matched_texture(observation, generated, amount):
-    """Retain model shading and local contrast, steering edges toward observations."""
-    if not np.isfinite(amount) or not 0. <= amount <= 1.:
-        raise ValueError("Mix must lie in the unit interval")
-    a, _ = layers(observation)
-    b, _ = layers(generated)
-    change = np.zeros_like(a[0])
-    for i, (x, y) in enumerate(zip(a, b)):
-        width = (19, 33, 51, 79)[i]
+def _observed(gray, truth):
+    """Training only. Estimate signed phase and detail errors from the paired original."""
+    gray = np.float32(gray)
+    residue = _center(_cells(np.float32(truth)-gray))
+    blur = cv2.GaussianBlur(gray, (0, 0), 1.2)
+    dy, dx = np.gradient(cv2.GaussianBlur(gray, (0, 0), .65))
+    basis = [_center(_cells(channel)) for channel in (dx, dy, gray-blur)]
+    # Form correlation over a small neighborhood. Weak gradients carry little weight.
+    def local(x):
+        return cv2.GaussianBlur(np.mean(x, axis=-1), (3, 3), .72)
 
-        def rms(z):
-            return np.sqrt(cv2.boxFilter(z*z, -1, (width, width))+.04)
-
-        observed, synthetic = rms(x), rms(y)
-        target = np.clip(synthetic, observed*.95, observed*(1.45 if i < 2 else 1.25))
-        # Bound the amplification of weak responses in either image.
-        w = amount*(1., .91, .74, .46)[i]
-        mix = x*np.minimum(2., synthetic/observed)*w+y*(1.-w)
-        change += mix*np.clip(target/rms(mix), .45, 2.)-y
-    return np.rint(generated.astype('f')+change[..., None]).clip(0, 255).astype(np.uint8)
+    norm = local(residue**2)+6.
+    responses = np.stack([local(residue*b)/np.sqrt(norm*(local(b*b)+4.)) for b in basis], -1)
+    return residue, responses
 
 
-def choose_texture(fit, sharp, different):
-    """Pick the most supported generated view still retaining broad-scale contrast."""
-    f, s = np.asarray(fit), np.asarray(sharp)
-    if (f.shape != (7,) or s.shape != f.shape or not np.isfinite([f, s]).all()
-            or (s < 0.).any()):
-        raise ValueError("Expected three pairs and an observation")
-    ids = []
-    for j in sorted(range(6), key=lambda k: -f[k]*min(s[k], 1.25*s[-1])):
-        if f[j] < .75 or s[j] <= 0 or s[j] < 1.05*s[-1]:
-            continue
-        if all(j%2 != k%2 and different(j, k) for k in ids):
-            ids.append(j)
-    return ids
+def _design(features, signed):
+    return np.concatenate([features, *(features*signed[..., j:j+1] for j in range(3))], -1)
 
 
-def replay_costs(images):
-    """Best Gaussian reblur error per proposal on the central face crop."""
-    if images.shape != (21, 512, 512, 3) or images.dtype != np.uint8:
-        raise ValueError("Expected 20 candidates followed by their observation")
-    def crop(x):
-        return cv2.cvtColor(x[148:450, 96:416], cv2.COLOR_BGR2GRAY).astype('f')
+def fit(coarse, truth):
+    """Pool regression statistics and a low-rank covariance. Store no training faces."""
+    if (coarse.shape != truth.shape or coarse.ndim != 3 or coarse.shape[1:] != (128, 128)
+            or len(coarse) < 64 or coarse.dtype != np.uint8 or truth.dtype != np.uint8):
+        raise ValueError("Expected at least 64 aligned 128px training pairs")
+    fields = []
+    gram = np.zeros((212, 212), np.float64)
+    cross = np.zeros((212, 16), np.float64)
+    roi = np.s_[9:28, 6:26]
+    for pic, original in zip(coarse, truth):
+        # Mirror both members so the learned covariance respects left and right.
+        for a, b in ((pic, original), (pic[:, ::-1], original[:, ::-1])):
+            features, scale = _features(a)
+            residual, signed = _observed(a, b)
+            fields.append(signed[roi].ravel())
+            x = _design(features[roi], signed[roi]).reshape(-1, 212)
+            y = (residual[roi]/scale[roi]).reshape(-1, 16)
+            gram += x.T@x
+            cross += x.T@y
+    ridge = len(fields)*.035
+    weights = np.linalg.solve(gram+np.eye(212)*ridge, cross)
+    samples = np.stack(fields)
+    mean = samples.mean(0)
+    samples -= mean
+    values, vecs = np.linalg.eigh((samples.T@samples)/len(samples))
+    if not values[-8] > 1.e-5:
+        raise ValueError("Insufficient variation in training residuals")
+    modes = vecs[:, -16:][:, ::-1].T.copy()
+    modes *= np.sign(modes[np.arange(16), np.abs(modes).argmax(1)])[:, None]
+    modes *= np.sqrt(np.maximum(values[-16:][::-1], 0.))[:, None]
+    return np.float32(weights), mean.reshape(19, 20, 3), modes.reshape(16, 19, 20, 3)
 
-    obs = crop(images[-1])
-    region = np.s_[32:-32, 32:-32]
-    spec = [(0, 0.), (9, 1.), (17, 2.), (33, 4.), (65, 8.)]
-    measured = []
-    for image in images[:-1]:
-        y = crop(image)
-        errors = []
-        for kernel, sigma in spec:
-            q = cv2.GaussianBlur(y, (kernel, kernel), sigma) if kernel else y
-            errors.append(float(np.sqrt(((q[region]-obs[region])**2).mean())))
-        measured.append(errors)
-    return np.asarray(measured)
+
+def load(path):
+    if str(path).lower().endswith('.onnx'):
+        from portrait_edge_posterior import EdgeModel
+        return EdgeModel(path)
+    with np.load(path, allow_pickle=False) as z:
+        if z['version'].item() != 1:
+            raise ValueError("Unknown innovation model")
+        model = z['weights'], z['mean'], z['modes']
+    for a, shape in zip(model, [(212, 16), (19, 20, 3), (16, 19, 20, 3)]):
+        if (a.shape != shape or a.dtype != np.float32 or not np.isfinite(a).all()
+                or np.max(np.abs(a)) > 20.):
+            raise ValueError("Invalid innovation model")
+    return model
 
 
-def choose_replay(fit, sharp, costs, different, *, require_blur=False):
-    """Require a replay within the measured contrast envelope before ranking."""
-    f, s, c = map(np.asarray, (fit, sharp, costs))
-    if (f.shape != (21,) or s.shape != f.shape or c.shape != (20, 5)
-            or not np.isfinite([f, s]).all() or not np.isfinite(c).all()
-            or (s < 0).any() or (c < 0).any()):
-        raise ValueError("Expected fit, clarity and five replay errors per view")
-    allowed = [j for j in range(20) if f[j] >= .75 and s[j] > 0.
-               and s[j] >= 1.12*s[-1] and min(c[j]) <= 2.+3.*s[-1]]
-    if require_blur:
-        allowed = [j for j in allowed if c[j, 0] > 0. and min(c[j]) <= .95*c[j, 0]]
-    # Avoid rewarding arbitrary high-frequency amplification.
-    def utility(j):
-        gain = 1.-min(c[j])/c[j, 0] if require_blur else 0.
-        return (1.+gain)*f[j]*min(s[j], 1.35*s[-1])/(1.+min(c[j])/(4.+12.*s[-1]))
-    kept = []
-    for j in sorted(allowed, key=utility, reverse=True):
-        if all(j%2 != k%2 and different(k, j) for k in kept):
-            kept.append(j)
-    return kept
+def fields(mean, modes):
+    """Opposite directions share a face-wide pattern of correlated local changes."""
+    yield mean
+    # Balanced sign patterns across the sixteen learned components.
+    idx = np.arange(16)
+    for bit in (1, 2, 4, 8):
+        signs = np.where((idx & bit) == 0, 1., -1.).astype(np.float32)
+        delta = np.einsum('i,iyxc->yxc', signs, modes)
+        for sign in (-1., 1.):
+            yield np.clip(mean+sign*4.*delta, -.84, .84)
+
+
+def guides(raw, predict, model):
+    import portrait_edge_posterior as edge
+    if isinstance(model, edge.EdgeModel):
+        yield from edge.guides(raw, predict, model)
+        return
+    side = joint._side(raw)
+    camera = joint.BlockMeanCamera(128//side)
+    central = next(joint.candidates(raw, predict))
+    features, scale = _features(cv2.cvtColor(central, cv2.COLOR_BGR2GRAY))
+    roi = np.s_[9:28, 6:26]
+    weights, mean, modes = model
+    y, x = np.indices((76, 80), np.float32)
+    taper = np.clip(np.minimum.reduce([x, 79-x, y, 75-y])/9., 0., 1.)
+    for signed in fields(mean, modes):
+        delta = _center(_design(features[roi], signed)@weights)*scale[roi]
+        detail = delta.reshape(19, 20, 4, 4).transpose(0, 2, 1, 3).reshape(76, 80)
+        pic = np.float32(central)
+        pic[36:112, 24:104] += (taper*52.*np.tanh(detail/52.))[..., None]
+        yield camera.project_smooth(raw, np.uint8(np.clip(np.rint(pic), 0, 255)))
+
+
+def render(raw, predict, model, encode, decode):
+    """Encode each hypothesis afresh, without warping a common generated face."""
+    camera = joint.BlockMeanCamera(512//joint._side(raw))
+    grid = generator.grid((), (0., 0., 0.))
+    for small in guides(raw, predict, model):
+        preview = cv2.resize(small, (512, 512), interpolation=cv2.INTER_CUBIC)
+        draft = decode((*encode(preview), grid))
+        if draft.shape != preview.shape or draft.dtype != np.uint8:
+            raise ValueError("Expected 512px BGR8 generator output")
+        error = float(np.mean((np.float32(camera.forward(draft))-raw)**2)**.5)
+        picture = camera.project_smooth(raw, draft)
+        if not camera.contains(raw, picture):
+            raise ArithmeticError("Innovation failed exact replay")
+        yield picture, error
