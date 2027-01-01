@@ -22893,3 +22893,13 @@ F 盘 portrait-real-motion-1064 的 reproduction.md 中按 prep64、run64、meas
 450、1500 步及继续训练后的固定检查全池命中分别为 2、4、3 / 48。筛选入选分别为 2、0、3 张，均 0/48，双覆盖均 0/19。比较多相位平均两张与真实首尾帧的局部中频差分，幅度比中位数 0.248、0.394、0.651，允许交换顺序的一致度中位数 0.061、0.064、0.091。变化增强仍无可靠对应。目视闭眼和口罩边界仍模糊。开发结果用于决定继续训练，不作为独立盲测。
 
 F 盘 portrait-real-pairnet-1065 的 reproduction.md 保存运行脚本，依次执行 pairs50、prep64、learn65、infer65、eval65、learn65b、infer65b、eval65b、report65，参数为 0 和实验目录。learn 与 infer 使用本地 Torch CPU 研究环境，其余使用 OpenVINO 环境。review.html 展示两轮各六项输出。
+
+## 第 1066 轮 · FFTformer 预训练去模糊与双模型残差
+
+核对 [FFTformer 原作者仓库](https://github.com/kkkls/FFTformer)，用 [DBIS 实现](https://github.com/illaitar/deblurring-is-solved/tree/02bba4de02a9e56cf2f5ca1e2419abec05092f9d/dbis/fftformer) 和 [模型文件](https://huggingface.co/Illaitar/dbis/tree/a88b327cadec3a3c8554fdd3c05542acc1355804) 中的 GoPro 与 RealBlur-J safetensors。按仓库 LFS SHA256 和单模型元数据复核，严格加载。运行前获取模型，推理进程禁用网络和清晰参考。Windows CPU 上 11 组的两个 256 分支共约 326 秒，128 分支约 117 秒，有并行负载。未部署到应用。
+
+沿用 RB2V 12 组开发素材，出画一组计 4 次未命中。单张输入按面积缩到 256，再将预测残差映回 512。GoPro、RealBlur-J、仅融合两者同向变化分别通过固定联合检查 6、0、7 / 48。另两项偏向单侧的残差修正为 5、0 / 48。五张全池事后可匹配 9/48，自动筛选仅 4/48。对比度扩展到两倍的 128 分支，GoPro 直接残差 8/48，加强局部边缘后 4/48，筛选后 5/48。两个池的自动结果均为双覆盖 0/19。同池不同索引事后匹配的两对不能证明人眼同貌或具有明显差异。
+
+四个五官区域比较 1 至 5 像素尺度的亮度变化，相对原输入的四帧平均误差有所下降的组数，256 GoPro、RealBlur-J、同向融合、128 修正、128 加强分别为 1、3、5、4、0 / 11。后一项全部通过清晰度门槛，提示该门槛对锐化敏感。未达到目标。
+
+F 盘 portrait-concert-1066 的 reproduction.md 中按 prep64、infer66、run66、eval66、small66、smallrun66、smalleval66、bands66、report66 运行，参数为 0 和实验目录。infer66 和 small66 用 Torch CPU 环境。按上述固定版本恢复 dbis/fftformer 及两个元数据指定的权重，在独立实验目录 dbis/restore.py 写入 class Restorer: mult = 32 以只调用模型 forward。review.html 保存 132 幅对比图。
