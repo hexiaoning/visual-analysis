@@ -43,15 +43,16 @@ def render_shutter(image, coefficients, n=7):
 
 
 def render_biased_shutter(image, coefficients, n=7):
-    """Render P0..P3. Return views and the signed sensor correction for replay."""
+    """Render P0..P3 or P0..P4. Return views and the signed sensor correction for replay."""
     if (image.ndim != 3 or image.dtype != np.uint8 or image.shape[2] != 3
-            or coefficients.shape != (4, *image.shape[:2])
+            or coefficients.ndim != 3 or coefficients.shape[0] not in (4, 5)
+            or coefficients.shape[1:] != image.shape[:2]
             or not np.isfinite(coefficients).all()):
-        raise ValueError("Expected a BGR8 crop and four finite coefficient maps")
+        raise ValueError("Expected a BGR8 crop and four or five finite coefficient maps")
     # Clip the shared shift before adding it, retaining chroma even near saturation.
     shift = np.rint(coefficients[0]).clip(-image.min(2).astype(int),
                                           255-image.max(2)).astype(np.int16)
     corrected = (image+shift[..., None]).astype(np.uint8)
-    motion = np.zeros_like(coefficients)
-    motion[:3] = coefficients[1:]
+    motion = np.zeros_like(coefficients[:4])
+    motion[:len(coefficients)-1] = coefficients[1:]
     return (*render_shutter(corrected, motion, n), shift)
