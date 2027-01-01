@@ -63,7 +63,11 @@ def unique_sources(ids):
 
 def candidates(clean, anchor, bank, pts, target, detect):
     priors = [bank[2], bank[3], *[warp(bank[j], pts[j], target) for j in (2, 3)]]
-    pics = np.stack([bank[0], anchor, *priors])
+    return rank(clean, bank[0], anchor, priors, detect), priors
+
+
+def rank(clean, raw, anchor, priors, detect):
+    pics = np.stack([raw, anchor, *priors])
     records = [fit(clean, p) for p in pics]
     strength = [float(edge_strength(p)) for p in pics]
     detections = [float(detect(p)) for p in priors]
@@ -75,4 +79,4 @@ def candidates(clean, anchor, bank, pts, target, detect):
                 and all(distinct(j, k) for k in chosen)):
             chosen.append(j)
     return dict(ids=unique_sources(chosen) or [1], fit=[v['eye'] for v in records], edge=strength,
-                detections=detections, replay=records), priors
+                detections=detections, replay=records)
