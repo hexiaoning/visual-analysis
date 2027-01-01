@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from portrait_exposure_replay_1038 import low_band, project, replay
+from portrait_exposure_replay_1038 import choose, low_band, project, replay
 
 
 class ExposureTest(unittest.TestCase):
@@ -37,6 +37,15 @@ class ExposureTest(unittest.TestCase):
         np.testing.assert_array_equal(low_band(x, b, 3., .5), x + 20)
         with self.assertRaises(ValueError):
             low_band(x, b, 1, 2)
+
+    def test_all_pairs_required(self):
+        self.assertEqual(choose([None] * 16, []), [])
+        self.assertEqual(choose([None, .8, .9], []), [2])
+        self.assertEqual(choose([.8, .9, .95], [(0, 1), (1, 2)]), [1, 2])
+        self.assertEqual(choose([1, .1, .1, .1], [(0, 1), (1, 2), (1, 3), (2, 3)]), [1, 2, 3])
+        self.assertEqual(choose([.9] * 16, [(0, 15)]), [0, 15])
+        with self.assertRaises(ValueError):
+            choose([.9], [(0, 1)])
 
     def test_reject_bad_inputs(self):
         a = np.zeros((2, 4, 4, 3), dtype=np.uint8)

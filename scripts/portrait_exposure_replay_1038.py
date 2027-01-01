@@ -65,6 +65,63 @@ def error(a, b):
     return float(np.abs(a.astype(np.float32) - b).mean())
 
 
+def choose(values, links):
+    """Highest cardinality mutually distinct set, breaking ties by evidence.
+
+    None excludes a frame. No special status for a first frame or a prior.
+    """
+    if not 1 <= len(values) <= 16:
+        raise ValueError("expected up to 16 estimates")
+    if any(v is not None and not np.isfinite(v) for v in values):
+        raise ValueError("non-finite evidence")
+    neighbors = [set() for _ in values]
+    for i, j in links:
+        if not 0 <= i < j < len(values):
+            raise ValueError("expected ordered pairs")
+        neighbors[i].add(j)
+    best = ()
+
+    def search(picked, remaining):
+        nonlocal best
+        if len(picked) + len(remaining) < len(best):
+            return
+        if (len(picked), sum(values[i] for i in picked)) > (len(best), sum(values[i] for i in best)):
+            best = picked
+        for pos, idx in enumerate(remaining):
+            search(picked + (idx,), [j for j in remaining[pos+1:] if j in neighbors[idx]])
+
+    search((), [i for i, val in enumerate(values) if val is not None])
+    return list(best)
+
+
+def screen(observed, frames, calibration, detect):
+    """Use the established 512px BGR gates, without privilege for an anchor."""
+    from portrait_aligned_novelty_1020 import distinct
+    from portrait_echo_1008 import fit
+    from portrait_guided_phase import edge_strength
+    from portrait_reference_gate_1031 import features, resolved
+    from portrait_retain_anchor import distinct_views
+
+    if not 1 <= len(frames) <= 16:
+        raise ValueError("expected one to sixteen frames")
+    different = distinct_views(frames, observed)
+    rows, values, links = [], [], []
+    for j, frame in enumerate(frames):
+        clear = resolved(features(frame), calibration)
+        confidence = float(detect(frame))
+        result = fit(observed, frame)
+        eye, train = float(result['eye']), float(result['train'])
+        rows.append(dict(clear=clear, detector=confidence, eye=eye, train=train,
+                         edge=float(edge_strength(frame))))
+        passed = clear and confidence >= .32 and min(eye, train) >= .55
+        values.append(eye + train if passed else None)
+        if passed:
+            for i in range(j):
+                if values[i] is not None and different(i, j) and distinct(frames[i], frame):
+                    links.append((i, j))
+    return dict(rows=rows, links=links, ids=choose(values, links))
+
+
 def evaluate(image, directory, output):
     from PIL import Image
     frames = np.stack([np.asarray(Image.open(directory / f"{i:02}.png").convert("RGB"))
