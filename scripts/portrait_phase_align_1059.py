@@ -5,14 +5,14 @@ import numpy as np
 from portrait_preimage import BlockMeanCamera
 
 
-def align(obs, raw):
+def displaced(obs, raw):
     """Estimate local displacement in the sensor grid before mean projection."""
     if (obs.shape not in [(n,n,3) for n in (16,32,64)] or obs.dtype != np.uint8
             or raw.shape != (512,512,3) or raw.dtype != np.uint8):
         raise ValueError("expected a BGR8 thumbnail and a 512px prediction")
     n = len(obs)
     cam = BlockMeanCamera(512//n)
-    yield cam.project_smooth(obs,raw)
+    yield raw
     target = cv2.cvtColor(obs,cv2.COLOR_BGR2GRAY).astype('f')
     y = cv2.cvtColor(raw,cv2.COLOR_BGR2GRAY).astype('f')
     v,u = np.indices(y.shape,dtype='f')
@@ -38,7 +38,12 @@ def align(obs, raw):
         if step in (0,3):
             dx,dy = cv2.split(cv2.resize(flow,(512,512),interpolation=cv2.INTER_CUBIC))
             image = cv2.remap(raw,u+dx,v+dy,cv2.INTER_CUBIC,borderMode=cv2.BORDER_REFLECT)
-            yield cam.project_smooth(obs,image)
+            yield image
+
+
+def align(obs, raw):
+    for image in displaced(obs, raw):
+        yield BlockMeanCamera(512//len(obs)).project_smooth(obs,image)
 
 
 def shift_audit(left, right, similarity):
