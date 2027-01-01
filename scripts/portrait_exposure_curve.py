@@ -8,8 +8,11 @@ from portrait_phase_decoder import PhaseDecoder
 from portrait_shutter_integral import average_coefficients
 
 
-def evaluate_path(x, coefficients, intervals):
-    weights = x.new_tensor([average_coefficients(a, b) for a, b in intervals])
+def evaluate_path(x, coefficients, intervals, *, free_bias=False):
+    basis = [average_coefficients(a, b) for a, b in intervals]
+    if free_bias:
+        basis = [(1., *row[:3]) for row in basis]
+    weights = x.new_tensor(basis)
     return x+F.conv2d(coefficients, weights[:, :, None, None])
 
 
@@ -24,11 +27,11 @@ class ExposureCurve(PhaseDecoder):
         return super().forward(x)-x
 
 
-def loss(x, coefficients, target):
+def loss(x, coefficients, target, *, free_bias=False):
     if target.ndim != 4 or target.shape != coefficients.shape or target.shape[1] != 4:
         raise ValueError("Expected four temporal coefficients and four views")
     intervals = [((j-1)/7., (j+1)/7.) for j in (-6, -2, 2, 6)]
-    pred = evaluate_path(x, coefficients, intervals)
+    pred = evaluate_path(x, coefficients, intervals, free_bias=free_bias)
     stack = torch.cat((pred, target), 1)
     distance = 0.
     for width in (3, 7, 13):
