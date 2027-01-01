@@ -1,4 +1,5 @@
 #include "operations.h"
+#include "supported_crop.h"
 #include "incident_reports.h"
 #include "block_portrait.h"
 #include "people.h"
@@ -293,12 +294,19 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
         }
     }
     auto pose = suppliedPortraitAlignment(request);
+    bool detectionRetry = false;
     if (!pose) {
         localPath(models / L"scrfd_10g_bnkps.onnx");
         if (includeMoireCandidate)
             pose = centeredScreenAlignment(source, models);
         if (!pose)
             pose = largestPortraitAlignment(source, models, preferGpu);
+        if (!pose) {
+            cv::Mat detectionView;
+            cv::GaussianBlur(source, detectionView, {}, 1.5);
+            pose = largestPortraitAlignment(detectionView, models, preferGpu);
+            detectionRetry = true;
+        }
         if (!pose)
             throw std::runtime_error("No face detected for screen portrait restoration");
     }
@@ -306,14 +314,14 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
     auto croppedPose = *pose;
     const auto roi = screenViewport(source.size(), croppedPose);
     const auto capture = source(roi).clone();
-    cv::Mat raw, phase;
-    cv::warpAffine(capture, raw, croppedPose, {512, 512}, cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+    const auto crop = screen::supportedCrop(capture, croppedPose);
+    const auto& raw = crop.pixels;
+    cv::Mat phase;
     const auto peaks = screen::detect(capture);
     if (peaks.periods.empty())
         phase = raw;
     else
-        cv::warpAffine(screen::averagePeriods(capture, peaks), phase, croppedPose, raw.size(),
-                       cv::INTER_LINEAR, cv::BORDER_REFLECT_101);
+        phase = screen::supportedCrop(screen::averagePeriods(capture, peaks), croppedPose).pixels;
     const auto decision = screen::selectBase(raw, raw, phase, peaks, croppedPose);
     const auto& previous = decision.usePhase ? phase : raw;
     const auto fine = screen::retainLowFrequencies(raw, phase, preferGpu);
@@ -345,7 +353,7 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
         alignedScales = screen::emphasizeLuminanceScales(alignedFine.image, preferGpu);
         moire = restoreMoirePortrait(source, *pose, models, preferGpu, cancel);
     }
-    const std::array variants{
+    std::array variants{
         std::pair{"representative", representative}, std::pair{"phase", phase}, std::pair{"fine", fine.image},
         std::pair{"mild", mild}, std::pair{"moderate", scales.moderate}, std::pair{"broad", scales.broad},
         std::pair{"contours", scales.contours},
@@ -355,10 +363,22 @@ Json portraitScreen(const Json& request, const std::filesystem::path& models, co
         std::pair{"aligned-broad", alignedScales.broad},
         std::pair{"aligned-contours", alignedScales.contours},
     };
+    const int missing = cv::countNonZero(crop.outside);
+    if (missing) {
+        for (auto& variant : variants) {
+            auto& pixels = variant.second;
+            if (!pixels.empty()) {
+                pixels = pixels.clone();
+                raw.copyTo(pixels, crop.outside);
+            }
+        }
+    }
     auto saved = writePortraitVariants(output, variants, cancel);
     const auto& m = *pose;
     Json result{{"output", pathText(output)}, {"variants", std::move(saved)}, {"replacement", replacement},
                 {"screen_directions", peaks.periods.size()},
+                {"detection_retry", detectionRetry},
+                {"observed_fraction", 1.-double(missing)/raw.total()},
                 {"preparation_device", fine.usedOpenCl || scales.usedOpenCl || alignedScales.usedOpenCl ? "opencl-gpu" : "cpu"},
                 {"elapsed_ms", std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - begin).count()}, {"source_to_aligned",

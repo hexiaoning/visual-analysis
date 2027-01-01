@@ -21,6 +21,8 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+from portrait_supported_crop import supported_crop
+
 
 ANCHORS = np.float32([[192.98, 239.95], [318.90, 240.19], [256.63, 314.02],
                       [201.26, 371.41], [313.09, 371.15]])
@@ -40,6 +42,20 @@ def session_run(net, tensor):
 
 
 def align(image, models):
+    # Retry detection only. Always sample the original photograph.
+    for retry in (False, True):
+        view = cv2.GaussianBlur(image, (0, 0), 1.5) if retry else image
+        found = _alignment(view, models)
+        if found is not None:
+            matrix, score = found
+            crop, support = supported_crop(image, matrix)
+            return crop, {"score": score, "source_to_face": matrix.tolist(),
+                          "detection_retry": retry,
+                          "observed_fraction": float(np.mean(support == 1))}
+    raise ValueError("No face could be aligned. For a pre-aligned square portrait use --aligned.")
+
+
+def _alignment(image, models):
     height, width = image.shape[:2]
     scale = 640 / max(width, height)
     size = (max(1, round(width * scale)), max(1, round(height * scale)))
@@ -66,9 +82,8 @@ def align(image, models):
             continue
         fitted = cv2.transform(observed[None], matrix)[0]
         if np.linalg.norm(fitted - ANCHORS, axis=1).max() <= 512 * .14:
-            crop = cv2.warpAffine(image, matrix, (512, 512), borderMode=cv2.BORDER_REFLECT_101)
-            return crop, {"score": score, "source_to_face": matrix.tolist()}
-    raise ValueError("No face could be aligned. For a pre-aligned square portrait use --aligned.")
+            return matrix, score
+    return None
 
 
 def restore(net, crop):
