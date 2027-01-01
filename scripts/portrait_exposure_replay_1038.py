@@ -94,7 +94,7 @@ def choose(values, links):
     return list(best)
 
 
-def screen(observed, frames, calibration, detect, *, shape_cutoff=None):
+def screen(observed, frames, calibration, detect, *, shape_cutoff=None, clarity=None):
     """Use the established 512px BGR gates, without privilege for an anchor."""
     from portrait_aligned_novelty_1020 import distinct
     from portrait_echo_1008 import fit
@@ -107,7 +107,7 @@ def screen(observed, frames, calibration, detect, *, shape_cutoff=None):
     different = distinct_views(frames, observed)
     rows, values, links = [], [], []
     for j, frame in enumerate(frames):
-        clear = resolved(features(frame), calibration)
+        clear = resolved(features(frame), calibration) if clarity is None else bool(clarity(frame))
         confidence = float(detect(frame))
         result = fit(observed, frame)
         eye, train = float(result['eye']), float(result['train'])
