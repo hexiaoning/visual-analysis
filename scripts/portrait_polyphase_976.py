@@ -29,9 +29,9 @@ def compile_polyphase(params, device="CPU", size=512):
     return core.compile_model(ov.Model([y], [p]), device, config)
 
 
-def phase_average(net, x):
+def phase_average(net, x, channels=5):
     """Average aligned logits over four grid origins without wrapping edges."""
-    total = np.zeros((5, *x.shape[-2:]), np.float32)
+    total = np.zeros((channels, *x.shape[-2:]), np.float32)
     count = np.zeros_like(x[0])
     padded = np.pad(x, ((0, 0), (0, 0), (0, 1), (0, 1)), mode='reflect')
     h, w = x.shape[-2:]
