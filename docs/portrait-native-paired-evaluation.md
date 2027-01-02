@@ -23931,3 +23931,18 @@ Windows 离线研究。沿用 4 行 × 16 列的均值取整相机，在 CelebA 
 现场图 1 保留原自适应路径。图 2 从网纹和光照路径改选新增路径，眼部仍暗，面颊有色斑。图 3 新路径没有明确镜框，但与原有无明显镜框的候选相近，仍只选原两种解释。推测不得当作现场事实。没有接入交付版。
 
 [现场三图及回放](F:/Data/Build/visual-analysis-dev/portrait-screen-decoder-1132/field.html) · [模拟屏摄与反光对照](F:/Data/Build/visual-analysis-dev/portrait-screen-decoder-1132/review.html) · [复现程序](F:/Data/Build/visual-analysis-dev/portrait-screen-decoder-1132/reproduction.md)。使用 plan.json 和辅助程序，依次运行 data132、controls132、fit132、base132、controlbase132、infer132、confirm132、gen132、replay132、audit132、report132。fit、infer、confirm 用研究用 PyTorch 环境，其他用视觉评测环境，参数为 0 和实验目录。
+
+## 第 1133 轮　从屏摄缩放规律估计细节
+
+本轮单独测试 GFPGAN 基线与两种校正，未替换第 1132 轮完整流程。三张现场图均未检测到足够强的双轴缩放信号，校正分支原样返回基线，没有产生新的外观解释。
+
+用 CelebA 清晰图模拟缩放、模糊、网纹、偏色和反光。对去网纹后的 512 方图搜索两轴插值频谱的相位一致性，估计原采样边长及模糊宽度。第一种校正将测量误差反投影到基线，第二种使用独立训练集 512 张人像的 196608 个局部样本，从 5×5 邻域预测单元内 8×8 亮度。生成与筛选只读输入和固定模型，清晰原片用于事后评分。
+
+| 组别 | 正确估计边长 | 基线达标 | 反投影候选池 / 自动输出达标 | 学习候选池 / 自动输出达标 |
+|---|---:|---:|---:|---:|
+| 开发 12 张 | 11 | 3 | 3 / 3 | 3 / 3 |
+| 新增 12 张 | 11 | 1 | 1 / 1 | 2 / 1 |
+
+两组各有一张估计器弃权。新增组第 22 张（零起算 21）中，学习分支的 2、4 号候选通过原片代理指标，但自动选择了 3 号。不能使用答案选图。两种方法均没有提高自动输出达标数。代理指标不等于人眼确认，本试验不能证明覆盖所有可能原像。未发布。
+
+本机归档位于 `F:\Data\Build\visual-analysis-dev\portrait-sensor-consistency-1133`。review.html 保存逐张对照，reproduction.md 保存实验代码。按 data133、base133、bank133、score133、patch133、fit133、second133、secondscore133、report133 顺序复测。训练权重与数组用后清除。旧轮次部分图片需重新生成，清单见 retire.tsv.done 和 retire-d.tsv.done。
