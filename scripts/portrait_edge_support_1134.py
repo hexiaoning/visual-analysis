@@ -42,13 +42,10 @@ def representative(report):
     return [max(close, key=lambda j: (rows[j]['clarity'], scores[j]))]
 
 
-def alternatives(image, generate, calibration, detect, vectors):
-    """Render competing contrast interpretations from the same observation."""
-    from portrait_screen_carriers_1131 import condition, baseline, display, remove_lines
-    from portrait_display_probes_1115 import assess
-    clean, corrected, reduced, peaks = condition(image)
+def exposure_pairs(image):
+    from portrait_screen_carriers_1131 import condition, baseline
+    _, corrected, reduced, peaks = condition(image)
     base = baseline(image, peaks)
-    views = []
     for src in (base, corrected, reduced):
         y = gray(src)
         low = smooth(y, 18.)
@@ -59,6 +56,16 @@ def alternatives(image, generate, calibration, detect, vectors):
         robust = rms*np.tanh(band/rms)
         alternate = byte(src.astype('f')+(.7*robust-.6*np.maximum(0., band-rms)
                                           +.35*contrast)[..., None])
+        yield src, alternate
+
+
+def alternatives(image, generate, calibration, detect, vectors):
+    """Render competing contrast interpretations from the same observation."""
+    from portrait_screen_carriers_1131 import condition, display, remove_lines
+    from portrait_display_probes_1115 import assess
+    clean = condition(image)[0]
+    views = []
+    for src, alternate in exposure_pairs(image):
         for j, q in enumerate((src, alternate)):
             aligned = np.ascontiguousarray(q[:, ::-1]) if j else q
             result = generate(aligned)

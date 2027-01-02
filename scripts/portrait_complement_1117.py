@@ -39,9 +39,7 @@ def candidates(raw,valid,experts,donors):
     return np.stack(views)
 
 
-def select(report):
-    from portrait_exposure_replay_1038 import choose
-    rows = report['rows']
+def evidence(rows):
     values = []
     for r in rows:
         if len(r['inner'])!=4 or not np.isfinite([r[k] for k in ('match','feature','clarity','detector','periodicity','eye','train','raw_eye','raw_other')]+r['inner']).all():
@@ -52,6 +50,12 @@ def select(report):
               and r['feature']>=.4 and r['match']>=.74 and min(r['inner'])>=.6
               and min(r['eye'],r['train'],r['raw_eye'],r['raw_other'])>=.55)
         values.append(float(score) if ok else None)
+    return values
+
+
+def select(report):
+    from portrait_exposure_replay_1038 import choose
+    values = evidence(report['rows'])
     ids = choose(values,report['links'])
     # For near ties prefer a whole render to a splice of the same cardinality.
     if ids and 0 not in ids and values[0] is not None:
