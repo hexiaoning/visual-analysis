@@ -32,7 +32,7 @@ def warp(pic, flow, t):
                      cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
 
 
-def select(raw, center, valid, library, span):
+def select(raw, center, valid, library, span, *, trace=None):
     """Compare the seven-sample replay after adding each differential motion."""
     if (library.ndim != 4 or library.shape[1:] != (32, 32, 2) or not len(library)
             or not np.isfinite(library).all() or library.dtype != np.float32):
@@ -59,6 +59,8 @@ def select(raw, center, valid, library, span):
         small = expand(field, 128)*.25
         for sign in (-1., 1.):
             score = error(sign*small)
+            if trace is not None:
+                trace.append((score, i, sign))
             if score < best[0]:
                 best = (score, i, sign)
     score, i, sign = best
