@@ -71,7 +71,7 @@ def replay(z, psf, gamma):
     return np.rint(255*cv2.filter2D(linear, -1, psf).clip(0, 1)**(1./gamma)).astype('u1')
 
 
-def restore(pic, psf, gamma):
+def restore(pic, psf, gamma, *, noise_gain=1.):
     """Iteratively solve in linear light, damping noise and clipping overshoot."""
     if (pic.shape != (512, 512, 3) or pic.dtype != np.uint8 or psf.shape != (33, 33)
             or not np.isclose(psf.sum(), 1.) or np.any(psf < 0) or not .6 <= gamma <= 3.):
@@ -82,7 +82,9 @@ def restore(pic, psf, gamma):
     h[:33, :33] = psf
     h = np.fft.rfft2(np.roll(h, (-16, -16), axis=(0, 1)))
     f = (np.fft.fftfreq(n)[:, None]**2 + np.fft.rfftfreq(n)[None, :]**2).astype('f')
-    penalty = .000035 + .007*f + .025*f*f
+    if not 1 <= noise_gain <= 128:
+        raise ValueError("invalid noise amplification penalty")
+    penalty = noise_gain*(.000035 + .007*f + .025*f*f)
     inv = (np.conj(h)/(abs(h)**2 + penalty))[..., None]
     # Localize the inverse impulse response to avoid wrap-around ringing.
     r = np.minimum(np.arange(n), n-np.arange(n)).astype('f')/32
