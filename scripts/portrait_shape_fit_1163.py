@@ -8,11 +8,12 @@ from portrait_feature_fidelity_1051 import camera_for
 def fit(template, target, origin):
     """Subpixel shifts, width, opening, tilt and arch with a damped image Jacobian."""
     h,w = target.shape
-    if (template.ndim != 2 or template.dtype != np.uint8 or (w,h) not in ((8,5),(10,6))
+    if (template.ndim != 2 or template.dtype != np.uint8 or (w,h) not in ((8,5),(10,6),(16,10),(20,12))
             or not np.isfinite(target).all()):
         raise ValueError('invalid template or measured crop')
-    v,u = np.indices((16*h,16*w),dtype='f')
-    a,b = (u+.5)/(8*w)-1,(v+.5)/(8*h)-1
+    pitch = 8 if w>=16 else 16
+    v,u = np.indices((pitch*h,pitch*w),dtype='f')
+    a,b = (u+.5)/(.5*pitch*w)-1,(v+.5)/(.5*pitch*h)-1
     one = np.ones_like(a)
     zero = np.zeros_like(a)
     dx = np.stack([4*one,zero,7*a,zero,zero,zero])
@@ -70,15 +71,16 @@ def proposals(obs, base, library, codes, strengths=(.57,.85)):
         source = library[index]
         if flip:
             source = source[:,::-1]
-        target = gray[y:y+h,x:x+w]
+        ratio = len(obs)//32
+        target = gray[ratio*y:ratio*(y+h),ratio*x:ratio*(x+w)]
         fitted,p,start,end = fit(source,target,(16*x-64+dx,16*y-128+dy))
         diagnostics.append([start,end,*p.tolist()])
         box = np.s_[16*y:16*(y+h),16*x:16*(x+w)]
         lum = cv2.cvtColor(base[box],cv2.COLOR_BGR2GRAY).astype('f')
         def scale(t):
-            return cv2.resize(t,(w,h),interpolation=cv2.INTER_AREA).std()+4
+            return cv2.resize(t,(w*ratio,h*ratio),interpolation=cv2.INTER_AREA).std()+4
         def detail(t):
-            return t-cv2.GaussianBlur(t,(0,0),6.)
+            return t-cv2.GaussianBlur(t,(0,0),6./ratio)
         v,u = np.indices(lum.shape,dtype='f')
         edge = np.minimum.reduce([v,u,h*16-1-v,w*16-1-u])
         mask = .5-.5*np.cos(np.pi*np.minimum(edge/15.,1.))
