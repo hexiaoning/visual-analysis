@@ -23082,3 +23082,18 @@ F 盘 Data/Build/visual-analysis-dev/portrait-complement-1077 下见 review.html
 迭代收窄的八张运动候选没有命中，出现块状色阶。单次重采样的两档各命中 12 和 9 帧。第 2 组有 20 种候选组合通过匹配与差异检查，对应同一对参考，但八张运动候选均未过清晰度，放大仍见横向拖影。盲选比 1077 多命中两帧，仍无法验证人眼同貌。未改交付版。
 
 F 盘 Data/Build/visual-analysis-dev/portrait-transition-1078 下见 review.html、warp.html 及 reproduction.md。顺序为 prep64、prior74、gen74、pairs50、train75、local77、gen75b，然后 gen78、measure77、inspect78、report78 和 gen78b、measure78b、inspect78b、report78b。
+
+### 1079  冻结 1078 参数后在另十二张配对上复测
+
+把单图流程和分支筛选合并进 portrait_transfer_test_1079。按种子 1079 从视频 0、2、3、4、5、6 各抽两张，距本机已有样本及同轮已选样本至少 20 个帧号。与 50 组校准数据按视频隔离，与旧开发集共用视频，不能当作新身份测试。读取公开 RB2V 分卷的 60 个成员并按目录 CRC 校验。单图进程禁网，禁止读取清晰帧，逐张冻结候选哈希和选择后由独立进程评估。每张四帧，12 张均对齐。
+
+|路径|联合命中 / 48|相对输入新增|相对输入丢失|
+|---|---:|---:|---:|
+|输入|15|0|0|
+|只选细节校准|15|1|1|
+|只选运动端点|15|1|1|
+|合并盲选|16|2|1|
+
+合并盲选在 11 张图各保留一张，第 9 张无输出。168 张候选事后并集 26/48，117 张通过清晰度检查的候选并集 21/48，盲选 16/48。第 5、6、7、11 组全池无命中。第 9 和 12 组共五帧因清晰度检查失去覆盖，第 10 组另三帧通过清晰度后仍未选中。全池和盲选都未覆盖 18 对差异参考中的任何一对。与输入相比仅净增一帧，不能根据旧开发集的上升认定泛化。未改交付版。
+
+数据来源 https://huggingface.co/datasets/anhttran1111/rb2v 。F 盘 Data/Build/visual-analysis-dev/portrait-transfer-test-1079 下保存 fresh79.json、review.html 与 reproduction.md。按清单用 subset79.member 重新取文件，运行 pairs50、train75、gen79、eval79、compare79、embed79。重新抽样时本地已有样本清单可能不同，以归档清单为准。
