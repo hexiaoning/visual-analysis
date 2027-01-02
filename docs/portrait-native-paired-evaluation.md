@@ -23185,3 +23185,11 @@ F 盘 Data/Build/visual-analysis-dev/portrait-crop-feedback-1081 下见 review.h
 全池从 20 到 26/48，清晰度过滤后从 20 到 23/48，固定排序仍为 19/48。事后仅在单选时优先选择合格的半强度候选，否则回退，达到 21/48，增量均来自第 11 组，尚无独立验证。允许参考选择每组最佳合格单张为 22/48。19 对不同参考中 3 对两端均有同档不同候选通过单帧标准，但均未通过布局差异检查，最终仍为 0/19。组内两两布局距离中位数再跨组取中位数，参考为 0.185，完整预测 0.049，半强度 0.025。第 6 组眼部仍缺乏瞳孔和眼睑的可靠结构。未部署。
 
 本地 portrait-local-spectrum-1088/review.html 内嵌局部与全池对比。reproduction.md 依次执行 fetch81、pairs50、train75、prior81、train88、unseen88、infer88、gen88、eval88、compare88、inspect85、embed88、gate86、audit87、ceil87、diag88、eyes88、extra88、post88。train88 和 infer88 用研究环境 PyTorch。
+
+## 1089 同一曝光内的六对结构差异
+
+保持 1088 的 50 组训练输入、网络、随机种子、训练步数和渲染规则不变，改为在同一个四帧排列下联合匹配多频带、粗边缘偏差和六对边缘距离。12 组重复调优样本全池命中从 26 降至 24/48，清晰度过滤后从 23 降至 21/48，固定排序 19/48，半强度优先仍为 21/48。差异对仍为 0/19。以参考布局差异中位数 0.16 分组，低变化 5 组的预测中位数从 0.050 至 0.041，高变化 7 组从 0.049 至 0.039，真实高变化组为 0.275。
+
+独立诊断将四帧粗梯度减组均值，整体归一化后在全部排列中取最大内积，正确配对均值 0.200，错配 0.085。方向有部分输入相关性。另在完整预测组将平滑后的组内差值放大 1、2、4、8 倍，增量限 48 灰度。仅用细节与梯度比较，覆盖为 21、21、21、19 帧。四倍时第 11 组的一对通过初筛和布局差异，完整复查时一张不够清晰，且双向变化检查失败。未降低标准，未部署。
+
+本地 portrait-structure-set-1089/review.html 嵌入局部对照和放大诊断。reproduction.md 依次执行 fetch81、pairs50、train75、prior81、train89、unseen88、infer88、gen88、eval88、compare88、inspect85、embed88、gate86、audit87、diag88、eyes88、extra88、post89、direction89、contrast89、probe89、append89。train89、infer88 使用研究环境 PyTorch。
