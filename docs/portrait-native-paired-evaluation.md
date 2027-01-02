@@ -23912,3 +23912,22 @@ Windows 离线研究。沿用 4 行 × 16 列的均值取整相机，在 CelebA 
 初次自动选择 0/12 通过全脸原片检查，第 4 组唯一匹配的内部候选周期峰为 0.05271，超过 0.05。看过结果后追加空输出重试，局部抑制周期峰，强全局网纹下降不足时尝试全图去调制。调节抑制量后降至 0.04873，补测 1/12 匹配。重新运行该张单图推理逐像素复现补测。尚无充分的真实外观覆盖证据，未改交付版。
 
 [现场图与模糊回放](F:/Data/Build/visual-analysis-dev/portrait-screen-fusion-1131/field.html) · [模拟屏摄对照](F:/Data/Build/visual-analysis-dev/portrait-screen-fusion-1131/review.html) · [复现程序](F:/Data/Build/visual-analysis-dev/portrait-screen-fusion-1131/reproduction.md)。使用 plan.json、提取的辅助脚本，依次运行 field131、fft131、gen131、eval131、final131、shadow131、data131、pair131、finalPair131、score131、verify131、confirm131、report131。初测 finalPair131 需暂时关闭 restore 的空输出重试，confirm131 恢复重试。参数为 0 和实验目录，研究用视觉环境。
+
+### 第 1132 轮 · 屏摄解码器与眼部反光对照
+
+沿用 1,024 个训练文件，种子 1132 新抽 12 张，排除上轮名单。未保证身份或预训练独立。训练用局部降采样、亮度压缩、偏色、亮斑和近似正弦纹理，训练 2,401 步。测试沿用 1131 的三类模拟退化。另复制最后一类的四张模拟输入，保持噪声、相位、原片等不变，仅去掉模拟亮斑。对照副本不计入 12 张样本。
+
+研究入口 `portrait_screen_pipeline_1132.candidates` 从单张裁剪调用原来的两条路径。新增路径为抑制屏幕载波、面积采样到 128、屏摄网络四向翻转平均、放大、GFPGAN、抑制过强周期峰。全部候选重新评分去重。训练与推理在 Windows CPU 分离运行。19 个解码结果通过逐像素复测。现场三图另用已验证的解码缓存和实际 GFPGAN 从统一入口复跑，入选索引和像素完全相同。
+
+|12 张新原片|旧流程匹配|加入新路径后匹配|原自动输出眼部方向一致性|新自动输出眼部方向一致性|
+|---|---:|---:|---:|---:|
+|较清楚|3/4|3/4|0.952|0.952|
+|暗部|0/4|0/4|0.853|0.894|
+|模糊反光|0/4|0/4|0.731|0.731|
+|合计|3/12|3/12|0.845|0.859|
+
+眼部方向一致性取自动输出中相对原片最好的一个，不能在推理时据此排序。亮度均方根误差从抑制网纹后的 30.5 降到解码后的 23.2，主要由暗部改善贡献。模糊反光组反而从 14.9 升至 20.9。三条路径的全部内部候选合计仍只覆盖三张原片。反光对照里，新网络眼部方向一致性在无反光时为 0.825，加反光后为 0.763。样本 6 原本有墨镜，反光干预导致生成边缘延伸至背景。四张对照不足以证明不会凭空生成镜框。
+
+现场图 1 保留原自适应路径。图 2 从网纹和光照路径改选新增路径，眼部仍暗，面颊有色斑。图 3 新路径没有明确镜框，但与原有无明显镜框的候选相近，仍只选原两种解释。推测不得当作现场事实。没有接入交付版。
+
+[现场三图及回放](F:/Data/Build/visual-analysis-dev/portrait-screen-decoder-1132/field.html) · [模拟屏摄与反光对照](F:/Data/Build/visual-analysis-dev/portrait-screen-decoder-1132/review.html) · [复现程序](F:/Data/Build/visual-analysis-dev/portrait-screen-decoder-1132/reproduction.md)。使用 plan.json 和辅助程序，依次运行 data132、controls132、fit132、base132、controlbase132、infer132、confirm132、gen132、replay132、audit132、report132。fit、infer、confirm 用研究用 PyTorch 环境，其他用视觉评测环境，参数为 0 和实验目录。
