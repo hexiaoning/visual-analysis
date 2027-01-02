@@ -8,6 +8,7 @@
 #include <iostream>
 #include <fstream>
 #include <numeric>
+#include "context.hpp"
 
 namespace fs = std::filesystem;
 using cv::Mat;
@@ -144,12 +145,14 @@ void writeImage(const fs::path& path, const Mat& image) {
 } // namespace
 
 int wmain(int argc, wchar_t** argv) try {
+    const bool chromatic = argc>3 && std::wstring(argv[3])==L"--context-color";
+    const bool context = chromatic || (argc>3 && std::wstring(argv[3])==L"--context");
     const bool phase = argc>3 && std::wstring(argv[3])==L"--phase-aligned";
     const bool prealigned = phase || (argc>3 && std::wstring(argv[3])==L"--aligned");
     const bool gpu = argc>3 && std::wstring(argv[3])==L"--sensor-gpu";
     const bool sensor = gpu || (argc>3 && std::wstring(argv[3])==L"--sensor-cpu");
-    const int first = (prealigned || sensor) ? 4 : 3;
-    if (argc<=first) throw std::runtime_error("probe MODELS NEW_OUTPUT [--aligned|--phase-aligned|--sensor-cpu|--sensor-gpu] IMAGE ...");
+    const int first = (prealigned || sensor || context) ? 4 : 3;
+    if (argc<=first) throw std::runtime_error("probe MODELS NEW_OUTPUT [--aligned|--phase-aligned|--sensor-cpu|--sensor-gpu|--context|--context-color] IMAGE ...");
     const fs::path models(argv[1]), root(argv[2]);
     if (!fs::create_directories(root)) throw std::runtime_error("Output already exists");
     cv::setNumThreads(1);
@@ -162,13 +165,19 @@ int wmain(int argc, wchar_t** argv) try {
         det=core.compile_model(detector,"CPU",ov::inference_num_threads(2)).create_infer_request();
     }
     auto generator=core.read_model((models/L"gfpgan-v1.4-fp32.onnx").wstring());
-    auto compiled=gpu ? core.compile_model(generator,"GPU",ov::hint::inference_precision(ov::element::f32))
-                      : core.compile_model(generator,"CPU",ov::hint::inference_precision(ov::element::f32),
-                                           ov::inference_num_threads(3));
-    auto gen=compiled.create_infer_request();
-    if (sensor)
-        for (auto& name : compiled.get_property(ov::execution_devices))
-            std::cout<<"generator="<<name<<std::endl;
+    std::unique_ptr<context_probe::Decoder> split;
+    ov::InferRequest gen;
+    if (context) {
+        split=std::make_unique<context_probe::Decoder>(core,generator);
+    } else {
+        auto compiled=gpu ? core.compile_model(generator,"GPU",ov::hint::inference_precision(ov::element::f32))
+                          : core.compile_model(generator,"CPU",ov::hint::inference_precision(ov::element::f32),
+                                               ov::inference_num_threads(3));
+        gen=compiled.create_infer_request();
+        if (sensor)
+            for (auto& name : compiled.get_property(ov::execution_devices))
+                std::cout<<"generator="<<name<<std::endl;
+    }
     for (int n=first;n<argc;++n) {
         std::ifstream file(fs::path(argv[n]),std::ios::binary);
         std::vector<uchar> bytes((std::istreambuf_iterator<char>(file)),{});
@@ -180,6 +189,16 @@ int wmain(int argc, wchar_t** argv) try {
         auto aligned=prealigned ? pic : alignFace(det,pic);
         auto prefix=std::to_string(n-first+1)+"-";
         writeImage(root/(prefix+"input.png"),aligned);
+        if (context) {
+            auto view=sensorView(aligned,0);
+            if (chromatic) view=context_probe::chromatic(aligned,view);
+            writeImage(root/(prefix+"guide.png"),view);
+            split->run(view,[&](int index,const Mat& pic) {
+                writeImage(root/(prefix+std::to_string(index)+".png"),pic);
+                std::cout<<prefix<<index<<std::endl;
+            });
+            continue;
+        }
         for (int i=0;i<4;++i) {
             Mat result;
             if (sensor) {

@@ -17,3 +17,7 @@ probe 逐张独立处理参数中的图片，一张图只取检测分数最高�
 位置变化实验使用 probe MODELS NEW_OUTPUT --phase-aligned IMAGE ...，同样要求 512×512 对齐图。四个版本均先增强反差，再按左上、右下、左下、右上平移并在生成后复位。可用 test_phase.ps1 传入生成目录和样本数检查边界。rank 仍按原规则运行，不包含研究用的精确分块回放与差异选图。
 
 单通道实验使用 probe MODELS NEW_OUTPUT --sensor-cpu IMAGE ... 或 --sensor-gpu。检测始终在 CPU，后者明确要求 OpenVINO GPU 执行生成。每图 0 至 3 对应调整反差后的彩色、蓝、绿、红视图，另存对应的 -guide.png。用 rank 对照未处理的对齐裁切。日志中 seconds 仅统计单次 restore，不包含模型编译。常规模式仍只使用 CPU。
+
+## 局部生成实验
+
+构建后执行 `probe.exe MODELS NEW_OUTPUT --context IMAGE ...`，每张照片单独检测对齐并保存 input、guide 和 0 到 4 五张输出。顺序为基础、弱眼强嘴、强眼弱嘴、同时强化、同时弱化。使用 `--context-color` 时，暗部强偏色的照片会尝试减弱中性反光，否则使用常规 guide。两个选项均使用 CPU，要求本地 GFPGAN 1.4 的调制张量名称和形状与 context.hpp 一致。原生工具只生成提案，评测报告的颜色回填和筛选由离线研究脚本完成。五官、眼镜和牙齿等细节可能失真。
