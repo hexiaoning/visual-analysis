@@ -23125,3 +23125,11 @@ F 盘 Data/Build/visual-analysis-dev/portrait-transition-1078 下见 review.html
 依次累计原检查条件，至少一张候选通过的参考数为外观相似度 44，叠加局部梯度 29，叠加强度 29，叠加细频带相似度 16，叠加中频带相似度 16。该分解依赖顺序。增加裁切变化没有解决局部结构与细节位置错误，不启用。
 
 F 盘 Data/Build/visual-analysis-dev/portrait-crop-feedback-1081 下见 review.html、conditions.json 和 reproduction.md。按本轮 fresh79.json 清单运行 fetch81、pairs50、train75、prior81、gen81、eval81、compare81、diagnose81、inspect81、embed81。数据源 https://huggingface.co/datasets/anhttran1111/rb2v 。
+
+## 1082 局部形状与运动回放
+
+沿用 1080 的 12 次曝光和 48 帧参考，属于重复调优集。生成只见单张输入，独立评分进程读取清晰帧。对两眼、鼻、口分别匹配带通纹理，比较静止、半程和全程运动回放，搜索 ±8 像素位移。眼口测试 0.72、1、1.32 倍高度，分差不超过 0.035 时尝试不同开合程度。鼻部只调整位置。保留原分支，每路用相同的 1074、1075 和 1079 流程。
+
+48 个区域中 21 个发生校正，仅 4 个产生第二种形状。三路各自全池和合并全池均命中 16/48。盲选共留 10 张，命中 15/48，相对输入新增 5 帧、丢失 6 帧，差异对覆盖 0/17。第 2 组眼镜轮廓和第 6 组眼睑仍有偏差。局部拉伸无法补齐缺失结构，未引入交付版。这些数值衡量固定代理门槛下的参考帧覆盖，不能证明人眼相同或穷尽可能原像。
+
+本地 portrait-part-replay-1082/review.html 内嵌对照，reproduction.md 保存实验脚本。依次运行 fetch81、pairs50、train75、prior81、gen82、eval82、compare82、inspect82、embed82。
