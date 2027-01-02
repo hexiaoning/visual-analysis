@@ -25076,3 +25076,13 @@ Windows CPU。复现见 F 盘 portrait-native-grid-1213/reproduction.md。沿用
 三档合并各分支后分别有 5、4、0 张通过旧检查。重度组 8 张均触发频谱估计回退。额外对频谱估计小于 1 的输入试验 4、7、10 像素半径，平均局部距离由 0.374 分别变为 0.491、0.380、0.366，均未增加命中。原筛选器在重度组全部偏向最差的 4 像素半径。后续需要针对强模糊下无法测得的细节探索不同五官假设。未更改 Windows 交付版。
 
 复现见 F 盘 portrait-edge-learning-1216/reproduction.md，继承 1215 的 plan、cal、threshold、shape。按 source213、sim216、probe216、run215、train216、infer216、eval216、coherent216、splice216、summary216、broad216、wideStats216、html216 运行，参数为 0 和实验目录。coeff.json 为训练后 51 个标量，重跑训练前移开。对照页 108 幅预览解码验证。
+
+### 第 1217 轮　强模糊下的反光与双向生成
+
+[现场图失败分析](F:/Data/Build/visual-analysis-dev/portrait-reflection-prior-1217/cases.html) · [调参及新增复测 16 组](F:/Data/Build/visual-analysis-dev/portrait-reflection-prior-1217/compare.html)。离线 CPU 研究，未替换交付程序。先复现 1216 重度 8 组，对照局部距离逐个核对一致。眼周亮斑在二次背景上拟合高斯分量。减去该分量后分别用半径 6、8 的逆滤波引导正向和镜像 GFPGAN 解码。两路局部有符号细节相近时混合高频，保留正向的中低频结构。入口 propose 只使用裁图、对齐矩阵及本地模型和校准，未找到亮斑时该分支返回空。模拟对齐由合成器给出。
+
+调参组对照与正向分支的平均局部距离从 0.374 降至 0.346，最差区域轮廓误差均值从 0.551 降至 0.490。直接解码、分区替换、明暗校正、方向一致性混合均无旧检查命中。分频融合后单独筛选，7 张入选，编号 5 通过旧检查，严格轮廓检查 0/8。单独作正控时将清晰原片加入生成对照及双向解码的池中，原始回放筛选保留原片 3/8，使用去反光观测后 5/8。编号 5 原片周期指标 0.062 超过 0.05；编号 8 去反光后反而丢失原片。正控不计入生成。
+
+固定生成参数后另抽 8 个与 1216 全部 84 张文件名互斥的样本，改变光斑位置、强度及模糊半径。每张先封存三路图像哈希，按去反光观测联合筛选，再打开参考。7 组各入选一张，1 组无输出。全部候选在旧检查及严格检查均为 0/8。没有一组保留两个外观。现场前两张无适用亮斑，第二张强制解码会严重失真。第三张正向生成虽入选，却添加疑似镜框，回放高分不足以排除伪影。
+
+复现见 F 盘 portrait-reflection-prior-1217/reproduction.md，继承 1216 的 plan、cal、threshold、shape。按 source213、sim217、run217、infer217、eval217、part217、relight217、ctrl217、tone217、avg217、multi217、stats217、simfresh217、fresh217、evalfresh217、summary217、verify217、html217 运行，参数 0 和实验目录。统一入口复跑编号 30 的入选结果像素一致。报告 92 幅预览解码验证。
