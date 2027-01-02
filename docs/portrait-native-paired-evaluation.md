@@ -23193,3 +23193,11 @@ F 盘 Data/Build/visual-analysis-dev/portrait-crop-feedback-1081 下见 review.h
 独立诊断将四帧粗梯度减组均值，整体归一化后在全部排列中取最大内积，正确配对均值 0.200，错配 0.085。方向有部分输入相关性。另在完整预测组将平滑后的组内差值放大 1、2、4、8 倍，增量限 48 灰度。仅用细节与梯度比较，覆盖为 21、21、21、19 帧。四倍时第 11 组的一对通过初筛和布局差异，完整复查时一张不够清晰，且双向变化检查失败。未降低标准，未部署。
 
 本地 portrait-structure-set-1089/review.html 嵌入局部对照和放大诊断。reproduction.md 依次执行 fetch81、pairs50、train75、prior81、train89、unseen88、infer88、gen88、eval88、compare88、inspect85、embed88、gate86、audit87、diag88、eyes88、extra88、post89、direction89、contrast89、probe89、append89。train89、infer88 使用研究环境 PyTorch。
+
+## 1090 局部位移与联合回放
+
+复现 1088，12 组前九张像素哈希全部相同。从四幅局部亮度相对均值的变化以正则化最小二乘分离位移和残差。将半强度组的细节按估计位移传递，再叠加限幅残差。保持原图支持和清晰度门槛。新增四张的布局差异中位数为 0.179，参考为 0.185，但原来低变化的样本也出现偏移。48 张新增候选有 41 张通过清晰度检查，合计命中 9/48，原半强度组为 24/48。替换半强度组后同为九张的池从 26 降到 23 帧，合并十三张仍为 26 帧。差异对 0/19。
+
+原先优先多选的规则在第 1、2、3、8、11、12 组各选两张，十二张均未命中，整体只命中 7/48。事后用等权中间图的回放分与最强单张比较，无改善时回退至半强度优先规则。六组全部回退，恢复至 21/48。尚未证明这种筛选能保留正确双选，未引入交付版。
+
+本地 portrait-detail-transport-1090/review.html 内嵌原图、候选与参考。reproduction.md 依次执行 fetch81、pairs50、train75、train88、prior81、unseen88、infer88、gen90、pairgen90、eval90、compare90、audit90、check90、finish90。train88 与 infer88 用研究环境 PyTorch。
