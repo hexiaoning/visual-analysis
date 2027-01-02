@@ -23201,3 +23201,11 @@ F 盘 Data/Build/visual-analysis-dev/portrait-crop-feedback-1081 下见 review.h
 原先优先多选的规则在第 1、2、3、8、11、12 组各选两张，十二张均未命中，整体只命中 7/48。事后用等权中间图的回放分与最强单张比较，无改善时回退至半强度优先规则。六组全部回退，恢复至 21/48。尚未证明这种筛选能保留正确双选，未引入交付版。
 
 本地 portrait-detail-transport-1090/review.html 内嵌原图、候选与参考。reproduction.md 依次执行 fetch81、pairs50、train75、train88、prior81、unseen88、infer88、gen90、pairgen90、eval90、compare90、audit90、check90、finish90。train88 与 infer88 用研究环境 PyTorch。
+
+## 1091 联合回放的正例与混合竞争验证
+
+复现 1090 的 12 组全部生成结果并校验逐组像素哈希。用原定 19 对有外观差异的真实短曝光帧作为筛选正例，另取进入原差异检查后可双选的 9 对生成候选，逐张复核均未命中任一参考。此处真实帧只用于筛选诊断，未参与候选生成。正例与反例均共享部分输入，不是独立抽样。
+
+旧规则对两帧等权平均后拟合快门。新实验对两张图分别在眼区、嘴区之外拟合，再按等权合成未参与该次拟合区域的预测。以同组四张真实帧的最强单张为基准，旧规则通过 10/19，新规则 11/19，两者并集 12/19。生成组与自身合格候选比较，两种规则均通过 0/9。将真实帧与合格生成候选混合竞争，两种规则均通过 0/19 真实对。去掉其他竞争者，仅要求分别回放胜过该对两张单图且两张边缘强度均高于输入，保留 13/19 真实对，同时误放 8/9 生成对。全组最高回放分偏向与模糊输入接近的候选，不能据此推断真实外观。均未部署，不计入单图生成覆盖。
+
+本地 portrait-positive-replay-1091/review.html 含 28 对样本。reproduction.md 顺序为 fetch81、pairs50、train75、train88、prior91、assess91（参数 1）、prepare91 阶段将 obs0 至 obs11 转灰度并按 NCHW 堆成 unseen.npy、infer88、gen91、assess91（参数 0）、priormore91、genmore91、pool91、report91。train88 与 infer88 使用研究环境 PyTorch。
