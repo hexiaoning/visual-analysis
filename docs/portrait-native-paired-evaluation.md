@@ -23048,3 +23048,16 @@ F 盘 Data/Build/visual-analysis-dev/portrait-discrete-exposure-1073 下见 revi
 上轮允许噪声两模型基线单独并集 2/48。GFPGAN 基线与重新分配后 50% 的细频带强度比中位数分别为 1.45 和 0.97，但细频带相似度中位数仅从 0.08 改善到 0.15，仍低于 0.20。盲选倾向 0% 模式，观察到鼻部拖影和唇形偏差。不能将自动命中解释为人眼同貌或高召回，未接入交付版。
 
 F 盘 Data/Build/visual-analysis-dev/portrait-band-reliability-1075 下见 review.html、conserve.html 及 reproduction.md。顺序为 prep64、prior74、gen74、pairs50、train75、gen75、measure75、report75、inspect75、embed75，再跑 gen75b、measure75b、report75b、inspect75b、embed75b。
+
+### 1076  从其他视频迁移局部时间变化
+
+用 5 段其他视频的 50 组配对，在每个 32 像素方块上用两种尺度的梯度与带通响应拟合四帧亮度时间斜率。单图按估计运动匹配四个近邻，统一方向后使用平均参数和前三个近邻各自的参数。迁移的是滤波系数。以 1068 均匀反演为中心生成四对相反变化，逐像素对称限幅使每对均值等于中心。另将平均变化叠加到 1069 两档局部运动的四个端点。冻结后使用同一开发集评测，第 8 组定位失败计四帧未命中。
+
+|方案|中心或端点基线 / 48|候选并集含基线 / 48|盲选 / 48|严格双命中 / 19|
+|---|---:|---:|---:|---:|
+|均匀反演叠加迁移变化|9|11|0|0|
+|局部运动叠加迁移变化|12|12|1|0|
+
+第一组实验在样本 2 有 12 种可分配两张不同参考帧的候选组合，均未通过差异检查。第二组实验在样本 2 和 10 分别有 46 和 9 种，仍全部被差异检查否决。把四对候选的中频亮度差与 19 对参考差做绝对余弦比较，事后取每对参考的最佳对应，中位数仅 0.167，最高 0.344。平均滤波参数产生的差值范数与真实差值范数之比中位数为 0.344。只增加幅度不会改善方向相关性。结果仍有明显拖影，未改交付版。
+
+F 盘 Data/Build/visual-analysis-dev/portrait-velocity-transfer-1076 下见 review.html、mixed.html 及 reproduction.md。顺序为 prep64、pairs50、train76、gen76、measure64、report76、inspect76、embed76、correlation76，再跑 combo76、measure76、report76b。
