@@ -23600,3 +23600,15 @@ F 盘 portrait-spectrum-path-1113 的 shift.html 链接 review.html、guard.html
 三张现场图使用屏幕纹理预处理后的对齐图，另试 1.35 像素高斯平滑。前两张的 NAFNet 在个别尺度产生明显色块或彩色网格。新增分块色差与极端亮度变化检查，对任何一路异常的尺度整体剔除。两种处理的前两张各有一张自动输出，但仍不清晰，第三张均无合格结果。无清晰原片不能验证身份。未替换正式版。
 
 F 盘 portrait-sensor-expert-1114 的 compare.html、cases.html 内嵌对照。按 reproduction.md 运行 pull113、prep112、gen114、naf114、mix114、eval114、motion114、moveEval114、support114、fine114、rank114、report114。现场组运行 prepCases114、genCases114、nafCases114、genSmooth114、nafSmooth114、inspect114。naf 开头的三份推理脚本使用研究用 Torch 环境。
+
+## 1115　翻拍单图的多路生成与局部周期纹理筛查
+
+研究脚本 portrait_display_probes_1115.generate 仅接收一张照片、其对齐变换与离线推理组件。原分辨率抗混叠后测试亮度、通道、高光、镜像和采样尺度，另保留原去网纹路径。每图 GFPGAN 推理 16 次。按眼鼻口结构回放、未去网纹输入、特征相似度和清晰度筛查，追加候选须与所有已入选项通过差异检验。第二例曾出现带网格的假脸，增加局部高频峰占比 0.05 上限。该阈值在三例上调过，不能视作独立验证。
+
+从原图重跑，入选图与分批实验逐像素相同。以下按清晰度分类边界余量 / 模糊回放局部相关分记录。
+
+- 01 路径 4，+3.63 / 0.992。牙齿与眼睛开合存在推测。
+- 02 路径 0、14、6，+1.53 / 0.992、+1.21 / 0.936、+1.07 / 0.943。暗纹被解释为眼袋，第二个候选仍有明显伪影。
+- 03 路径 5、14，+5.27 / 0.946、+3.98 / 0.904。反光可能诱发眼镜，两张均有相同偏差的风险。
+
+没有清晰真值，分数不是概率，不能确认覆盖真实外观。仅研究，未更新原生发布版。F 盘 Data/Build/visual-analysis-dev/portrait-display-probes-1115 下 review.html、verified*.json 与 reproduction.md 保留结果和复现过程。按 prepCases114、gen115、more115、glare115、channel115、verify115、review115 顺序运行，模型与校准依赖沿用本机实验环境。
