@@ -23115,3 +23115,13 @@ F 盘 Data/Build/visual-analysis-dev/portrait-transition-1078 下见 review.html
 全池 19/48，清晰度检查后 15/48。固定可选集合和数量，使用参考事后挑选的上限也是 15/48。样本 3 的四帧全部被两个合并规则漏选。样本 4、12 无输出。全池双候选 0/17。三批合计全池 61/144，清晰度后 49/144，原合并盲选 36/144。排序本身无法解决大多数未覆盖参考。原图可以自动命中，不能据此认定已经清晰。
 
 数据来源 https://huggingface.co/datasets/anhttran1111/rb2v 。F 盘 Data/Build/visual-analysis-dev/portrait-ranking-1080 下见 review.html、bounds.json、fresh79.json 与 reproduction.md。按本轮 fresh79.json 清单用 subset79.member 取文件，执行 pairs50、train75、gen79、train80、rank80、eval80、compare80、bounds80、inspect80、embed80。
+
+### 1081  生成后位置校正和原始画面镜像宽裁切
+
+沿用 1080 的 12 张开发输入，单图禁网推理。GFPGAN 第一次生成后用 SCRFD 估计相似变换，四个控制点中最大位移超过 40 像素则放弃校正，否则限制到最多 10 像素。比较原始结果、位置校正、叠加镜像与水平缩放 0.9 后从原图重采样再生成并映回原坐标三种方式。每路应用 1074 的容差回放与 1075 的三档细节重分配。一张未检测到生成脸，位置校正回退至原图分支。每组冻结像素摘要和选择后才读取清晰帧。
+
+三个分支各自命中同样的 16/48，合并全部 108 张候选仍为 16/48。各自和合并盲选均为 15/48，相对未处理输入 16/48 新增 5 帧、丢失 6 帧。17 对参考均未获得一对外观不同且分别匹配的结果。样本 2、3、6 中，眼镜、眼睑与唇形仍有偏差。相比上轮只取 GFPGAN，不能把跨轮变化归因于裁切。
+
+依次累计原检查条件，至少一张候选通过的参考数为外观相似度 44，叠加局部梯度 29，叠加强度 29，叠加细频带相似度 16，叠加中频带相似度 16。该分解依赖顺序。增加裁切变化没有解决局部结构与细节位置错误，不启用。
+
+F 盘 Data/Build/visual-analysis-dev/portrait-crop-feedback-1081 下见 review.html、conditions.json 和 reproduction.md。按本轮 fresh79.json 清单运行 fetch81、pairs50、train75、prior81、gen81、eval81、compare81、diagnose81、inspect81、embed81。数据源 https://huggingface.co/datasets/anhttran1111/rb2v 。
