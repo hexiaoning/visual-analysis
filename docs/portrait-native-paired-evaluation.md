@@ -23069,3 +23069,16 @@ F 盘 Data/Build/visual-analysis-dev/portrait-velocity-transfer-1076 下见 revi
 融合实验以 0.75 和 1 倍运动的四个端点提供粗轮廓和细节位置，单张观测估计频带强度，按中频局部相关性加入 PCFlow 或 GFPGAN 的残差。八张融合结果命中 6/48，与六张细节重分配候选一起为 9/48。14 张方案共 154 张，其中 141 张通过清晰度检查。盲选命中 7/48，与 1075 持平，严格双命中 0/19。第 8 组定位失败计四帧未命中。融合未保留原运动路径的独有命中，未改交付版。
 
 F 盘 Data/Build/visual-analysis-dev/portrait-complement-1077 下见 review.html、cross77.json、audit77.json 与 reproduction.md。顺序为 prep64、prior74、gen74、pairs50、train75、gen75b、local77、cross77、gen77、measure77、inspect77、report77。cross77 的编号 2 至 10 表示局部运动，11 至 16 表示细节重分配。
+
+### 1078  沿边缘法线收窄运动端点的过渡区域
+
+核验 1069 和 1075 的候选像素哈希。保留六张细节重分配候选，选择 0.75 和 1 倍四个局部运动端点各做两档处理。第一组根据法向曲率、梯度方向和局部一致性迭代 3 或 8 次。第二组平滑采样位移场，分别以 1.5 和 3 像素为最大位移，双线性采样一次。两组均屏蔽无观测位置。人工阶跃检查边缘中点和范围。冻结后按原评测计算，第 8 组计四帧未命中。
+
+|方案|候选并集 / 48|过清晰度后并集 / 48|盲选 / 48|差异双命中 / 19|过清晰度后双命中 / 19|
+|---|---:|---:|---:|---:|---:|
+|迭代收窄|9|9|5|0|0|
+|单次重采样|16|13|9|1|0|
+
+迭代收窄的八张运动候选没有命中，出现块状色阶。单次重采样的两档各命中 12 和 9 帧。第 2 组有 20 种候选组合通过匹配与差异检查，对应同一对参考，但八张运动候选均未过清晰度，放大仍见横向拖影。盲选比 1077 多命中两帧，仍无法验证人眼同貌。未改交付版。
+
+F 盘 Data/Build/visual-analysis-dev/portrait-transition-1078 下见 review.html、warp.html 及 reproduction.md。顺序为 prep64、prior74、gen74、pairs50、train75、local77、gen75b，然后 gen78、measure77、inspect78、report78 和 gen78b、measure78b、inspect78b、report78b。
