@@ -23035,3 +23035,16 @@ F 盘 Data/Build/visual-analysis-dev/portrait-discrete-exposure-1073 下见 revi
 三张现场图另做离线观察，保留原始裁剪、网纹处理与额外低通分支。额外分支在 512 像素裁剪上取 1.9 像素高斯标准差再用 GFPGAN，未纳入上表。第一、二张网纹减少，但第二张眼周仍暗且可见可疑耳饰，第三张生成的眼睛没有原片验证。仅供观察，未接入交付版。
 
 本地 F 盘 Data/Build/visual-analysis-dev/portrait-proximal-1074 下见 review.html、cases.html 和 reproduction.md。顺序为 prep64、prior74、gen74、measure64、report74、inspect74、embed74，现场图为 cases74、extra74。
+
+### 1075  估计局部细节的可靠程度
+
+复现 1074 候选并逐组验证像素哈希。用另外 5 段视频的 50 组配对训练局部回归，输入为四个频带的能量、集中度和方向性，预测三个频带的参考能量和与输入的相关程度。按局部相关性分离可从输入解释的纹理和模型残差。第一轮降低模型残差，第二轮把减少的能量分配给输入纹理，增益上限由 2 提到 3。两项同时变化，不能单独归因。0% 仍使用模型粗轮廓。冻结后按原规则评估，定位失败组计四次未命中。
+
+|每组 PCFlow 与 GFPGAN 合并|全部候选命中 / 48|清晰度通过后并集 / 48|盲选命中 / 48|严格双命中 / 19|
+|---|---:|---:|---:|---:|
+|基线与 100%、50%、0%|12|4|1|0|
+|重新分配后 75%、50%、0%|9|9|7|0|
+
+上轮允许噪声两模型基线单独并集 2/48。GFPGAN 基线与重新分配后 50% 的细频带强度比中位数分别为 1.45 和 0.97，但细频带相似度中位数仅从 0.08 改善到 0.15，仍低于 0.20。盲选倾向 0% 模式，观察到鼻部拖影和唇形偏差。不能将自动命中解释为人眼同貌或高召回，未接入交付版。
+
+F 盘 Data/Build/visual-analysis-dev/portrait-band-reliability-1075 下见 review.html、conserve.html 及 reproduction.md。顺序为 prep64、prior74、gen74、pairs50、train75、gen75、measure75、report75、inspect75、embed75，再跑 gen75b、measure75b、report75b、inspect75b、embed75b。
