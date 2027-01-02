@@ -23061,3 +23061,11 @@ F 盘 Data/Build/visual-analysis-dev/portrait-band-reliability-1075 下见 revie
 第一组实验在样本 2 有 12 种可分配两张不同参考帧的候选组合，均未通过差异检查。第二组实验在样本 2 和 10 分别有 46 和 9 种，仍全部被差异检查否决。把四对候选的中频亮度差与 19 对参考差做绝对余弦比较，事后取每对参考的最佳对应，中位数仅 0.167，最高 0.344。平均滤波参数产生的差值范数与真实差值范数之比中位数为 0.344。只增加幅度不会改善方向相关性。结果仍有明显拖影，未改交付版。
 
 F 盘 Data/Build/visual-analysis-dev/portrait-velocity-transfer-1076 下见 review.html、mixed.html 及 reproduction.md。顺序为 prep64、pairs50、train76、gen76、measure64、report76、inspect76、embed76、correlation76，再跑 combo76、measure76、report76b。
+
+### 1077  对照运动端点与生成先验的互补性
+
+复现 1069 的九张局部运动候选与 1075 的六张细节重分配候选，逐组核对像素哈希后复用冻结的逐帧评分，重新检查跨路径差异。局部运动命中 14/48，细节重分配 9/48，并集 16/48。清晰度检查后依次为 2、9、9 帧。第 2 组可为第 2 和第 4 张参考分配两个外观有差异的候选，19 对中仅此一对。但所有这类组合的运动候选都未过清晰度检查。局部放大可见拖影与眼睛开合偏差。
+
+融合实验以 0.75 和 1 倍运动的四个端点提供粗轮廓和细节位置，单张观测估计频带强度，按中频局部相关性加入 PCFlow 或 GFPGAN 的残差。八张融合结果命中 6/48，与六张细节重分配候选一起为 9/48。14 张方案共 154 张，其中 141 张通过清晰度检查。盲选命中 7/48，与 1075 持平，严格双命中 0/19。第 8 组定位失败计四帧未命中。融合未保留原运动路径的独有命中，未改交付版。
+
+F 盘 Data/Build/visual-analysis-dev/portrait-complement-1077 下见 review.html、cross77.json、audit77.json 与 reproduction.md。顺序为 prep64、prior74、gen74、pairs50、train75、gen75b、local77、cross77、gen77、measure77、inspect77、report77。cross77 的编号 2 至 10 表示局部运动，11 至 16 表示细节重分配。
