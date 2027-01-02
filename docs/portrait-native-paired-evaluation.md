@@ -23169,3 +23169,11 @@ F 盘 Data/Build/visual-analysis-dev/portrait-crop-feedback-1081 下见 review.h
 全池命中 20/48，较上一轮增加第 6 组第 1 帧和第 12 组第 4 帧，失去第 10 组第 3 帧。清晰度门槛淘汰第 12 组新增命中。第 6 组第 1 帧及第 8 组前 3 帧都有通过全部单图门槛的候选，但排序选了中心。合并盲选共 10 张，仍命中相同的 15/48。只在四个零生成纹理变体间盲选为 16/48。差异对全池 0/17。不能从调优结果推断人眼外观一致，未部署。
 
 本地 portrait-motion-scale-1086/review.html 含幅度表和全部对比。reproduction.md 依次运行 fetch81、pairs50、train75、prep85、sharp86、train86、prior81、unseen85、infer86、single86、gen85、eval85、compare85、inspect85、embed85、diag85、control85、summary86、delta86、gate86。train86、infer86、single86 使用研究环境 PyTorch。
+
+## 1087 新画面上的排序迁移与筛选前覆盖
+
+固定 1086 的训练和生成流程。在同六段视频中按文件名哈希另选 12 次曝光，帧号距 1080 和 plan.json 中同段样本及本批其他样本超过 75。此次未用于设计排序，人物仍可能重复。候选仅接收各自模糊输入。GlintR100 比较候选与五个裁切位置及镜像下的输入，取 20% 分位数，以合格组中位数为中心，对回放分最多增减 0.02。评估继续使用独立 SFace 和原细节门槛。
+
+新排序改变 4 组选择，原排序和新排序均命中 19/48，输入 17/48。108 个候选全池 20/48。即使用参考选每组最佳合格单张也只有 20/48，第 8 组第 3 帧漏选。19 对差异参考在检查候选相互差异之前就没有一对两端同时命中。全部 48 帧都有候选通过 SFace，24 帧有候选通过细节检查，29 帧有候选同时通过 SFace 和粗梯度。固定梯度与嵌入，仅在评分空间将细节两频带能量分别匹配参考，联合命中仅至 21/48，双端仍为 0/19。此诊断不生成实际像素。第 6 组口罩上方的眼部结构明显缺失。未部署。
+
+本地 portrait-rank-transfer-1087/review.html 含新旧选择与全池。reproduction.md 中保留 pick87、fetch81、pairs50、train75、prep85、sharp86、train86、prior81、unseen85、infer86、gen87、eval87、compare87、inspect85、embed85、gate86、audit87、ceil87。train86、infer86 用研究环境 PyTorch，其余用图像评估环境。
