@@ -23097,3 +23097,21 @@ F 盘 Data/Build/visual-analysis-dev/portrait-transition-1078 下见 review.html
 合并盲选在 11 张图各保留一张，第 9 张无输出。168 张候选事后并集 26/48，117 张通过清晰度检查的候选并集 21/48，盲选 16/48。第 5、6、7、11 组全池无命中。第 9 和 12 组共五帧因清晰度检查失去覆盖，第 10 组另三帧通过清晰度后仍未选中。全池和盲选都未覆盖 18 对差异参考中的任何一对。与输入相比仅净增一帧，不能根据旧开发集的上升认定泛化。未改交付版。
 
 数据来源 https://huggingface.co/datasets/anhttran1111/rb2v 。F 盘 Data/Build/visual-analysis-dev/portrait-transfer-test-1079 下保存 fresh79.json、review.html 与 reproduction.md。按清单用 subset79.member 重新取文件，运行 pairs50、train75、gen79、eval79、compare79、embed79。重新抽样时本地已有样本清单可能不同，以归档清单为准。
+
+### 1080  固定候选与筛选条件后检验组内排序
+
+1079 的五帧漏选中，样本 10 占三帧，回放分较高的 GFPGAN 0% 候选未命中，另外两个 GFPGAN 候选各命中三帧。使用 1078 和 1079 的历史评分学习同一输入内部的相对排序，每组等权，保留原有清晰度、检测、回放和差异限制。按视频留出交叉验证命中 23 帧，旧规则为 25 帧。冻结排序权重后复测，未启用新规则。
+
+从相同六段开发视频按种子 1080 各取两张，排除本地已有及 1079 抽样帧号前后 19 帧。共 12 张模糊输入与 48 张清晰参考，来自既有视频，不能证明新身份泛化。逐张保存单图候选及新旧选择后才进行参考对照。
+
+|路径|命中 / 48|相对输入新增|相对输入丢失|
+|---|---:|---:|---:|
+|未处理输入|16|0|0|
+|细节校准单独盲选|15|5|6|
+|局部运动单独盲选|8|0|8|
+|原合并规则|11|1|6|
+|新排序|9|1|8|
+
+全池 19/48，清晰度检查后 15/48。固定可选集合和数量，使用参考事后挑选的上限也是 15/48。样本 3 的四帧全部被两个合并规则漏选。样本 4、12 无输出。全池双候选 0/17。三批合计全池 61/144，清晰度后 49/144，原合并盲选 36/144。排序本身无法解决大多数未覆盖参考。原图可以自动命中，不能据此认定已经清晰。
+
+数据来源 https://huggingface.co/datasets/anhttran1111/rb2v 。F 盘 Data/Build/visual-analysis-dev/portrait-ranking-1080 下见 review.html、bounds.json、fresh79.json 与 reproduction.md。按本轮 fresh79.json 清单用 subset79.member 取文件，执行 pairs50、train75、gen79、train80、rank80、eval80、compare80、bounds80、inspect80、embed80。
